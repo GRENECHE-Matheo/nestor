@@ -1,25 +1,15 @@
-## Checklist
+## Ce que ça change
 
-- [ ] This PR is **not** opened from my fork’s `main` branch
-- [ ] All new user-facing strings are translated via Paraglide (`m.*()`)
+<!-- En deux ou trois phrases : le problème, puis ce que fait ce changement. « Fixes #123 » s'il y a une issue. -->
 
-## What This PR Implements
+## Comment je l'ai vérifié
 
-<!-- Overview of this change -->
+<!-- Ce que vous avez lancé et regardé : commandes, captures avant/après pour l'interface. -->
 
-<!-- All PRs should reference an existing issue. Use “Fixes #1234” or “Addresses #1234”. -->
-<!-- For minor documentation fixes, explain why the change is needed. -->
+## Avant de demander la fusion
 
-Fixes:
-
-## Changes Made
-
-## Testing Done
-
-## AI Tool Used (if applicable)
-
-<!-- If you used AI coding assistance, disclose it here. See AI_POLICY.md for details. -->
-
-## Additional Context
-
-<!-- Any additional information reviewers should know -->
+- [ ] La branche part d'un `main` à jour (pas de commit directement sur `main`)
+- [ ] `just format all` puis `just lint all` sont passés
+- [ ] Les textes affichés passent par Paraglide (`m.*()`), en français et en anglais
+- [ ] Rien de personnel ni de secret (adresses, noms, e-mails, clés)
+- [ ] Si une IA a aidé, laquelle :

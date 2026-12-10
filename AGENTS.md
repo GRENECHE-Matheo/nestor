@@ -1,12 +1,53 @@
-# Arcane
+# Nestor
+
+## Read first: working on Nestor
+
+Nestor is a home-server manager built on a copy of Arcane, published at `GRENECHE-Matheo/nestor`. Several people work on it,
+each with an AI assistant (Claude Code, ChatGPT/Codex). These rules come before the Arcane ones below.
+
+### Working together
+
+- Never commit to `main` and never force-push a shared branch. Start each task from an up-to-date `main` on a branch of
+  its own named `<name>/<topic>` (for example `alex/minecraft-module`), one topic per branch, and open a pull request.
+  `main` only takes a pull request once the "Nestor checks" workflow passes.
+- Before starting, say what you are working on (an issue assigned to you, or a draft pull request) so two people do not
+  change the same files at once. Rebase on `main` often and keep pull requests small.
+- Do not rewrite someone else's work in your pull request; if yours needs theirs, wait until it is merged.
+- Releases are made by the maintainer only: the `vX.Y.Z` tag, the GitHub release, and the version in `.arcane.json` and
+  `desktop/src-tauri/{tauri.conf.json,Cargo.toml}`.
+- Commit under your own name with your GitHub noreply address. Conventional commit titles in English; say which AI helped.
+
+### Public repository
+
+- Never commit personal information: real names, family details, home or server addresses (use `192.168.1.50` or
+  `example.com` in examples), e-mail addresses, nor any secret, key or password.
+- Nothing from the maintainer's private projects goes into Nestor.
+
+### Product rules
+
+- The interface speaks French and English; French addresses the user as « vous ». Every string goes through Paraglide,
+  with new keys appended to `frontend/messages/en.json` and `fr.json`.
+- Nestor is for beginners first: plain words and no Docker jargon on the main screens; expert features sit under « Avancé ».
+- The logo and all icons are drawn by `nestor/logo.py` (an otter, turquoise `#00beac`): run it instead of editing images.
+- Leave security behaviour as it is unless the maintainer agrees: first-account setup (local network or setup code),
+  sessions and cookies, access to the Docker socket.
+
+### Checks
+
+- `just format all`, then `just lint all`, then the relevant tests (`just test backend`). A few Go tests fail on Windows
+  only (paths, symlinks, file modes, host network mode): the Linux checks on GitHub are the reference.
+
+---
+
+## Inherited from Arcane
 
 Arcane is a container management platform primarily supporting Docker and Podman. The goal of this project is for everyone's features to be implemented regardless of skill level, while sticking to the specifications of each container runtime.
 
 ## Ground rules
 
 - Follow [AI_POLICY.md](AI_POLICY.md), including the maintainer exemption. Outside contributors must disclose AI use and meet its dev and human verification rules.
-- Read and follow [CONTRIBUTING.md](CONTRIBUTING.md) before opening issues, discussions, or pull requests. Feature requests go in Discussions, never issues.
-- Never run state-changing git commands: no stage, commit, push, tag, stash, branch, or worktree.
+- Read and follow [CONTRIBUTING.md](CONTRIBUTING.md) before opening issues or pull requests. Ideas go in issues with the « Une idée » form.
+- In Nestor you may create your own branch, commit on it, push it and open a pull request (see above). Never push to `main`, force-push, tag, stash someone else's work, or rewrite history.
 - Do not start, restart, or rebuild the dev stack unless the user asks.
 - Search the owning domain and existing helpers before adding functions, services, API clients, components, or utils. Update existing logic and its callers directly.
 - No stubs, compatibility shims, pass-through wrappers, or duplicates. Call existing helpers directly.
@@ -71,7 +112,7 @@ Arcane is a container management platform primarily supporting Docker and Podman
 
 ## Pull requests
 
-- Never make a PR unless the developer explicitly asks you to do so.
+- Open a pull request for your branch when the task is done and its checks pass locally.
 - Conventional commit titles, plain language: `fix(frontend): shows images correctly in table`.
 - Body: the problem in a sentence or two, then how you fixed it. End with the model and harness that did the work.
 - UI changes need before/after images. Motion or timing needs a short video.
