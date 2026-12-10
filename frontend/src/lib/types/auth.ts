@@ -13,6 +13,10 @@ export interface AuthLogin {
 
 export type AuthenticationStatus = 'authenticated' | 'mfa_required';
 
+export type SetupStatus = {
+	required: boolean;
+};
+
 export type PasskeyLoginAvailability = {
 	available: boolean;
 };

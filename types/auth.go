@@ -71,6 +71,15 @@ type (
 		Available bool `json:"available" doc:"Whether a passkey is registered for the current WebAuthn domain"`
 	}
 
+	AuthSetup struct {
+		Username string `json:"username" minLength:"1" maxLength:"255" pattern:"^[^@]+$" patternDescription:"No @ character" doc:"Username of the first administrator" example:"admin"`
+		Password string `json:"password" writeOnly:"true" minLength:"8" doc:"Password of the first administrator"`
+	}
+
+	SetupStatus struct {
+		Required bool `json:"required" doc:"Whether no account exists yet, so the first administrator must be created"`
+	}
+
 	OidcUserInfo struct {
 		Extra             map[string]any `json:"-"`
 		Subject           string         `json:"sub"`

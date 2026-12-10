@@ -5053,5 +5053,14 @@
   "clear_all_events": "Effacer tous les événements",
   "clear_all_events_confirm": "Supprimer tous les événements « {count} » des environnements affichés ? Les filtres de recherche et de tableau sont ignorés. Cette action ne peut pas être annulée.",
   "clear_all_events_success": "Événements effacés",
-  "clear_all_events_failed": "Échec de la suppression des événements"
+  "clear_all_events_failed": "Échec de la suppression des événements",
+  "setup_title": "Créez votre compte",
+  "setup_subtitle": "Aucun compte n'existe encore. Choisissez le nom d'utilisateur et le mot de passe qui vous serviront à vous connecter.",
+  "setup_confirm_password": "Confirmez le mot de passe",
+  "setup_choose_username_placeholder": "Choisissez un nom d'utilisateur",
+  "setup_choose_password_placeholder": "Choisissez un mot de passe",
+  "setup_repeat_password_placeholder": "Retapez le mot de passe",
+  "setup_passwords_do_not_match": "Les deux mots de passe ne sont pas identiques",
+  "setup_local_network_only": "Par sécurité, le premier compte ne peut être créé que depuis votre réseau local.",
+  "setup_create_button": "Créer mon compte"
 }

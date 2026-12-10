@@ -396,7 +396,7 @@
 
 		<div class="mt-6 flex justify-center">
 			<a
-				href="https://github.com/getarcaneapp/arcane"
+				href="https://github.com/GRENECHE-Matheo/nestor"
 				target="_blank"
 				rel="noopener noreferrer"
 				class="inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"

@@ -88,6 +88,7 @@ export const queryKeys = {
 		autoLoginConfig: () => ['auth', 'auto-login-config'] as const,
 		autoLoginAttempt: () => ['auth', 'auto-login-attempt'] as const,
 		passkeyLoginAvailability: () => ['auth', 'passkey-login-availability'] as const,
+		setupStatus: () => ['auth', 'setup-status'] as const,
 		passkeys: () => ['auth', 'passkeys'] as const,
 		passkeyCapabilities: () => ['auth', 'passkey-capabilities'] as const,
 		mfaStatus: () => ['auth', 'mfa-status'] as const

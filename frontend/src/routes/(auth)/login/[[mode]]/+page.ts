@@ -1,7 +1,8 @@
 import { browser } from '$app/env';
+import { resolve } from '$app/paths';
 import { error as httpError, redirect } from '@sveltejs/kit';
 
-import { passkeyLoginAvailabilityQuery } from '#lib/query/auth.js';
+import { passkeyLoginAvailabilityQuery, setupStatusQuery } from '#lib/query/auth.js';
 import { isInAppPath } from '#lib/utils/auth.js';
 import { getEffectiveLandingPage } from '#lib/utils/navigation.js';
 import { tryCatch } from '#lib/utils/try-catch.js';
@@ -24,6 +25,13 @@ export const load: PageLoad = async ({ parent, url, params }) => {
 
 	if (data.user) {
 		throw redirect(302, redirectTo ?? getEffectiveLandingPage());
+	}
+
+	const setupStatus = await tryCatch(data.queryClient.query({ ...setupStatusQuery(), staleTime: 0, retry: false })).then(
+		(result) => (result.error ? null : result.data)
+	);
+	if (setupStatus?.required) {
+		throw redirect(302, resolve('/(auth)/setup'));
 	}
 
 	const passkeyAvailability = await tryCatch(

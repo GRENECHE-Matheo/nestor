@@ -7,7 +7,7 @@ import { featureStore } from '#lib/stores/features.store.svelte.js';
 import userStore from '#lib/stores/user-store.svelte.js';
 import { versionStore } from '#lib/stores/version.store.svelte.js';
 import type { MFAChallenge, AuthenticationResponse, SessionBootstrap } from '#lib/types/auth.js';
-import type { AuthLogin, AutoLoginConfig } from '#lib/types/auth.js';
+import type { AuthLogin, AutoLoginConfig, SetupStatus } from '#lib/types/auth.js';
 import type { OidcStatusInfo } from '#lib/types/auth.js';
 import type { User } from '#lib/types/user.js';
 import { parseInstant } from '#lib/utils/formatting.js';
@@ -226,6 +226,15 @@ class AuthService extends BaseAPIService {
 		void goto(getEffectiveLandingPage());
 
 		return user;
+	}
+
+	async getSetupStatus(): Promise<SetupStatus> {
+		return this.handleResponse(this.api.get('/auth/setup', { cache: 'no-store', timeout: 5000 }));
+	}
+
+	async setupFirstAdmin(credentials: AuthLogin): Promise<User> {
+		const data = await this.handleResponse<AuthenticationResponse>(this.api.post('/auth/setup', credentials));
+		return this.completeAuthentication(data);
 	}
 
 	async completeAuthentication(data: AuthenticationResponse): Promise<User> {

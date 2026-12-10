@@ -5,7 +5,9 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 
+	"getarcane.dev/arcane/v3/internal/middleware"
 	"getarcane.dev/arcane/v3/internal/settings"
 	"getarcane.dev/arcane/v3/internal/user"
 	"getarcane.dev/arcane/v3/pkg/handlerutil"
@@ -89,6 +91,33 @@ func RegisterAuth(
 		Tags:        []string{"Auth"},
 		Security:    []map[string][]string{},
 	}, h.Login)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-setup-status",
+		Method:      http.MethodGet,
+		Path:        "/auth/setup",
+		Summary:     "Get setup status",
+		Description: "Report whether the first administrator still has to be created",
+		Tags:        []string{"Auth"},
+		Security:    []map[string][]string{},
+	}, h.GetSetupStatus)
+
+	huma.Register(api, huma.Operation{
+		OperationID:  "setup-first-admin",
+		Method:       http.MethodPost,
+		Path:         "/auth/setup",
+		Summary:      "Create the first administrator",
+		Description:  "Create the first account while none exists, only from the local network, and sign it in",
+		Tags:         []string{"Auth"},
+		MaxBodyBytes: 16 << 10,
+		Security:     []map[string][]string{},
+		Middlewares: huma.Middlewares{
+			middleware.EchoMiddleware(middleware.PerIPRateLimit(10, 3)),
+			func(ctx huma.Context, next func(huma.Context)) {
+				next(huma.WithContext(ctx, context.WithValue(ctx.Context(), middleware.ContextKeyRemoteAddr, humaecho.Unwrap(ctx).RealIP())))
+			},
+		},
+	}, h.SetupFirstAdmin)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "logout",

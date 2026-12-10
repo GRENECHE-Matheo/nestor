@@ -316,7 +316,6 @@ func initializeManagerStartupState(p initializeManagerStartupStateParams) error 
 				Username:       p.Config.DefaultAdminUsername,
 				Password:       p.Config.DefaultAdminPassword,
 				PasswordPolicy: p.Settings.GetSettingsConfig().PasswordPolicy(),
-				DataDirectory:  "data",
 			})
 		},
 		func(ctx context.Context) error {

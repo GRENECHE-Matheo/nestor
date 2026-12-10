@@ -71,7 +71,7 @@ type (
 		HTTPSProxy              string        `env:"HTTPS_PROXY" default:""`
 		NoProxy                 string        `env:"NO_PROXY" default:""`
 		Timezone                string        `env:"TZ" default:"Local"`
-		JWTRefreshExpiry        time.Duration `env:"ARCANE_JWT_REFRESH_EXPIRY" default:"168h"`
+		JWTRefreshExpiry        time.Duration `env:"ARCANE_JWT_REFRESH_EXPIRY" default:"720h"`
 		AgentReconnectInterval  int           `env:"ARCANE_AGENT_RECONNECT_INTERVAL" default:"5"` // seconds
 		FilePerm                os.FileMode   `env:"ARCANE_FILE_PERM" default:"0644"`
 		DirPerm                 os.FileMode   `env:"ARCANE_DIR_PERM" default:"0755"`

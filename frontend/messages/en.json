@@ -5053,5 +5053,14 @@
   "clear_all_events": "Clear All Events",
   "clear_all_events_confirm": "Delete all {count} event(s) of the shown environments? Search and table filters are ignored. This cannot be undone.",
   "clear_all_events_success": "Events cleared",
-  "clear_all_events_failed": "Failed to clear events"
+  "clear_all_events_failed": "Failed to clear events",
+  "setup_title": "Create your account",
+  "setup_subtitle": "No account exists yet. Choose the username and password you will use to sign in.",
+  "setup_confirm_password": "Confirm password",
+  "setup_choose_username_placeholder": "Choose a username",
+  "setup_choose_password_placeholder": "Choose a password",
+  "setup_repeat_password_placeholder": "Type the password again",
+  "setup_passwords_do_not_match": "The two passwords do not match",
+  "setup_local_network_only": "For safety, the first account can only be created from your local network.",
+  "setup_create_button": "Create my account"
 }

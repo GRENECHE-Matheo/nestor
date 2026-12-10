@@ -56,6 +56,11 @@ type (
 		Body      types.ApiResponse[types.AuthenticationResponse]
 	}
 
+	SetupInput struct {
+		UserAgent string `header:"User-Agent"`
+		Body      types.AuthSetup
+	}
+
 	LogoutInput struct {
 		Body                  *types.AuthLogout `required:"false"`
 		SecureRefreshCookie   string            `cookie:"__Secure-refresh" doc:"Refresh cookie (HTTPS)"`
@@ -187,6 +192,66 @@ func (h *AuthHandler) Login(ctx context.Context, input *LoginInput) (*LoginOutpu
 		return nil, huma.Error500InternalServerError("Authentication failed")
 	}
 
+	userResp, err := h.userService.ToUserResponseDto(ctx, *userModel)
+	if err != nil {
+		return nil, huma.Error500InternalServerError("Failed to map user")
+	}
+
+	return &LoginOutput{
+		SetCookie: tokenPair.CookieHeaders(cookie.SecureCookieFromContext(ctx)),
+		Body: types.ApiResponse[types.AuthenticationResponse]{
+			Success: true,
+			Data: types.AuthenticationResponse{
+				Success:      true,
+				Status:       types.AuthenticationStatusAuthenticated,
+				Token:        tokenPair.AccessToken,
+				RefreshToken: tokenPair.RefreshToken,
+				ExpiresAt:    new(tokenPair.ExpiresAt),
+				User:         &userResp,
+			},
+		},
+	}, nil
+}
+
+func (h *AuthHandler) GetSetupStatus(ctx context.Context, _ *struct{}) (*handlerutil.Out[types.SetupStatus], error) {
+	required, err := h.userService.NeedsFirstAdmin(ctx)
+	if err != nil {
+		return nil, huma.Error500InternalServerError("Failed to read setup status")
+	}
+	return &handlerutil.Out[types.SetupStatus]{
+		Body: types.ApiResponse[types.SetupStatus]{Success: true, Data: types.SetupStatus{Required: required}},
+	}, nil
+}
+
+func (h *AuthHandler) SetupFirstAdmin(ctx context.Context, input *SetupInput) (*LoginOutput, error) {
+	meta := handlerutil.SessionMetaFromContext(ctx, input.UserAgent)
+	if !isLocalNetworkAddress(meta.IPAddress) {
+		slog.WarnContext(ctx, "Refused first administrator setup from outside the local network", "ip", meta.IPAddress)
+		return nil, huma.Error403Forbidden("The first account can only be created from the local network")
+	}
+
+	userModel, err := h.userService.CreateFirstAdmin(ctx, userdomain.DefaultAdminOptions{
+		Username:       input.Body.Username,
+		Password:       input.Body.Password,
+		PasswordPolicy: h.settingsService.GetSettingsConfig().PasswordPolicy(),
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, userdomain.ErrSetupComplete):
+			return nil, huma.Error409Conflict(err.Error())
+		case errors.Is(err, common.ErrValidation):
+			return nil, handlerutil.PasswordPolicyProblem(err)
+		case errors.Is(err, userdomain.ErrUsernameRequired):
+			return nil, huma.Error400BadRequest(err.Error())
+		default:
+			return nil, huma.Error500InternalServerError("Failed to create the first account")
+		}
+	}
+
+	tokenPair, err := h.authService.CompleteLogin(ctx, userModel, meta, session.UserSessionSourceLocal, "")
+	if err != nil {
+		return nil, huma.Error500InternalServerError("Authentication failed")
+	}
 	userResp, err := h.userService.ToUserResponseDto(ctx, *userModel)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("Failed to map user")

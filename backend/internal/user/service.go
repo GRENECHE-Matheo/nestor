@@ -1,7 +1,6 @@
 package user
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -14,7 +13,6 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -26,9 +24,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	kit "kit.getarcane.app"
-	"kit.getarcane.app/acfs"
 	"kit.getarcane.app/cache"
-	kitfs "kit.getarcane.app/fs"
 	"kit.getarcane.app/normalization"
 
 	"getarcane.dev/arcane/v3/internal/common"
@@ -63,6 +59,7 @@ type (
 		userCache            *cache.Cache[string, User]
 		cacheGen             atomic.Uint64
 		cacheFillMu          sync.Mutex
+		firstAdminMu         sync.Mutex
 	}
 
 	UserServiceParams struct {
@@ -75,7 +72,6 @@ type (
 	DefaultAdminOptions struct {
 		Username       string
 		Password       string
-		DataDirectory  string
 		PasswordPolicy validation.PasswordPolicy
 	}
 
@@ -95,12 +91,12 @@ type (
 )
 
 const (
-	BackdropMaxBytes         = 10 << 20
-	InitialAdminPasswordFile = "initial-admin-password"
+	BackdropMaxBytes = 10 << 20
 )
 
 var (
 	ErrCannotRemoveLastAdmin = errors.New("cannot remove the last admin user")
+	ErrSetupComplete         = common.Classify(common.ErrConflict, errors.New("an account already exists; sign in instead"))
 	ErrUsernameRequired      = errors.New("username is required")
 	ErrUsernameTaken         = errors.New("username already in use")
 	ErrEmailTaken            = common.Classify(common.ErrConflict, errors.New("email already in use"))
@@ -691,29 +687,26 @@ func (s *UserService) CreateDefaultAdmin(ctx context.Context, opts DefaultAdminO
 		}
 
 		if userCount == 0 {
-			if opts.Password != "" {
-				if err := opts.PasswordPolicy.Validate(opts.Password); err != nil {
-					return fmt.Errorf("invalid ARCANE_DEFAULT_ADMIN_PASSWORD: %w", err)
-				}
-			}
-			password := cmp.Or(opts.Password, rand.Text())
+			// Nestor: without a configured password, the first visitor on the local
+			// network creates the administrator from the setup screen instead.
 			if opts.Password == "" {
-				if err := writeInitialAdminPassword(ctx, opts.DataDirectory, password); err != nil {
-					return err
-				}
+				slog.InfoContext(ctx, "No account yet: open Nestor from the local network to create the first administrator")
+				return nil
 			}
-			hashedPassword, err := s.HashPassword(ctx, password)
+			if err := opts.PasswordPolicy.Validate(opts.Password); err != nil {
+				return fmt.Errorf("invalid ARCANE_DEFAULT_ADMIN_PASSWORD: %w", err)
+			}
+			hashedPassword, err := s.HashPassword(ctx, opts.Password)
 			if err != nil {
 				return fmt.Errorf("failed to hash default admin password: %w", err)
 			}
 			email := "admin@localhost"
-			displayName := "Arcane Admin"
+			displayName := "Nestor Admin"
 			userModel := &User{
-				Username:               opts.Username,
-				Email:                  new(email),
-				DisplayName:            new(displayName),
-				PasswordHash:           hashedPassword,
-				RequiresPasswordChange: opts.Password == "",
+				Username:     opts.Username,
+				Email:        new(email),
+				DisplayName:  new(displayName),
+				PasswordHash: hashedPassword,
 			}
 			if createAdminUserErr := tx.Create(userModel).Error; createAdminUserErr != nil {
 				return fmt.Errorf("failed to create default admin user: %w", createAdminUserErr)
@@ -721,10 +714,6 @@ func (s *UserService) CreateDefaultAdmin(ctx context.Context, opts DefaultAdminO
 			adminUserID = userModel.ID
 			slog.InfoContext(ctx, "👑 Default admin user created!")
 			slog.InfoContext(ctx, "🔑 Default admin username", "username", opts.Username)
-			if opts.Password == "" {
-				slog.InfoContext(ctx, "🔑 Default admin password was generated and written to a file", "file", filepath.Join(opts.DataDirectory, InitialAdminPasswordFile))
-				slog.InfoContext(ctx, "⚠️  User will be prompted to change password on first login")
-			}
 			return nil
 		}
 
@@ -752,18 +741,47 @@ func (s *UserService) CreateDefaultAdmin(ctx context.Context, opts DefaultAdminO
 	return s.grantDefaultAdminRole(ctx, adminUserID)
 }
 
-func writeInitialAdminPassword(ctx context.Context, dataDirectory, password string) error {
-	absolute, err := filepath.Abs(dataDirectory)
+// NeedsFirstAdmin reports whether no account exists yet.
+func (s *UserService) NeedsFirstAdmin(ctx context.Context) (bool, error) {
+	var count int64
+	if err := s.db.WithContext(ctx).Model(&User{}).Count(&count).Error; err != nil {
+		return false, fmt.Errorf("failed to count users: %w", err)
+	}
+	return count == 0, nil
+}
+
+// CreateFirstAdmin creates the first account as a global administrator; it refuses once any account exists.
+func (s *UserService) CreateFirstAdmin(ctx context.Context, opts DefaultAdminOptions) (*User, error) {
+	s.firstAdminMu.Lock()
+	defer s.firstAdminMu.Unlock()
+
+	needed, err := s.NeedsFirstAdmin(ctx)
 	if err != nil {
-		return fmt.Errorf("failed to resolve the data directory: %w", err)
+		return nil, err
 	}
-	if mkdirAllErr := (acfs.Host{}).MkdirAll(ctx, absolute, kitfs.DirPerm); mkdirAllErr != nil {
-		return fmt.Errorf("failed to create the data directory: %w", mkdirAllErr)
+	if !needed {
+		return nil, ErrSetupComplete
 	}
-	if writeErr := (acfs.Root{Path: absolute}).Write(ctx, "/"+InitialAdminPasswordFile, []byte(password+"\n"), acfs.WriteOptions{Mode: 0o600}); writeErr != nil {
-		return fmt.Errorf("failed to write the generated default admin password: %w", writeErr)
+	if policyErr := opts.PasswordPolicy.Validate(opts.Password); policyErr != nil {
+		return nil, common.Classify(common.ErrValidation, &types.FieldError{Field: "password", Err: policyErr})
 	}
-	return nil
+	hashedPassword, err := s.HashPassword(ctx, opts.Password)
+	if err != nil {
+		return nil, fmt.Errorf("failed to hash first admin password: %w", err)
+	}
+	created, err := s.CreateUser(ctx, &User{
+		Username:     opts.Username,
+		DisplayName:  new(opts.Username),
+		PasswordHash: hashedPassword,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if grantErr := s.grantDefaultAdminRole(ctx, created.ID); grantErr != nil {
+		return nil, grantErr
+	}
+	slog.InfoContext(ctx, "First administrator created from the setup screen", "username", created.Username)
+	return created, nil
 }
 
 func (s *UserService) grantDefaultAdminRole(ctx context.Context, adminUserID string) error {

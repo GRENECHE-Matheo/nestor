@@ -5,8 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -812,25 +810,30 @@ func TestCreateDefaultAdminUsesConfiguredCredentials(t *testing.T) {
 	require.True(t, perms.IsGlobalAdmin())
 }
 
-func TestCreateDefaultAdminGeneratesRandomPasswordWhenUnset(t *testing.T) {
-	userSvc, _ := setupUserAndRoleServices(t)
+func TestCreateDefaultAdminLeavesFirstAccountToSetupScreen(t *testing.T) {
+	userSvc, roleSvc := setupUserAndRoleServices(t)
 	ctx := t.Context()
 
-	dataDirectory := filepath.Join(t.TempDir(), "data")
-
-	require.NoError(t, userSvc.CreateDefaultAdmin(ctx, userdomain.DefaultAdminOptions{
-		Username:      "arcane",
-		DataDirectory: dataDirectory,
-	}))
-
-	admin, err := userSvc.GetUserByUsername(ctx, "arcane")
+	require.NoError(t, userSvc.CreateDefaultAdmin(ctx, userdomain.DefaultAdminOptions{Username: "arcane"}))
+	needed, err := userSvc.NeedsFirstAdmin(ctx)
 	require.NoError(t, err)
-	require.True(t, admin.RequiresPasswordChange)
-	require.Error(t, userSvc.ValidatePassword(ctx, admin.PasswordHash, "arcane-admin"))
+	require.True(t, needed)
 
-	generated, err := os.ReadFile(filepath.Join(dataDirectory, userdomain.InitialAdminPasswordFile))
+	options := userdomain.DefaultAdminOptions{
+		Username:       "fanix",
+		Password:       "Sup3r-Secret-Pass!",
+		PasswordPolicy: settings.DefaultSettingsConfig().PasswordPolicy(),
+	}
+	admin, err := userSvc.CreateFirstAdmin(ctx, options)
 	require.NoError(t, err)
-	require.NoError(t, userSvc.ValidatePassword(ctx, admin.PasswordHash, strings.TrimSpace(string(generated))))
+	require.NoError(t, userSvc.ValidatePassword(ctx, admin.PasswordHash, "Sup3r-Secret-Pass!"))
+	perms, err := roleSvc.ResolvePermissions(ctx, admin.ID)
+	require.NoError(t, err)
+	require.True(t, perms.IsGlobalAdmin())
+
+	options.Username = "second"
+	_, err = userSvc.CreateFirstAdmin(ctx, options)
+	require.ErrorIs(t, err, userdomain.ErrSetupComplete)
 }
 
 func TestCreateDefaultAdminRejectsPasswordFailingPolicy(t *testing.T) {
