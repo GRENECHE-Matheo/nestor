@@ -10,11 +10,12 @@ const TEXTES = {
 		reessayer: 'Réessayer',
 		changer: 'Changer de serveur',
 		choix_titre: 'Connectez votre Nestor',
-		choix_texte: "Choisissez votre serveur dans la liste, ou tapez son adresse. L'appli s'en souviendra.",
+		choix_texte:
+			"Choisissez votre serveur dans la liste, ou tapez son adresse. L'appli s'en souviendra.",
 		trouves: 'Sur votre réseau',
 		rechercher: 'Chercher à nouveau',
 		recherche: 'Recherche sur votre réseau…',
-		aucun: "Aucun Nestor trouvé automatiquement. Tapez son adresse ci-dessous.",
+		aucun: 'Aucun Nestor trouvé automatiquement. Tapez son adresse ci-dessous.',
 		manuel: 'Adresse de votre Nestor',
 		connecter: 'Se connecter',
 		ouvrir: 'Ouvrir',
@@ -147,7 +148,9 @@ $('formulaire').addEventListener('submit', async (e) => {
 });
 $('rechercher').addEventListener('click', chercher);
 $('changer').addEventListener('click', async () => choisir(await invoke('serveur_enregistre')));
-$('reessayer').addEventListener('click', async () => connecterEnregistre(await invoke('serveur_enregistre')));
+$('reessayer').addEventListener('click', async () =>
+	connecterEnregistre(await invoke('serveur_enregistre'))
+);
 
 // Comme un lanceur de jeux : une nouvelle version s'installe au démarrage, avec sa progression, puis l'appli redémarre.
 async function mettreAJour() {
