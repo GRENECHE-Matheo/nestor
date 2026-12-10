@@ -47,6 +47,33 @@ arcane --agent 0 projects up demo-test
 
 L'adresse candidate est alors `http://127.0.0.1:8088` sur l'hôte Docker, seulement après démarrage réussi. Elle n'est pas accessible depuis un autre appareil. Omettre `--host-port` évite toute publication de port. Voir le [guide CLI](../cli/README.md#prepare-a-local-hosting-project) pour la compilation, les options de volume et la sortie JSON.
 
+## H02 — Enregistrer les espaces et leurs projets
+
+La deuxième tranche ajoute les espaces persistants à l'API et à la CLI, dans la même branche. La [PR de travail](https://github.com/GRENECHE-Matheo/nestor/pull/2) contient les résultats de qualification de la révision publiée.
+
+Chaque espace possède un identifiant stable, un nom unique sur l'hôte, une description, un usage (`development`, `test`, `production`), des budgets demandés et une révision. La destination est la base de l'agent sélectionné : les espaces de deux hôtes ne sont pas mélangés dans la base du manager. La migration 131 ajoute les tables d'espaces et de rattachements, avec un retour arrière qui préserve les projets existants.
+
+Les champs `cpuBudget`, `memoryBudgetMiB` et `storageBudgetMiB` sont des intentions enregistrées. Zéro signifie « non renseigné » ; `budgetsEnforced` reste `false`. Le contrôle des capacités, la réservation et l'application de ces budgets appartiennent à H01/H03.
+
+Un projet existant appartient à zéro ou un espace sur son hôte. Le rattachement ne déplace ni fichier, ni volume, ni conteneur. Détacher conserve le projet. Supprimer un projet par le parcours existant supprime uniquement son rattachement en cascade. L'archivage et la suppression d'un espace exigent qu'il soit vide ; restaurer un espace archivé restaure ses métadonnées.
+
+Toutes les modifications exigent la révision courante, y compris les rattachements. Une révision dépassée produit un conflit `409` ; une répétition sans changement, avec la révision courante, conserve la révision et la date de modification. La révision protège les mutations de l'API des espaces ; le nettoyage automatique d'un rattachement après suppression d'un projet ne l'incrémente pas. Les contraintes de base empêchent les doubles rattachements et la suppression d'un espace encore référencé.
+
+Les permissions `projects:list/read/create/update/archive/delete` sont requises à la portée de l'environnement ou globale. Un droit sur un seul projet ne donne aucun droit de gestion de tous les espaces. `ownerId` enregistre l'acteur authentifié sur la destination, sans lui accorder de droits supplémentaires. Sur un agent distant, cet acteur peut être l'identité technique de l'agent ; il ne constitue pas une preuve de l'identité humaine ayant appelé le manager. L'attribution de droits propres à chaque espace reste H04.
+
+Exemple avec le manager et la CLI construits depuis cette branche :
+
+```bash
+arcane --agent 0 projects spaces create --name demo-test --usage test \
+  --cpu-budget 2 --memory-budget-mib 2048 --storage-budget-mib 10240 --json
+arcane --agent 0 projects spaces list
+arcane --agent 0 projects spaces get <space-id>
+arcane --agent 0 projects spaces attach <space-id> <project-id> --revision 1
+arcane --agent 0 projects spaces projects <space-id>
+```
+
+L'identifiant et la révision proviennent de la réponse réelle ; après une modification, utiliser la nouvelle révision retournée. Les listes sont paginées, avec au plus 100 éléments par requête. Le préfixe API est `/api/agents/{id}/projects/hosting/spaces`. Le [guide CLI](../cli/README.md) décrit les commandes de modification, détachement, archivage et suppression. L'interface Hosting relève de H06.
+
 ## Décisions de conception
 
 ### Un espace est rattaché à un hôte
@@ -90,23 +117,23 @@ L'administration Nestor reste privée. Une exposition d'application ne publie ni
 
 Les statuts concernent la fonction complète décrite, pas la seule présence de fichiers. Les briques existantes sont mentionnées pour éviter de les compter comme nouveaux travaux.
 
-| ID  | Priorité | Travail                                                               | Dépendances                              | État                                                                |
-| --- | -------- | --------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------- |
-| H01 | P0       | Contrats Hosting, validation et diagnostic des capacités de l'hôte    | Services Docker et permissions existants | Commencé : préparation ; diagnostic hôte à faire                    |
-| H02 | P0       | Création, modification, archivage et rattachement des espaces/projets | H01                                      | À faire                                                             |
-| H03 | P0       | Admission des budgets et application des plafonds CPU/RAM/stockage    | H01, H02                                 | À faire ; limites par conteneur déjà présentes                      |
-| H04 | P0       | Réseaux, volumes, secrets et permissions propres à chaque espace      | H02                                      | À faire                                                             |
-| H05 | P0       | Déploiement d'une application dans un espace via le moteur existant   | H03, H04                                 | Commencé : génération du Compose ; moteur existant réutilisé        |
-| H06 | P0       | Parcours Hosting dans l'interface et intégration à l'accueil          | H01–H05                                  | À faire ; gestion des applications déjà présente                    |
-| H07 | P0       | Routage HTTP/HTTPS par application avec proxy inverse                 | H04, H05                                 | À faire                                                             |
-| H08 | P0       | Accès distant Tailscale, puis Cloudflare Tunnel/Access                | H07                                      | À faire                                                             |
-| H09 | P1       | Déploiement depuis GitHub et mises à jour reproductibles              | H05 ; GitOps existant                    | À faire                                                             |
-| H10 | P1       | Commandes Hosting dans la CLI existante                               | H02, H05, H08                            | Commencé : commande de préparation ; orchestration complète à faire |
-| H11 | P1       | Vue consommation/budgets/plafonds, alertes et historique              | H03, H05                                 | À faire ; mesures Docker existantes                                 |
-| H12 | P1       | Sauvegarde/restauration d'espace et retour à une version              | H02, H05 ; sauvegardes existantes        | À faire                                                             |
-| H13 | P1       | Espaces de test temporaires, expiration et arrêt automatique          | H05, H12                                 | À faire                                                             |
-| H14 | P2       | Isolation par VM pour les usages qui la nécessitent                   | MVP Docker qualifié                      | À étudier                                                           |
-| H15 | P2       | Placement et gestion d'espaces sur plusieurs hôtes                    | H01–H12 ; agents existants               | À faire                                                             |
+| ID  | Priorité | Travail                                                               | Dépendances                              | État                                                                  |
+| --- | -------- | --------------------------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------- |
+| H01 | P0       | Contrats Hosting, validation et diagnostic des capacités de l'hôte    | Services Docker et permissions existants | Commencé : préparation ; diagnostic hôte à faire                      |
+| H02 | P0       | Création, modification, archivage et rattachement des espaces/projets | H01                                      | Implémenté : API/CLI et budgets indicatifs ; qualification dans la PR |
+| H03 | P0       | Admission des budgets et application des plafonds CPU/RAM/stockage    | H01, H02                                 | À faire ; limites par conteneur déjà présentes                        |
+| H04 | P0       | Réseaux, volumes, secrets et permissions propres à chaque espace      | H02                                      | À faire                                                               |
+| H05 | P0       | Déploiement d'une application dans un espace via le moteur existant   | H03, H04                                 | Commencé : génération du Compose ; moteur existant réutilisé          |
+| H06 | P0       | Parcours Hosting dans l'interface et intégration à l'accueil          | H01–H05                                  | À faire ; gestion des applications déjà présente                      |
+| H07 | P0       | Routage HTTP/HTTPS par application avec proxy inverse                 | H04, H05                                 | À faire                                                               |
+| H08 | P0       | Accès distant Tailscale, puis Cloudflare Tunnel/Access                | H07                                      | À faire                                                               |
+| H09 | P1       | Déploiement depuis GitHub et mises à jour reproductibles              | H05 ; GitOps existant                    | À faire                                                               |
+| H10 | P1       | Commandes Hosting dans la CLI existante                               | H02, H05, H08                            | Commencé : préparation et espaces ; orchestration complète à faire    |
+| H11 | P1       | Vue consommation/budgets/plafonds, alertes et historique              | H03, H05                                 | À faire ; mesures Docker existantes                                   |
+| H12 | P1       | Sauvegarde/restauration d'espace et retour à une version              | H02, H05 ; sauvegardes existantes        | À faire                                                               |
+| H13 | P1       | Espaces de test temporaires, expiration et arrêt automatique          | H05, H12                                 | À faire                                                               |
+| H14 | P2       | Isolation par VM pour les usages qui la nécessitent                   | MVP Docker qualifié                      | À étudier                                                             |
+| H15 | P2       | Placement et gestion d'espaces sur plusieurs hôtes                    | H01–H12 ; agents existants               | À faire                                                               |
 
 ### H01 — Contrats et diagnostic
 

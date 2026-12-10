@@ -34,6 +34,7 @@ type (
 		transfer *transfer.Service
 		backups  *projectbackup.Service
 		bundles  *bundle.Service
+		spaces   *hosting.Spaces
 	}
 
 	ModuleParams struct {
@@ -173,6 +174,7 @@ func New(p ModuleParams) *Module {
 		service:  p.Service,
 		activity: p.Activity,
 		bundles:  bundles,
+		spaces:   hosting.NewSpaces(p.Service.db),
 		transfer: transfer.NewService(transfer.Dependencies{
 			Environment: transfer.Environments{
 				Local: localTransferEnvironment{
@@ -230,6 +232,7 @@ func (m *Module) PruneUnmanagedBackups(ctx context.Context) error {
 func (m *Module) RegisterRoutes(api huma.API, appCtx handlerutil.ActivityAppContext) {
 	if m == nil {
 		RegisterProjects(api, &ProjectHandler{appCtx: appCtx.Context()})
+		hosting.RegisterRoutes(api, hosting.NewHandler(nil))
 		transfer.RegisterRoutes(api, transfer.NewHandler(nil))
 		projectbackup.RegisterRoutes(api, projectbackup.NewHandler(nil, appCtx.Context()))
 		return
@@ -241,6 +244,7 @@ func (m *Module) RegisterRoutes(api huma.API, appCtx handlerutil.ActivityAppCont
 		bundles:         m.bundles,
 		hosting:         &m.hosting,
 	})
+	hosting.RegisterRoutes(api, hosting.NewHandler(m.spaces))
 	transfer.RegisterRoutes(api, transfer.NewHandler(m.transfer))
 	projectbackup.RegisterRoutes(api, projectbackup.NewHandler(m.backups, appCtx.Context()))
 }

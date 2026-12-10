@@ -1,0 +1,358 @@
+package hosting
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/compose-spec/compose-go/v2/loader"
+	"gorm.io/gorm"
+
+	kit "kit.getarcane.app"
+
+	"getarcane.dev/arcane/v3/internal/common"
+	"getarcane.dev/arcane/v3/internal/database"
+	"getarcane.dev/arcane/v3/pkg/pagination"
+	"getarcane.dev/types/v3"
+)
+
+type (
+	Spaces struct {
+		db *database.DB
+	}
+)
+
+const spaceSelection = "hosting_spaces.*, (SELECT COUNT(*) FROM hosting_space_projects WHERE space_id = hosting_spaces.id) AS project_count"
+
+var (
+	errSpaceNotFound = common.Classify(common.ErrNotFound, errors.New("hosting space not found"))
+	errSpaceRevision = common.Classify(common.ErrConflict, errors.New("hosting space changed; refresh its revision and try again"))
+	errSpaceNotEmpty = common.Classify(common.ErrConflict, errors.New("hosting space must be empty before archiving or deleting it"))
+	errSpaceArchived = common.Classify(common.ErrConflict, errors.New("hosting space is archived; unarchive it before attaching a project"))
+	errProjectLinked = common.Classify(common.ErrConflict, errors.New("project is already attached to another hosting space"))
+)
+
+func NewSpaces(db *database.DB) *Spaces {
+	return &Spaces{db: db}
+}
+
+func (s *Spaces) Create(ctx context.Context, request types.CreateHostingSpace, ownerID string) (types.HostingSpace, error) {
+	input := types.CreateHostingSpace{ //exhaustruct:enforce
+		Name:             request.Name,
+		Description:      request.Description,
+		Usage:            cmp.Or(request.Usage, "development"),
+		CPUBudget:        request.CPUBudget,
+		MemoryBudgetMiB:  request.MemoryBudgetMiB,
+		StorageBudgetMiB: request.StorageBudgetMiB,
+	}
+	if err := validateSpace(input); err != nil {
+		return types.HostingSpace{}, err
+	}
+	record := Space{ //exhaustruct:enforce
+		BaseModel:        database.BaseModel{CreatedAt: time.Now().UTC(), UpdatedAt: nil, ID: ""},
+		Name:             input.Name,
+		Description:      input.Description,
+		Usage:            input.Usage,
+		OwnerID:          ownerID,
+		Revision:         1,
+		ArchivedAt:       nil,
+		CPUBudget:        input.CPUBudget,
+		MemoryBudgetMiB:  input.MemoryBudgetMiB,
+		StorageBudgetMiB: input.StorageBudgetMiB,
+		ProjectCount:     0,
+	}
+	if err := s.db.WithContext(ctx).Create(&record).Error; err != nil {
+		if database.IsDuplicateKeyError(s.db.DB, err) {
+			return types.HostingSpace{}, common.Classify(common.ErrConflict, errors.New("hosting space name is already in use"))
+		}
+		return types.HostingSpace{}, fmt.Errorf("create hosting space: %w", err)
+	}
+	return record.DTO(), nil
+}
+
+func (s *Spaces) List(ctx context.Context, params pagination.Params, archived string) ([]types.HostingSpace, pagination.Response, error) {
+	if err := validateSpacePagination(params); err != nil {
+		return nil, pagination.Response{}, err
+	}
+	query := s.db.WithContext(ctx).Model(&Space{}).Select(spaceSelection).Order("hosting_spaces.name").Order("hosting_spaces.id")
+	switch archived {
+	case "", "false":
+		query = query.Where("archived_at IS NULL")
+	case "true":
+		query = query.Where("archived_at IS NOT NULL")
+	case "all":
+	default:
+		return nil, pagination.Response{}, common.Classify(common.ErrValidation, &types.FieldError{
+			Field: "archived", Err: errors.New("archived must be false, true or all"),
+		})
+	}
+	var records []Space
+	page, err := pagination.PaginateAndSortDB(pagination.QueryParams{Params: params}, query, &records)
+	if err != nil {
+		return nil, pagination.Response{}, fmt.Errorf("list hosting spaces: %w", err)
+	}
+	spaces := make([]types.HostingSpace, 0, len(records))
+	for _, record := range records {
+		spaces = append(spaces, record.DTO())
+	}
+	return spaces, page, nil
+}
+
+func (s *Spaces) Get(ctx context.Context, id string) (types.HostingSpace, error) {
+	record, err := loadSpace(s.db.WithContext(ctx), id)
+	if err != nil {
+		return types.HostingSpace{}, err
+	}
+	return record.DTO(), nil
+}
+
+func (s *Spaces) ListProjects(ctx context.Context, id string, params pagination.Params) ([]types.HostingSpaceProject, pagination.Response, error) {
+	if err := validateSpacePagination(params); err != nil {
+		return nil, pagination.Response{}, err
+	}
+	if _, err := loadSpace(s.db.WithContext(ctx), id); err != nil {
+		return nil, pagination.Response{}, err
+	}
+	query := s.db.WithContext(ctx).Table("hosting_space_projects").
+		Select("projects.id, projects.name, hosting_space_projects.attached_at").
+		Joins("JOIN projects ON projects.id = hosting_space_projects.project_id").
+		Where("hosting_space_projects.space_id = ?", id).
+		Order("projects.name").Order("projects.id")
+	var projects []types.HostingSpaceProject
+	page, err := pagination.PaginateAndSortDB(pagination.QueryParams{Params: params}, query, &projects)
+	if err != nil {
+		return nil, pagination.Response{}, fmt.Errorf("list hosting space projects: %w", err)
+	}
+	return projects, page, nil
+}
+
+func (s *Spaces) Update(ctx context.Context, id string, request types.UpdateHostingSpace) (types.HostingSpace, error) {
+	return s.mutate(ctx, id, request.Revision, func(tx *gorm.DB, record Space) (bool, error) {
+		input := types.CreateHostingSpace{ //exhaustruct:enforce
+			Name:             kit.Ternary(request.Name != nil, kit.FromPtr(request.Name), record.Name),
+			Description:      kit.Ternary(request.Description != nil, kit.FromPtr(request.Description), record.Description),
+			Usage:            kit.Ternary(request.Usage != nil, kit.FromPtr(request.Usage), record.Usage),
+			CPUBudget:        kit.Ternary(request.CPUBudget != nil, kit.FromPtr(request.CPUBudget), record.CPUBudget),
+			MemoryBudgetMiB:  kit.Ternary(request.MemoryBudgetMiB != nil, kit.FromPtr(request.MemoryBudgetMiB), record.MemoryBudgetMiB),
+			StorageBudgetMiB: kit.Ternary(request.StorageBudgetMiB != nil, kit.FromPtr(request.StorageBudgetMiB), record.StorageBudgetMiB),
+		}
+		if err := validateSpace(input); err != nil {
+			return false, err
+		}
+		if input.Name == record.Name && input.Description == record.Description && input.Usage == record.Usage &&
+			input.CPUBudget == record.CPUBudget && input.MemoryBudgetMiB == record.MemoryBudgetMiB && input.StorageBudgetMiB == record.StorageBudgetMiB {
+			return false, nil
+		}
+		err := tx.Model(&Space{}).Where("id = ?", id).Updates(map[string]any{
+			"name": input.Name, "description": input.Description, "usage": input.Usage,
+			"cpu_budget": input.CPUBudget, "memory_budget_mib": input.MemoryBudgetMiB, "storage_budget_mib": input.StorageBudgetMiB,
+		}).Error
+		if err != nil && database.IsDuplicateKeyError(tx, err) {
+			return false, common.Classify(common.ErrConflict, errors.New("hosting space name is already in use"))
+		}
+		return true, err
+	})
+}
+
+func (s *Spaces) Attach(ctx context.Context, id, projectID string, revision int64) (types.HostingSpace, error) {
+	return s.mutate(ctx, id, revision, func(tx *gorm.DB, record Space) (bool, error) {
+		if record.ArchivedAt != nil {
+			return false, errSpaceArchived
+		}
+		var existing Membership
+		err := tx.Where("project_id = ?", projectID).First(&existing).Error
+		switch {
+		case err == nil && existing.SpaceID == id:
+			return false, nil
+		case err == nil:
+			return false, errProjectLinked
+		case !errors.Is(err, gorm.ErrRecordNotFound):
+			return false, fmt.Errorf("read hosting project attachment: %w", err)
+		}
+		membership := Membership{ //exhaustruct:enforce
+			ProjectID:  projectID,
+			SpaceID:    id,
+			AttachedAt: time.Now().UTC(),
+		}
+		if createErr := tx.Create(&membership).Error; createErr != nil {
+			if database.IsDuplicateKeyError(tx, createErr) {
+				return false, errProjectLinked
+			}
+			if database.IsForeignKeyError(tx, createErr) {
+				return false, common.ErrProjectNotFound
+			}
+			return false, fmt.Errorf("attach project to hosting space: %w", createErr)
+		}
+		return true, nil
+	})
+}
+
+func (s *Spaces) Detach(ctx context.Context, id, projectID string, revision int64) (types.HostingSpace, error) {
+	return s.mutate(ctx, id, revision, func(tx *gorm.DB, _ Space) (bool, error) {
+		result := tx.Where("space_id = ? AND project_id = ?", id, projectID).Delete(&Membership{})
+		return result.RowsAffected > 0, result.Error
+	})
+}
+
+func (s *Spaces) Archive(ctx context.Context, id string, revision int64) (types.HostingSpace, error) {
+	return s.mutate(ctx, id, revision, func(tx *gorm.DB, record Space) (bool, error) {
+		if record.ProjectCount > 0 {
+			return false, errSpaceNotEmpty
+		}
+		if record.ArchivedAt != nil {
+			return false, nil
+		}
+		return true, tx.Model(&Space{}).Where("id = ?", id).Update("archived_at", time.Now().UTC()).Error
+	})
+}
+
+func (s *Spaces) Unarchive(ctx context.Context, id string, revision int64) (types.HostingSpace, error) {
+	return s.mutate(ctx, id, revision, func(tx *gorm.DB, record Space) (bool, error) {
+		if record.ArchivedAt == nil {
+			return false, nil
+		}
+		return true, tx.Model(&Space{}).Where("id = ?", id).Update("archived_at", nil).Error
+	})
+}
+
+func (s *Spaces) Delete(ctx context.Context, id string, revision int64) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		record, err := lockSpace(tx, id, revision)
+		if err != nil {
+			return err
+		}
+		if record.ProjectCount > 0 {
+			return errSpaceNotEmpty
+		}
+		if deleteErr := tx.Where("id = ? AND revision = ?", id, revision).Delete(&Space{}).Error; deleteErr != nil {
+			if database.IsForeignKeyError(tx, deleteErr) {
+				return errSpaceNotEmpty
+			}
+			return fmt.Errorf("delete hosting space: %w", deleteErr)
+		}
+		return nil
+	})
+}
+
+func (s *Spaces) mutate(ctx context.Context, id string, revision int64, change func(*gorm.DB, Space) (bool, error)) (types.HostingSpace, error) {
+	var result types.HostingSpace
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		record, err := lockSpace(tx, id, revision)
+		if err != nil {
+			return err
+		}
+		changed, err := change(tx, record)
+		if err != nil {
+			return err
+		}
+		if changed {
+			if revision == math.MaxInt64 {
+				return common.Classify(common.ErrConflict, errors.New("hosting space revision limit reached"))
+			}
+			updated := tx.Model(&Space{}).Where("id = ? AND revision = ?", id, revision).Updates(map[string]any{
+				"revision": revision + 1, "updated_at": time.Now().UTC(),
+			})
+			if updated.Error != nil {
+				return fmt.Errorf("advance hosting space revision: %w", updated.Error)
+			}
+			if updated.RowsAffected != 1 {
+				return errSpaceRevision
+			}
+		}
+		current, err := loadSpace(tx, id)
+		if err != nil {
+			return err
+		}
+		result = current.DTO()
+		return nil
+	})
+	return result, err
+}
+
+func lockSpace(tx *gorm.DB, id string, revision int64) (Space, error) {
+	if revision < 1 {
+		return Space{}, common.Classify(common.ErrValidation, &types.FieldError{Field: "revision", Err: errors.New("revision must be positive")})
+	}
+	// Write before reading: SQLite acquires its writer lock; PostgreSQL locks this row.
+	locked := tx.Model(&Space{}).Where("id = ?", id).UpdateColumn("revision", gorm.Expr("revision"))
+	if locked.Error != nil {
+		return Space{}, fmt.Errorf("lock hosting space: %w", locked.Error)
+	}
+	if locked.RowsAffected != 1 {
+		return Space{}, errSpaceNotFound
+	}
+	record, err := loadSpace(tx, id)
+	if err != nil {
+		return Space{}, err
+	}
+	if record.Revision != revision {
+		return Space{}, errSpaceRevision
+	}
+	return record, nil
+}
+
+func loadSpace(db *gorm.DB, id string) (Space, error) {
+	var record Space
+	err := db.Model(&Space{}).Select(spaceSelection).Where("id = ?", id).First(&record).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return Space{}, errSpaceNotFound
+	}
+	if err != nil {
+		return Space{}, fmt.Errorf("read hosting space: %w", err)
+	}
+	return record, nil
+}
+
+func validateSpacePagination(params pagination.Params) error {
+	if params.Limit < 1 || params.Limit > 100 {
+		return common.Classify(common.ErrValidation, &types.FieldError{Field: "limit", Err: errors.New("limit must be between 1 and 100")})
+	}
+	if params.Start < 0 || params.Start > math.MaxInt-100 {
+		return common.Classify(common.ErrValidation, &types.FieldError{Field: "start", Err: errors.New("start is outside the supported range")})
+	}
+	return nil
+}
+
+func validateSpace(input types.CreateHostingSpace) error {
+	checks := []struct {
+		field   string
+		message string
+		invalid bool
+	}{
+		{
+			field: "name", message: "name must contain 1 to 63 lowercase letters, digits, hyphens or underscores and start with a letter or digit",
+			invalid: input.Name == "" || len(input.Name) > 63 || loader.NormalizeProjectName(input.Name) != input.Name,
+		},
+		{
+			field: "description", message: "description must contain at most 2000 characters without null bytes",
+			invalid: !utf8.ValidString(input.Description) || utf8.RuneCountInString(input.Description) > 2000 || strings.ContainsRune(input.Description, '\x00'),
+		},
+		{
+			field: "usage", message: "usage must be development, test or production",
+			invalid: input.Usage != "development" && input.Usage != "test" && input.Usage != "production",
+		},
+		{
+			field: "cpuBudget", message: "cpuBudget must be zero or a finite value between 0.01 and 9223372036",
+			invalid: math.IsNaN(input.CPUBudget) || math.IsInf(input.CPUBudget, 0) || input.CPUBudget < 0 || input.CPUBudget > maxCPUs || (input.CPUBudget > 0 && input.CPUBudget < 0.01),
+		},
+		{
+			field: "memoryBudgetMiB", message: "memoryBudgetMiB must be zero or between 6 and 8796093022207",
+			invalid: input.MemoryBudgetMiB < 0 || input.MemoryBudgetMiB > maxResourceMiB || (input.MemoryBudgetMiB > 0 && input.MemoryBudgetMiB < 6),
+		},
+		{
+			field: "storageBudgetMiB", message: "storageBudgetMiB must be between 0 and 8796093022207",
+			invalid: input.StorageBudgetMiB < 0 || input.StorageBudgetMiB > maxResourceMiB,
+		},
+	}
+	for _, check := range checks {
+		if check.invalid {
+			return common.Classify(common.ErrValidation, &types.FieldError{Field: check.field, Err: errors.New(check.message)})
+		}
+	}
+	return nil
+}

@@ -87,6 +87,45 @@ For an application with persistent data, add `--volume-target /data` using the p
 
 Use `--json` to retrieve the preparation result, including Compose content and the explicit `storageBudgetEnforced` and `remoteAccessConfigured` statuses. Remote URLs, TLS, tunnels and dedicated hosting-space management are not configured by this command. See the [Hosting action plan](../nestor/HOSTING_PLAN.md) for the next stages.
 
+## Manage persistent hosting spaces
+
+`projects spaces` manages named groups of existing projects on one agent. Use the manager and CLI built from this branch, as above. Each space has an immutable ID, a unique name on its agent, a description, an intended usage and a revision. The recorded owner is the authenticated creator; this metadata does not grant extra permissions. Space operations require the corresponding project permissions at global or agent scope: permission over only one project does not grant access to all spaces.
+
+```bash
+arcane --agent 0 projects spaces create \
+  --name demo-test --usage test --description "Application testing" \
+  --cpu-budget 2 --memory-budget-mib 2048 --storage-budget-mib 10240
+
+arcane --agent 0 projects spaces list
+arcane --agent 0 projects spaces list --archived all --all --json
+```
+
+Budgets are planning values only. Zero means unspecified, and `budgetsEnforced` is always `false` in this stage. Creating a space does not reserve CPU or memory, apply container limits, impose a disk quota, or configure a remote URL. The `prepare-hosting` workflow above remains separate.
+
+Copy the IDs and current revision from the command output before each change. The following commands are separate examples: set `space_id`, `project_id` and `space_revision` to the values you have reviewed, then refresh `space_revision` before each subsequent mutation.
+
+```bash
+arcane --agent 0 projects spaces get "$space_id" --json
+arcane --agent 0 projects spaces attach "$space_id" "$project_id" --revision "$space_revision"
+arcane --agent 0 projects spaces projects "$space_id" --all
+
+# Read the new revision after a successful change before the next mutation.
+arcane --agent 0 projects spaces get "$space_id"
+arcane --agent 0 projects spaces update "$space_id" --revision "$space_revision" \
+  --description "Updated purpose" --memory-budget-mib 4096
+
+arcane --agent 0 projects spaces detach "$space_id" "$project_id" --revision "$space_revision"
+arcane --agent 0 projects spaces archive "$space_id" --revision "$space_revision"
+arcane --agent 0 projects spaces unarchive "$space_id" --revision "$space_revision"
+arcane --agent 0 projects spaces delete "$space_id" --revision "$space_revision"
+```
+
+Every mutation requires `--revision`. A stale revision is refused with HTTP 409, including a retry of an already completed operation; reread the space and review the change before retrying. Repeating an attachment or detachment with the current revision leaves the relation unchanged. Updates change only the supplied flags; `--description ""` clears the description and a zero budget clears that planning value. The CLI never silently replaces your expected revision with the latest one.
+
+A project can belong to at most one space on its agent. Attaching or detaching changes only the association; it does not move files, start or stop containers, or modify volumes. Archived spaces cannot accept projects. Archiving and deleting require an empty space. Deletion prompts for confirmation; use the existing global `--yes` or command `--force` for a noninteractive deletion after reviewing the empty space and its revision.
+
+Lists use `--limit` from 1 to 100 and `--start` for pagination. `--all` fetches successive pages of 100; it cannot be combined with `--limit` or `--start`. For the space list, `--all` also includes archived spaces unless an explicit `--archived false|true|all` filter is supplied. The `projects` subcommand lists memberships separately, so a space detail response stays small. Use `--json` for machine-readable output; lists retain the pagination envelope.
+
 ## Pagination Config
 
 Set global and per-resource list limits in config:
