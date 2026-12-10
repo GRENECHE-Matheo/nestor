@@ -53,7 +53,7 @@ type (
 )
 
 const (
-	DefaultAccentColor = "oklch(0.606 0.25 292.717)"
+	DefaultAccentColor = "oklch(0.72 0.13 183)"
 )
 
 var (

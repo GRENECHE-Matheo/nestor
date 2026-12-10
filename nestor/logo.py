@@ -1,6 +1,6 @@
 # Nestor : dessine le logo et écrit tous les fichiers d'image de l'appli (serveur et appli de bureau).
 #   python nestor/logo.py
-# Le logo est un kéa perché : un perroquet de Nouvelle-Zélande dont le nom latin est justement Nestor.
+# Le logo est une loutre vue de face : tête large, petites oreilles basses, museau, moustaches et cou.
 # Les SVG gardent la couleur repère #6d28d9 : le serveur la remplace par la couleur d'accent choisie.
 from pathlib import Path
 
@@ -10,26 +10,36 @@ RACINE = Path(__file__).resolve().parent.parent
 IMAGES = RACINE / "backend" / "resources" / "images"
 ICONES_BUREAU = RACINE / "desktop" / "src-tauri" / "icons"
 
-# Silhouette dans un carré 100×100, tournée vers la droite : (commande, points) comme dans un chemin SVG.
-CORPS = [
-    ("M", (58, 15)),
-    ("C", (65, 9), (76, 9), (81, 15)),  # crâne
-    ("C", (90, 18), (96, 31), (88, 43)),  # dessus du bec jusqu'à la pointe du crochet
-    ("C", (87, 37), (85, 33), (80, 32)),  # dessous du crochet
-    ("C", (80, 35), (78, 38), (74, 38)),  # mâchoire
-    ("C", (80, 48), (78, 62), (68, 71)),  # poitrine
-    ("C", (63, 75), (58, 77), (52, 78)),  # ventre
-    ("C", (42, 82), (28, 90), (12, 97)),  # dessous de la queue
-    ("C", (22, 84), (32, 70), (40, 56)),  # dessus de la queue et dos
-    ("C", (45, 44), (50, 28), (53, 21)),
-    ("C", (54, 18), (56, 16), (58, 15)),
+# Repère 100×100 ; (commande, points) comme dans un chemin SVG. Tête et cou d'un seul tenant, jusqu'en bas.
+TETE = [
+    ("M", (50, 20)),
+    ("C", (72, 20), (92, 31), (92, 49)),
+    ("C", (93, 61), (87, 69), (80, 73)),  # joue droite
+    ("C", (83, 82), (89, 91), (95, 100)),  # épaule droite
+    ("L", (5, 100)),
+    ("C", (11, 91), (17, 82), (20, 73)),  # épaule gauche
+    ("C", (13, 69), (7, 61), (8, 49)),  # joue gauche
+    ("C", (8, 31), (28, 20), (50, 20)),
 ]
-PATTES = [((56, 74), (56, 88)), ((64, 72), (66, 88))]
-EPAISSEUR_PATTE = 4
-BRANCHE = (40, 86, 90, 91)  # x1, y1, x2, y2, bouts arrondis
-AILE = [("M", (63, 31)), ("C", (58, 46), (50, 60), (36, 75))]  # trait creusé qui dessine l'aile
-EPAISSEUR_AILE = 3
-OEIL = (70, 21, 3.4)  # x, y, rayon (creusé)
+OREILLES = [(11, 40, 6.2), (89, 40, 6.2)]  # x, y, rayon
+MOUSTACHES = [((12, 58), (1, 55)), ((13, 63), (1, 64.5)), ((88, 58), (99, 55)), ((87, 63), (99, 64.5))]
+EPAISSEUR_MOUSTACHE = 2.2
+# Creusés (couleur du fond) : intérieur des oreilles, yeux, points des moustaches, truffe, bouche, menton.
+CREUX_RONDS = [(11.3, 40.3, 2.6), (88.7, 40.3, 2.6), (35, 43, 4.6), (65, 43, 4.6),
+               (33, 60, 1.6), (30, 64.5, 1.6), (35, 65.5, 1.6), (67, 60, 1.6), (70, 64.5, 1.6), (65, 65.5, 1.6)]
+TRUFFE = [
+    ("M", (39, 54)),
+    ("C", (39, 49.5), (61, 49.5), (61, 54)),
+    ("C", (61, 58.5), (54.5, 61.5), (50, 61.5)),
+    ("C", (45.5, 61.5), (39, 58.5), (39, 54)),
+]
+TRAITS_CREUX = [
+    [("M", (50, 61)), ("L", (50, 65.5))],
+    [("M", (50, 65.5)), ("C", (48, 69.5), (43, 70.5), (40, 67.5))],
+    [("M", (50, 65.5)), ("C", (52, 69.5), (57, 70.5), (60, 67.5))],
+    [("M", (27, 75)), ("C", (38, 83), (62, 83), (73, 75))],  # menton
+]
+EPAISSEUR_CREUX = 2.6
 
 POLICE = "Inter, 'Segoe UI', system-ui, -apple-system, sans-serif"
 
@@ -42,27 +52,29 @@ def chemin_svg(chemin):
 
 
 def marque(decalage=""):
-    """La silhouette ; l'œil et l'aile sont creusés par un masque pour rester d'une seule couleur."""
-    x1, y1, x2, y2 = BRANCHE
-    ox, oy, r = OEIL
-    pattes = "".join(f"M{a[0]:g} {a[1]:g}L{b[0]:g} {b[1]:g}" for a, b in PATTES)
+    """La loutre ; les détails sont creusés par un masque pour rester d'une seule couleur."""
+    ronds = "".join(f'<circle cx="{x:g}" cy="{y:g}" r="{r:g}" fill="#000"/>' for x, y, r in CREUX_RONDS)
+    traits = "".join(chemin_svg(t) for t in TRAITS_CREUX)
+    moustaches = "".join(f"M{a[0]:g} {a[1]:g}L{b[0]:g} {b[1]:g}" for a, b in MOUSTACHES)
+    oreilles = "".join(f'<circle class="st0 plein" cx="{x:g}" cy="{y:g}" r="{r:g}"/>' for x, y, r in OREILLES)
     return (
         '<defs><mask id="nestor-creux" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">'
         '<rect width="100" height="100" fill="#fff"/>'
-        f'<path d="{chemin_svg(AILE)}" fill="none" stroke="#000" stroke-width="{EPAISSEUR_AILE}" stroke-linecap="round"/>'
-        f'<circle cx="{ox:g}" cy="{oy:g}" r="{r:g}" fill="#000"/>'
+        f"{ronds}"
+        f'<path d="{chemin_svg(TRUFFE)}Z" fill="#000"/>'
+        f'<path d="{traits}" fill="none" stroke="#000" stroke-width="{EPAISSEUR_CREUX}" stroke-linecap="round"/>'
         "</mask></defs>"
         f'<g{decalage}><g mask="url(#nestor-creux)">'
-        f'<path class="st0 patte" d="{pattes}"/>'
-        f'<rect class="st0 plein" x="{x1}" y="{y1}" width="{x2 - x1}" height="{y2 - y1}" rx="{(y2 - y1) / 2:g}"/>'
-        f'<path class="st0 plein" d="{chemin_svg(CORPS)}Z"/>'
+        f'<path class="st0 trait" d="{moustaches}"/>'
+        f"{oreilles}"
+        f'<path class="st0 plein" d="{chemin_svg(TETE)}Z"/>'
         "</g></g>"
     )
 
 
 STYLE = (
     ".st0{fill:#6d28d9;stroke:#6d28d9}"
-    f".plein{{stroke-width:0}}.patte{{fill:none;stroke-width:{EPAISSEUR_PATTE};stroke-linecap:round}}"
+    f".plein{{stroke-width:0}}.trait{{fill:none;stroke-width:{EPAISSEUR_MOUSTACHE};stroke-linecap:round}}"
 )
 ANIME = (
     "@keyframes traceDraw{0%{opacity:0;transform:scale(.6)}100%{opacity:1;transform:scale(1)}}"
@@ -112,18 +124,21 @@ def points_du_chemin(chemin):
 
 
 def dessiner(taille, fond, couleur):
-    """Icône carrée : fond arrondi + kéa, dessinée en grand puis réduite (bords lisses)."""
+    """Icône carrée : fond arrondi + loutre, dessinée en grand puis réduite (bords lisses)."""
     g = 8
     t = taille * g
     im = Image.new("RGBA", (t, t), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     d.rounded_rectangle((0, 0, t - 1, t - 1), radius=int(t * 0.22), fill=fond)
-    # le kéa occupe 70 % de l'icône (marge pour les icônes « maskable »)
+    # la loutre occupe 70 % de l'icône (marge pour les icônes « maskable »)
     k = t * 0.70 / 100
     o = t * 0.15
 
     def p(x, y):
         return (o + x * k, o + y * k)
+
+    def rond(x, y, r, teinte):
+        d.ellipse((*p(x - r, y - r), *p(x + r, y + r)), fill=teinte)
 
     def trait(points, epaisseur, teinte):
         pts = [p(x, y) for x, y in points]
@@ -132,14 +147,16 @@ def dessiner(taille, fond, couleur):
         for x, y in (pts[0], pts[-1]):
             d.ellipse((x - r, y - r, x + r, y + r), fill=teinte)
 
-    for a, b in PATTES:
-        trait([a, b], EPAISSEUR_PATTE, couleur)
-    x1, y1, x2, y2 = BRANCHE
-    d.rounded_rectangle((*p(x1, y1), *p(x2, y2)), radius=(y2 - y1) / 2 * k, fill=couleur)
-    d.polygon([p(x, y) for x, y in points_du_chemin(CORPS)], fill=couleur)
-    trait(points_du_chemin(AILE), EPAISSEUR_AILE, fond)
-    ox, oy, r = OEIL
-    d.ellipse((*p(ox - r, oy - r), *p(ox + r, oy + r)), fill=fond)
+    for a, b in MOUSTACHES:
+        trait([a, b], EPAISSEUR_MOUSTACHE, couleur)
+    for oreille in OREILLES:
+        rond(*oreille, couleur)
+    d.polygon([p(x, y) for x, y in points_du_chemin(TETE)], fill=couleur)
+    for creux in CREUX_RONDS:
+        rond(*creux, fond)
+    d.polygon([p(x, y) for x, y in points_du_chemin(TRUFFE)], fill=fond)
+    for chemin in TRAITS_CREUX:
+        trait(points_du_chemin(chemin), EPAISSEUR_CREUX, fond)
     return im.resize((taille, taille), Image.LANCZOS)
 
 
@@ -163,9 +180,9 @@ def ecrire_icones_bureau(fond, couleur):
 
 
 if __name__ == "__main__":
-    violet, orange, fond = (139, 92, 246, 255), (245, 158, 11, 255), (24, 24, 27, 255)
+    turquoise, orange, fond = (0, 190, 172, 255), (245, 158, 11, 255), (24, 24, 27, 255)
     ecrire_svg()
-    ecrire_png(IMAGES, fond=fond, couleur=violet)  # violet par défaut
+    ecrire_png(IMAGES, fond=fond, couleur=turquoise)  # turquoise = couleur de Nestor
     ecrire_png(IMAGES / "development", fond=fond, couleur=orange)  # orange = version de dev
-    ecrire_icones_bureau(fond=fond, couleur=violet)
+    ecrire_icones_bureau(fond=fond, couleur=turquoise)
     print("Logo Nestor écrit dans", IMAGES, "et", ICONES_BUREAU)

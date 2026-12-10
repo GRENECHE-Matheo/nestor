@@ -5,8 +5,8 @@
 	--bord: #262a35;
 	--texte: #e8e9ee;
 	--discret: #9097a6;
-	--accent: #8b5cf6;
-	--accent-fort: #7c3aed;
+	--accent: #00beac;
+	--accent-fort: #00897d;
 	--erreur: #f87171;
 	font-family: Inter, 'Segoe UI', system-ui, -apple-system, sans-serif;
 }
@@ -41,10 +41,10 @@ body {
 	margin-bottom: 14px;
 }
 
-.logo .pattes {
+.logo .trait {
 	fill: none;
 	stroke: var(--accent);
-	stroke-width: 4;
+	stroke-width: 2.2;
 	stroke-linecap: round;
 }
 
@@ -123,7 +123,7 @@ li .nom small {
 	font-size: 12px;
 	padding: 3px 8px;
 	border-radius: 99px;
-	background: rgb(139 92 246 / 0.16);
+	background: color-mix(in srgb, var(--accent) 16%, transparent);
 	color: #c4b5fd;
 	white-space: nowrap;
 }
@@ -147,7 +147,7 @@ input {
 
 input:focus {
 	border-color: var(--accent);
-	box-shadow: 0 0 0 3px rgb(139 92 246 / 0.25);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
 button {
@@ -172,7 +172,7 @@ button.principal {
 }
 
 button.principal:hover {
-	background: var(--accent);
+	background: color-mix(in srgb, var(--accent-fort) 85%, white);
 }
 
 button.lien {
@@ -205,7 +205,7 @@ button:disabled {
 .roue,
 .mini-roue {
 	border-radius: 50%;
-	border: 3px solid rgb(139 92 246 / 0.25);
+	border: 3px solid color-mix(in srgb, var(--accent) 25%, transparent);
 	border-top-color: var(--accent);
 	animation: tourne 0.8s linear infinite;
 }

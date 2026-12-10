@@ -17,7 +17,7 @@ const DEFAULT_THEME_OPTION: ApplicationThemeOption = {
 		card: '#ffffff',
 		border: '#d4d4d8',
 		foreground: '#18181b',
-		primary: '#8b5cf6'
+		primary: '#00897d'
 	},
 	dark: {
 		background: '#24262b',
@@ -25,7 +25,7 @@ const DEFAULT_THEME_OPTION: ApplicationThemeOption = {
 		card: '#31343a',
 		border: '#4a4f58',
 		foreground: '#f5f7fa',
-		primary: '#a855f7'
+		primary: '#00beac'
 	}
 };
 
@@ -69,7 +69,7 @@ const APP_THEME_STYLE_ID = 'arcane-app-theme';
 const OLED_CLASS = 'oled';
 const DARK_CLASS = 'dark';
 const OLED_THEME_COLOR = '#000000';
-const DEFAULT_ACCENT_COLOR = 'oklch(0.606 0.25 292.717)';
+const DEFAULT_ACCENT_COLOR = 'oklch(0.72 0.13 183)';
 
 let htmlClassObserver: MutationObserver | null = null;
 
