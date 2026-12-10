@@ -174,7 +174,7 @@ func New(p ModuleParams) *Module {
 		service:  p.Service,
 		activity: p.Activity,
 		bundles:  bundles,
-		spaces:   hosting.NewSpaces(p.Service.db),
+		spaces:   hosting.NewSpaces(p.Service.db, p.Service.dockerService),
 		transfer: transfer.NewService(transfer.Dependencies{
 			Environment: transfer.Environments{
 				Local: localTransferEnvironment{

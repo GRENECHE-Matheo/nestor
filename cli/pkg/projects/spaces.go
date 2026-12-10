@@ -31,13 +31,16 @@ func newSpacesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "spaces",
 		Short: "Manage hosting spaces on one agent",
-		Long: "Manage persistent groups of projects on one selected agent. These commands change grouping and metadata. " +
-			"Resource budgets are indicative: no CPU, memory or storage is reserved and no remote URL is configured.",
+		Long: "Manage persistent groups of projects on one selected agent. Requested budgets and explicit CPU/RAM reservations are separate. " +
+			"Reservations occupy policy capacity without applying container limits. Storage quotas and remote URLs are not configured.",
 	}
 	cmd.AddCommand(
 		newSpacesListCmd(),
 		newSpaceProjectsCmd(),
 		newSpaceGetCmd(),
+		newSpaceReservationCmd(),
+		newSpaceReserveCmd(),
+		newSpaceReleaseCmd(),
 		newSpaceCreateCmd(),
 		newSpaceUpdateCmd(),
 		newSpaceMembershipCmd("attach"),
@@ -269,8 +272,8 @@ func newSpaceUpdateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&opts.Name, "name", "", "New space name")
 	cmd.Flags().StringVar(&opts.Description, "description", "", "New description; use an empty string to clear it")
 	cmdutil.EnumVarP(cmd, cmd.Flags(), &opts.Usage, "usage", "", "", "Intended usage", "development", "test", "production")
-	cmd.Flags().Float64Var(&opts.CPUBudget, "cpu-budget", 0, "New indicative CPU budget; 0 clears it, no reservation")
-	cmd.Flags().Int64Var(&opts.MemoryBudgetMiB, "memory-budget-mib", 0, "New indicative memory budget in MiB; 0 clears it, not enforced")
+	cmd.Flags().Float64Var(&opts.CPUBudget, "cpu-budget", 0, "New requested CPU budget; 0 clears it; reserved spaces must use spaces reserve")
+	cmd.Flags().Int64Var(&opts.MemoryBudgetMiB, "memory-budget-mib", 0, "New requested memory budget in MiB; reserved spaces must use spaces reserve")
 	cmd.Flags().Int64Var(&opts.StorageBudgetMiB, "storage-budget-mib", 0, "New indicative storage budget in MiB; 0 clears it, no quota")
 	_ = cmd.MarkFlagRequired("revision")
 	cmd.MarkFlagsOneRequired("name", "description", "usage", "cpu-budget", "memory-budget-mib", "storage-budget-mib")
@@ -390,6 +393,8 @@ func renderHostingSpace(space types.HostingSpace) error {
 	output.KeyValue("CPU budget", space.CPUBudget)
 	output.KeyValue("RAM budget (MiB)", space.MemoryBudgetMiB)
 	output.KeyValue("Disk budget (MiB)", space.StorageBudgetMiB)
-	output.Info("Budgets are indicative; 0 means unspecified. No resources are reserved and no quota is enforced.")
+	output.KeyValue("Budgets enforced", space.BudgetsEnforced)
+	output.Info("These are requested budgets; 0 means unspecified. Use spaces reservation <id> to read admitted capacity.")
+	output.Info("Space budgets do not apply container limits or a disk quota.")
 	return nil
 }

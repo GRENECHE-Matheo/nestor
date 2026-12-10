@@ -17,13 +17,15 @@ import (
 
 	"getarcane.dev/arcane/v3/internal/common"
 	"getarcane.dev/arcane/v3/internal/database"
+	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
 	"getarcane.dev/arcane/v3/pkg/pagination"
 	"getarcane.dev/types/v3"
 )
 
 type (
 	Spaces struct {
-		db *database.DB
+		db     *database.DB
+		docker *dockerInternal.DockerClientService
 	}
 )
 
@@ -37,8 +39,8 @@ var (
 	errProjectLinked = common.Classify(common.ErrConflict, errors.New("project is already attached to another hosting space"))
 )
 
-func NewSpaces(db *database.DB) *Spaces {
-	return &Spaces{db: db}
+func NewSpaces(db *database.DB, docker *dockerInternal.DockerClientService) *Spaces {
+	return &Spaces{db: db, docker: docker}
 }
 
 func (s *Spaces) Create(ctx context.Context, request types.CreateHostingSpace, ownerID string) (types.HostingSpace, error) {
@@ -132,7 +134,7 @@ func (s *Spaces) ListProjects(ctx context.Context, id string, params pagination.
 }
 
 func (s *Spaces) Update(ctx context.Context, id string, request types.UpdateHostingSpace) (types.HostingSpace, error) {
-	return s.mutate(ctx, id, request.Revision, func(tx *gorm.DB, record Space) (bool, error) {
+	return s.mutate(ctx, id, request.Revision, func(tx *gorm.DB, _ Capacity, record Space) (bool, error) {
 		input := types.CreateHostingSpace{ //exhaustruct:enforce
 			Name:             kit.Ternary(request.Name != nil, kit.FromPtr(request.Name), record.Name),
 			Description:      kit.Ternary(request.Description != nil, kit.FromPtr(request.Description), record.Description),
@@ -148,6 +150,15 @@ func (s *Spaces) Update(ctx context.Context, id string, request types.UpdateHost
 			input.CPUBudget == record.CPUBudget && input.MemoryBudgetMiB == record.MemoryBudgetMiB && input.StorageBudgetMiB == record.StorageBudgetMiB {
 			return false, nil
 		}
+		if input.CPUBudget != record.CPUBudget || input.MemoryBudgetMiB != record.MemoryBudgetMiB {
+			reservation, reservationErr := loadReservation(tx, id)
+			if reservationErr != nil {
+				return false, reservationErr
+			}
+			if reservation != nil {
+				return false, common.Classify(common.ErrConflict, errors.New("resize this space through its reservation before changing CPU or memory budgets"))
+			}
+		}
 		err := tx.Model(&Space{}).Where("id = ?", id).Updates(map[string]any{
 			"name": input.Name, "description": input.Description, "usage": input.Usage,
 			"cpu_budget": input.CPUBudget, "memory_budget_mib": input.MemoryBudgetMiB, "storage_budget_mib": input.StorageBudgetMiB,
@@ -160,9 +171,16 @@ func (s *Spaces) Update(ctx context.Context, id string, request types.UpdateHost
 }
 
 func (s *Spaces) Attach(ctx context.Context, id, projectID string, revision int64) (types.HostingSpace, error) {
-	return s.mutate(ctx, id, revision, func(tx *gorm.DB, record Space) (bool, error) {
+	return s.mutate(ctx, id, revision, func(tx *gorm.DB, _ Capacity, record Space) (bool, error) {
 		if record.ArchivedAt != nil {
 			return false, errSpaceArchived
+		}
+		reservation, reservationErr := loadReservation(tx, id)
+		if reservationErr != nil {
+			return false, reservationErr
+		}
+		if reservation != nil {
+			return false, common.Classify(common.ErrConflict, errors.New("project attachment to a reserved space requires the future resource application workflow"))
 		}
 		var existing Membership
 		err := tx.Where("project_id = ?", projectID).First(&existing).Error
@@ -193,26 +211,29 @@ func (s *Spaces) Attach(ctx context.Context, id, projectID string, revision int6
 }
 
 func (s *Spaces) Detach(ctx context.Context, id, projectID string, revision int64) (types.HostingSpace, error) {
-	return s.mutate(ctx, id, revision, func(tx *gorm.DB, _ Space) (bool, error) {
+	return s.mutate(ctx, id, revision, func(tx *gorm.DB, _ Capacity, _ Space) (bool, error) {
 		result := tx.Where("space_id = ? AND project_id = ?", id, projectID).Delete(&Membership{})
 		return result.RowsAffected > 0, result.Error
 	})
 }
 
 func (s *Spaces) Archive(ctx context.Context, id string, revision int64) (types.HostingSpace, error) {
-	return s.mutate(ctx, id, revision, func(tx *gorm.DB, record Space) (bool, error) {
+	return s.mutate(ctx, id, revision, func(tx *gorm.DB, capacity Capacity, record Space) (bool, error) {
 		if record.ProjectCount > 0 {
 			return false, errSpaceNotEmpty
 		}
 		if record.ArchivedAt != nil {
 			return false, nil
 		}
+		if _, releaseErr := releaseReservation(tx, capacity, id); releaseErr != nil {
+			return false, releaseErr
+		}
 		return true, tx.Model(&Space{}).Where("id = ?", id).Update("archived_at", time.Now().UTC()).Error
 	})
 }
 
 func (s *Spaces) Unarchive(ctx context.Context, id string, revision int64) (types.HostingSpace, error) {
-	return s.mutate(ctx, id, revision, func(tx *gorm.DB, record Space) (bool, error) {
+	return s.mutate(ctx, id, revision, func(tx *gorm.DB, _ Capacity, record Space) (bool, error) {
 		if record.ArchivedAt == nil {
 			return false, nil
 		}
@@ -222,12 +243,19 @@ func (s *Spaces) Unarchive(ctx context.Context, id string, revision int64) (type
 
 func (s *Spaces) Delete(ctx context.Context, id string, revision int64) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		capacity, capacityErr := lockCapacity(tx)
+		if capacityErr != nil {
+			return capacityErr
+		}
 		record, err := lockSpace(tx, id, revision)
 		if err != nil {
 			return err
 		}
 		if record.ProjectCount > 0 {
 			return errSpaceNotEmpty
+		}
+		if _, releaseErr := releaseReservation(tx, capacity, id); releaseErr != nil {
+			return releaseErr
 		}
 		if deleteErr := tx.Where("id = ? AND revision = ?", id, revision).Delete(&Space{}).Error; deleteErr != nil {
 			if database.IsForeignKeyError(tx, deleteErr) {
@@ -239,29 +267,24 @@ func (s *Spaces) Delete(ctx context.Context, id string, revision int64) error {
 	})
 }
 
-func (s *Spaces) mutate(ctx context.Context, id string, revision int64, change func(*gorm.DB, Space) (bool, error)) (types.HostingSpace, error) {
+func (s *Spaces) mutate(ctx context.Context, id string, revision int64, change func(*gorm.DB, Capacity, Space) (bool, error)) (types.HostingSpace, error) {
 	var result types.HostingSpace
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		capacity, capacityErr := lockCapacity(tx)
+		if capacityErr != nil {
+			return capacityErr
+		}
 		record, err := lockSpace(tx, id, revision)
 		if err != nil {
 			return err
 		}
-		changed, err := change(tx, record)
+		changed, err := change(tx, capacity, record)
 		if err != nil {
 			return err
 		}
 		if changed {
-			if revision == math.MaxInt64 {
-				return common.Classify(common.ErrConflict, errors.New("hosting space revision limit reached"))
-			}
-			updated := tx.Model(&Space{}).Where("id = ? AND revision = ?", id, revision).Updates(map[string]any{
-				"revision": revision + 1, "updated_at": time.Now().UTC(),
-			})
-			if updated.Error != nil {
-				return fmt.Errorf("advance hosting space revision: %w", updated.Error)
-			}
-			if updated.RowsAffected != 1 {
-				return errSpaceRevision
+			if advanceErr := advanceSpaceRevision(tx, id, revision); advanceErr != nil {
+				return advanceErr
 			}
 		}
 		current, err := loadSpace(tx, id)
@@ -272,6 +295,22 @@ func (s *Spaces) mutate(ctx context.Context, id string, revision int64, change f
 		return nil
 	})
 	return result, err
+}
+
+func advanceSpaceRevision(tx *gorm.DB, id string, revision int64) error {
+	if revision == math.MaxInt64 {
+		return common.Classify(common.ErrConflict, errors.New("hosting space revision limit reached"))
+	}
+	updated := tx.Model(&Space{}).Where("id = ? AND revision = ?", id, revision).Updates(map[string]any{
+		"revision": revision + 1, "updated_at": time.Now().UTC(),
+	})
+	if updated.Error != nil {
+		return fmt.Errorf("advance hosting space revision: %w", updated.Error)
+	}
+	if updated.RowsAffected != 1 {
+		return errSpaceRevision
+	}
+	return nil
 }
 
 func lockSpace(tx *gorm.DB, id string, revision int64) (Space, error) {

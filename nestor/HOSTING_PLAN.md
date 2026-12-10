@@ -53,9 +53,9 @@ La deuxième tranche ajoute les espaces persistants à l'API et à la CLI, dans 
 
 Chaque espace possède un identifiant stable, un nom unique sur l'hôte, une description, un usage (`development`, `test`, `production`), des budgets demandés et une révision. La destination est la base de l'agent sélectionné : les espaces de deux hôtes ne sont pas mélangés dans la base du manager. La migration 131 ajoute les tables d'espaces et de rattachements, avec un retour arrière qui préserve les projets existants.
 
-Les champs `cpuBudget`, `memoryBudgetMiB` et `storageBudgetMiB` sont des intentions enregistrées. Zéro signifie « non renseigné » ; `budgetsEnforced` reste `false`. Le contrôle des capacités, la réservation et l'application de ces budgets appartiennent à H01/H03.
+Les champs `cpuBudget`, `memoryBudgetMiB` et `storageBudgetMiB` sont des intentions enregistrées. Zéro signifie « non renseigné » ; `budgetsEnforced` reste `false`. La réservation CPU/RAM est une opération distincte décrite dans H03 ci-dessous ; la création seule d'un espace ne réserve rien. L'application des plafonds et les quotas disque restent à faire.
 
-Un projet existant appartient à zéro ou un espace sur son hôte. Le rattachement ne déplace ni fichier, ni volume, ni conteneur. Détacher conserve le projet. Supprimer un projet par le parcours existant supprime uniquement son rattachement en cascade. L'archivage et la suppression d'un espace exigent qu'il soit vide ; restaurer un espace archivé restaure ses métadonnées.
+Un projet existant appartient à zéro ou un espace sur son hôte. Le rattachement ne déplace ni fichier, ni volume, ni conteneur. Détacher conserve le projet. Supprimer un projet par le parcours existant supprime uniquement son rattachement en cascade. L'archivage et la suppression d'un espace exigent qu'il soit vide et libèrent sa réservation éventuelle dans la même transaction ; restaurer un espace archivé restaure ses métadonnées sans réserver à nouveau. Un espace réservé refuse les rattachements tant que l'application des plafonds n'est pas raccordée.
 
 Toutes les modifications exigent la révision courante, y compris les rattachements. Une révision dépassée produit un conflit `409` ; une répétition sans changement, avec la révision courante, conserve la révision et la date de modification. La révision protège les mutations de l'API des espaces ; le nettoyage automatique d'un rattachement après suppression d'un projet ne l'incrémente pas. Les contraintes de base empêchent les doubles rattachements et la suppression d'un espace encore référencé.
 
@@ -90,6 +90,41 @@ La route `GET /api/agents/{id}/system/hosting/capabilities` lit les informations
 Les raisons structurées expliquent les informations manquantes et les étapes non réalisées. En mode rootless, les prérequis de contrôle des ressources dépendent notamment des cgroups et de la délégation des contrôleurs ; voir la [documentation Docker](https://docs.docker.com/engine/security/rootless/tips/#limiting-resources). Ce diagnostic ne crée aucun conteneur, ne réserve aucune ressource et ne modifie aucun espace.
 
 La qualification API/CLI et ses limites sont consignées dans la PR. Des réponses moteur simulées permettent de vérifier les cas incomplets et contradictoires, mais ne valident pas un moteur réel, Windows/WSL2, une limite sous charge ou un quota. Ces vérifications restent requises avant de valider les critères correspondants du MVP.
+
+## H03 — Réserver CPU et RAM dans un registre durable
+
+La première tranche H03 ajoute une politique de capacité par destination et un registre de réservations pour les espaces **actifs et vides**. Elle ne modifie aucun conteneur. Les montants demandés, les montants réservés et l'application réelle des plafonds restent séparés : `budgetsEnforced=false`.
+
+La politique définit une enveloppe CPU/RAM, une réserve positive pour l'hôte et une réserve explicite pour les conteneurs existants. La capacité restante est l'enveloppe moins ces deux réserves et les réservations des espaces. Elle ne représente pas une mesure de CPU ou de mémoire libres. Les constructions, sauvegardes et processus hors conteneurs doivent être couverts par la réserve hôte.
+
+Avant de configurer la politique ou de réserver, Nestor lit le moteur sélectionné et ses conteneurs. Il exige des totaux Linux positifs, le support annoncé des limites CPU/mémoire et une identité moteur. L'enveloppe ne peut pas dépasser les totaux observés. L'inventaire est borné à 256 conteneurs, arrêtés compris ; chacun doit annoncer des limites positives `NanoCPUs` et mémoire. Une limite absente, illimitée ou seulement exprimée en quota/période CPU reste non prise en charge dans cette première tranche : l'opération est refusée. La réserve extérieure doit couvrir la somme de ces limites. Les valeurs d'usage instantané ne remplacent pas ces plafonds.
+
+Le relevé possède une date de début, un délai borné et une durée de validité maximale de 30 secondes, attente du verrou comprise. L'identité du moteur et la liste des conteneurs sont relues pour détecter les changements pendant l'observation. Il s'agit toujours d'un relevé à un instant donné : une modification Docker extérieure peut intervenir ensuite. `admissionReady` sur la politique signifie que ce relevé permet une réservation dans le registre ; il ne valide pas les plafonds sous charge. Le diagnostic H01 ne consulte pas cette politique et conserve son propre `admissionReady=false`.
+
+Exemple pour un moteur annonçant au moins 8 CPU et 16 GiB de RAM, dont les conteneurs existants tiennent dans 1 CPU et 1 GiB :
+
+```bash
+arcane --agent 0 projects hosting-capacity get --json
+arcane --agent 0 projects hosting-capacity configure --revision 1 \
+  --cpu-capacity 8 --memory-capacity-mib 16384 \
+  --host-cpu-reserve 2 --host-memory-reserve-mib 2048 \
+  --external-cpu-reserve 1 --external-memory-reserve-mib 1024 --json
+arcane --agent 0 projects spaces reservation <space-id> --json
+arcane --agent 0 projects spaces reserve <space-id> \
+  --revision <space-revision> --policy-revision <policy-revision> \
+  --cpu 2 --memory-mib 2048 --json
+arcane --agent 0 projects spaces release <space-id> --revision <space-revision> --json
+```
+
+Utiliser les révisions réellement retournées. La politique initiale n'est pas configurée et porte la révision 1. Une réserve extérieure de zéro doit être fournie explicitement et ne convient que si l'observation ne trouve aucun conteneur à comptabiliser. Les routes sont `GET/PUT /api/agents/{id}/projects/hosting/capacity` et `GET/PUT/DELETE /api/agents/{id}/projects/hosting/spaces/{spaceId}/reservation`. La politique exige `environment-settings:read/update` ; les réservations exigent `projects:read/update`, à portée environnement ou globale.
+
+La migration 132 ajoute le singleton de politique et les réservations en SQLite/PostgreSQL. Chaque mutation prend le verrou de la politique avant celui de l'espace. Les CPU sont comptés en entiers de milliardième de CPU, la mémoire en octets ; les conversions de capacité arrondissent vers le bas et celles des demandes/réserves vers le haut. Les deux révisions sont contrôlées dans la transaction. La révision de politique change seulement avec sa configuration, afin que deux espaces puissent réserver simultanément avec la même politique si leurs montants cumulés tiennent.
+
+Réserver ou redimensionner met à jour le budget demandé CPU/RAM et la réservation ensemble. La modification ordinaire des budgets CPU/RAM d'un espace réservé est refusée ; utiliser `reserve` pour le redimensionner. Les métadonnées et le budget de stockage indicatif restent modifiables. Une répétition sans effet avec les révisions courantes conserve les révisions et dates. La réduction d'une politique sous les réservations existantes et son rattachement à un autre moteur alors que des réservations existent sont refusés.
+
+Une réservation persiste après redémarrage. La libération fonctionne même si le moteur ne répond plus, rend la capacité une seule fois et conserve le budget demandé. La lecture de la politique reste disponible hors ligne, avec une observation indisponible et `admissionReady=false`. Le retour de migration vers 131 retire le registre et la politique, préserve les espaces/projets et leurs budgets demandés ; une remontée exige une nouvelle configuration et de nouvelles réservations.
+
+**Suite H03 :** raccorder l'application des plafonds aux projets, répliques et opérations temporaires, puis vérifier leur état effectif et la reprise après échec. La qualification physique du moteur, les charges sous CPU/RAM et le fournisseur de quotas disque restent ouverts. Les preuves exécutées de cette tranche sont consignées dans la PR.
 
 ## Décisions de conception
 
@@ -138,7 +173,7 @@ Les statuts concernent la fonction complète décrite, pas la seule présence de
 | --- | -------- | --------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------ |
 | H01 | P0       | Contrats Hosting, validation et diagnostic des capacités de l'hôte    | Services Docker et permissions existants | Implémenté : préparation et diagnostic API/CLI ; qualification sur hôte réel à faire |
 | H02 | P0       | Création, modification, archivage et rattachement des espaces/projets | H01                                      | Implémenté : API/CLI et budgets indicatifs ; qualification dans la PR                |
-| H03 | P0       | Admission des budgets et application des plafonds CPU/RAM/stockage    | H01, H02                                 | À faire ; limites par conteneur déjà présentes                                       |
+| H03 | P0       | Admission des budgets et application des plafonds CPU/RAM/stockage    | H01, H02                                 | Commencé : registre CPU/RAM pour espaces vides ; application et quotas à faire       |
 | H04 | P0       | Réseaux, volumes, secrets et permissions propres à chaque espace      | H02                                      | À faire                                                                              |
 | H05 | P0       | Déploiement d'une application dans un espace via le moteur existant   | H03, H04                                 | Commencé : génération du Compose ; moteur existant réutilisé                         |
 | H06 | P0       | Parcours Hosting dans l'interface et intégration à l'accueil          | H01–H05                                  | À faire ; gestion des applications déjà présente                                     |

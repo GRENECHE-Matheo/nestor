@@ -52,8 +52,8 @@ func (s *SystemService) GetHostingCapabilities(ctx context.Context) (types.Hosti
 
 	reasons := []types.HostingCapabilityReason{
 		{ //exhaustruct:enforce
-			Code: "admission_unavailable", Resource: "admission",
-			Message: "Resource admission is not implemented; reported totals are not allocatable capacity.",
+			Code: "admission_policy_unchecked", Resource: "admission",
+			Message: "Resource admission uses a separate hosting capacity policy; this diagnostic does not evaluate it.",
 		},
 		{ //exhaustruct:enforce
 			Code: "limits_unverified", Resource: "limits",

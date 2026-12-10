@@ -282,12 +282,20 @@ func ProjectHostingPreview(envID string) string {
 	return pathf("/api/agents/%s/projects/hosting/preview", envID)
 }
 
+func ProjectHostingCapacity(envID string) string {
+	return pathf("/api/agents/%s/projects/hosting/capacity", envID)
+}
+
 func ProjectHostingSpaces(envID string) string {
 	return pathf("/api/agents/%s/projects/hosting/spaces", envID)
 }
 
 func ProjectHostingSpace(envID, spaceID string) string {
 	return pathf("/api/agents/%s/projects/hosting/spaces/%s", envID, spaceID)
+}
+
+func ProjectHostingSpaceReservation(envID, spaceID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/reservation", envID, spaceID)
 }
 
 func ProjectHostingSpaceProjects(envID, spaceID string) string {

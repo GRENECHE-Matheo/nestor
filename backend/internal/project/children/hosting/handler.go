@@ -15,6 +15,21 @@ type (
 		spaces *Spaces
 	}
 
+	CapacityInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+	}
+
+	ConfigureCapacityInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		Body          types.ConfigureHostingCapacity
+	}
+
+	ReserveSpaceInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		SpaceID       string `path:"spaceId" doc:"Hosting space ID"`
+		Body          types.ReserveHostingSpace
+	}
+
 	ListSpacesInput struct {
 		EnvironmentID string `path:"id" doc:"Environment ID"`
 		Archived      string `query:"archived" default:"false" enum:"false,true,all" doc:"Whether to list active, archived or all spaces"`
@@ -61,6 +76,61 @@ type (
 
 func NewHandler(spaces *Spaces) *Handler {
 	return &Handler{spaces: spaces}
+}
+
+func (h *Handler) GetCapacity(ctx context.Context, input *CapacityInput) (*handlerutil.Out[types.HostingCapacity], error) {
+	if err := middleware.RequirePermissions(ctx, input.EnvironmentID, []string{authz.PermEnvironmentSettingsRead}); err != nil {
+		return nil, err
+	}
+	capacity, err := h.spaces.GetCapacity(ctx)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.HostingCapacity]{Body: types.ApiResponse[types.HostingCapacity]{Success: true, Data: capacity}}, nil
+}
+
+func (h *Handler) ConfigureCapacity(ctx context.Context, input *ConfigureCapacityInput) (*handlerutil.Out[types.HostingCapacity], error) {
+	if err := middleware.RequirePermissions(ctx, input.EnvironmentID, []string{authz.PermEnvironmentSettingsUpdate}); err != nil {
+		return nil, err
+	}
+	capacity, err := h.spaces.ConfigureCapacity(ctx, input.Body)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.HostingCapacity]{Body: types.ApiResponse[types.HostingCapacity]{Success: true, Data: capacity}}, nil
+}
+
+func (h *Handler) GetReservation(ctx context.Context, input *SpaceInput) (*handlerutil.Out[types.HostingSpaceReservation], error) {
+	if err := middleware.RequirePermissions(ctx, input.EnvironmentID, []string{authz.PermProjectsRead}); err != nil {
+		return nil, err
+	}
+	reservation, err := h.spaces.GetReservation(ctx, input.SpaceID)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.HostingSpaceReservation]{Body: types.ApiResponse[types.HostingSpaceReservation]{Success: true, Data: reservation}}, nil
+}
+
+func (h *Handler) Reserve(ctx context.Context, input *ReserveSpaceInput) (*handlerutil.Out[types.HostingSpaceReservation], error) {
+	if err := middleware.RequirePermissions(ctx, input.EnvironmentID, []string{authz.PermProjectsUpdate}); err != nil {
+		return nil, err
+	}
+	reservation, err := h.spaces.Reserve(ctx, input.SpaceID, input.Body)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.HostingSpaceReservation]{Body: types.ApiResponse[types.HostingSpaceReservation]{Success: true, Data: reservation}}, nil
+}
+
+func (h *Handler) Release(ctx context.Context, input *SpaceRevisionInput) (*handlerutil.Out[types.HostingSpaceReservation], error) {
+	if err := middleware.RequirePermissions(ctx, input.EnvironmentID, []string{authz.PermProjectsUpdate}); err != nil {
+		return nil, err
+	}
+	reservation, err := h.spaces.Release(ctx, input.SpaceID, input.Body.Revision)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.HostingSpaceReservation]{Body: types.ApiResponse[types.HostingSpaceReservation]{Success: true, Data: reservation}}, nil
 }
 
 func (h *Handler) List(ctx context.Context, input *ListSpacesInput) (*handlerutil.Page[types.HostingSpace], error) {

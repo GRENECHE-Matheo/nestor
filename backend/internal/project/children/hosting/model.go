@@ -27,6 +27,30 @@ type (
 		ProjectID  string    `gorm:"column:project_id;primaryKey"`
 		SpaceID    string    `gorm:"column:space_id"`
 	}
+
+	Capacity struct {
+		database.BaseModel
+		EngineFingerprint          string `gorm:"column:engine_fingerprint"`
+		Revision                   int64  `gorm:"column:revision"`
+		CPUCapacityNano            int64  `gorm:"column:cpu_capacity_nano"`
+		MemoryCapacityBytes        int64  `gorm:"column:memory_capacity_bytes"`
+		HostCPUReserveNano         int64  `gorm:"column:host_cpu_reserve_nano"`
+		HostMemoryReserveBytes     int64  `gorm:"column:host_memory_reserve_bytes"`
+		ExternalCPUReserveNano     int64  `gorm:"column:external_cpu_reserve_nano"`
+		ExternalMemoryReserveBytes int64  `gorm:"column:external_memory_reserve_bytes"`
+		ReservedCPUNano            int64  `gorm:"column:reserved_cpu_nano"`
+		ReservedMemoryBytes        int64  `gorm:"column:reserved_memory_bytes"`
+		Configured                 bool   `gorm:"column:configured"`
+	}
+
+	Reservation struct {
+		database.BaseModel
+		SpaceID           string `gorm:"column:space_id;uniqueIndex"`
+		EngineFingerprint string `gorm:"column:engine_fingerprint"`
+		CPUNano           int64  `gorm:"column:cpu_nano"`
+		MemoryBytes       int64  `gorm:"column:memory_bytes"`
+		PolicyRevision    int64  `gorm:"column:policy_revision"`
+	}
 )
 
 func (Space) TableName() string {
@@ -35,6 +59,14 @@ func (Space) TableName() string {
 
 func (Membership) TableName() string {
 	return "hosting_space_projects"
+}
+
+func (Capacity) TableName() string {
+	return "hosting_capacity"
+}
+
+func (Reservation) TableName() string {
+	return "hosting_reservations"
 }
 
 func (s Space) DTO() types.HostingSpace {

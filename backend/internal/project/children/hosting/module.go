@@ -12,11 +12,65 @@ import (
 
 func RegisterRoutes(api huma.API, h *Handler) {
 	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "get-hosting-capacity",
+		Method:      http.MethodGet,
+		Path:        "/agents/{id}/projects/hosting/capacity",
+		Summary:     "Inspect the host capacity policy and current reservations",
+		Description: "Requires environment-wide environment-settings:read. Available capacity belongs to the configured ledger, not measured free resources. " +
+			"The policy remains readable when engine observation fails.",
+		Tags:     []string{"Hosting Spaces"},
+		Security: handlerutil.DefaultOperationSecurity(),
+	}, authz.PermEnvironmentSettingsRead, h.GetCapacity)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "configure-hosting-capacity",
+		Method:      http.MethodPut,
+		Path:        "/agents/{id}/projects/hosting/capacity",
+		Summary:     "Configure a CPU and memory envelope with host and external reserves",
+		Description: "Requires the current policy revision and environment-wide environment-settings:update. Reads the selected engine and existing container limits; " +
+			"refuses unknown capacity, insufficient reserves and reductions below active reservations. Does not apply runtime limits.",
+		Tags:     []string{"Hosting Spaces"},
+		Security: handlerutil.DefaultOperationSecurity(),
+	}, authz.PermEnvironmentSettingsUpdate, h.ConfigureCapacity)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "get-hosting-space-reservation",
+		Method:      http.MethodGet,
+		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/reservation",
+		Summary:     "Read a space reservation and its current revision",
+		Description: "Returns null when no budget is reserved. A reservation is durable bookkeeping, not a running workload or an applied limit.",
+		Tags:        []string{"Hosting Spaces"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsRead, h.GetReservation)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "reserve-hosting-space",
+		Method:      http.MethodPut,
+		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/reservation",
+		Summary:     "Reserve or resize CPU and memory for an active empty space",
+		Description: "Requires current space and policy revisions. Updates requested budgets and the reservation atomically after checking the selected engine. " +
+			"Concurrent reservations share a database lock on the host policy. No runtime resource is changed.",
+		Tags:     []string{"Hosting Spaces"},
+		Security: handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsUpdate, h.Reserve)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "release-hosting-space-reservation",
+		Method:      http.MethodDelete,
+		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/reservation",
+		Summary:     "Release a space reservation",
+		Description: "Requires the current space revision. Releases ledger capacity once, including while the engine is unavailable. " +
+			"Repeating with the current revision when no reservation exists has no effect.",
+		Tags:     []string{"Hosting Spaces"},
+		Security: handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsUpdate, h.Release)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "list-hosting-spaces",
 		Method:      http.MethodGet,
 		Path:        "/agents/{id}/projects/hosting/spaces",
 		Summary:     "List hosting spaces on this host",
-		Description: "Requires projects:list for the whole environment. Budgets are requested values, not reserved capacity.",
+		Description: "Requires projects:list for the whole environment. These budget fields are requested values; read each space reservation separately for admitted capacity.",
 		Tags:        []string{"Hosting Spaces"},
 		Security:    handlerutil.DefaultOperationSecurity(),
 	}, authz.PermProjectsList, h.List)
@@ -46,9 +100,10 @@ func RegisterRoutes(api huma.API, h *Handler) {
 		Method:      http.MethodPatch,
 		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}",
 		Summary:     "Update hosting space metadata and requested budgets",
-		Description: "Requires the current revision. Requested budgets are indicative and do not change running applications.",
-		Tags:        []string{"Hosting Spaces"},
-		Security:    handlerutil.DefaultOperationSecurity(),
+		Description: "Requires the current revision. CPU and memory budget changes on a reserved space must use the reservation endpoint; " +
+			"metadata and indicative storage remain editable. Does not change running applications.",
+		Tags:     []string{"Hosting Spaces"},
+		Security: handlerutil.DefaultOperationSecurity(),
 	}, authz.PermProjectsUpdate, h.Update)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
@@ -65,9 +120,10 @@ func RegisterRoutes(api huma.API, h *Handler) {
 		Method:      http.MethodPut,
 		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/projects/{projectId}",
 		Summary:     "Attach an existing project to a hosting space",
-		Description: "Requires the current revision and environment-wide projects:update. Changes only the association; a project can belong to at most one space.",
-		Tags:        []string{"Hosting Spaces"},
-		Security:    handlerutil.DefaultOperationSecurity(),
+		Description: "Requires the current revision and environment-wide projects:update. Refuses reserved spaces until runtime limits are integrated. " +
+			"Changes only the association; a project can belong to at most one space.",
+		Tags:     []string{"Hosting Spaces"},
+		Security: handlerutil.DefaultOperationSecurity(),
 	}, authz.PermProjectsUpdate, h.Attach)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
@@ -85,7 +141,7 @@ func RegisterRoutes(api huma.API, h *Handler) {
 		Method:      http.MethodPost,
 		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/archive",
 		Summary:     "Archive an empty hosting space",
-		Description: "Requires the current revision. Refuses a space with projects; no application is stopped or removed.",
+		Description: "Requires the current revision. Refuses a space with projects and atomically releases any ledger reservation; no application is stopped or removed.",
 		Tags:        []string{"Hosting Spaces"},
 		Security:    handlerutil.DefaultOperationSecurity(),
 	}, authz.PermProjectsArchive, h.Archive)
@@ -95,7 +151,7 @@ func RegisterRoutes(api huma.API, h *Handler) {
 		Method:      http.MethodPost,
 		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/unarchive",
 		Summary:     "Restore an archived hosting space",
-		Description: "Requires the current revision. Restores the space metadata without deploying applications.",
+		Description: "Requires the current revision. Restores the space metadata without reserving resources or deploying applications.",
 		Tags:        []string{"Hosting Spaces"},
 		Security:    handlerutil.DefaultOperationSecurity(),
 	}, authz.PermProjectsArchive, h.Unarchive)
@@ -105,7 +161,7 @@ func RegisterRoutes(api huma.API, h *Handler) {
 		Method:      http.MethodDelete,
 		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}",
 		Summary:     "Delete an empty hosting space",
-		Description: "Requires the current revision. Refuses a space with projects and does not delete applications or volumes.",
+		Description: "Requires the current revision. Refuses a space with projects and atomically releases any ledger reservation. Does not delete applications or volumes.",
 		Tags:        []string{"Hosting Spaces"},
 		Security:    handlerutil.DefaultOperationSecurity(),
 	}, authz.PermProjectsDelete, h.Delete)
