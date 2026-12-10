@@ -1,50 +1,58 @@
-> [!NOTE]
-> The `main` branch is the v3 version of Arcane See the [`release/2.x.x`](https://github.com/getarcaneapp/arcane/tree/release/2.x.x) branch for the last 2.x release.
-
-> [!IMPORTANT]
-> Feature requests have moved to [Discussions](https://github.com/getarcaneapp/arcane/discussions/categories/feature-requests). Open new requests and upvote existing ones there; issues are only used for Bug reports now to help maintain priority on those issues.
-
 <div align="center">
 
-  <img src=".github/assets/img/arcane-full-trace-fill.svg" alt="Arcane Logo" width="500" />
-  <p>Modern Docker Management, Designed for Everyone.</p>
+<img src="backend/resources/images/icon-192x192.png" alt="Nestor" width="96" />
 
-<a title="Crowdin" target="_blank" href="https://crowdin.com/project/arcane-docker-management"><img src="https://badges.crowdin.net/arcane-docker-management/localized.svg"></a>
-<a href="https://pkg.go.dev/getarcane.dev/arcane/v3"><img src="https://pkg.go.dev/badge/getarcane.dev/arcane/v3.svg" alt="Go Reference"></a>
-<a href="https://github.com/getarcaneapp/arcane/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-BSD--3--Clause-blue.svg" alt="License"></a>
-<a href="https://snyk.io/test/github/getarcaneapp/arcane"><img src="https://snyk.io/test/github/getarcaneapp/arcane/badge.svg" alt="Known Vulnerabilities"></a>
-[![Greptile: The War on Bugs](https://www.greptile.com/badge.svg)](https://www.greptile.com/?utm_source=oss_badge&utm_medium=readme&utm_campaign=greptile_for_open_source)
+# Nestor
 
-<br />
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/arcane-dash-v3-dark.jpg" />
-  <source media="(prefers-color-scheme: light)" srcset=".github/assets/arcane-dash-v3-light.jpg" />
-  <img width="1685" alt="Arcane v3 dashboard" src=".github/assets/arcane-dash-v3-dark.jpg" />
-</picture>
-
-## Documentation
-
-For setup instructions, configuration details, and development guides, visit the **[official documentation site](https://getarcane.app)**.
-
-## Sponsors
-
-This project is supported by the following amazing people:
-
-<p align="center">
-  <a href="https://github.com/sponsors/kmendell">
-    <img src='https://github.com/kmendell/static/blob/main/sponsors.svg?raw=true' alt="Logos" />
-  </a>
-</p>
-
-## Security & Transparency
-
-View the Software Bill of Materials (SBOM) for Arcane at **[getarcane.app/sbom](https://getarcane.app/sbom)**.
-
-## Translating
-
-Help translate Arcane on Crowdin: https://crowdin.com/project/arcane-docker-management
-
-Thank you for checking out Arcane! Your feedback and contributions are always welcome.
+**Ton serveur maison, simplement.** · _Your home server, simply._
 
 </div>
+
+> [!NOTE]
+> Nestor est en développement : il n'y a pas encore de version à installer.
+> _Nestor is under development: there is no release to install yet._
+
+## Français
+
+Nestor gère ton serveur maison depuis une interface web simple, en français et dans 23 autres langues :
+conteneurs et piles Docker (Compose), images, volumes, réseaux, journaux et mises à jour.
+
+À venir : un accueil avec des tuiles et des icônes pour tous tes services, des statistiques en direct,
+des alertes, une appli pour PC et des mises à jour automatiques.
+
+## English
+
+Nestor manages your home server from a simple web interface: Docker containers and Compose stacks,
+images, volumes, networks, logs and updates. Coming next: a home page with service tiles and icons,
+live statistics, alerts, a desktop app and automatic updates.
+
+## Sécurité · Security
+
+- Garde Nestor sur ton réseau local, ou derrière un proxy inverse en HTTPS : il contrôle Docker.
+  _Keep Nestor on your local network, or behind an HTTPS reverse proxy: it controls Docker._
+- Donne-lui Docker au travers d'un proxy de socket filtrant plutôt que le socket brut.
+  _Give it Docker through a filtering socket proxy rather than the raw socket._
+- Une faille ? Signale-la en privé : onglet **Security** → **Report a vulnerability** (voir [SECURITY.md](SECURITY.md)).
+  _Found a vulnerability? Report it privately from the **Security** tab (see [SECURITY.md](SECURITY.md))._
+
+## Développement · Development
+
+Outils : Go 1.27, Node 26, pnpm 12, [just](https://github.com/casey/just), golangci-lint v2.
+
+```sh
+pnpm install
+just build single all
+```
+
+Nestor suit [Arcane](https://github.com/getarcaneapp/arcane) (remote `upstream`). Après chaque fusion :
+_Nestor tracks Arcane (`upstream` remote). After each merge:_
+
+```sh
+node nestor/rebrand.mjs   # renomme les textes visibles · renames user-visible text
+python nestor/logo.py     # redessine le logo et les icônes · redraws the logo and icons
+```
+
+## Licence · License
+
+BSD 3-Clause ([LICENSE](LICENSE)). Nestor est basé sur Arcane et n'est pas affilié au projet Arcane : voir [NOTICE.md](NOTICE.md).
+_Nestor is based on Arcane and is not affiliated with the Arcane project: see [NOTICE.md](NOTICE.md)._

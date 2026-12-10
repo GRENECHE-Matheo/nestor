@@ -5,3 +5,6 @@
 .husky/_/* text eol=lf
 Justfile text eol=lf
 *.sh text eol=lf
+
+# Nestor keeps its own README when merging upstream Arcane (needs: git config merge.ours.driver true)
+README.md merge=ours

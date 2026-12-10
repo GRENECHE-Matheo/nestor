@@ -8,8 +8,10 @@
 > [!IMPORTANT]
 > If you discover a security vulnerability, do not open a public GitHub issue. Public disclosure can expose users to risk before a fix is available.
 
-- Report vulnerabilities privately by emailing [info@getarcane.app](mailto:info@getarcane.app).
-- For regular bugs or feature requests, use the [GitHub issue tracker](https://github.com/getarcaneapp/arcane/issues).
+- Report Nestor vulnerabilities privately from this repository: **Security** tab → **Report a vulnerability**.
+- If the problem also exists in [Arcane](https://github.com/getarcaneapp/arcane), Nestor's upstream, follow [Arcane's security policy](https://github.com/getarcaneapp/arcane/blob/main/SECURITY.md) as well.
+
+The trust model below comes from Arcane and applies to Nestor unchanged.
 
 ## Trust model and scope
 
