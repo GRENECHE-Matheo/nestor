@@ -1,7 +1,7 @@
 {
-	"name": "Arcane",
-	"short_name": "Arcane",
-	"description": "Modern Docker container management platform",
+	"name": "Nestor",
+	"short_name": "Nestor",
+	"description": "Ton serveur maison, simplement",
 	"theme_color": "oklch(0.141 0.005 285.823)",
 	"background_color": "oklch(0.141 0.005 285.823)",
 	"display": "fullscreen",

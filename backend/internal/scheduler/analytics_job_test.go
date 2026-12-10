@@ -33,6 +33,8 @@ func setupAnalyticsStateServices(t *testing.T) (*database.DB, *settings.Settings
 	settingsService, err := newSettingsServiceForTest(t, ctx, wrappedDB)
 	require.NoError(t, err)
 	require.NoError(t, settingsService.UpdateSetting(ctx, "instanceId", "test-instance"))
+	// Nestor ships with analytics off; these tests exercise the heartbeat, so they opt in.
+	require.NoError(t, settingsService.SetBoolSetting(ctx, "analyticsEnabled", true))
 
 	return wrappedDB, settingsService, kv.NewKVService(wrappedDB)
 }
