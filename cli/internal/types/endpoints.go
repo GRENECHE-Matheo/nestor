@@ -278,6 +278,10 @@ func VolumeWorkspaceFileDownload(envID, volumeName string) string {
 
 func Projects(envID string) string { return pathf("/api/agents/%s/projects", envID) }
 
+func ProjectHostingPreview(envID string) string {
+	return pathf("/api/agents/%s/projects/hosting/preview", envID)
+}
+
 func Project(envID, projectID string) string {
 	return pathf("/api/agents/%s/projects/%s", envID, projectID)
 }

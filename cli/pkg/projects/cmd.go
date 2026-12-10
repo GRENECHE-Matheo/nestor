@@ -108,6 +108,7 @@ func Command() *cobra.Command {
 		newDestroyCmd(),
 		newTransferCmd(types.ProjectTransferModeCopy),
 		newTransferCmd(types.ProjectTransferModeMove),
+		newPrepareHostingCmd(),
 		newCreateCmd(),
 		newUpdateCmd(),
 		newExportCmd(),
