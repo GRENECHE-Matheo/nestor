@@ -33,6 +33,8 @@ var (
 		{Method: http.MethodGet, PathPattern: "/api/agents/{id}/containers/{containerId}", CommandName: "container.inspect"},
 		{Method: http.MethodGet, PathPattern: "/api/agents/{id}/containers/{containerId}/config", CommandName: "container.edit_config"},
 		{Method: http.MethodPut, PathPattern: "/api/agents/{id}/containers/{containerId}/config", CommandName: "container.edit"},
+		{Method: http.MethodGet, PathPattern: "/api/agents/{id}/containers/{containerId}/resources", CommandName: "container.resources"},
+		{Method: http.MethodPut, PathPattern: "/api/agents/{id}/containers/{containerId}/resources", CommandName: "container.update_resources"},
 		{Method: http.MethodPost, PathPattern: "/api/agents/{id}/containers/{containerId}", CommandName: "container.action"},
 		{Method: http.MethodPost, PathPattern: "/api/agents/{id}/containers/{containerId}/redeploy", CommandName: "container.redeploy"},
 		{Method: http.MethodDelete, PathPattern: "/api/agents/{id}/containers/{containerId}", CommandName: "container.delete"},

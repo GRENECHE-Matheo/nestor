@@ -9,7 +9,7 @@ dessus et que `main` casse. Les règles techniques détaillées, que les IA lise
 - Outils : Git, Docker, [Go](https://go.dev/dl/) (version indiquée dans `backend/go.mod`),
   [Vite+](https://viteplus.dev) pour l'interface, [just](https://just.systems) et
   [golangci-lint](https://golangci-lint.run/docs/welcome/install/) v2.
-- Dans le dépôt : `just deps install` installe le reste.
+- Dans le dépôt : `just deps install all` installe le reste.
 
 ## 2. Une tâche = une branche = une pull request
 
