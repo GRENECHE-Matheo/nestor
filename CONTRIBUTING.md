@@ -43,4 +43,6 @@ clés). Dans les exemples : `192.168.1.50`, `example.com`. Commitez avec votre a
 
 ## 5. Versions
 
-Les versions (`vX.Y.Z`) et leur publication sont faites par la personne qui gère Nestor.
+Toute personne qui a l'accès en écriture peut sortir une version : prévenez les autres avant, puis suivez la partie
+« Releases and updates » d'[AGENTS.md](AGENTS.md). Tout est fabriqué et signé par GitHub, l'appli de bureau se met
+ensuite à jour toute seule chez tout le monde.

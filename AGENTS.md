@@ -13,13 +13,14 @@ each with an AI assistant (Claude Code, ChatGPT/Codex). These rules come before 
 - Before starting, say what you are working on (an issue assigned to you, or a draft pull request) so two people do not
   change the same files at once. Rebase on `main` often and keep pull requests small.
 - Do not rewrite someone else's work in your pull request; if yours needs theirs, wait until it is merged.
-- Releases are made by the maintainer only (see "Releases and updates" below).
+- Anyone with write access may cut a release (see "Releases and updates" below); say so first, so two people do not
+  release at the same time.
 - Commit under your own name with your GitHub noreply address. Conventional commit titles in English; say which AI helped.
 
 ### Releases and updates
 
-Releases are cut by the maintainer, or by an assistant the maintainer asks to; everyone else only opens pull requests.
-Everything is built and signed on GitHub, so it works the same whoever makes the release:
+Anyone with write access may cut a release. Everything is built and signed on GitHub, so it works the same whoever
+makes it:
 
 1. In a pull request, set the new version in `.arcane.json`, `desktop/src-tauri/tauri.conf.json` and
    `desktop/src-tauri/Cargo.toml` (then `cargo check` updates `Cargo.lock`), and merge it.
