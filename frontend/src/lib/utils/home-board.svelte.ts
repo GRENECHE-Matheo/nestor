@@ -240,6 +240,17 @@ export type DetectedApp = {
 	container: { id: string; name: string; state: string; health?: ContainerHealth; image: string };
 };
 
+/** Name for a tile: the container's own name when one was chosen (two Minecraft stacks may both call their service "mc"). */
+function appName(containerName: string, service?: string, project?: string): string {
+	// Compose names containers "project-service-1" unless container_name chose one.
+	const composeDefault =
+		!!project &&
+		!!service &&
+		[`${project}-${service}-`, `${project}_${service}_`].some((prefix) => containerName.startsWith(prefix));
+	if (project && service && !composeDefault) return containerName;
+	return service && !GENERIC_SERVICE_NAMES.has(service) ? service : (project ?? containerName);
+}
+
 export function detectApps(
 	containers: ContainerSummary[],
 	host: string,
@@ -256,17 +267,17 @@ export function detectApps(
 		const url = label(labels, 'url', 'href') ?? traefikUrl(labels) ?? portUrl(container.ports ?? [], host);
 		// Nestor itself is already open.
 		if (url && safeOrigin(url) === ownOrigin) continue;
-		const fallbackName = service && !GENERIC_SERVICE_NAMES.has(service) ? service : (project ?? containerName);
 		const group = label(labels, 'group');
 		const labelIcon = label(labels, 'icon');
 		const ports = container.ports ?? [];
-		const game = GAME_IMAGES.test(container.image) || ports.some((port) => GAME_PORTS.has(port.privatePort));
+		// A web app forwarding a game port (a proxy, say) is not a game server.
+		const game = GAME_IMAGES.test(container.image) || (!url && ports.some((port) => GAME_PORTS.has(port.privatePort)));
 		let section: DetectedApp['section'];
 		if (group) section = { id: `label:${slugify(group)}`, name: group };
 		else if (game && !url) section = { id: GAMES_SECTION_ID, name: gamesGroupName };
 		apps.push({
 			id: `docker:${containerName}`,
-			name: label(labels, 'name') ?? prettyName(fallbackName),
+			name: label(labels, 'name') ?? prettyName(appName(containerName, service, project)),
 			url,
 			icon: labelIcon && /^https?:\/\//i.test(labelIcon) ? labelIcon : (container.iconDarkUrl ?? container.iconLightUrl),
 			iconCandidates: [labelIcon, ...imageNames(container.image), service, containerName, project].filter(
@@ -291,7 +302,10 @@ export function detectApps(
 			}
 		});
 	}
-	return apps;
+	// Same name twice: the container's name tells them apart.
+	const counts = new Map<string, number>();
+	for (const app of apps) counts.set(app.name, (counts.get(app.name) ?? 0) + 1);
+	return apps.map((app) => ((counts.get(app.name) ?? 0) > 1 ? { ...app, name: `${app.name} (${app.container.name})` } : app));
 }
 
 function safeOrigin(url: string): string | null {
