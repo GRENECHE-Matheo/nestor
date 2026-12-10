@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    webview::NewWindowResponse,
+    webview::{NewWindowResponse, PageLoadEvent},
     AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry,
 };
 use tauri_plugin_opener::OpenerExt;
@@ -233,11 +233,16 @@ fn est_page_locale(url: &Url) -> bool {
     url.scheme() == "tauri" || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost"))
 }
 
-/// Demandée depuis le menu quand rien n'est prêt : la page locale montre le téléchargement, puis Nestor s'installe et
-/// redémarre. Renvoie false quand Nestor est déjà à jour.
+/// Page locale `?maj=1` (menu, ou bouton « Mettre à jour » de la page Nestor) : la version prête s'installe tout de
+/// suite et Nestor se rouvre dessus ; sinon la page montre son téléchargement. Renvoie false quand Nestor est à jour.
 #[tauri::command]
 async fn mettre_a_jour(app: AppHandle, fenetre: WebviewWindow) -> bool {
     let actuelle = app.package_info().version.to_string();
+    if let Some(version) = maj::version_prete(&app) {
+        let _ = fenetre
+            .emit("maj", Progression { actuelle, version, recu: 0, total: None, installation: true });
+        return maj::maintenant(&app);
+    }
     maj::installer_devant_vous(&app, |version, recu, total, installation| {
         let _ = fenetre.emit("maj", Progression { actuelle: actuelle.clone(), version, recu, total, installation });
     })
@@ -286,6 +291,12 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
                 ouvrir_dans_le_navigateur(&app_nav, url.as_str());
             }
             false
+        })
+        // Chaque page de Nestor apprend si une nouvelle version de l'appli attend (bouton « Mettre à jour »).
+        .on_page_load(|f, chargement| {
+            if matches!(chargement.event(), PageLoadEvent::Finished) {
+                maj::signaler_page(f.app_handle());
+            }
         })
         // Liens « nouvel onglet » (tuiles des applis…) : navigateur par défaut.
         .on_new_window(move |url, _| {
@@ -384,6 +395,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Serveur::default())
+        .manage(maj::Disponible::default())
         .invoke_handler(tauri::generate_handler![serveur_enregistre, chercher, verifier, ouvrir, mettre_a_jour])
         .on_window_event(|f, e| {
             // Fermer Nestor installe la version prête : la prochaine ouverture est déjà à jour.

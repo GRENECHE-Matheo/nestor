@@ -8,17 +8,22 @@
 //!   lancement suivant. Les paquets .deb et .rpm demandent un mot de passe : le menu propose de les installer.
 //!
 //! Avec les mises à jour automatiques coupées, rien n'est téléchargé : le menu signale seulement la nouvelle version.
+//!
+//! Une nouvelle version connue est aussi signalée à la page Nestor ouverte dans la fenêtre : elle montre alors un bouton
+//! « Mettre à jour » qui ouvre la page locale `?maj=1`, laquelle installe et relance (voir `mettre_a_jour`).
 
-use std::{path::PathBuf, time::Duration};
+use std::{path::PathBuf, sync::Mutex, time::Duration};
 
-#[cfg(windows)]
 use semver::Version;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::UpdaterExt;
 
 use crate::{lire_reglages, MenuMiseAJour};
 
-#[cfg(windows)]
+/// La version plus récente connue, signalée à la page Nestor à chaque chargement.
+#[derive(Default)]
+pub struct Disponible(Mutex<Option<String>>);
+
 fn version_actuelle(app: &AppHandle) -> Version {
     app.package_info().version.clone()
 }
@@ -140,8 +145,29 @@ pub fn en_quittant(app: &AppHandle) {
     let _ = app;
 }
 
-/// Clic sur la mise à jour du menu : passe tout de suite à la version déjà prête. Renvoie false s'il n'y en a pas
-/// (la page locale la télécharge alors devant vous).
+/// AppImage déjà remplacée par une version plus récente : il suffit de redémarrer. Un repère dépassé (la nouvelle
+/// version tourne) est effacé.
+#[cfg(not(windows))]
+fn appimage_remplacee(app: &AppHandle) -> Option<String> {
+    let marque = dossier(app)?.join("installee");
+    let version = std::fs::read_to_string(&marque).ok()?;
+    if Version::parse(version.trim()).ok()? <= version_actuelle(app) {
+        oublier(app);
+        return None;
+    }
+    Some(version.trim().to_string())
+}
+
+/// La version prête à prendre la place de celle qui tourne, sans rien télécharger.
+pub fn version_prete(app: &AppHandle) -> Option<String> {
+    #[cfg(windows)]
+    return prete(app).map(|p| p.version.to_string());
+    #[cfg(not(windows))]
+    return appimage_remplacee(app);
+}
+
+/// Passe tout de suite à la version prête (menu, bouton de la page Nestor) : Nestor se ferme et se rouvre dessus.
+/// Renvoie false s'il n'y en a pas (la page locale la télécharge alors devant vous).
 pub fn maintenant(app: &AppHandle) -> bool {
     #[cfg(windows)]
     if let Some(p) = prete(app) {
@@ -150,17 +176,35 @@ pub fn maintenant(app: &AppHandle) -> bool {
             return true;
         }
     }
-    #[cfg(target_os = "linux")]
-    if dossier(app).is_some_and(|d| d.join("installee").exists()) {
+    #[cfg(not(windows))]
+    if appimage_remplacee(app).is_some() {
         app.restart();
     }
     false
 }
 
-fn annoncer(app: &AppHandle, texte: String) {
+/// Met à jour le menu et prévient la page Nestor ouverte qu'une nouvelle version existe.
+fn annoncer(app: &AppHandle, version: &str, texte: String) {
     if let Some(menu) = app.try_state::<MenuMiseAJour>() {
         let _ = menu.0.set_text(texte);
     }
+    if let Some(disponible) = app.try_state::<Disponible>() {
+        *disponible.0.lock().expect("verrou") = Some(version.to_string());
+    }
+    signaler_page(app);
+}
+
+/// Dit à la page Nestor (le serveur, pas la page locale) qu'une nouvelle version de l'appli existe, et quelle page
+/// ouvrir pour l'installer. Rien d'autre ne lui est donné : elle n'a accès à aucune commande de l'appli.
+pub fn signaler_page(app: &AppHandle) {
+    let Some(version) = app.try_state::<Disponible>().and_then(|d| d.0.lock().ok()?.clone()) else { return };
+    let Some(fenetre) = app.get_webview_window("main") else { return };
+    if fenetre.url().is_ok_and(|u| crate::est_page_locale(&u)) {
+        return;
+    }
+    let infos = serde_json::json!({ "majPrete": version, "installer": crate::page_locale("maj=1").as_str() });
+    let script = format!("window.nestorBureau = Object.assign(window.nestorBureau || {{}}, {infos});");
+    let _ = fenetre.eval(script + "window.dispatchEvent(new CustomEvent('nestor-bureau'));");
 }
 
 /// Une vérification : télécharge et prépare la version suivante, et met le menu à jour.
@@ -170,7 +214,7 @@ async fn preparer(app: &AppHandle) {
     let version = maj.version.clone();
     let appimage = cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_some();
     if !automatiques(app) || !(cfg!(windows) || appimage) {
-        annoncer(app, format!("Installer Nestor {version}"));
+        annoncer(app, &version, format!("Installer Nestor {version}"));
         return;
     }
     let Some(d) = dossier(app) else { return };
@@ -189,7 +233,7 @@ async fn preparer(app: &AppHandle) {
                 return;
             }
         }
-        annoncer(app, format!("Redémarrer pour installer Nestor {version}"));
+        annoncer(app, &version, format!("Redémarrer pour installer Nestor {version}"));
     } else {
         let marque = d.join("installee");
         if std::fs::read_to_string(&marque).ok().as_deref() != Some(version.as_str()) {
@@ -200,7 +244,7 @@ async fn preparer(app: &AppHandle) {
             }
             let _ = ecrire(&marque, version.as_bytes());
         }
-        annoncer(app, format!("Redémarrer sur Nestor {version}"));
+        annoncer(app, &version, format!("Redémarrer sur Nestor {version}"));
     }
 }
 
