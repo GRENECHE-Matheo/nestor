@@ -11,6 +11,7 @@
 	import { BugIcon, CopyIcon, ExternalLinkIcon, LightbulbIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { versionStore } from '#lib/stores/version.store.svelte.js';
+	import { copyText } from '#lib/utils/clipboard.js';
 	import { issueUrl, reportText, technicalInfo, type ProblemReport, type ReportKind } from '#lib/utils/report-problem.js';
 
 	let { open = $bindable(false) }: { open?: boolean } = $props();
@@ -54,7 +55,7 @@
 
 	async function copy() {
 		try {
-			await navigator.clipboard.writeText(reportText(report));
+			await copyText(reportText(report));
 			toast.success(m.report_copied());
 		} catch {
 			toast.error(m.report_copy_failed());

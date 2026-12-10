@@ -4,7 +4,7 @@
 	import LocalePicker from '#lib/components/locale-picker.svelte';
 	import ThemeModeSelector from '#lib/components/theme-mode/theme-mode-selector.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { ArrowDownIcon, BugIcon, HistoryIcon, LogoutIcon, LanguageIcon } from '#lib/icons/index.js';
+	import { ArrowDownIcon, FeedbackIcon, HistoryIcon, LogoutIcon, LanguageIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import settingsStore from '#lib/stores/config-store.svelte.js';
 	import { releaseNotesView } from '#lib/stores/release-notes.store.svelte.js';
@@ -105,7 +105,7 @@
 				<HistoryIcon class="size-4" />{m.release_notes_title()}
 			</Button>
 			<Button variant="outline" class="w-full" onclick={() => (reportOpen = true)}>
-				<BugIcon class="size-4" />{m.common_report_problem()}
+				<FeedbackIcon class="size-4" />{m.feedback_button()}
 			</Button>
 		</div>
 	{/if}

@@ -14,6 +14,7 @@
 	import { mfaStatusQuery, passkeyCapabilitiesQuery, passkeysQuery } from '#lib/query/auth.js';
 	import { passkeyService } from '#lib/services/passkey-service.js';
 	import type { MFAStatus, Passkey, PasskeyCapabilities, StepUpGrant } from '#lib/types/auth.js';
+	import { copyText } from '#lib/utils/clipboard.js';
 	import { formatDate, parseInstant } from '#lib/utils/formatting.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
@@ -277,7 +278,7 @@
 	}
 
 	async function copyRecoveryCodes() {
-		const copyResult = await tryCatch(Promise.resolve().then(() => navigator.clipboard.writeText(recoveryCodes.join('\n'))));
+		const copyResult = await tryCatch(Promise.resolve().then(() => copyText(recoveryCodes.join('\n'))));
 		if (copyResult.error !== null) {
 			toast.error(m.common_copy_failed());
 			return;
