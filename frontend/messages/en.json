@@ -5124,6 +5124,8 @@
   "home_notes_placeholder": "Write anything here: it is saved on its own.",
   "auth_remember_me": "Stay signed in",
   "auth_remember_me_hint": "Untick on a shared computer: you will be signed out when the browser closes.",
+  "desktop_update_button": "Update",
+  "desktop_update_hint": "Nestor {version} is ready: one click and the app restarts on it in a few seconds.",
   "feedback_button": "Send feedback",
   "common_report_problem": "Report a problem",
   "report_title": "Report a problem or suggest an idea",

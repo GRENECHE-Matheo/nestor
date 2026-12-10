@@ -5124,6 +5124,8 @@
   "home_notes_placeholder": "Écrivez ce que vous voulez ici : c’est enregistré tout seul.",
   "auth_remember_me": "Rester connecté",
   "auth_remember_me_hint": "Décochez sur un ordinateur partagé : vous serez déconnecté en fermant le navigateur.",
+  "desktop_update_button": "Mettre à jour",
+  "desktop_update_hint": "Nestor {version} est prêt : un clic, et l'appli redémarre dessus en quelques secondes.",
   "feedback_button": "Envoyer des commentaires",
   "common_report_problem": "Signaler un problème",
   "report_title": "Signaler un problème ou proposer une idée",

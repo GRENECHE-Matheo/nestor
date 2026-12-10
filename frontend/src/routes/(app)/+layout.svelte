@@ -6,6 +6,7 @@
 
 	import ActivityCenter from '#lib/components/activity/activity-center.svelte';
 	import BackdropImage from '#lib/components/backdrop/backdrop-image.svelte';
+	import DesktopUpdateButton from '#lib/components/desktop-update-button.svelte';
 	import FeedbackButton from '#lib/components/feedback-button.svelte';
 	import MobileNav from '#lib/components/mobile-nav/mobile-nav.svelte';
 	import OperationWatchDialog from '#lib/components/operation-watch-dialog.svelte';
@@ -160,8 +161,9 @@
 					{@render page()}
 				</section>
 			</main>
-			<!-- A slim bar under every page; feedback sits at its right end. -->
-			<footer class="relative flex h-10 shrink-0 items-center justify-end px-3">
+			<!-- A slim bar under every page: the desktop app's update button when one is ready, then feedback. -->
+			<footer class="relative flex h-10 shrink-0 items-center justify-end gap-2 px-3">
+				<DesktopUpdateButton />
 				<FeedbackButton />
 			</footer>
 		</div>
