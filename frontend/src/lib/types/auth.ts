@@ -17,6 +17,12 @@ export type AuthenticationStatus = 'authenticated' | 'mfa_required';
 
 export type SetupStatus = {
 	required: boolean;
+	/** The visitor is away from the local network (or behind a proxy): the setup code from the server logs is needed. */
+	codeRequired: boolean;
+};
+
+export type AuthSetup = AuthLogin & {
+	setupCode?: string;
 };
 
 export type PasskeyLoginAvailability = {

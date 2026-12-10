@@ -23,6 +23,7 @@ export const load: PageLoad = async ({ parent }) => {
 	}
 
 	return {
-		versionInformation: data.versionInformation
+		versionInformation: data.versionInformation,
+		codeRequired: setupStatus.codeRequired
 	};
 };

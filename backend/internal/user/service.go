@@ -57,9 +57,11 @@ type (
 		revokeSessionsExcept func(context.Context, *gorm.DB, string, string) error
 		settingsService      *settings.SettingsService
 		userCache            *cache.Cache[string, User]
-		cacheGen             atomic.Uint64
-		cacheFillMu          sync.Mutex
-		firstAdminMu         sync.Mutex
+		// setupCode lets the first administrator be created from outside the local network; it changes at each start.
+		setupCode    string
+		cacheGen     atomic.Uint64
+		cacheFillMu  sync.Mutex
+		firstAdminMu sync.Mutex
 	}
 
 	UserServiceParams struct {
@@ -126,6 +128,7 @@ func NewUserService(p UserServiceParams) *UserService {
 		argon2Slots:          make(chan struct{}, 4),
 		revokeSessionsExcept: p.RevokeSessionsExcept,
 		settingsService:      p.SettingsService,
+		setupCode:            newSetupCode(),
 		userCache: &cache.Cache[string, User]{
 			Capacity:        1024,
 			TTL:             5 * time.Minute,
@@ -690,7 +693,8 @@ func (s *UserService) CreateDefaultAdmin(ctx context.Context, opts DefaultAdminO
 			// Nestor: without a configured password, the first visitor on the local
 			// network creates the administrator from the setup screen instead.
 			if opts.Password == "" {
-				slog.InfoContext(ctx, "No account yet: open Nestor from the local network to create the first administrator")
+				slog.WarnContext(ctx, "No account yet: open Nestor to create the first administrator; away from the local network, the setup screen asks for this code",
+					"setupCode", s.setupCode)
 				return nil
 			}
 			if err := opts.PasswordPolicy.Validate(opts.Password); err != nil {
@@ -739,6 +743,15 @@ func (s *UserService) CreateDefaultAdmin(ctx context.Context, opts DefaultAdminO
 		return nil
 	}
 	return s.grantDefaultAdminRole(ctx, adminUserID)
+}
+
+// SetupCodeMatches reports whether code is this run's setup code; case, spaces and dashes do not matter.
+func (s *UserService) SetupCodeMatches(code string) bool {
+	normalize := func(value string) string {
+		return strings.ToUpper(strings.NewReplacer("-", "", " ", "").Replace(strings.TrimSpace(value)))
+	}
+	given := normalize(code)
+	return given != "" && subtle.ConstantTimeCompare([]byte(given), []byte(normalize(s.setupCode))) == 1
 }
 
 // NeedsFirstAdmin reports whether no account exists yet.

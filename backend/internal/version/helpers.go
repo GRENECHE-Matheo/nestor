@@ -34,8 +34,9 @@ type (
 )
 
 const (
-	repoURL              = "https://github.com/getarcaneapp/arcane"
-	commitCompareURLBase = "https://api.github.com/repos/getarcaneapp/arcane/compare/"
+	// Nestor's releases and commits; the server checks them for updates.
+	repoURL              = "https://github.com/GRENECHE-Matheo/nestor"
+	commitCompareURLBase = "https://api.github.com/repos/GRENECHE-Matheo/nestor/compare/"
 )
 
 var (

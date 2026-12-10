@@ -58,7 +58,19 @@ type (
 
 	SetupInput struct {
 		UserAgent string `header:"User-Agent"`
-		Body      types.AuthSetup
+		Forwarding
+		Body types.AuthSetup
+	}
+
+	SetupStatusInput struct {
+		Forwarding
+	}
+
+	// Forwarding holds the headers a proxy adds; behind one, the visitor's address cannot be trusted as local.
+	Forwarding struct {
+		ForwardedFor string `header:"X-Forwarded-For"`
+		Forwarded    string `header:"Forwarded"`
+		RealIP       string `header:"X-Real-Ip"`
 	}
 
 	LogoutInput struct {
@@ -214,22 +226,25 @@ func (h *AuthHandler) Login(ctx context.Context, input *LoginInput) (*LoginOutpu
 	}, nil
 }
 
-func (h *AuthHandler) GetSetupStatus(ctx context.Context, _ *struct{}) (*handlerutil.Out[types.SetupStatus], error) {
+func (h *AuthHandler) GetSetupStatus(ctx context.Context, input *SetupStatusInput) (*handlerutil.Out[types.SetupStatus], error) {
 	required, err := h.userService.NeedsFirstAdmin(ctx)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("Failed to read setup status")
 	}
+	local := setupFromLocalNetwork(middleware.GetRemoteAddrFromContext(ctx), input.Forwarding)
 	return &handlerutil.Out[types.SetupStatus]{
-		Body: types.ApiResponse[types.SetupStatus]{Success: true, Data: types.SetupStatus{Required: required}},
+		Body: types.ApiResponse[types.SetupStatus]{Success: true, Data: types.SetupStatus{Required: required, CodeRequired: required && !local}},
 	}, nil
 }
 
 func (h *AuthHandler) SetupFirstAdmin(ctx context.Context, input *SetupInput) (*LoginOutput, error) {
 	meta := handlerutil.SessionMetaFromContext(ctx, input.UserAgent)
 	meta.Temporary = types.TemporarySession(input.Body.RememberMe)
-	if !isLocalNetworkAddress(meta.IPAddress) {
-		slog.WarnContext(ctx, "Refused first administrator setup from outside the local network", "ip", meta.IPAddress)
-		return nil, huma.Error403Forbidden("The first account can only be created from the local network")
+	// From the local network the setup screen is enough; from anywhere else (a rented server, a proxy) it also takes
+	// the code printed in the server logs, so only whoever runs the server can claim it.
+	if !setupFromLocalNetwork(meta.IPAddress, input.Forwarding) && !h.userService.SetupCodeMatches(input.Body.SetupCode) {
+		slog.WarnContext(ctx, "Refused first administrator setup without the setup code", "ip", meta.IPAddress)
+		return nil, huma.Error403Forbidden("Wrong or missing setup code: it is printed in the server logs")
 	}
 
 	userModel, err := h.userService.CreateFirstAdmin(ctx, userdomain.DefaultAdminOptions{

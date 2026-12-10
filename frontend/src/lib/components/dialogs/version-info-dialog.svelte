@@ -16,6 +16,7 @@
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { logoBranding } from '#lib/utils/branding.js';
 	import { getApplicationLogo } from '#lib/utils/docker.js';
+	import { NESTOR_REPOSITORY } from '#lib/utils/report-problem.js';
 	import { resolveLogoColor } from '#lib/utils/theme.svelte.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
@@ -39,7 +40,7 @@
 		buildTime: '2026-04-15T12:00:00Z',
 		enabledFeatures: ['autologin'],
 		currentDigest: 'sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-		releaseUrl: 'https://github.com/getarcaneapp/arcane/releases/tag/v1.2.4'
+		releaseUrl: `${NESTOR_REPOSITORY}/releases/tag/v1.2.4`
 	} as VersionInfo;
 
 	const displayInfo = $derived(debugMode ? mockVersionInfo : versionInfo);
@@ -142,7 +143,7 @@
 				action="base"
 				tone="outline"
 				size="icon"
-				onclick={() => window.open('https://getarcane.app', '_blank')}
+				onclick={() => window.open(`${NESTOR_REPOSITORY}#readme`, '_blank')}
 				title={m.common_documentation()}
 				icon={BookOpenIcon}
 			/>
@@ -150,7 +151,7 @@
 				action="base"
 				tone="outline"
 				size="icon"
-				onclick={() => window.open('https://github.com/getarcaneapp/arcane', '_blank')}
+				onclick={() => window.open(NESTOR_REPOSITORY, '_blank')}
 				title={m.common_github()}
 				icon={GithubIcon}
 			/>

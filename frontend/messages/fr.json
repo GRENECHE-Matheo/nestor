@@ -5061,7 +5061,6 @@
   "setup_choose_password_placeholder": "Choisissez un mot de passe",
   "setup_repeat_password_placeholder": "Retapez le mot de passe",
   "setup_passwords_do_not_match": "Les deux mots de passe ne sont pas identiques",
-  "setup_local_network_only": "Par sécurité, le premier compte ne peut être créé que depuis votre réseau local.",
   "setup_create_button": "Créer mon compte",
   "home_title": "Accueil",
   "home_apps_group": "Applis",
@@ -5175,5 +5174,8 @@
   "nav_add_app": "Ajouter une appli",
   "sidebar_main": "Mon serveur",
   "sidebar_advanced": "Avancé",
-  "home_open_app": "Ouvrir {name}"
+  "home_open_app": "Ouvrir {name}",
+  "setup_code": "Code d'installation",
+  "setup_code_hint": "Par sécurité, hors de chez vous, Nestor demande le code affiché dans les journaux du serveur au démarrage (par exemple : docker logs nestor).",
+  "setup_code_wrong": "Code d'installation incorrect ou manquant. Il s'affiche dans les journaux du serveur au démarrage."
 }

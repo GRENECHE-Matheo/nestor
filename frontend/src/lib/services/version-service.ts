@@ -41,7 +41,7 @@ async function getVersionInformation(): Promise<VersionInfo> {
 }
 
 async function getLatestGitHubRelease(): Promise<{ tag: string; body: string; publishedAt: string; url: string }> {
-	const res = await fetch('https://api.github.com/repos/getarcaneapp/arcane/releases/latest', {
+	const res = await fetch('https://api.github.com/repos/GRENECHE-Matheo/nestor/releases/latest', {
 		headers: { Accept: 'application/vnd.github+json' }
 	});
 	if (!res.ok) throw new Error(`GitHub returned ${res.status}`);

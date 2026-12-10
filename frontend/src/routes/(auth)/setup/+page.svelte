@@ -11,7 +11,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
-	import { AlertIcon, LockIcon, UserIcon } from '#lib/icons/index.js';
+	import { AlertIcon, ApiKeyIcon, LockIcon, UserIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { APIError } from '#lib/services/api-service.js';
@@ -32,6 +32,7 @@
 	let username = $state('');
 	let password = $state('');
 	let confirmPassword = $state('');
+	let setupCode = $state('');
 	let rememberMe = $state(true);
 	let error = $state<string | null>(null);
 	const queryClient = useQueryClient();
@@ -41,7 +42,13 @@
 	const markUrl = $derived(getApplicationLogo(false, logoColor, logoColor, { animated: true, ...branding }));
 
 	const setupMutation = createMutation(() => ({
-		mutationFn: () => authService.setupFirstAdmin({ username: username.trim(), password, rememberMe }),
+		mutationFn: () =>
+			authService.setupFirstAdmin({
+				username: username.trim(),
+				password,
+				rememberMe,
+				setupCode: data.codeRequired ? setupCode.trim() : undefined
+			}),
 		onSuccess: async () => {
 			await refreshAll();
 			await queryClient.invalidateQueries({ queryKey: queryKeys.auth.all });
@@ -54,7 +61,7 @@
 				return;
 			}
 			if (err instanceof APIError && err.status === 403) {
-				error = m.setup_local_network_only();
+				error = m.setup_code_wrong();
 				return;
 			}
 			if (err instanceof APIError && err.status === 422) {
@@ -116,6 +123,29 @@
 						{/if}
 
 						<form id="setup-form" name="setup" action="" method="post" onsubmit={handleSetup} class="space-y-4">
+							{#if data.codeRequired}
+								<div class="space-y-2">
+									<Label for="setup-code">{m.setup_code()}</Label>
+									<InputGroup.Root role={undefined}>
+										<InputGroup.Addon role={undefined}>
+											<ApiKeyIcon />
+										</InputGroup.Addon>
+										<InputGroup.Input
+											id="setup-code"
+											name="setup-code"
+											type="text"
+											autocomplete="one-time-code"
+											spellcheck={false}
+											aria-label={m.setup_code()}
+											required
+											bind:value={setupCode}
+											placeholder="XXXX-XXXX-XXXX"
+											disabled={isLoading}
+										/>
+									</InputGroup.Root>
+									<p class="text-xs text-muted-foreground">{m.setup_code_hint()}</p>
+								</div>
+							{/if}
 							<div class="space-y-2">
 								<Label for="username">{m.common_username()}</Label>
 								<InputGroup.Root role={undefined}>

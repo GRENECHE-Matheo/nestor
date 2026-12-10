@@ -1,0 +1,64 @@
+# Nestor sur un serveur loué (VPS), avec HTTPS automatique.
+# Le plus simple : le script install.sh à côté de ce fichier prépare tout. À la main :
+#   1. faites pointer un nom de domaine vers l'adresse IP du serveur (beaucoup d'hébergeurs en donnent un) ;
+#   2. dans le même dossier, un fichier .env avec :
+#        NESTOR_DOMAIN=nestor.mondomaine.fr
+#        NESTOR_ENCRYPTION_KEY=hex:<64 caractères hexadécimaux au hasard>
+#   3. docker compose up -d, puis ouvrez https://<votre domaine>. Le code d'installation demandé à la création
+#      du premier compte s'affiche avec : docker compose logs nestor | grep setupCode
+name: nestor
+
+services:
+  nestor:
+    image: ghcr.io/greneche-matheo/nestor:latest
+    container_name: nestor
+    restart: unless-stopped
+    environment:
+      - ARCANE_APP_URL=https://${NESTOR_DOMAIN:?indiquez NESTOR_DOMAIN dans .env}
+      - ARCANE_ENCRYPTION_KEY=${NESTOR_ENCRYPTION_KEY:?indiquez NESTOR_ENCRYPTION_KEY dans .env}
+      - ARCANE_PROJECTS_DIRECTORY=/opt/nestor/projets
+      - ARCANE_ANALYTICS_ENABLED=false
+      # Only Caddy, on this private network, may tell Nestor the visitor's real address.
+      - ARCANE_TRUSTED_PROXIES=172.29.53.0/28
+      - TZ=${TZ:-Europe/Paris}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - donnees:/app/data
+      # Same path inside and outside, so the apps' Compose files find their folders.
+      - /opt/nestor/projets:/opt/nestor/projets
+    # Lets Nestor recognise its own container.
+    cgroup: host
+    healthcheck:
+      test: ['CMD', './arcane', 'health', '--timeout', '2s']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+    networks: [nestor]
+
+  # HTTPS: Caddy gets and renews the certificate by itself; Nestor itself is never exposed directly.
+  caddy:
+    image: caddy:2
+    container_name: nestor-caddy
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${NESTOR_DOMAIN} --to nestor:3552
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - caddy-donnees:/data
+      - caddy-config:/config
+    depends_on: [nestor]
+    networks: [nestor]
+
+networks:
+  nestor:
+    ipam:
+      config:
+        - subnet: 172.29.53.0/28
+
+volumes:
+  donnees: {}
+  caddy-donnees: {}
+  caddy-config: {}

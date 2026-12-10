@@ -86,7 +86,7 @@ type (
 const (
 	versionStreamPollInterval = 5 * time.Minute
 	versionTTL                = 3 * time.Hour
-	versionCheckURL           = "https://api.github.com/repos/getarcaneapp/arcane/releases/latest"
+	versionCheckURL           = "https://api.github.com/repos/GRENECHE-Matheo/nestor/releases/latest"
 	commitNotesTTL            = 24 * time.Hour
 	defaultRequestTimeout     = 15 * time.Second
 )
@@ -243,10 +243,10 @@ func (s *VersionService) normalizeVersion(ver string) string {
 
 func (s *VersionService) ReleaseURL(localVersion string) string {
 	if strings.TrimSpace(localVersion) == "" {
-		return "https://github.com/getarcaneapp/arcane/releases/latest"
+		return repoURL + "/releases/latest"
 	}
 
-	return "https://github.com/getarcaneapp/arcane/releases/tag/" + kit.EnsurePrefix(localVersion, "v")
+	return repoURL + "/releases/tag/" + kit.EnsurePrefix(localVersion, "v")
 }
 
 func (s *VersionService) GetVersionInformation(ctx context.Context, currentVersion string) (*types.VersionCheck, error) {

@@ -3,6 +3,7 @@ package user
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -526,4 +527,10 @@ func safeHomeIcon(icon string) bool {
 	}
 	parsed, err := url.Parse(icon)
 	return err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != ""
+}
+
+// newSetupCode returns a random code such as "K7QM-2XPA-9RTW" (60 bits, letters and digits that do not look alike).
+func newSetupCode() string {
+	text := rand.Text()
+	return text[0:4] + "-" + text[4:8] + "-" + text[8:12]
 }

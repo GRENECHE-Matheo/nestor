@@ -78,10 +78,12 @@ type (
 		RememberMe *bool  `json:"rememberMe,omitempty" doc:"Keep the session after the browser closes. Defaults to true; false gives a session that ends with the browser and lasts at most 24 hours"`
 		Username   string `json:"username" minLength:"1" maxLength:"255" pattern:"^[^@]+$" patternDescription:"No @ character" doc:"Username of the first administrator" example:"admin"`
 		Password   string `json:"password" writeOnly:"true" minLength:"8" doc:"Password of the first administrator"`
+		SetupCode  string `json:"setupCode,omitempty" writeOnly:"true" doc:"Code printed in the server logs at start-up; needed unless the setup comes straight from the local network"`
 	}
 
 	SetupStatus struct {
-		Required bool `json:"required" doc:"Whether no account exists yet, so the first administrator must be created"`
+		Required     bool `json:"required" doc:"Whether no account exists yet, so the first administrator must be created"`
+		CodeRequired bool `json:"codeRequired" doc:"Whether this visitor must give the setup code from the server logs (outside the local network, or behind a proxy)"`
 	}
 
 	OidcUserInfo struct {

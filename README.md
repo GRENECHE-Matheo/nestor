@@ -9,9 +9,9 @@
 </div>
 
 > [!NOTE]
-> **En cours d'amélioration (bêta).** Nestor marche déjà, mais il change vite : il n'y a pas encore de version à installer.
+> **En cours d'amélioration (bêta).** Nestor marche déjà, mais il change vite.
 > Un souci, une idée ? [Signalez-le ou proposez-la ici](https://github.com/GRENECHE-Matheo/nestor/issues/new/choose).
-> _**Work in progress (beta).** Nestor already works but changes fast; there is no release to install yet.
+> _**Work in progress (beta).** Nestor already works but changes fast.
 > Found a problem or have an idea? [Tell us here](https://github.com/GRENECHE-Matheo/nestor/issues/new/choose)._
 
 ## Français
@@ -27,12 +27,39 @@ Nestor gère ton serveur maison depuis une interface web simple, en français et
 - Le reste d'un gestionnaire Docker complet (piles Compose, images, volumes, réseaux, journaux, mises à jour),
   rangé dans « Avancé ».
 
+### Installer
+
+**Sur un serveur loué (VPS) ou un serveur chez vous, avec HTTPS automatique.** Il faut Linux, Docker, et un nom de domaine
+qui pointe vers le serveur (beaucoup d'hébergeurs en fournissent un), avec les ports 80 et 443 ouverts :
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install/install.sh | sudo sh -s -- nestor.mondomaine.fr
+```
+
+Le script installe Nestor dans `/opt/nestor`, puis affiche l'adresse et le **code d'installation**. Ce code est demandé
+quand on crée le premier compte depuis l'extérieur : seule la personne qui a accès au serveur peut donc le créer.
+Pour le retrouver plus tard : `cd /opt/nestor && docker compose logs nestor | grep setupCode`.
+
+Vous préférez tout faire à la main ? Le fichier [`install/compose.yaml`](install/compose.yaml) explique chaque étape.
+
+**L'appli de bureau** (Windows, Linux) se télécharge dans les [versions](https://github.com/GRENECHE-Matheo/nestor/releases).
+
 ## English
 
 Nestor manages your home server from a simple web interface: a home page with a tile for each app found in Docker,
 widgets and quick search; game servers shown with the address players join; one place per app to start, stop and
 set its memory and CPU limits without a restart; a desktop app for Windows and Linux that finds your server by itself
 and updates itself; and a full Docker manager (Compose stacks, images, volumes, networks, logs, updates) under "Advanced".
+
+**Install** on a rented server (VPS) or a home server, with automatic HTTPS (Linux, Docker, a domain name pointing to the
+server, ports 80 and 443 open):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install/install.sh | sudo sh -s -- nestor.example.com
+```
+
+The script prints the address and a **setup code**, asked for when the first account is created from outside the local
+network. The desktop app is in the [releases](https://github.com/GRENECHE-Matheo/nestor/releases).
 
 ## Sécurité · Security
 

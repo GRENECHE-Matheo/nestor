@@ -5061,7 +5061,6 @@
   "setup_choose_password_placeholder": "Choose a password",
   "setup_repeat_password_placeholder": "Type the password again",
   "setup_passwords_do_not_match": "The two passwords do not match",
-  "setup_local_network_only": "For safety, the first account can only be created from your local network.",
   "setup_create_button": "Create my account",
   "home_title": "Home",
   "home_apps_group": "Apps",
@@ -5175,5 +5174,8 @@
   "nav_add_app": "Add an app",
   "sidebar_main": "My server",
   "sidebar_advanced": "Advanced",
-  "home_open_app": "Open {name}"
+  "home_open_app": "Open {name}",
+  "setup_code": "Setup code",
+  "setup_code_hint": "For your safety, away from your home network Nestor asks for the code printed in the server logs at start-up (for example: docker logs nestor).",
+  "setup_code_wrong": "Wrong or missing setup code. It is printed in the server logs at start-up."
 }
