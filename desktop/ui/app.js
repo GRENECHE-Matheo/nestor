@@ -152,7 +152,8 @@ $('reessayer').addEventListener('click', async () =>
 
 // Comme un lanceur de jeux : une nouvelle version s'installe au démarrage, avec sa progression, puis l'appli redémarre.
 async function mettreAJour(demandee) {
-	const mo = (octets) => (octets / 1048576).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 });
+	const mo = (octets) =>
+		(octets / 1048576).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 });
 	await listen('maj', ({ payload }) => {
 		montrer('maj');
 		$('majActuelle').textContent = payload.actuelle;
