@@ -22,7 +22,6 @@ const TEXTES = {
 		err_adresse: "Cette adresse n'est pas valide. Exemple : http://192.168.1.50:3552",
 		err_injoignable: "Pas de Nestor à cette adresse. Vérifiez l'adresse et le port (souvent 3552).",
 		maj_titre: 'Mise à jour de Nestor',
-		maj_version: 'Nouvelle version :',
 		maj_telechargement: 'Téléchargement…',
 		maj_installation: 'Installation… Nestor va redémarrer tout seul.',
 		ajour_titre: 'Nestor est à jour'
@@ -46,7 +45,6 @@ const TEXTES = {
 		err_adresse: 'This address is not valid. Example: http://192.168.1.50:3552',
 		err_injoignable: 'No Nestor at this address. Check the address and port (usually 3552).',
 		maj_titre: 'Updating Nestor',
-		maj_version: 'New version:',
 		maj_telechargement: 'Downloading…',
 		maj_installation: 'Installing… Nestor will restart by itself.',
 		ajour_titre: 'Nestor is up to date'
@@ -150,22 +148,28 @@ $('changer').addEventListener('click', async () => choisir(await invoke('serveur
 $('reessayer').addEventListener('click', async () => connecterEnregistre(await invoke('serveur_enregistre')));
 
 // Comme un lanceur de jeux : une nouvelle version s'installe au démarrage, avec sa progression, puis l'appli redémarre.
-async function mettreAJour() {
+async function mettreAJour(demandee) {
+	const mo = (octets) => (octets / 1048576).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 });
 	await listen('maj', ({ payload }) => {
 		montrer('maj');
+		$('majActuelle').textContent = payload.actuelle;
 		$('majVersion').textContent = payload.version;
-		if (payload.pourcent !== null) {
-			$('majBarre').value = payload.pourcent;
+		if (payload.installation) {
+			$('majBarre').value = 100;
+			$('majEtat').textContent = t.maj_installation;
+			$('majTaille').textContent = '';
+		} else if (payload.total) {
+			$('majBarre').value = Math.min(100, (payload.recu * 100) / payload.total);
+			$('majTaille').textContent = `${mo(payload.recu)} / ${mo(payload.total)} Mo`;
 		}
-		$('majEtat').textContent = payload.installation ? t.maj_installation : t.maj_telechargement;
 	});
-	return invoke('mettre_a_jour');
+	return invoke('mettre_a_jour', { demandee });
 }
 
 (async () => {
 	const demande = new URLSearchParams(location.search);
 	montrer('connexion');
-	if (!(await mettreAJour()) && demande.has('maj')) {
+	if (!(await mettreAJour(demande.has('maj'))) && demande.has('maj')) {
 		montrer('ajour');
 		await new Promise((fini) => setTimeout(fini, 1500));
 	}

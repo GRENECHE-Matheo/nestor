@@ -1,6 +1,6 @@
 import { version as currentVersion } from '$app/env';
 
-import type { VersionInfo } from '#lib/types/version.js';
+import type { ReleaseNote, ReleaseNotes, VersionInfo } from '#lib/types/version.js';
 import { tryCatch } from '#lib/utils/try-catch.js';
 
 import { apiClient } from './api-service';
@@ -54,8 +54,15 @@ async function getLatestGitHubRelease(): Promise<{ tag: string; body: string; pu
 	};
 }
 
+/** Nestor's published releases, newest first. */
+async function getReleaseNotes(): Promise<ReleaseNote[]> {
+	const response = await apiClient.get<ReleaseNotes>('/app/release-notes', { timeout: 15000 });
+	return response.data.releases ?? [];
+}
+
 export default {
 	getVersionInformation,
+	getReleaseNotes,
 	getLatestGitHubRelease,
 	getCurrentVersion
 };

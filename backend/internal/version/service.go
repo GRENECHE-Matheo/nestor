@@ -60,6 +60,7 @@ type (
 		httpClient               *http.Client
 		cache                    *cache.Cache[struct{}, latestRelease]
 		commitNotesCache         *cache.Cache[string, string]
+		releaseNotes             *cache.Cache[struct{}, []types.ReleaseNote]
 		containerRegistryService *registryInternal.ContainerRegistryService
 		dockerService            *dockerInternal.DockerClientService
 		eventService             *event.EventService
@@ -134,6 +135,21 @@ func NewVersionService(p VersionServiceParams) *VersionService {
 			Capacity: 16,
 			TTL:      commitNotesTTL,
 		},
+		releaseNotes: &cache.Cache[struct{}, []types.ReleaseNote]{
+			Load: func(struct{}) ([]types.ReleaseNote, bool, error) {
+				ctx, cancel := context.WithTimeout(context.Background(), defaultRequestTimeout) //nolint:forbidigo // Cache loads run independently of request cancellation.
+				defer cancel()
+				notes, err := service.fetchReleaseNotes(ctx)
+				if err != nil {
+					// Kept empty until the cache expires rather than asking GitHub again on every page.
+					slog.WarnContext(ctx, "Failed to fetch Nestor release notes", "error", err)
+					return []types.ReleaseNote{}, true, nil
+				}
+				return notes, true, nil
+			},
+			Capacity: 1,
+			TTL:      versionTTL,
+		},
 	}
 	return service
 }
@@ -166,6 +182,51 @@ func (s *VersionService) getLatestRelease(ctx context.Context) (latestRelease, e
 		}
 		return res.release, nil
 	}
+}
+
+// ReleaseNotes lists Nestor's published releases, newest first, with what each one added, improved or fixed.
+func (s *VersionService) ReleaseNotes(ctx context.Context) (types.ReleaseNotes, error) {
+	notes, _, err := s.releaseNotes.Get(struct{}{})
+	if err != nil {
+		return types.ReleaseNotes{}, fmt.Errorf("load release notes: %w", err)
+	}
+	if ctx.Err() != nil {
+		return types.ReleaseNotes{}, fmt.Errorf("wait for release notes: %w", ctx.Err())
+	}
+	return types.ReleaseNotes{Releases: notes}, nil
+}
+
+func (s *VersionService) fetchReleaseNotes(ctx context.Context) ([]types.ReleaseNote, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, releasesURL, http.NoBody)
+	if err != nil {
+		return nil, fmt.Errorf("create GitHub request: %w", err)
+	}
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("list releases: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("GitHub API returned status %d", resp.StatusCode)
+	}
+	var releases []githubRelease
+	if decodeErr := json.UnmarshalRead(resp.Body, &releases); decodeErr != nil {
+		return nil, fmt.Errorf("decode releases: %w", decodeErr)
+	}
+	notes := make([]types.ReleaseNote, 0, len(releases))
+	for _, release := range releases {
+		if release.Draft || release.Prerelease || release.TagName == "" {
+			continue
+		}
+		notes = append(notes, types.ReleaseNote{ //exhaustruct:enforce
+			Version:     strings.TrimPrefix(release.TagName, "v"),
+			Name:        cmp.Or(release.Name, release.TagName),
+			PublishedAt: release.PublishedAt,
+			URL:         release.HTMLURL,
+			Items:       parseReleaseNoteItems(release.Body),
+		})
+	}
+	return notes, nil
 }
 
 func (s *VersionService) fetchLatestRelease(ctx context.Context) (latestRelease, error) {

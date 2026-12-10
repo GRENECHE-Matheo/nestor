@@ -26,4 +26,14 @@ func RegisterVersion(api huma.API, versionService *VersionService) {
 		Tags:        []string{"Version"},
 		Security:    []map[string][]string{},
 	}, h.GetAppVersion)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "getReleaseNotes",
+		Method:      "GET",
+		Path:        "/app/release-notes",
+		Summary:     "Get release notes",
+		Description: "Nestor's published releases, newest first, with what each one added, improved or fixed",
+		Tags:        []string{"Version"},
+		Security:    []map[string][]string{},
+	}, h.GetReleaseNotes)
 }

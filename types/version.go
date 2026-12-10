@@ -38,6 +38,24 @@ type (
 		UpdateAvailable bool   `json:"updateAvailable"`
 	}
 
+	// ReleaseNoteItem is one line of a release's notes: something new, improved or fixed.
+	ReleaseNoteItem struct {
+		Kind string `json:"kind" enum:"new,improved,fixed" doc:"What the line is about"`
+		Text string `json:"text" doc:"The change, in plain text"`
+	}
+
+	ReleaseNote struct {
+		Version     string            `json:"version" doc:"Version without the v prefix, such as 0.2.1"`
+		Name        string            `json:"name" doc:"Release title"`
+		PublishedAt string            `json:"publishedAt" doc:"Publication time (RFC 3339)"`
+		URL         string            `json:"url" doc:"Release page"`
+		Items       []ReleaseNoteItem `json:"items" doc:"Changes listed under the New, Improved and Fixed headings"`
+	}
+
+	ReleaseNotes struct {
+		Releases []ReleaseNote `json:"releases" doc:"Published releases, newest first"`
+	}
+
 	VersionStreamEvent struct {
 		Timestamp time.Time    `json:"timestamp"`
 		Info      *VersionInfo `json:"info,omitempty"`

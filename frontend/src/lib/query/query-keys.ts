@@ -14,6 +14,7 @@ function stableSerialize(value: unknown): string {
 }
 
 export const queryKeys = {
+	releaseNotes: ['release-notes'] as const,
 	swarm: {
 		info: (environmentId: string) => ['swarm', environmentId, 'info'] as const,
 		status: (environmentId: string) => ['swarm', environmentId, 'status'] as const,

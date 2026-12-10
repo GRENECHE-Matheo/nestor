@@ -203,6 +203,8 @@ func mergeUserPreferences(base, patch types.UserPreferences) types.UserPreferenc
 		TopologyDefaultNetworks:     cmp.Or(patch.TopologyDefaultNetworks, base.TopologyDefaultNetworks),
 		SplitPaneSizes:              mergeMapPtr(base.SplitPaneSizes, patch.SplitPaneSizes),
 		HomeBoard:                   cmp.Or(patch.HomeBoard, base.HomeBoard),
+		LastSeenVersion:             cmp.Or(patch.LastSeenVersion, base.LastSeenVersion),
+		ShowWhatsNew:                cmp.Or(patch.ShowWhatsNew, base.ShowWhatsNew),
 	}
 }
 

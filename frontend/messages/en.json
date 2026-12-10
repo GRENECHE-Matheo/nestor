@@ -5177,5 +5177,21 @@
   "home_open_app": "Open {name}",
   "setup_code": "Setup code",
   "setup_code_hint": "For your safety, away from your home network Nestor asks for the code printed in the server logs at start-up (for example: docker logs nestor).",
-  "setup_code_wrong": "Wrong or missing setup code. It is printed in the server logs at start-up."
+  "setup_code_wrong": "Wrong or missing setup code. It is printed in the server logs at start-up.",
+  "whats_new_title": "Nestor {version} is installed",
+  "whats_new_since": "Here is what changed since {version}.",
+  "whats_new_subtitle": "Here is what changed.",
+  "whats_new_ok": "Let's go",
+  "release_notes_title": "Release notes",
+  "release_notes_all": "All release notes",
+  "release_notes_github": "View on GitHub",
+  "release_notes_empty": "No release notes yet.",
+  "release_notes_unavailable": "Release notes cannot be loaded right now.",
+  "release_no_details": "No details for this version.",
+  "release_kind_new": "New",
+  "release_kind_improved": "Improved",
+  "release_kind_fixed": "Fixed",
+  "release_version": "Version {version}",
+  "show_whats_new": "Show what's new after an update",
+  "show_whats_new_description": "A window sums up what changed when Nestor has just been updated."
 }

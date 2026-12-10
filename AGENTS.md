@@ -13,9 +13,26 @@ each with an AI assistant (Claude Code, ChatGPT/Codex). These rules come before 
 - Before starting, say what you are working on (an issue assigned to you, or a draft pull request) so two people do not
   change the same files at once. Rebase on `main` often and keep pull requests small.
 - Do not rewrite someone else's work in your pull request; if yours needs theirs, wait until it is merged.
-- Releases are made by the maintainer only: the `vX.Y.Z` tag, the GitHub release, and the version in `.arcane.json` and
-  `desktop/src-tauri/{tauri.conf.json,Cargo.toml}`.
+- Releases are made by the maintainer only (see "Releases and updates" below).
 - Commit under your own name with your GitHub noreply address. Conventional commit titles in English; say which AI helped.
+
+### Releases and updates
+
+Releases are cut by the maintainer, or by an assistant the maintainer asks to; everyone else only opens pull requests.
+Everything is built and signed on GitHub, so it works the same whoever makes the release:
+
+1. In a pull request, set the new version in `.arcane.json`, `desktop/src-tauri/tauri.conf.json` and
+   `desktop/src-tauri/Cargo.toml` (then `cargo check` updates `Cargo.lock`), and merge it.
+2. Tag `main` with `vX.Y.Z` and push the tag. "Nestor release" builds the server image
+   (`ghcr.io/greneche-matheo/nestor`) and the signed desktop app, and creates a **draft** release with the installers and
+   `latest.json`. Publish that draft; never create a second release for the same tag.
+3. The release notes must use these headings, which the app reads for its "what's new" window and release history:
+   `## Nouveau`, `## Amélioré`, `## Corrigé`, each with `- ` bullets in plain French addressed to the user (« vous »).
+   Other sections (such as install steps) are shown on GitHub only.
+
+The desktop app installs a published release by itself at start-up unless its "Mises à jour automatiques" box is off;
+servers see it under « Mises à jour ». Never commit the signing key: it lives in the repository secret
+`TAURI_SIGNING_PRIVATE_KEY`.
 
 ### Public repository
 

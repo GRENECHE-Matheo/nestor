@@ -7,9 +7,10 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { useSidebar } from '#lib/components/ui/sidebar/index.js';
-	import { BugIcon, LogoutIcon, SettingsIcon, UserIcon } from '#lib/icons/index.js';
+	import { BugIcon, HistoryIcon, LogoutIcon, SettingsIcon, UserIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import settingsStore from '#lib/stores/config-store.svelte.js';
+	import { releaseNotesView } from '#lib/stores/release-notes.store.svelte.js';
 	import type { User } from '#lib/types/user.js';
 
 	let {
@@ -110,6 +111,11 @@
 					>
 						<SettingsIcon class="size-4 shrink-0 text-muted-foreground" />
 						<span>{m.account_preferences()}</span>
+					</DropdownMenu.Item>
+
+					<DropdownMenu.Item onSelect={() => (releaseNotesView.history = true)}>
+						<HistoryIcon class="size-4 shrink-0 text-muted-foreground" />
+						<span>{m.release_notes_title()}</span>
 					</DropdownMenu.Item>
 
 					<DropdownMenu.Item onSelect={() => (reportOpen = true)}>
