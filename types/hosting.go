@@ -22,9 +22,9 @@ type (
 		StorageTotalBytes     *int64                    `json:"storageTotalBytes" minimum:"0" doc:"Unknown until a provider measures persistent storage on the selected host"`
 		StorageAvailableBytes *int64                    `json:"storageAvailableBytes" minimum:"0" doc:"Unknown; the Nestor process filesystem is not a measurement of the selected engine host"`
 		StorageQuota          string                    `json:"storageQuota" enum:"unconfigured" doc:"A storage driver name does not prove a persistent volume quota"`
+		Reasons               []HostingCapabilityReason `json:"reasons"`
 		AdmissionReady        bool                      `json:"admissionReady" doc:"False until resource admission and host reserves are implemented"`
 		BudgetsEnforced       bool                      `json:"budgetsEnforced" doc:"False; this diagnostic does not apply or verify any limits"`
-		Reasons               []HostingCapabilityReason `json:"reasons"`
 	}
 
 	HostingCapabilityReason struct {
