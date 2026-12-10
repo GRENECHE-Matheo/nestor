@@ -11,12 +11,24 @@ import (
 	"strings"
 
 	kit "kit.getarcane.app"
+
+	"getarcane.dev/types/v3"
 )
 
 type (
 	commitParser struct {
 		pattern *regexp.Regexp
 		group   string
+	}
+
+	githubRelease struct {
+		TagName     string `json:"tag_name"`
+		Name        string `json:"name"`
+		Body        string `json:"body"`
+		PublishedAt string `json:"published_at"`
+		HTMLURL     string `json:"html_url"`
+		Draft       bool   `json:"draft"`
+		Prerelease  bool   `json:"prerelease"`
 	}
 
 	commitComparison struct {
@@ -37,9 +49,12 @@ const (
 	// Nestor's releases and commits; the server checks them for updates.
 	repoURL              = "https://github.com/GRENECHE-Matheo/nestor"
 	commitCompareURLBase = "https://api.github.com/repos/GRENECHE-Matheo/nestor/compare/"
+	releasesURL          = "https://api.github.com/repos/GRENECHE-Matheo/nestor/releases?per_page=50"
 )
 
 var (
+	releaseNoteHeading    = regexp.MustCompile(`^#{1,6}\s+(.+?)\s*$`)
+	markdownLink          = regexp.MustCompile(`\[([^\]]+)\]\([^)]*\)`)
 	commitSHAPattern      = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 	conventionalPattern   = regexp.MustCompile(`^\w+(\([^)]*\))?!?: `)
 	pullRequestRefPattern = regexp.MustCompile(`\s*\((\w+\s)?#(\d+)\)`)
@@ -146,4 +161,60 @@ func commitLink(pr []string, sha string) string {
 		return fmt.Sprintf("[#%s](%s/pull/%s)", pr[2], repoURL, pr[2])
 	}
 	return fmt.Sprintf("[%s](%s/commit/%s)", sha[:min(7, len(sha))], repoURL, sha)
+}
+
+// releaseNoteKind sorts a heading of the release notes: lines under « Nouveau », « Amélioré » or « Corrigé » (or their
+// English names) are listed; other sections, such as install steps, are not.
+func releaseNoteKind(heading string) string {
+	lower := strings.ToLower(heading)
+	switch {
+	case strings.Contains(lower, "nouveau"), strings.HasPrefix(lower, "new"):
+		return "new"
+	case strings.Contains(lower, "amélior"), strings.Contains(lower, "improv"):
+		return "improved"
+	case strings.Contains(lower, "corrig"), strings.Contains(lower, "correction"), strings.Contains(lower, "fix"):
+		return "fixed"
+	default:
+		return ""
+	}
+}
+
+// parseReleaseNoteItems lists the bullet points of the sorted sections of a release's Markdown notes.
+func parseReleaseNoteItems(body string) []types.ReleaseNoteItem {
+	items := []types.ReleaseNoteItem{}
+	kind := ""
+	for line := range strings.Lines(body) {
+		line = strings.TrimRight(line, "\r\n")
+		trimmed := strings.TrimSpace(line)
+		if heading := releaseNoteHeading.FindStringSubmatch(trimmed); heading != nil {
+			kind = releaseNoteKind(heading[1])
+			continue
+		}
+		if kind == "" || trimmed == "" {
+			continue
+		}
+		if text, isBullet := cutBullet(trimmed); isBullet {
+			items = append(items, types.ReleaseNoteItem{Kind: kind, Text: plainMarkdown(text)})
+			continue
+		}
+		// An indented line continues the item above it.
+		if last := len(items) - 1; last >= 0 && line != trimmed {
+			items[last].Text += " " + plainMarkdown(trimmed)
+		}
+	}
+	return items
+}
+
+func cutBullet(line string) (string, bool) {
+	for _, marker := range []string{"- ", "* "} {
+		if text, found := strings.CutPrefix(line, marker); found {
+			return text, true
+		}
+	}
+	return "", false
+}
+
+// plainMarkdown keeps the words of a Markdown line: link texts, without emphasis or code marks.
+func plainMarkdown(text string) string {
+	return strings.NewReplacer("**", "", "__", "", "`", "").Replace(markdownLink.ReplaceAllString(text, "$1"))
 }

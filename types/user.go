@@ -47,6 +47,8 @@ type (
 		TopologyDefaultNetworks     *map[string]bool             `json:"topologyDefaultNetworks,omitempty" doc:"Visibility of default networks in the network topology diagram"`
 		SplitPaneSizes              *map[string]int              `json:"splitPaneSizes,omitempty" doc:"Saved pixel widths of resizable split panes"`
 		HomeBoard                   *HomeBoard                   `json:"homeBoard,omitempty" doc:"Home page: app tiles, their groups, and widgets"`
+		LastSeenVersion             *string                      `json:"lastSeenVersion,omitempty" maxLength:"64" doc:"Nestor version whose news the user has seen"`
+		ShowWhatsNew                *bool                        `json:"showWhatsNew,omitempty" doc:"Show what changed after Nestor is updated"`
 	}
 
 	// HomeBoard holds only what the user changed on the home page: apps found in Docker appear

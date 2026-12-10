@@ -8,6 +8,7 @@
 	import BackdropImage from '#lib/components/backdrop/backdrop-image.svelte';
 	import MobileNav from '#lib/components/mobile-nav/mobile-nav.svelte';
 	import OperationWatchDialog from '#lib/components/operation-watch-dialog.svelte';
+	import ReleaseNotesWatcher from '#lib/components/release-notes/release-notes-watcher.svelte';
 	import AppSidebar from '#lib/components/sidebar/sidebar.svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { navigationItems, filterByPermissions, type NavigationItem } from '#lib/config/navigation-config.js';
@@ -168,3 +169,4 @@
 
 <OperationWatchDialog />
 <QuickSearch bind:open={quickSearchOpen} {user} {permissionsManifest} {swarmEnabled} {podmanStatuses} />
+<ReleaseNotesWatcher version={versionInformation?.currentVersion} />

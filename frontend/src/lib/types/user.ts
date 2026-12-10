@@ -163,6 +163,10 @@ export type UserPreferences = {
 	topologyDefaultNetworks?: Record<string, boolean>;
 	splitPaneSizes?: Record<string, number>;
 	homeBoard?: HomeBoard;
+	/** Nestor version whose news the user has seen. */
+	lastSeenVersion?: string;
+	/** Show what changed after Nestor is updated (on unless turned off). */
+	showWhatsNew?: boolean;
 };
 
 export type HomeWidgetType = 'clock' | 'weather' | 'system' | 'containers' | 'notes';

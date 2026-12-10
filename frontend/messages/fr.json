@@ -5177,5 +5177,21 @@
   "home_open_app": "Ouvrir {name}",
   "setup_code": "Code d'installation",
   "setup_code_hint": "Par sécurité, hors de chez vous, Nestor demande le code affiché dans les journaux du serveur au démarrage (par exemple : docker logs nestor).",
-  "setup_code_wrong": "Code d'installation incorrect ou manquant. Il s'affiche dans les journaux du serveur au démarrage."
+  "setup_code_wrong": "Code d'installation incorrect ou manquant. Il s'affiche dans les journaux du serveur au démarrage.",
+  "whats_new_title": "Nestor {version} est installé",
+  "whats_new_since": "Voici ce qui a changé depuis la {version}.",
+  "whats_new_subtitle": "Voici ce qui a changé.",
+  "whats_new_ok": "C'est parti",
+  "release_notes_title": "Notes de version",
+  "release_notes_all": "Toutes les notes de version",
+  "release_notes_github": "Voir sur GitHub",
+  "release_notes_empty": "Aucune note de version pour l'instant.",
+  "release_notes_unavailable": "Impossible de charger les notes de version pour l'instant.",
+  "release_no_details": "Pas de détail pour cette version.",
+  "release_kind_new": "Nouveau",
+  "release_kind_improved": "Amélioré",
+  "release_kind_fixed": "Corrigé",
+  "release_version": "Version {version}",
+  "show_whats_new": "Afficher les nouveautés après une mise à jour",
+  "show_whats_new_description": "Une fenêtre résume ce qui a changé quand Nestor vient d'être mis à jour."
 }
