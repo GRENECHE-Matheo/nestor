@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="fr">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Nestor</title>
+		<link rel="stylesheet" href="style.css" />
+	</head>
+	<body>
+		<main class="carte">
+			<svg class="logo" viewBox="0 0 100 100" aria-hidden="true">
+				<polygon points="10,25 37,40 37,60 10,75 17,50" />
+				<polygon points="90,25 63,40 63,60 90,75 83,50" />
+				<rect x="42" y="37" width="16" height="26" rx="6" />
+			</svg>
+
+			<section id="connexion" hidden>
+				<h1 data-t="connexion_titre"></h1>
+				<p class="adresse" id="adresseConnexion"></p>
+				<div class="roue" aria-hidden="true"></div>
+			</section>
+
+			<section id="injoignable" hidden>
+				<h1 data-t="injoignable_titre"></h1>
+				<p><span data-t="injoignable_texte"></span> <b id="adresseInjoignable"></b></p>
+				<div class="boutons">
+					<button id="reessayer" class="principal" data-t="reessayer"></button>
+					<button id="changer" data-t="changer"></button>
+				</div>
+			</section>
+
+			<section id="choix" hidden>
+				<h1 data-t="choix_titre"></h1>
+				<p class="sous-titre" data-t="choix_texte"></p>
+
+				<div class="bloc">
+					<div class="bloc-titre">
+						<span data-t="trouves"></span>
+						<button id="rechercher" class="lien" data-t="rechercher"></button>
+					</div>
+					<p id="recherche" class="discret" hidden><span class="mini-roue"></span> <span data-t="recherche"></span></p>
+					<p id="aucun" class="discret" hidden data-t="aucun"></p>
+					<ul id="liste"></ul>
+				</div>
+
+				<form id="formulaire" class="bloc">
+					<label for="adresse" class="bloc-titre" data-t="manuel"></label>
+					<div class="ligne">
+						<input id="adresse" autocomplete="off" spellcheck="false" placeholder="http://192.168.1.50:3552" />
+						<button class="principal" type="submit" data-t="connecter"></button>
+					</div>
+					<p id="erreur" class="erreur" hidden></p>
+				</form>
+			</section>
+		</main>
+		<script src="app.js"></script>
+	</body>
+</html>

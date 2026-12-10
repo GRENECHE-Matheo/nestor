@@ -1,0 +1,149 @@
+// Page locale de l'appli Nestor : trouver le serveur, puis l'ouvrir dans la fenêtre.
+const { invoke } = window.__TAURI__.core;
+
+const TEXTES = {
+	fr: {
+		connexion_titre: 'Connexion à Nestor…',
+		injoignable_titre: 'Nestor ne répond pas',
+		injoignable_texte: "Impossible de joindre votre serveur à l'adresse",
+		reessayer: 'Réessayer',
+		changer: 'Changer de serveur',
+		choix_titre: 'Connectez votre Nestor',
+		choix_texte: "Choisissez votre serveur dans la liste, ou tapez son adresse. L'appli s'en souviendra.",
+		trouves: 'Sur votre réseau',
+		rechercher: 'Chercher à nouveau',
+		recherche: 'Recherche sur votre réseau…',
+		aucun: "Aucun Nestor trouvé automatiquement. Tapez son adresse ci-dessous.",
+		manuel: 'Adresse de votre Nestor',
+		connecter: 'Se connecter',
+		ouvrir: 'Ouvrir',
+		nouveau: 'Nouveau : créez votre compte',
+		err_adresse: "Cette adresse n'est pas valide. Exemple : http://192.168.1.50:3552",
+		err_injoignable: "Pas de Nestor à cette adresse. Vérifiez l'adresse et le port (souvent 3552)."
+	},
+	en: {
+		connexion_titre: 'Connecting to Nestor…',
+		injoignable_titre: 'Nestor is not responding',
+		injoignable_texte: 'Your server cannot be reached at',
+		reessayer: 'Try again',
+		changer: 'Change server',
+		choix_titre: 'Connect your Nestor',
+		choix_texte: 'Pick your server from the list, or type its address. The app will remember it.',
+		trouves: 'On your network',
+		rechercher: 'Search again',
+		recherche: 'Searching your network…',
+		aucun: 'No Nestor found automatically. Type its address below.',
+		manuel: 'Your Nestor address',
+		connecter: 'Connect',
+		ouvrir: 'Open',
+		nouveau: 'New: create your account',
+		err_adresse: 'This address is not valid. Example: http://192.168.1.50:3552',
+		err_injoignable: 'No Nestor at this address. Check the address and port (usually 3552).'
+	}
+};
+const t = TEXTES[navigator.language?.toLowerCase().startsWith('fr') ? 'fr' : 'en'];
+document.documentElement.lang = t === TEXTES.fr ? 'fr' : 'en';
+for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
+
+const $ = (id) => document.getElementById(id);
+const ecrans = ['connexion', 'injoignable', 'choix'];
+const montrer = (id) => ecrans.forEach((e) => ($(e).hidden = e !== id));
+const sansSchema = (url) => url.replace(/^https?:\/\//, '');
+
+async function ouvrir(adresse) {
+	await invoke('ouvrir', { adresse });
+}
+
+async function chercher() {
+	$('rechercher').disabled = true;
+	$('recherche').hidden = false;
+	$('aucun').hidden = true;
+	$('liste').replaceChildren();
+	try {
+		const trouves = await invoke('chercher');
+		$('aucun').hidden = trouves.length > 0;
+		for (const s of trouves) {
+			const li = document.createElement('li');
+			const nom = document.createElement('div');
+			nom.className = 'nom';
+			const b = document.createElement('b');
+			b.textContent = 'Nestor';
+			const small = document.createElement('small');
+			small.textContent = sansSchema(s.url);
+			nom.append(b, small);
+			li.append(nom);
+			if (s.nouveau) {
+				const badge = document.createElement('span');
+				badge.className = 'badge';
+				badge.textContent = t.nouveau;
+				li.append(badge);
+			}
+			const bouton = document.createElement('button');
+			bouton.className = 'principal';
+			bouton.textContent = t.ouvrir;
+			bouton.addEventListener('click', async () => {
+				bouton.disabled = true;
+				try {
+					await ouvrir(s.url);
+				} catch (e) {
+					erreur(e);
+					bouton.disabled = false;
+				}
+			});
+			li.append(bouton);
+			$('liste').append(li);
+		}
+	} finally {
+		$('recherche').hidden = true;
+		$('rechercher').disabled = false;
+	}
+}
+
+function erreur(code) {
+	$('erreur').textContent = code === 'adresse' ? t.err_adresse : t.err_injoignable;
+	$('erreur').hidden = false;
+}
+
+function choisir(adresse) {
+	montrer('choix');
+	if (adresse) $('adresse').value = adresse;
+	chercher();
+}
+
+async function connecterEnregistre(adresse) {
+	montrer('connexion');
+	$('adresseConnexion').textContent = sansSchema(adresse);
+	try {
+		await ouvrir(adresse);
+	} catch {
+		$('adresseInjoignable').textContent = sansSchema(adresse);
+		montrer('injoignable');
+	}
+}
+
+$('formulaire').addEventListener('submit', async (e) => {
+	e.preventDefault();
+	$('erreur').hidden = true;
+	const bouton = e.submitter;
+	bouton.disabled = true;
+	try {
+		await ouvrir($('adresse').value);
+	} catch (code) {
+		erreur(code);
+	} finally {
+		bouton.disabled = false;
+	}
+});
+$('rechercher').addEventListener('click', chercher);
+$('changer').addEventListener('click', async () => choisir(await invoke('serveur_enregistre')));
+$('reessayer').addEventListener('click', async () => connecterEnregistre(await invoke('serveur_enregistre')));
+
+(async () => {
+	const enregistre = await invoke('serveur_enregistre');
+	const changer = new URLSearchParams(location.search).has('changer');
+	if (enregistre && !changer) {
+		connecterEnregistre(enregistre);
+	} else {
+		choisir(enregistre);
+	}
+})();
