@@ -59,6 +59,135 @@ Set the Arcane server URL:
 - `arcane completion bash|zsh|fish|powershell` to generate shell completions
 - `arcane doctor` to run local CLI diagnostics
 
+## Prepare a local hosting project
+
+This Nestor feature requires a manager and CLI built from this branch; it is not part of the upstream Arcane CLI. From the repository root, build this CLI with `go build -o ./bin/arcane ./cli`, then use `./bin/arcane` in place of `arcane` below. Configure the manager URL and credentials as described above. The account or API key needs `projects:create` permission on the selected agent.
+
+`projects prepare-hosting` validates an image, CPU and memory limits, optional TCP ports and an optional data volume. It writes Compose YAML to stdout, with preparation notices on stderr. It does not create a project, reserve host resources, or deploy containers.
+
+```bash
+arcane --agent 0 projects prepare-hosting \
+  --name demo-test \
+  --image nginx:stable-alpine \
+  --cpus 1 \
+  --memory-mib 512 \
+  --container-port 80 \
+  --host-port 8080 > compose.yaml
+
+# Review the generated file before creating and starting the project.
+arcane --agent 0 projects create --name demo-test -f compose.yaml
+arcane --agent 0 projects up demo-test
+```
+
+Agent `0` is the manager's local Docker engine. Pass an explicit agent when redirecting output or using `--json`. With no `--host-port`, the generated service publishes no host port. When requested, the port binds to `127.0.0.1` on the Docker host; the example becomes reachable at `http://127.0.0.1:8080` only after a successful deployment and only if the application serves HTTP. The preview does not check image availability, host capacity, port conflicts or whether the application starts.
+
+`--cpus` defaults to `1` and `--memory-mib` to `512`. These are per-container ceilings applied by Docker at deployment, subject to the host's supported resource controls. They do not reserve dedicated cores or RAM. The generated Compose file sets the combined memory-and-swap limit to the memory limit.
+
+For an application with persistent data, add `--volume-target /data` using the path expected by that application. The named volume belongs to the Compose project. An optional `--storage-budget-mib 10240` records a planning budget in the Compose metadata; **it does not impose a disk quota**. Volume quotas remain later work. The separate CPU/RAM reservation commands below do not deploy this Compose file or apply its limits.
+
+Use `--json` to retrieve the preparation result, including Compose content and the explicit `storageBudgetEnforced` and `remoteAccessConfigured` statuses. Remote URLs, TLS, tunnels and dedicated hosting-space management are not configured by this command. See the [Hosting action plan](../nestor/HOSTING_PLAN.md) for the next stages.
+
+## Inspect a host's hosting capabilities
+
+Use the manager and CLI built from this branch to read the selected agent's reported capacity and resource controls:
+
+```bash
+arcane --agent 0 system hosting-capabilities
+arcane --agent 0 system hosting-capabilities --json
+```
+
+The command requires `system:read` at global or selected-agent scope. It reads the selected daemon's information, including its CPU count, memory total, operating system, cgroups, announced limits, rootless mode and storage driver. The response includes its observation time and source. An unavailable or disabled daemon returns an error; the command does not substitute the manager's local resources for another destination.
+
+CPU and memory totals describe the daemon's host, not free capacity or budgets that Nestor has admitted. `reported` means that the daemon announced a capability; it does not prove that a running workload is constrained. Missing information remains `unknown` in text output and unknown numeric values remain `null` in JSON. The diagnostic does not infer a storage quota or free disk capacity from the manager's filesystem or the storage driver's name.
+
+This diagnostic keeps `storageQuota` as `unconfigured`, `admissionReady` as `false`, and `budgetsEnforced` as `false`: it does not evaluate the separate hosting capacity policy. Use `projects hosting-capacity get` for that policy's admission readiness. The diagnostic is read-only and neither reserves capacity nor applies limits.
+
+## Manage persistent hosting spaces
+
+`projects spaces` manages named groups of existing projects on one agent. Use the manager and CLI built from this branch, as above. Each space has an immutable ID, a unique name on its agent, a description, an intended usage and a revision. The recorded owner is the authenticated creator; this metadata does not grant extra permissions. Space operations require the corresponding project permissions at global or agent scope: permission over only one project does not grant access to all spaces.
+
+```bash
+arcane --agent 0 projects spaces create \
+  --name demo-test --usage test --description "Application testing" \
+  --cpu-budget 2 --memory-budget-mib 2048 --storage-budget-mib 10240
+
+arcane --agent 0 projects spaces list
+arcane --agent 0 projects spaces list --archived all --all --json
+```
+
+These are requested budgets. Zero means unspecified, and `budgetsEnforced` remains `false`. Creating a space does not reserve CPU or memory, apply container limits, impose a disk quota, or configure a remote URL. Use `spaces reserve` below to admit CPU/RAM into the configured policy, and `spaces reservation` to read that separate reservation. The `prepare-hosting` workflow above remains separate.
+
+Copy the IDs and current revision from the command output before each change. The following commands are separate examples: set `space_id`, `project_id` and `space_revision` to the values you have reviewed, then refresh `space_revision` before each subsequent mutation.
+
+```bash
+arcane --agent 0 projects spaces get "$space_id" --json
+arcane --agent 0 projects spaces attach "$space_id" "$project_id" --revision "$space_revision"
+arcane --agent 0 projects spaces projects "$space_id" --all
+
+# Read the new revision after a successful change before the next mutation.
+arcane --agent 0 projects spaces get "$space_id"
+arcane --agent 0 projects spaces update "$space_id" --revision "$space_revision" \
+  --description "Updated purpose" --memory-budget-mib 4096
+
+arcane --agent 0 projects spaces detach "$space_id" "$project_id" --revision "$space_revision"
+arcane --agent 0 projects spaces archive "$space_id" --revision "$space_revision"
+arcane --agent 0 projects spaces unarchive "$space_id" --revision "$space_revision"
+arcane --agent 0 projects spaces delete "$space_id" --revision "$space_revision"
+```
+
+Every mutation requires `--revision`. A stale revision is refused with HTTP 409, including a retry of an already completed operation; reread the space and review the change before retrying. Repeating an attachment or detachment with the current revision leaves the relation unchanged. Updates change only the supplied flags; `--description ""` clears the description and a zero budget clears that planning value. CPU/RAM budget updates through `spaces update` are refused while the space has a reservation; use `spaces reserve` to resize it atomically. The CLI never silently replaces your expected revision with the latest one.
+
+A project can belong to at most one space on its agent. Attaching or detaching changes only the association; it does not move files, start or stop containers, or modify volumes. Archived spaces and spaces with a CPU/RAM reservation cannot accept projects in this stage. Archiving and deleting require an empty space and release its reservation atomically. Restoring an archived space restores its metadata without reserving capacity again. Deletion prompts for confirmation; use the existing global `--yes` or command `--force` for a noninteractive deletion after reviewing the empty space and its revision.
+
+Lists use `--limit` from 1 to 100 and `--start` for pagination. `--all` fetches successive pages of 100; it cannot be combined with `--limit` or `--start`. For the space list, `--all` also includes archived spaces unless an explicit `--archived false|true|all` filter is supplied. The `projects` subcommand lists memberships separately, so a space detail response stays small. Use `--json` for machine-readable output; lists retain the pagination envelope.
+
+## Reserve hosting CPU and memory
+
+`projects hosting-capacity` manages a durable policy for one selected agent. The policy sets a CPU/RAM envelope, an allowance kept for the host, and an allowance for existing containers. The remaining policy capacity can be reserved by active, empty hosting spaces. This is accounting admission only: `budgetsEnforced` remains `false`, storage is indicative, and no container limit or deployment is changed.
+
+Read the current policy and its observation before configuring it:
+
+```bash
+arcane --agent 0 projects hosting-capacity get --json
+```
+
+Set `policy_revision` to the revision returned by this command. Choose amounts appropriate for the observed host and existing container limits; the following values are only an example. Every amount is required, including both external reserves. Specify `0` explicitly for an external reserve only when applicable.
+
+```bash
+arcane --agent 0 projects hosting-capacity configure --revision "$policy_revision" \
+  --cpu-capacity 8 --memory-capacity-mib 16384 \
+  --host-cpu-reserve 1 --host-memory-reserve-mib 2048 \
+  --external-cpu-reserve 1 --external-memory-reserve-mib 2048
+```
+
+The host reserves must be positive. The configured envelope cannot exceed the observed CPU/RAM totals. Host reserves, external reserves and existing hosting reservations must fit inside the envelope. Reservations from different spaces are admitted transactionally, so simultaneous requests cannot both consume the same remaining policy capacity. Reconfiguring the policy never silently discards existing reservations.
+
+Configuration and reservation require a fresh, successful observation of a Linux daemon announcing CPU and memory controls. Every existing container, including a stopped container, must report positive `NanoCPUs` and memory limits. Their sums must fit in the external reserves; an unbounded or unknown container limit blocks admission. The inventory is bounded to 256 containers. An unavailable daemon, incomplete observation or exceeded inventory bound also blocks configuration and reservation. The persisted policy remains readable when the daemon is unavailable, with `admissionReady=false` and explanatory reasons.
+
+Choose an active, empty space and read both revisions. `reservation` returns `reservation: null` if it has no allocation, together with the current `spaceRevision`.
+
+```bash
+arcane --agent 0 projects spaces reservation "$space_id" --json
+arcane --agent 0 projects hosting-capacity get --json
+
+# Set space_revision and policy_revision to the values just reviewed.
+arcane --agent 0 projects spaces reserve "$space_id" \
+  --revision "$space_revision" --policy-revision "$policy_revision" \
+  --cpu 2 --memory-mib 1024
+```
+
+`reserve` creates or resizes the reservation and updates the space's requested CPU/RAM budgets in the same transaction. The returned `spaceRevision` is the value to use for the next space mutation. Review the current policy revision again before another reservation; a stale space or policy revision is refused, and the CLI does not refresh it automatically. While a reservation exists, attaching a project and separately patching its CPU/RAM budgets are refused. Deployment and enforcement integration remain later work.
+
+To release the accounting reservation, first reread the space revision:
+
+```bash
+arcane --agent 0 projects spaces reservation "$space_id" --json
+# Set space_revision to the returned spaceRevision.
+arcane --agent 0 projects spaces release "$space_id" --revision "$space_revision"
+```
+
+Human-readable output separates the policy envelope, both reserves, hosting allocations and remaining policy capacity. The JSON responses retain exact integer CPU amounts in billionths of one CPU and memory amounts in bytes. `admissionReady` describes the policy and the point-in-time observation used for this response; it does not guarantee ongoing free resources. Changes made directly through Docker after that observation are outside the reservation transaction. A reservation is durable accounting, not an operating-system reservation, workload isolation or proof of CPU/RAM enforcement. See the [Hosting action plan](../nestor/HOSTING_PLAN.md) for the next stages.
+
 ## Pagination Config
 
 Set global and per-resource list limits in config:

@@ -1,0 +1,145 @@
+package types
+
+import "time"
+
+type (
+	HostingCapabilities struct {
+		ObservedAt            time.Time                 `json:"observedAt" doc:"Time the selected engine was observed; this response is not a reservation"`
+		Source                string                    `json:"source" enum:"docker-info"`
+		Engine                string                    `json:"engine" enum:"docker-compatible" doc:"A Docker-compatible info endpoint answered; the product is not inferred"`
+		ServerVersion         *string                   `json:"serverVersion"`
+		OSType                *string                   `json:"osType"`
+		Architecture          *string                   `json:"architecture"`
+		CPUCount              *int64                    `json:"cpuCount" minimum:"1" doc:"Logical CPUs reported by the selected engine; not allocatable or reserved capacity"`
+		MemoryTotalBytes      *int64                    `json:"memoryTotalBytes" minimum:"1" doc:"Total memory reported by the selected engine in bytes; not free or allocatable memory"`
+		CgroupVersion         *string                   `json:"cgroupVersion"`
+		CgroupDriver          *string                   `json:"cgroupDriver"`
+		Rootless              string                    `json:"rootless" enum:"reported,unknown" doc:"Reported only when the engine explicitly announces rootless mode; unknown does not mean rootful"`
+		CPULimit              string                    `json:"cpuLimit" enum:"reported,unknown" doc:"Linux CPU period and quota support announced by the engine; not verified under load"`
+		MemoryLimit           string                    `json:"memoryLimit" enum:"reported,unknown" doc:"Memory limit support announced by the engine; false or absent flags remain unknown"`
+		SwapLimit             string                    `json:"swapLimit" enum:"reported,unknown" doc:"Swap limit support announced by the engine; false or absent flags remain unknown"`
+		StorageDriver         *string                   `json:"storageDriver"`
+		StorageTotalBytes     *int64                    `json:"storageTotalBytes" minimum:"0" doc:"Unknown until a provider measures persistent storage on the selected host"`
+		StorageAvailableBytes *int64                    `json:"storageAvailableBytes" minimum:"0" doc:"Unknown; the Nestor process filesystem is not a measurement of the selected engine host"`
+		StorageQuota          string                    `json:"storageQuota" enum:"unconfigured" doc:"A storage driver name does not prove a persistent volume quota"`
+		Reasons               []HostingCapabilityReason `json:"reasons"`
+		AdmissionReady        bool                      `json:"admissionReady" doc:"False here: this diagnostic does not evaluate the separate hosting capacity policy"`
+		BudgetsEnforced       bool                      `json:"budgetsEnforced" doc:"False; this diagnostic does not apply or verify any limits"`
+	}
+
+	HostingCapabilityReason struct {
+		Code     string `json:"code"`
+		Resource string `json:"resource"`
+		Message  string `json:"message"`
+	}
+
+	HostingSpace struct {
+		CreatedAt        time.Time  `json:"createdAt"`
+		UpdatedAt        *time.Time `json:"updatedAt,omitempty"`
+		ArchivedAt       *time.Time `json:"archivedAt,omitempty"`
+		ID               string     `json:"id"`
+		Name             string     `json:"name"`
+		Description      string     `json:"description"`
+		Usage            string     `json:"usage" enum:"development,test,production"`
+		OwnerID          string     `json:"ownerId" doc:"Actor authenticated on this destination at creation; metadata only, without an ownership permission grant"`
+		Revision         int64      `json:"revision" doc:"Revision for mutations through the space API"`
+		CPUBudget        float64    `json:"cpuBudget" doc:"Requested CPU budget; zero means unspecified; inspect the separate reservation for admitted capacity"`
+		MemoryBudgetMiB  int64      `json:"memoryBudgetMiB" doc:"Requested memory budget in MiB; zero means unspecified"`
+		StorageBudgetMiB int64      `json:"storageBudgetMiB" doc:"Requested storage budget in MiB; zero means unspecified"`
+		ProjectCount     int64      `json:"projectCount"`
+		BudgetsEnforced  bool       `json:"budgetsEnforced" doc:"False until runtime resource limits are applied and verified"`
+	}
+
+	HostingSpaceProject struct {
+		AttachedAt time.Time `json:"attachedAt"`
+		ID         string    `json:"id"`
+		Name       string    `json:"name"`
+	}
+
+	CreateHostingSpace struct {
+		Name             string  `json:"name" minLength:"1" maxLength:"63" pattern:"^[a-z0-9][a-z0-9_-]*$"`
+		Description      string  `json:"description,omitempty" maxLength:"2000"`
+		Usage            string  `json:"usage,omitempty" enum:"development,test,production" default:"development"`
+		CPUBudget        float64 `json:"cpuBudget,omitempty" minimum:"0" maximum:"9223372036"`
+		MemoryBudgetMiB  int64   `json:"memoryBudgetMiB,omitempty" minimum:"0" maximum:"8796093022207"`
+		StorageBudgetMiB int64   `json:"storageBudgetMiB,omitempty" minimum:"0" maximum:"8796093022207"`
+	}
+
+	UpdateHostingSpace struct {
+		Name             *string  `json:"name,omitzero" minLength:"1" maxLength:"63" pattern:"^[a-z0-9][a-z0-9_-]*$"`
+		Description      *string  `json:"description,omitzero" maxLength:"2000"`
+		Usage            *string  `json:"usage,omitzero" enum:"development,test,production"`
+		CPUBudget        *float64 `json:"cpuBudget,omitzero" minimum:"0" maximum:"9223372036"`
+		MemoryBudgetMiB  *int64   `json:"memoryBudgetMiB,omitzero" minimum:"0" maximum:"8796093022207"`
+		StorageBudgetMiB *int64   `json:"storageBudgetMiB,omitzero" minimum:"0" maximum:"8796093022207"`
+		Revision         int64    `json:"revision" minimum:"1"`
+	}
+
+	HostingSpaceRevision struct {
+		Revision int64 `json:"revision" minimum:"1"`
+	}
+
+	HostingCapacity struct {
+		UpdatedAt                  *time.Time                  `json:"updatedAt"`
+		Observation                *HostingCapacityObservation `json:"observation" doc:"Point-in-time engine evidence, or null when it cannot be established"`
+		EngineFingerprint          string                      `json:"engineFingerprint" doc:"Opaque identity of the engine bound to this policy"`
+		Reasons                    []HostingCapabilityReason   `json:"reasons"`
+		Revision                   int64                       `json:"revision" minimum:"1" doc:"Policy revision; reservations do not advance it"`
+		CPUCapacityNano            int64                       `json:"cpuCapacityNano" minimum:"0" doc:"Configured CPU envelope in billionths of one CPU"`
+		MemoryCapacityBytes        int64                       `json:"memoryCapacityBytes" minimum:"0"`
+		HostCPUReserveNano         int64                       `json:"hostCpuReserveNano" minimum:"0"`
+		HostMemoryReserveBytes     int64                       `json:"hostMemoryReserveBytes" minimum:"0"`
+		ExternalCPUReserveNano     int64                       `json:"externalCpuReserveNano" minimum:"0"`
+		ExternalMemoryReserveBytes int64                       `json:"externalMemoryReserveBytes" minimum:"0"`
+		ReservedCPUNano            int64                       `json:"reservedCpuNano" minimum:"0"`
+		ReservedMemoryBytes        int64                       `json:"reservedMemoryBytes" minimum:"0"`
+		AvailableCPUNano           int64                       `json:"availableCpuNano" minimum:"0" doc:"Unreserved capacity within the configured policy, not measured free CPU"`
+		AvailableMemoryBytes       int64                       `json:"availableMemoryBytes" minimum:"0" doc:"Unreserved capacity within the configured policy, not measured free memory"`
+		Configured                 bool                        `json:"configured"`
+		AdmissionReady             bool                        `json:"admissionReady" doc:"Whether this observation and policy permit ledger reservations; not a guarantee of runtime enforcement"`
+		BudgetsEnforced            bool                        `json:"budgetsEnforced" doc:"False; reserving a budget does not apply container limits"`
+	}
+
+	HostingCapacityObservation struct {
+		ObservedAt          time.Time `json:"observedAt"`
+		EngineFingerprint   string    `json:"engineFingerprint"`
+		CPUCount            int64     `json:"cpuCount" minimum:"1"`
+		MemoryTotalBytes    int64     `json:"memoryTotalBytes" minimum:"1"`
+		ExternalCPUNano     int64     `json:"externalCpuNano" minimum:"0" doc:"Sum of announced NanoCPUs for all existing containers, including stopped containers"`
+		ExternalMemoryBytes int64     `json:"externalMemoryBytes" minimum:"0" doc:"Sum of announced memory limits for all existing containers"`
+		ContainerCount      int64     `json:"containerCount" minimum:"0" maximum:"256"`
+	}
+
+	ConfigureHostingCapacity struct {
+		ExternalCPUReserve       *float64 `json:"externalCpuReserve" minimum:"0" maximum:"9223372036" doc:"Explicit allowance for existing containers; zero must be provided explicitly"`
+		ExternalMemoryReserveMiB *int64   `json:"externalMemoryReserveMiB" minimum:"0" maximum:"8796093022207"`
+		Revision                 int64    `json:"revision" minimum:"1"`
+		CPUCapacity              float64  `json:"cpuCapacity" minimum:"0.01" maximum:"9223372036"`
+		MemoryCapacityMiB        int64    `json:"memoryCapacityMiB" minimum:"6" maximum:"8796093022207"`
+		HostCPUReserve           float64  `json:"hostCpuReserve" minimum:"0.01" maximum:"9223372036"`
+		HostMemoryReserveMiB     int64    `json:"hostMemoryReserveMiB" minimum:"6" maximum:"8796093022207"`
+	}
+
+	HostingReservation struct {
+		CreatedAt         time.Time  `json:"createdAt"`
+		UpdatedAt         *time.Time `json:"updatedAt"`
+		EngineFingerprint string     `json:"engineFingerprint"`
+		CPUNano           int64      `json:"cpuNano" minimum:"1"`
+		MemoryBytes       int64      `json:"memoryBytes" minimum:"1"`
+		PolicyRevision    int64      `json:"policyRevision" minimum:"1" doc:"Policy revision under which this reservation was created or resized"`
+	}
+
+	HostingSpaceReservation struct {
+		Reservation     *HostingReservation `json:"reservation"`
+		SpaceID         string              `json:"spaceId"`
+		SpaceRevision   int64               `json:"spaceRevision" minimum:"1"`
+		BudgetsEnforced bool                `json:"budgetsEnforced" doc:"False; the reservation only occupies capacity in the ledger"`
+	}
+
+	ReserveHostingSpace struct {
+		Revision        int64   `json:"revision" minimum:"1"`
+		PolicyRevision  int64   `json:"policyRevision" minimum:"1"`
+		CPUBudget       float64 `json:"cpuBudget" minimum:"0.01" maximum:"9223372036"`
+		MemoryBudgetMiB int64   `json:"memoryBudgetMiB" minimum:"6" maximum:"8796093022207"`
+	}
+)

@@ -14,6 +14,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/middleware"
 	projectbackup "getarcane.dev/arcane/v3/internal/project/children/backup"
 	"getarcane.dev/arcane/v3/internal/project/children/bundle"
+	"getarcane.dev/arcane/v3/internal/project/children/hosting"
 	"getarcane.dev/arcane/v3/internal/project/children/listing"
 	"getarcane.dev/arcane/v3/internal/project/children/transfer"
 	"getarcane.dev/arcane/v3/internal/s3"
@@ -27,11 +28,13 @@ import (
 
 type (
 	Module struct {
+		hosting  hosting.Service
 		service  *ProjectService
 		activity *activity.ActivityService
 		transfer *transfer.Service
 		backups  *projectbackup.Service
 		bundles  *bundle.Service
+		spaces   *hosting.Spaces
 	}
 
 	ModuleParams struct {
@@ -171,6 +174,7 @@ func New(p ModuleParams) *Module {
 		service:  p.Service,
 		activity: p.Activity,
 		bundles:  bundles,
+		spaces:   hosting.NewSpaces(p.Service.db, p.Service.dockerService),
 		transfer: transfer.NewService(transfer.Dependencies{
 			Environment: transfer.Environments{
 				Local: localTransferEnvironment{
@@ -228,6 +232,7 @@ func (m *Module) PruneUnmanagedBackups(ctx context.Context) error {
 func (m *Module) RegisterRoutes(api huma.API, appCtx handlerutil.ActivityAppContext) {
 	if m == nil {
 		RegisterProjects(api, &ProjectHandler{appCtx: appCtx.Context()})
+		hosting.RegisterRoutes(api, hosting.NewHandler(nil))
 		transfer.RegisterRoutes(api, transfer.NewHandler(nil))
 		projectbackup.RegisterRoutes(api, projectbackup.NewHandler(nil, appCtx.Context()))
 		return
@@ -237,12 +242,24 @@ func (m *Module) RegisterRoutes(api huma.API, appCtx handlerutil.ActivityAppCont
 		activityService: m.activity,
 		appCtx:          appCtx.Context(),
 		bundles:         m.bundles,
+		hosting:         &m.hosting,
 	})
+	hosting.RegisterRoutes(api, hosting.NewHandler(m.spaces))
 	transfer.RegisterRoutes(api, transfer.NewHandler(m.transfer))
 	projectbackup.RegisterRoutes(api, projectbackup.NewHandler(m.backups, appCtx.Context()))
 }
 
 func RegisterProjects(api huma.API, h *ProjectHandler) {
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "prepare-hosting-project",
+		Method:      http.MethodPost,
+		Path:        "/agents/{id}/projects/hosting/preview",
+		Summary:     "Prepare a local hosting project",
+		Description: "Generate Compose configuration with CPU and memory limits without creating or deploying a project. Storage budgets are indicative and remote access is not configured.",
+		Tags:        []string{"Projects"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsCreate, h.PrepareHostingProject)
+
 	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "get-project-workspace",
 		Method:      http.MethodGet,

@@ -1860,3 +1860,151 @@ func TestMigration00130_BackupRepositoryStatsUpDown(t *testing.T) {
 	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'backup_repository_stats'`).Scan(&count))
 	assert.Zero(t, count)
 }
+
+func TestMigration00131_HostingSpacesUpDown(t *testing.T) {
+	ctx := t.Context()
+	rawDB, _ := newSQLiteSQLDB(t, t.TempDir(), "nestor-hosting-spaces.db")
+	rawDB.SetMaxOpenConns(1)
+	_, err := rawDB.ExecContext(ctx, `PRAGMA foreign_keys = ON`)
+	require.NoError(t, err)
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 130))
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO projects (id, name, path, status) VALUES
+        ('hosting-project-a', 'demo-a', '/test/demo-a', 'stopped'),
+        ('hosting-project-b', 'demo-b', '/test/demo-b', 'stopped')`)
+	require.NoError(t, err)
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 131))
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO hosting_spaces
+        (id, name, owner_id, cpu_budget, memory_budget_mib, storage_budget_mib) VALUES
+        ('space-a', 'demo-a', 'actor-a', 1.5, 512, 2048),
+        ('space-b', 'demo-b', 'actor-b', 0, 0, 0)`)
+	require.NoError(t, err)
+	var owner, usage string
+	var cpu float64
+	var revision, memory, storage int64
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT owner_id, usage, revision, cpu_budget, memory_budget_mib, storage_budget_mib
+        FROM hosting_spaces WHERE id = 'space-a'`).Scan(&owner, &usage, &revision, &cpu, &memory, &storage))
+	assert.Equal(t, "actor-a", owner)
+	assert.Equal(t, "development", usage)
+	assert.Equal(t, int64(1), revision)
+	assert.InDelta(t, 1.5, cpu, 0.0001)
+	assert.Equal(t, int64(512), memory)
+	assert.Equal(t, int64(2048), storage)
+
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO hosting_spaces (id, name) VALUES ('duplicate-name', 'demo-a')`)
+	require.Error(t, err)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO hosting_spaces (id, name, memory_budget_mib) VALUES ('bad-budget', 'bad-budget', -1)`)
+	require.Error(t, err)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO hosting_space_projects (space_id, project_id) VALUES ('space-a', 'missing-project')`)
+	require.Error(t, err)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO hosting_space_projects (space_id, project_id) VALUES ('missing-space', 'hosting-project-a')`)
+	require.Error(t, err)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO hosting_space_projects (space_id, project_id) VALUES ('space-a', 'hosting-project-a')`)
+	require.NoError(t, err)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO hosting_space_projects (space_id, project_id) VALUES ('space-b', 'hosting-project-a')`)
+	require.Error(t, err)
+	_, err = rawDB.ExecContext(ctx, `DELETE FROM hosting_spaces WHERE id = 'space-a'`)
+	require.Error(t, err)
+	_, err = rawDB.ExecContext(ctx, `DELETE FROM projects WHERE id = 'hosting-project-a'`)
+	require.NoError(t, err)
+	var count int
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM hosting_space_projects WHERE project_id = 'hosting-project-a'`).Scan(&count))
+	assert.Zero(t, count)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO hosting_space_projects (space_id, project_id) VALUES ('space-b', 'hosting-project-b')`)
+	require.NoError(t, err)
+
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{AllowDowngrade: true}, 130))
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('hosting_spaces', 'hosting_space_projects')`).Scan(&count))
+	assert.Zero(t, count)
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM projects WHERE id = 'hosting-project-b'`).Scan(&count))
+	assert.Equal(t, 1, count)
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 131))
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM hosting_spaces`).Scan(&count))
+	assert.Zero(t, count)
+}
+
+func TestMigration00132_HostingAdmissionUpDown(t *testing.T) {
+	ctx := t.Context()
+	rawDB, _ := newSQLiteSQLDB(t, t.TempDir(), "nestor-hosting-admission.db")
+	rawDB.SetMaxOpenConns(1)
+	_, err := rawDB.ExecContext(ctx, `PRAGMA foreign_keys = ON`)
+	require.NoError(t, err)
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 131))
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO hosting_spaces
+        (id, name, cpu_budget, memory_budget_mib, storage_budget_mib)
+        VALUES ('reserved-space', 'reserved-space', 1, 512, 2048)`)
+	require.NoError(t, err)
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 132))
+
+	var configured bool
+	var revision, cpu, memory int64
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT configured, revision, reserved_cpu_nano, reserved_memory_bytes
+        FROM hosting_capacity WHERE id = 'local'`).Scan(&configured, &revision, &cpu, &memory))
+	assert.False(t, configured)
+	assert.Equal(t, int64(1), revision)
+	assert.Zero(t, cpu)
+	assert.Zero(t, memory)
+
+	_, err = rawDB.ExecContext(ctx, `UPDATE hosting_capacity SET configured = true, revision = 2,
+        engine_fingerprint = ?, cpu_capacity_nano = 4000000000, memory_capacity_bytes = 4294967296,
+        host_cpu_reserve_nano = 1000000000, host_memory_reserve_bytes = 1073741824,
+        external_cpu_reserve_nano = 1000000000, external_memory_reserve_bytes = 1073741824,
+        reserved_cpu_nano = 1000000000, reserved_memory_bytes = 536870912 WHERE id = 'local'`, strings.Repeat("a", 64))
+	require.NoError(t, err)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO hosting_reservations
+        (id, space_id, engine_fingerprint, cpu_nano, memory_bytes, policy_revision)
+        VALUES ('reservation-a', 'reserved-space', ?, 1000000000, 536870912, 2)`, strings.Repeat("a", 64))
+	require.NoError(t, err)
+
+	invalid := []string{
+		`INSERT INTO hosting_capacity (id) VALUES ('another-host')`,
+		`UPDATE hosting_capacity SET revision = 0`,
+		`UPDATE hosting_capacity SET revision = 1.5`,
+		`UPDATE hosting_capacity SET engine_fingerprint = ''`,
+		`UPDATE hosting_capacity SET host_cpu_reserve_nano = 0`,
+		`UPDATE hosting_capacity SET host_memory_reserve_bytes = 0`,
+		`UPDATE hosting_capacity SET reserved_cpu_nano = -1`,
+		`UPDATE hosting_capacity SET reserved_cpu_nano = 1.5`,
+		`UPDATE hosting_capacity SET reserved_cpu_nano = 2000000001`,
+		`UPDATE hosting_capacity SET reserved_memory_bytes = 2147483649`,
+		`UPDATE hosting_capacity SET host_cpu_reserve_nano = 9223372036854775807`,
+		`UPDATE hosting_capacity SET external_memory_reserve_bytes = 9223372036854775807`,
+		`UPDATE hosting_capacity SET cpu_capacity_nano = 9223372036854775808`,
+		`UPDATE hosting_reservations SET cpu_nano = 0`,
+		`UPDATE hosting_reservations SET memory_bytes = -1`,
+		`UPDATE hosting_reservations SET policy_revision = 0`,
+		`UPDATE hosting_reservations SET space_id = 'missing-space'`,
+		`INSERT INTO hosting_reservations SELECT 'reservation-b', space_id, engine_fingerprint,
+            cpu_nano, memory_bytes, policy_revision, created_at, updated_at FROM hosting_reservations`,
+		`DELETE FROM hosting_spaces WHERE id = 'reserved-space'`,
+	}
+	for _, query := range invalid {
+		_, err = rawDB.ExecContext(ctx, query)
+		require.Error(t, err, "constraint must reject: %s", query)
+	}
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT reserved_cpu_nano, reserved_memory_bytes
+        FROM hosting_capacity WHERE id = 'local'`).Scan(&cpu, &memory))
+	assert.Equal(t, int64(1000000000), cpu)
+	assert.Equal(t, int64(536870912), memory)
+
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{AllowDowngrade: true}, 131))
+	var count int
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master
+        WHERE type = 'table' AND name IN ('hosting_capacity', 'hosting_reservations')`).Scan(&count))
+	assert.Zero(t, count)
+	var requestedCPU float64
+	var requestedMemory, requestedStorage int64
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT cpu_budget, memory_budget_mib, storage_budget_mib
+        FROM hosting_spaces WHERE id = 'reserved-space'`).Scan(&requestedCPU, &requestedMemory, &requestedStorage))
+	assert.InDelta(t, 1, requestedCPU, 1e-12)
+	assert.Equal(t, int64(512), requestedMemory)
+	assert.Equal(t, int64(2048), requestedStorage)
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 132))
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT configured, revision, reserved_cpu_nano, reserved_memory_bytes
+        FROM hosting_capacity WHERE id = 'local'`).Scan(&configured, &revision, &cpu, &memory))
+	assert.False(t, configured)
+	assert.Equal(t, int64(1), revision)
+	assert.Zero(t, cpu)
+	assert.Zero(t, memory)
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM hosting_reservations`).Scan(&count))
+	assert.Zero(t, count)
+}

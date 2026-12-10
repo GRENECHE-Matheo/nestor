@@ -10,7 +10,42 @@
 		<main class="carte">
 			<svg class="logo" viewBox="0 0 100 100" aria-hidden="true">
 				<!-- Une loutre vue de face (même dessin que nestor/logo.py). -->
-				<defs><mask id="creux" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="#fff"/><circle cx="11.3" cy="40.3" r="2.6" fill="#000"/><circle cx="88.7" cy="40.3" r="2.6" fill="#000"/><circle cx="35" cy="43" r="4.6" fill="#000"/><circle cx="65" cy="43" r="4.6" fill="#000"/><circle cx="33" cy="60" r="1.6" fill="#000"/><circle cx="30" cy="64.5" r="1.6" fill="#000"/><circle cx="35" cy="65.5" r="1.6" fill="#000"/><circle cx="67" cy="60" r="1.6" fill="#000"/><circle cx="70" cy="64.5" r="1.6" fill="#000"/><circle cx="65" cy="65.5" r="1.6" fill="#000"/><path d="M39 54C39 49.5 61 49.5 61 54C61 58.5 54.5 61.5 50 61.5C45.5 61.5 39 58.5 39 54Z" fill="#000"/><path d="M50 61L50 65.5M50 65.5C48 69.5 43 70.5 40 67.5M50 65.5C52 69.5 57 70.5 60 67.5M27 75C38 83 62 83 73 75" fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round"/></mask></defs><g><g mask="url(#creux)"><path class="trait" d="M12 58L1 55M13 63L1 64.5M88 58L99 55M87 63L99 64.5"/><circle cx="11" cy="40" r="6.2"/><circle cx="89" cy="40" r="6.2"/><path d="M50 20C72 20 92 31 92 49C93 61 87 69 80 73C83 82 89 91 95 100L5 100C11 91 17 82 20 73C13 69 7 61 8 49C8 31 28 20 50 20Z"/></g></g>
+				<defs>
+					<mask id="creux" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+						<rect width="100" height="100" fill="#fff" />
+						<circle cx="11.3" cy="40.3" r="2.6" fill="#000" />
+						<circle cx="88.7" cy="40.3" r="2.6" fill="#000" />
+						<circle cx="35" cy="43" r="4.6" fill="#000" />
+						<circle cx="65" cy="43" r="4.6" fill="#000" />
+						<circle cx="33" cy="60" r="1.6" fill="#000" />
+						<circle cx="30" cy="64.5" r="1.6" fill="#000" />
+						<circle cx="35" cy="65.5" r="1.6" fill="#000" />
+						<circle cx="67" cy="60" r="1.6" fill="#000" />
+						<circle cx="70" cy="64.5" r="1.6" fill="#000" />
+						<circle cx="65" cy="65.5" r="1.6" fill="#000" />
+						<path
+							d="M39 54C39 49.5 61 49.5 61 54C61 58.5 54.5 61.5 50 61.5C45.5 61.5 39 58.5 39 54Z"
+							fill="#000"
+						/>
+						<path
+							d="M50 61L50 65.5M50 65.5C48 69.5 43 70.5 40 67.5M50 65.5C52 69.5 57 70.5 60 67.5M27 75C38 83 62 83 73 75"
+							fill="none"
+							stroke="#000"
+							stroke-width="2.6"
+							stroke-linecap="round"
+						/>
+					</mask>
+				</defs>
+				<g>
+					<g mask="url(#creux)">
+						<path class="trait" d="M12 58L1 55M13 63L1 64.5M88 58L99 55M87 63L99 64.5" />
+						<circle cx="11" cy="40" r="6.2" />
+						<circle cx="89" cy="40" r="6.2" />
+						<path
+							d="M50 20C72 20 92 31 92 49C93 61 87 69 80 73C83 82 89 91 95 100L5 100C11 91 17 82 20 73C13 69 7 61 8 49C8 31 28 20 50 20Z"
+						/>
+					</g>
+				</g>
 			</svg>
 
 			<section id="connexion" hidden>
@@ -21,9 +56,13 @@
 
 			<section id="maj" hidden>
 				<h1 data-t="maj_titre"></h1>
-				<p class="versions"><span id="majActuelle"></span> <span aria-hidden="true">→</span> <b id="majVersion"></b></p>
+				<p class="versions">
+					<span id="majActuelle"></span> <span aria-hidden="true">→</span> <b id="majVersion"></b>
+				</p>
 				<progress id="majBarre" max="100"></progress>
-				<p class="discret"><span id="majEtat" data-t="maj_telechargement"></span> <span id="majTaille"></span></p>
+				<p class="discret">
+					<span id="majEtat" data-t="maj_telechargement"></span> <span id="majTaille"></span>
+				</p>
 			</section>
 
 			<section id="ajour" hidden>
@@ -49,7 +88,9 @@
 						<span data-t="trouves"></span>
 						<button id="rechercher" class="lien" data-t="rechercher"></button>
 					</div>
-					<p id="recherche" class="discret" hidden><span class="mini-roue"></span> <span data-t="recherche"></span></p>
+					<p id="recherche" class="discret" hidden>
+						<span class="mini-roue"></span> <span data-t="recherche"></span>
+					</p>
 					<p id="aucun" class="discret" hidden data-t="aucun"></p>
 					<ul id="liste"></ul>
 				</div>
@@ -57,7 +98,12 @@
 				<form id="formulaire" class="bloc">
 					<label for="adresse" class="bloc-titre" data-t="manuel"></label>
 					<div class="ligne">
-						<input id="adresse" autocomplete="off" spellcheck="false" placeholder="http://192.168.1.50:3552" />
+						<input
+							id="adresse"
+							autocomplete="off"
+							spellcheck="false"
+							placeholder="http://192.168.1.50:3552"
+						/>
 						<button class="principal" type="submit" data-t="connecter"></button>
 					</div>
 					<p id="erreur" class="erreur" hidden></p>

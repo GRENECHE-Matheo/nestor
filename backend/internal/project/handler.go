@@ -23,6 +23,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/database"
 	"getarcane.dev/arcane/v3/internal/middleware"
 	"getarcane.dev/arcane/v3/internal/project/children/bundle"
+	"getarcane.dev/arcane/v3/internal/project/children/hosting"
 	"getarcane.dev/arcane/v3/internal/project/children/tags"
 	activitylib "getarcane.dev/arcane/v3/pkg/activity"
 	"getarcane.dev/arcane/v3/pkg/authz"
@@ -38,6 +39,12 @@ type (
 		activityService *activity.ActivityService
 		appCtx          context.Context
 		bundles         *bundle.Service
+		hosting         *hosting.Service
+	}
+
+	PrepareHostingProjectInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		Body          types.PrepareHostingProject
 	}
 
 	ListProjectsDirectoriesInput struct {
@@ -175,6 +182,16 @@ type (
 		ProjectID     string         `path:"projectId" doc:"Project ID"`
 	}
 )
+
+func (h *ProjectHandler) PrepareHostingProject(ctx context.Context, input *PrepareHostingProjectInput) (*handlerutil.Out[types.HostingProjectPreparation], error) {
+	prepared, err := h.hosting.Prepare(ctx, input.Body)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.HostingProjectPreparation]{
+		Body: types.ApiResponse[types.HostingProjectPreparation]{Success: true, Data: prepared},
+	}, nil
+}
 
 func (h *ProjectHandler) ListProjects(ctx context.Context, input *ListProjectsInput) (*handlerutil.Page[types.Project], error) {
 	params := handlerutil.PaginationParams(input.Start, input.Limit, input.Sort, input.Order, input.Search)
