@@ -5,7 +5,7 @@
 <script lang="ts">
 	import type { HTMLAttributes } from 'svelte/elements';
 
-	import { EllipsisIcon } from '#lib/icons/index.js';
+	import { ExternalLinkIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { HomeTile } from '#lib/utils/home-board.svelte.js';
 
@@ -29,7 +29,7 @@
 		compact?: boolean;
 		dragging?: boolean;
 		onEdit?: () => void;
-		/** Opens the app's settings (start, stop, memory…); apps found in Docker have them. */
+		/** Opens the app's menu (open, start, stop, memory…); apps found in Docker have one, and a click on the tile opens it. */
 		onManage?: () => void;
 	} & HTMLAttributes<HTMLElement> = $props();
 
@@ -72,28 +72,30 @@
 		<button type="button" class={tileClass} draggable="true" onclick={onEdit} title={tile.name} {...rest}>
 			{@render content()}
 		</button>
-	{:else if tile.url}
-		<a href={tile.url} target="_blank" rel="noopener noreferrer" class={tileClass} title={tile.description || tile.url} {...rest}>
-			{@render content()}
-		</a>
 	{:else if onManage}
 		<button type="button" class={tileClass} onclick={onManage} title={m.home_manage_app({ name: tile.name })} {...rest}>
 			{@render content()}
 		</button>
+	{:else if tile.url}
+		<a href={tile.url} target="_blank" rel="noopener noreferrer" class={tileClass} title={tile.description || tile.url} {...rest}>
+			{@render content()}
+		</a>
 	{:else}
 		<div class="{tileClass} opacity-80" title={tile.name} {...rest}>
 			{@render content()}
 		</div>
 	{/if}
 	{#if onManage && tile.url && !editing}
-		<button
-			type="button"
+		<!-- The tile opens the app's menu; this corner opens the app itself in one click. -->
+		<a
+			href={tile.url}
+			target="_blank"
+			rel="noopener noreferrer"
 			class="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-lg bg-background/70 text-muted-foreground opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 pointer-coarse:opacity-100"
-			title={m.home_manage_app({ name: tile.name })}
-			aria-label={m.home_manage_app({ name: tile.name })}
-			onclick={onManage}
+			title={m.home_open_app({ name: tile.name })}
+			aria-label={m.home_open_app({ name: tile.name })}
 		>
-			<EllipsisIcon class="size-4" />
-		</button>
+			<ExternalLinkIcon class="size-4" />
+		</a>
 	{/if}
 </div>

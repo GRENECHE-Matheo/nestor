@@ -5174,5 +5174,6 @@
   "manage_details": "Journaux et détails",
   "nav_add_app": "Ajouter une appli",
   "sidebar_main": "Mon serveur",
-  "sidebar_advanced": "Avancé"
+  "sidebar_advanced": "Avancé",
+  "home_open_app": "Ouvrir {name}"
 }

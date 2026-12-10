@@ -69,16 +69,17 @@
 			</Sheet.Header>
 
 			<div class="flex flex-col gap-6 px-4 pb-6">
+				{#if tile.url}
+					<a class={buttonVariants({ size: 'lg' })} href={tile.url} target="_blank" rel="noopener noreferrer">
+						<ExternalLinkIcon class="size-4" />{m.home_open_app({ name: tile.name })}
+					</a>
+				{/if}
+
 				<div class="flex flex-wrap items-center gap-2">
 					<span class="mr-auto flex items-center gap-2 text-sm">
 						<span class="size-2.5 rounded-full {running ? 'bg-success' : 'bg-destructive'}"></span>
 						{running ? m.home_status_running() : m.home_status_stopped()}
 					</span>
-					{#if tile.url}
-						<a class={buttonVariants({ size: 'sm' })} href={tile.url} target="_blank" rel="noopener noreferrer">
-							<ExternalLinkIcon class="size-4" />{m.open()}
-						</a>
-					{/if}
 					{#if running}
 						{#if can('containers:restart')}
 							<Button

@@ -5174,5 +5174,6 @@
   "manage_details": "Logs and details",
   "nav_add_app": "Add an app",
   "sidebar_main": "My server",
-  "sidebar_advanced": "Advanced"
+  "sidebar_advanced": "Advanced",
+  "home_open_app": "Open {name}"
 }
