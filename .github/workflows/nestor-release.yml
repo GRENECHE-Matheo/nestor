@@ -1,19 +1,63 @@
-# Nestor release, on a "v*" tag: the server image goes to ghcr.io/greneche-matheo/nestor (amd64 and arm64), and the
-# desktop app (Windows NSIS, Linux deb/rpm/AppImage) with its signed auto-update files goes to a DRAFT release of the
-# same tag. Nothing reaches users until the draft is published by hand.
+# Nestor release. A version goes out by itself once a pull request that raises the version number is merged into main,
+# with its notes in nestor/notes-de-version/<version>.md: the server image goes to ghcr.io/greneche-matheo/nestor
+# (amd64 and arm64), the desktop app (Windows NSIS, Linux deb/rpm/AppImage) and its signed auto-update files go to the
+# release of that version, and the release is published with its notes once everything is built.
+# A "v*" tag pushed by hand also builds a release; without a notes file it stays a draft, to be published by hand.
 name: Nestor release
 
 on:
   push:
+    branches: [main]
+    paths: ['.arcane.json', 'nestor/notes-de-version/**']
     tags: ['v*']
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# One release at a time: a second run for the same version finds it published and stops.
+concurrency:
+  group: nestor-release
+  cancel-in-progress: false
+
 jobs:
+  prepare:
+    name: Release version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      notes: ${{ steps.version.outputs.notes }}
+      release: ${{ steps.release.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: version
+        run: scripts/nestor/version.sh
+
+      - id: release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          NEW: ${{ steps.version.outputs.new }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+              echo "::error::Le tag $GITHUB_REF_NAME ne correspond pas à la version $VERSION de .arcane.json."
+              exit 1
+            fi
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          elif [ "$NEW" = true ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nestor $VERSION est déjà publié : rien à faire."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+
   image:
     name: Server image
+    needs: prepare
+    if: needs.prepare.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -38,18 +82,16 @@ jobs:
         with:
           images: ghcr.io/greneche-matheo/nestor
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=semver,pattern={{version}},value=v${{ needs.prepare.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=v${{ needs.prepare.outputs.version }}
+            type=raw,value=latest
           labels: |
             org.opencontainers.image.title=Nestor
             org.opencontainers.image.description=Ton serveur maison, simplement
             org.opencontainers.image.licenses=BSD-3-Clause
 
       - id: version
-        run: |
-          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+        run: echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -60,7 +102,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            VERSION=${{ steps.version.outputs.version }}
+            VERSION=${{ needs.prepare.outputs.version }}
             REVISION=${{ github.sha }}
             BUILD_TIME=${{ steps.version.outputs.time }}
           cache-from: type=gha
@@ -68,6 +110,8 @@ jobs:
 
   desktop:
     name: Desktop app (${{ matrix.platform }})
+    needs: prepare
+    if: needs.prepare.outputs.release == 'true'
     permissions:
       contents: write
     strategy:
@@ -108,6 +152,7 @@ jobs:
           tauriScript: npx --yes @tauri-apps/cli@2.12.4
           args: ${{ matrix.args }}
           tagName: v__VERSION__
+          releaseCommitish: ${{ github.sha }}
           releaseName: Nestor __VERSION__ (bêta)
           releaseBody: |
             **Nestor est en cours d'amélioration (bêta).** Installation du serveur : voir le README.
@@ -120,3 +165,22 @@ jobs:
           prerelease: false
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
+
+  publish:
+    name: Publish
+    needs: [prepare, image, desktop]
+    if: needs.prepare.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Publish the release with its notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          NOTES: ${{ needs.prepare.outputs.notes }}
+        run: scripts/nestor/publier.sh

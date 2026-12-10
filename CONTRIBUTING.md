@@ -41,8 +41,21 @@ Jamais d'informations personnelles (vrais noms, adresses de serveurs ou de maiso
 clés). Dans les exemples : `192.168.1.50`, `example.com`. Commitez avec votre adresse masquée GitHub
 (`…@users.noreply.github.com`).
 
+Quand on fusionne sur GitHub, c'est l'adresse e-mail du compte qui fusionne qui est enregistrée. Avant de fusionner,
+cochez « Keep my email addresses private » dans les réglages e-mail de votre compte GitHub : l'adresse masquée sera
+utilisée à la place.
+
 ## 5. Versions
 
-Toute personne qui a l'accès en écriture peut sortir une version : prévenez les autres avant, puis suivez la partie
-« Releases and updates » d'[AGENTS.md](AGENTS.md). Tout est fabriqué et signé par GitHub, l'appli de bureau se met
-ensuite à jour toute seule chez tout le monde.
+Toute personne qui a l'accès en écriture peut sortir une version, et elle sort toute seule : prévenez les autres avant,
+puis, dans une pull request :
+
+1. mettez le nouveau numéro dans `.arcane.json`, `desktop/src-tauri/tauri.conf.json` et `desktop/src-tauri/Cargo.toml` ;
+2. écrivez les notes dans `nestor/notes-de-version/X.Y.Z.md`, avec les rubriques `## Nouveau`, `## Amélioré` et
+   `## Corrigé` (des lignes `- ` en français simple, en vouvoyant). Nestor les montre dans sa fenêtre « Quoi de neuf » ;
+3. fusionnez (`gh pr merge --auto --rebase` fusionne tout seul quand tout est vert).
+
+La vérification « Version » refuse la pull request si les numéros diffèrent ou si les notes manquent. Une fois la pull
+request fusionnée, GitHub fabrique, signe et publie la version avec ses notes, et l'appli de bureau se met ensuite à jour
+toute seule chez tout le monde. Ne créez jamais de tag ni de release à la main. Détails dans la partie
+« Releases and updates » d'[AGENTS.md](AGENTS.md).

@@ -1,5 +1,6 @@
-# Nestor checks, on every pull request and on main: the interface builds and passes its type and lint checks, and
-# the Go code passes its linter and unit tests. main only accepts a pull request once they all pass.
+# Nestor checks, on every pull request and on main: the version number matches in every file (and a new version has
+# its release notes), the interface builds and passes its type and lint checks, and the Go code passes its linter and
+# unit tests. main only accepts a pull request once they all pass.
 name: Nestor checks
 
 on:
@@ -17,6 +18,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: scripts/nestor/version.sh
+
   frontend:
     name: Interface
     runs-on: ubuntu-latest
