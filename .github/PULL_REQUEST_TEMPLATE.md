@@ -2,6 +2,10 @@
 
 <!-- En deux ou trois phrases : le problème, puis ce que fait ce changement. « Fixes #123 » s'il y a une issue. -->
 
+## Pour les notes de version
+
+<!-- Une ligne simple pour les utilisateurs, sous Nouveau, Amélioré ou Corrigé (ou « rien à signaler »). -->
+
 ## Comment je l'ai vérifié
 
 <!-- Ce que vous avez lancé et regardé : commandes, captures avant/après pour l'interface. -->

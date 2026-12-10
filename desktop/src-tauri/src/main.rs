@@ -13,7 +13,7 @@ use std::{
 use futures::{stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use tauri::{
-    menu::{Menu, MenuItem, PredefinedMenuItem},
+    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::NewWindowResponse,
     AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry,
@@ -28,6 +28,9 @@ const PORTS: [u16; 2] = [3552, 3553];
 #[derive(Default, Serialize, Deserialize)]
 struct Reglages {
     serveur: Option<String>,
+    /// Mises à jour installées toutes seules au démarrage (oui tant qu'on ne l'a pas coupé).
+    #[serde(default)]
+    maj_auto: Option<bool>,
 }
 
 /// Adresse du serveur actuellement ouvert, partagée avec le filtre de navigation.
@@ -40,8 +43,10 @@ struct MenuMiseAJour(MenuItem<Wry>);
 /// Avancement d'une mise à jour, envoyé à la page locale pour sa barre de progression.
 #[derive(Clone, Serialize)]
 struct Progression {
+    actuelle: String,
     version: String,
-    pourcent: Option<u8>,
+    recu: u64,
+    total: Option<u64>,
     installation: bool,
 }
 
@@ -180,7 +185,8 @@ async fn verifier(adresse: String) -> Result<Trouve, String> {
 async fn ouvrir(app: AppHandle, adresse: String) -> Result<(), String> {
     let url = normaliser(&adresse)?;
     sonder(&client(false), &url).await.ok_or("injoignable")?;
-    ecrire_reglages(&app, &Reglages { serveur: Some(url.as_str().trim_end_matches('/').to_string()) })?;
+    let reglages = Reglages { serveur: Some(url.as_str().trim_end_matches('/').to_string()), ..lire_reglages(&app) };
+    ecrire_reglages(&app, &reglages)?;
     aller_au_serveur(&app, url);
     Ok(())
 }
@@ -226,36 +232,42 @@ fn est_page_locale(url: &Url) -> bool {
     url.scheme() == "tauri" || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost"))
 }
 
-/// Comme un lanceur de jeux : s'il existe une nouvelle version, elle est téléchargée et installée tout de suite,
-/// la page locale montrant l'avancement, puis Nestor redémarre. Renvoie false quand il n'y a rien à installer.
+/// Au démarrage, s'il existe une nouvelle version, elle est téléchargée et installée tout de suite (la page locale
+/// montre l'avancement), puis Nestor redémarre ; sans rien demander, sauf si les mises à jour automatiques sont
+/// coupées et qu'on ne l'a pas demandé. Renvoie false quand il n'y a rien à installer.
 #[tauri::command]
-async fn mettre_a_jour(app: AppHandle, fenetre: WebviewWindow) -> bool {
-    if cfg!(debug_assertions) {
+async fn mettre_a_jour(app: AppHandle, fenetre: WebviewWindow, demandee: bool) -> bool {
+    if cfg!(debug_assertions) || (!demandee && lire_reglages(&app).maj_auto == Some(false)) {
         return false;
     }
-    let Ok(updater) = app.updater_builder().timeout(Duration::from_secs(8)).build() else {
+    let Ok(updater) = app.updater_builder().timeout(Duration::from_secs(6)).build() else {
         return false;
     };
     let Ok(Some(maj)) = updater.check().await else {
         return false;
     };
+    let actuelle = app.package_info().version.to_string();
     let version = maj.version.clone();
-    let envoyer = |pourcent: Option<u8>, installation: bool| {
-        let _ = fenetre.emit("maj", Progression { version: version.clone(), pourcent, installation });
+    let envoyer = |recu: u64, total: Option<u64>, installation: bool| {
+        let _ = fenetre.emit(
+            "maj",
+            Progression { actuelle: actuelle.clone(), version: version.clone(), recu, total, installation },
+        );
     };
-    envoyer(None, false);
-    let (mut recu, mut affiche) = (0u64, None);
+    envoyer(0, None, false);
+    // Un message par pour cent suffit à la barre de progression.
+    let (mut recu, mut dernier) = (0u64, None);
     let installee = maj
         .download_and_install(
             |morceau, total| {
                 recu += morceau as u64;
-                let pourcent = total.filter(|t| *t > 0).map(|t| (recu * 100 / t).min(100) as u8);
-                if pourcent != affiche {
-                    affiche = pourcent;
-                    envoyer(pourcent, false);
+                let pourcent = total.filter(|t| *t > 0).map(|t| recu * 100 / t);
+                if pourcent != dernier {
+                    dernier = pourcent;
+                    envoyer(recu, total, false);
                 }
             },
-            || envoyer(Some(100), true),
+            || envoyer(0, None, true),
         )
         .await
         .is_ok();
@@ -277,6 +289,13 @@ async fn surveiller_mises_a_jour(app: AppHandle) {
             }
         }
     }
+}
+
+/// Coupe ou remet les mises à jour automatiques ; la case du menu se coche toute seule au clic.
+fn basculer_maj_auto(app: &AppHandle) {
+    let reglages = lire_reglages(app);
+    let maj_auto = reglages.maj_auto == Some(false);
+    let _ = ecrire_reglages(app, &Reglages { maj_auto: Some(maj_auto), ..reglages });
 }
 
 /// Repasse par la page locale, qui installe la mise à jour s'il y en a une (ou dit que Nestor est à jour).
@@ -357,10 +376,18 @@ fn creer_icone_barre(app: &AppHandle) -> tauri::Result<()> {
     let changer = MenuItem::with_id(app, "changer", "Changer de serveur…", true, None::<&str>)?;
     let maj = MenuItem::with_id(app, "maj", "Rechercher une mise à jour", true, None::<&str>)?;
     app.manage(MenuMiseAJour(maj.clone()));
+    let maj_auto = CheckMenuItem::with_id(
+        app,
+        "maj_auto",
+        "Mises à jour automatiques",
+        true,
+        lire_reglages(app).maj_auto != Some(false),
+        None::<&str>,
+    )?;
     let signaler = MenuItem::with_id(app, "signaler", "Signaler un problème…", true, None::<&str>)?;
     let quitter = MenuItem::with_id(app, "quitter", "Quitter", true, None::<&str>)?;
     let separateur = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&ouvrir, &recharger, &changer, &maj, &signaler, &separateur, &quitter])?;
+    let menu = Menu::with_items(app, &[&ouvrir, &recharger, &changer, &maj, &maj_auto, &signaler, &separateur, &quitter])?;
     let mut icone = TrayIconBuilder::with_id("nestor")
         .tooltip("Nestor")
         .menu(&menu)
@@ -374,6 +401,7 @@ fn creer_icone_barre(app: &AppHandle) -> tauri::Result<()> {
             }
             "changer" => changer_de_serveur(app),
             "maj" => installer_mise_a_jour(app),
+            "maj_auto" => basculer_maj_auto(app),
             "signaler" => signaler_un_probleme(app),
             "quitter" => app.exit(0),
             _ => {}

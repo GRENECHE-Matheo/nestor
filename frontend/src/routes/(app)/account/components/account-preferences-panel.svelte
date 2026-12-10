@@ -299,6 +299,16 @@
 				</div>
 			{/snippet}
 		</SettingsRow>
+		<SettingsRow label={m.show_whats_new()} description={m.show_whats_new_description()} layout="switch">
+			{#snippet children({ describedBy })}
+				<Switch
+					id="account-show-whats-new"
+					checked={currentUser?.preferences?.showWhatsNew !== false}
+					onCheckedChange={(checked) => void saveUserPreferences({ showWhatsNew: checked })}
+					aria-describedby={describedBy}
+				/>
+			{/snippet}
+		</SettingsRow>
 		<SettingsRow label={m.navigation_show_labels_label()} description={m.navigation_show_labels_description()} layout="switch">
 			{#snippet children({ describedBy })}
 				<Switch

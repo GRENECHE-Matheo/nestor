@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"getarcane.dev/types/v3"
 )
 
@@ -21,6 +23,10 @@ type (
 	}
 
 	GetAppVersionInput struct{}
+
+	GetReleaseNotesOutput struct {
+		Body types.ReleaseNotes
+	}
 
 	GetAppVersionOutput struct {
 		Body types.VersionInfo
@@ -42,4 +48,12 @@ func (h *VersionHandler) GetAppVersion(ctx context.Context, _ *GetAppVersionInpu
 	return &GetAppVersionOutput{
 		Body: *info,
 	}, nil
+}
+
+func (h *VersionHandler) GetReleaseNotes(ctx context.Context, _ *struct{}) (*GetReleaseNotesOutput, error) {
+	notes, err := h.versionService.ReleaseNotes(ctx)
+	if err != nil {
+		return nil, huma.Error503ServiceUnavailable("Release notes are not available right now")
+	}
+	return &GetReleaseNotesOutput{Body: notes}, nil
 }

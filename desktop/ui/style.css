@@ -262,3 +262,12 @@ progress::-moz-progress-bar {
 	background: var(--accent);
 	border-radius: 999px;
 }
+
+.versions {
+	font-size: 15px;
+	font-variant-numeric: tabular-nums;
+}
+
+.versions b {
+	color: var(--accent);
+}
