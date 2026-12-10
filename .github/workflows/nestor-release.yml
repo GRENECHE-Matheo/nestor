@@ -165,6 +165,8 @@ jobs:
           prerelease: false
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
+          # An upload to GitHub can drop now and then; try again rather than leave the release unpublished.
+          retryAttempts: 3
 
   publish:
     name: Publish
