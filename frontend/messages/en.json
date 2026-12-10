@@ -5124,6 +5124,7 @@
   "home_notes_placeholder": "Write anything here: it is saved on its own.",
   "auth_remember_me": "Stay signed in",
   "auth_remember_me_hint": "Untick on a shared computer: you will be signed out when the browser closes.",
+  "feedback_button": "Send feedback",
   "common_report_problem": "Report a problem",
   "report_title": "Report a problem or suggest an idea",
   "report_description": "Your message goes straight to the developer of Nestor. Thank you, it helps a lot!",

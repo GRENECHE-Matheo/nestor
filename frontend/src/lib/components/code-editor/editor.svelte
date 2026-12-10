@@ -81,6 +81,7 @@
 	import { isTouchDevice } from '#lib/hooks/is-touch-device.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
+	import { copyText } from '#lib/utils/clipboard.js';
 
 	import type { YamlPositionContext } from './analysis/compose-analysis';
 	import type { ComposeSchemaContext } from './analysis/compose-schema';
@@ -434,7 +435,7 @@
 		const { from, to } = view.state.selection.main;
 		if (from === to) return;
 		try {
-			await navigator.clipboard.writeText(view.state.sliceDoc(from, to));
+			await copyText(view.state.sliceDoc(from, to));
 		} catch (error) {
 			toast.error(m.common_copy_failed(), { description: error instanceof Error ? error.message : undefined });
 			return;

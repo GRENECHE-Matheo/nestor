@@ -27,6 +27,7 @@
 	import type { User } from '#lib/types/user.js';
 	import type { VersionInfo } from '#lib/types/version.js';
 
+	import SidebarFeedback from './sidebar-feedback.svelte';
 	import SidebarItemGroup from './sidebar-itemgroup.svelte';
 	import SidebarLogo from './sidebar-logo.svelte';
 	import SidebarPinButton from './sidebar-pin-button.svelte';
@@ -180,6 +181,7 @@
 		{#if isCollapsed}
 			<div class="flex flex-col items-center gap-1">
 				<ActivityCenterTrigger collapsed compact />
+				<SidebarFeedback collapsed />
 				{#if effectiveUser}
 					<SidebarUser {isCollapsed} user={effectiveUser} {autoLoginEnabled} />
 				{/if}
@@ -196,6 +198,7 @@
 						version: versionInformation?.displayVersion ?? versionInformation?.currentVersion ?? m.common_unknown()
 					})}
 				</button>
+				<SidebarFeedback />
 				<ActivityCenterTrigger collapsed compact class="mx-0" />
 			</div>
 			<div class="flex items-center gap-1">
