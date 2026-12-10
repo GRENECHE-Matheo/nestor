@@ -9,22 +9,30 @@
 </div>
 
 > [!NOTE]
-> Nestor est en développement : il n'y a pas encore de version à installer.
-> _Nestor is under development: there is no release to install yet._
+> **En cours d'amélioration (bêta).** Nestor marche déjà, mais il change vite : il n'y a pas encore de version à installer.
+> Un souci, une idée ? [Signalez-le ou proposez-la ici](https://github.com/GRENECHE-Matheo/nestor/issues/new/choose).
+> _**Work in progress (beta).** Nestor already works but changes fast; there is no release to install yet.
+> Found a problem or have an idea? [Tell us here](https://github.com/GRENECHE-Matheo/nestor/issues/new/choose)._
 
 ## Français
 
-Nestor gère ton serveur maison depuis une interface web simple, en français et dans 23 autres langues :
-conteneurs et piles Docker (Compose), images, volumes, réseaux, journaux et mises à jour.
+Nestor gère ton serveur maison depuis une interface web simple, en français et dans 23 autres langues.
 
-À venir : un accueil avec des tuiles et des icônes pour tous tes services, des statistiques en direct,
-des alertes, une appli pour PC et des mises à jour automatiques.
+- **Accueil façon tableau de bord** : une tuile par appli, trouvée toute seule dans Docker, avec son icône ;
+  widgets (heure, météo, serveur, conteneurs, notes) et recherche rapide (`/` ou Ctrl+K).
+- **Serveurs de jeu** (Minecraft…) affichés avec l'adresse à donner aux joueurs.
+- **Gérer une appli au même endroit** : démarrer, arrêter, redémarrer, et régler sa mémoire et son processeur,
+  sans la redémarrer.
+- **Appli de bureau** pour Windows et Linux : elle trouve ton serveur toute seule et se met à jour.
+- Le reste d'un gestionnaire Docker complet (piles Compose, images, volumes, réseaux, journaux, mises à jour),
+  rangé dans « Avancé ».
 
 ## English
 
-Nestor manages your home server from a simple web interface: Docker containers and Compose stacks,
-images, volumes, networks, logs and updates. Coming next: a home page with service tiles and icons,
-live statistics, alerts, a desktop app and automatic updates.
+Nestor manages your home server from a simple web interface: a home page with a tile for each app found in Docker,
+widgets and quick search; game servers shown with the address players join; one place per app to start, stop and
+set its memory and CPU limits without a restart; a desktop app for Windows and Linux that finds your server by itself
+and updates itself; and a full Docker manager (Compose stacks, images, volumes, networks, logs, updates) under "Advanced".
 
 ## Sécurité · Security
 

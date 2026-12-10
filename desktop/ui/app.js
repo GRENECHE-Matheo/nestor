@@ -1,5 +1,6 @@
 // Page locale de l'appli Nestor : trouver le serveur, puis l'ouvrir dans la fenêtre.
 const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
 
 const TEXTES = {
 	fr: {
@@ -19,7 +20,12 @@ const TEXTES = {
 		ouvrir: 'Ouvrir',
 		nouveau: 'Nouveau : créez votre compte',
 		err_adresse: "Cette adresse n'est pas valide. Exemple : http://192.168.1.50:3552",
-		err_injoignable: "Pas de Nestor à cette adresse. Vérifiez l'adresse et le port (souvent 3552)."
+		err_injoignable: "Pas de Nestor à cette adresse. Vérifiez l'adresse et le port (souvent 3552).",
+		maj_titre: 'Mise à jour de Nestor',
+		maj_version: 'Nouvelle version :',
+		maj_telechargement: 'Téléchargement…',
+		maj_installation: 'Installation… Nestor va redémarrer tout seul.',
+		ajour_titre: 'Nestor est à jour'
 	},
 	en: {
 		connexion_titre: 'Connecting to Nestor…',
@@ -38,7 +44,12 @@ const TEXTES = {
 		ouvrir: 'Open',
 		nouveau: 'New: create your account',
 		err_adresse: 'This address is not valid. Example: http://192.168.1.50:3552',
-		err_injoignable: 'No Nestor at this address. Check the address and port (usually 3552).'
+		err_injoignable: 'No Nestor at this address. Check the address and port (usually 3552).',
+		maj_titre: 'Updating Nestor',
+		maj_version: 'New version:',
+		maj_telechargement: 'Downloading…',
+		maj_installation: 'Installing… Nestor will restart by itself.',
+		ajour_titre: 'Nestor is up to date'
 	}
 };
 const t = TEXTES[navigator.language?.toLowerCase().startsWith('fr') ? 'fr' : 'en'];
@@ -46,7 +57,7 @@ document.documentElement.lang = t === TEXTES.fr ? 'fr' : 'en';
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
 
 const $ = (id) => document.getElementById(id);
-const ecrans = ['connexion', 'injoignable', 'choix'];
+const ecrans = ['maj', 'ajour', 'connexion', 'injoignable', 'choix'];
 const montrer = (id) => ecrans.forEach((e) => ($(e).hidden = e !== id));
 const sansSchema = (url) => url.replace(/^https?:\/\//, '');
 
@@ -138,9 +149,28 @@ $('rechercher').addEventListener('click', chercher);
 $('changer').addEventListener('click', async () => choisir(await invoke('serveur_enregistre')));
 $('reessayer').addEventListener('click', async () => connecterEnregistre(await invoke('serveur_enregistre')));
 
+// Comme un lanceur de jeux : une nouvelle version s'installe au démarrage, avec sa progression, puis l'appli redémarre.
+async function mettreAJour() {
+	await listen('maj', ({ payload }) => {
+		montrer('maj');
+		$('majVersion').textContent = payload.version;
+		if (payload.pourcent !== null) {
+			$('majBarre').value = payload.pourcent;
+		}
+		$('majEtat').textContent = payload.installation ? t.maj_installation : t.maj_telechargement;
+	});
+	return invoke('mettre_a_jour');
+}
+
 (async () => {
+	const demande = new URLSearchParams(location.search);
+	montrer('connexion');
+	if (!(await mettreAJour()) && demande.has('maj')) {
+		montrer('ajour');
+		await new Promise((fini) => setTimeout(fini, 1500));
+	}
 	const enregistre = await invoke('serveur_enregistre');
-	const changer = new URLSearchParams(location.search).has('changer');
+	const changer = demande.has('changer');
 	if (enregistre && !changer) {
 		connecterEnregistre(enregistre);
 	} else {

@@ -51,12 +51,13 @@
 			hiddenNavigationSettings = value ? undefined : navigationSettings;
 		}
 	});
+	const mainItems = $derived(filterByPermissions(navigationItems.mainItems, user ?? null, permissionsManifest));
 	const overviewItems = $derived(filterByPermissions(navigationItems.overviewItems, user ?? null, permissionsManifest));
 	const deployItems = $derived(filterByPermissions(navigationItems.deployItems, user ?? null, permissionsManifest));
 	const resourceItems = $derived(filterByPermissions(navigationItems.resourceItems, user ?? null, permissionsManifest));
 	const adminItems = $derived(filterByPermissions(navigationItems.adminItems, user ?? null, permissionsManifest));
 	const shortcutItems = $derived.by(() => {
-		const items: NavigationItem[] = [...overviewItems, ...deployItems, ...resourceItems, ...adminItems];
+		const items: NavigationItem[] = [...mainItems, ...overviewItems, ...deployItems, ...resourceItems, ...adminItems];
 		return flattenNavigationItems(items).filter((item) => item.shortcut?.length);
 	});
 

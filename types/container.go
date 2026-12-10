@@ -437,6 +437,23 @@ type (
 		Titles    []string   `json:"titles"`
 		Processes [][]string `json:"processes"`
 	}
+
+	ContainerResourceLimits struct {
+		MemoryMB int64   `json:"memoryMb" minimum:"0" doc:"Memory limit in MiB; 0 means no limit"`
+		CPUs     float64 `json:"cpus" minimum:"0" doc:"CPU limit in cores, such as 1.5; 0 means no limit"`
+	}
+
+	ContainerResources struct {
+		ContainerID    string  `json:"containerId" doc:"Container the limits apply to; lifting a limit recreates it under a new ID"`
+		Owner          string  `json:"owner" enum:"container,project,external" doc:"Where the limits are kept: the container, a Nestor project's Compose file, or another tool that may recreate it"`
+		ProjectID      string  `json:"projectId,omitempty" doc:"Nestor project whose Compose file holds the limits"`
+		ComposeProject string  `json:"composeProject,omitempty" doc:"Compose project name, when another tool manages the container"`
+		MemoryMB       int64   `json:"memoryMb" doc:"Memory limit in MiB; 0 means no limit"`
+		CPUs           float64 `json:"cpus" doc:"CPU limit in cores; 0 means no limit"`
+		HostMemoryMB   int64   `json:"hostMemoryMb" doc:"Memory of the machine running the container, in MiB"`
+		HostCPUs       int     `json:"hostCpus" doc:"Processor threads of that machine"`
+		Recreated      bool    `json:"recreated" doc:"The container was recreated, since Docker cannot lift a limit from a running container"`
+	}
 )
 
 // Resource sort keys accepted by the container list endpoint. They are part of
@@ -446,6 +463,11 @@ type (
 const (
 	ContainerSortCPUUsage    = "cpuUsage"
 	ContainerSortMemoryUsage = "memoryUsage"
+
+	// Where a container's resource limits are kept (ContainerResources.Owner).
+	ResourceOwnerContainer = "container"
+	ResourceOwnerProject   = "project"
+	ResourceOwnerExternal  = "external"
 )
 
 func IsContainerResourceSort(sort string) bool {

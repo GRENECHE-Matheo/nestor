@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+	import { page } from '$app/state';
 	import type { ComponentProps } from 'svelte';
 
 	import ActivityCenterTrigger from '#lib/components/activity/activity-center-trigger.svelte';
@@ -16,9 +17,10 @@
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { useSidebar } from '#lib/components/ui/sidebar/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
-	import { SearchIcon } from '#lib/icons/index.js';
+	import { ArrowRightIcon, LayersIcon, SearchIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import settingsStore from '#lib/stores/config-store.svelte.js';
+	import { sidebarAdvancedStore as advancedOpen } from '#lib/stores/sidebar-advanced.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { PodmanStatus } from '#lib/types/podman.js';
 	import type { PermissionsManifest } from '#lib/types/role.js';
@@ -61,6 +63,7 @@
 	const effectiveUser = $derived(storeUser.current ?? user);
 
 	const isCollapsed = $derived(sidebar.state === 'collapsed');
+	const mainItems = $derived(filterByPermissions(navigationItems.mainItems, effectiveUser ?? null, permissionsManifest));
 	const overviewItems = $derived(filterByPermissions(navigationItems.overviewItems, effectiveUser ?? null, permissionsManifest));
 	const deployItems = $derived(filterByPermissions(navigationItems.deployItems, effectiveUser ?? null, permissionsManifest));
 	const resourceItems = $derived(filterByPermissions(navigationItems.resourceItems, effectiveUser ?? null, permissionsManifest));
@@ -71,6 +74,27 @@
 		filterByPermissions(getPodmanNavigationItems(podmanStatuses), effectiveUser ?? null, permissionsManifest)
 	);
 	const adminItems = $derived(filterByPermissions(navigationItems.adminItems, effectiveUser ?? null, permissionsManifest));
+
+	// Everything but the everyday entries sits under "Advanced": closed until opened, and opened when one of its pages is shown.
+	const advancedItems = $derived([
+		...overviewItems,
+		...deployItems,
+		...resourceItems,
+		...swarmItems,
+		...podmanItems,
+		...adminItems
+	]);
+	const onAdvancedPage = $derived(
+		advancedItems.some((item) =>
+			[item, ...(item.items ?? [])].some(
+				(entry) => page.url.pathname === entry.url || page.url.pathname.startsWith(`${entry.url}/`)
+			)
+		)
+	);
+	$effect(() => {
+		if (onAdvancedPage) advancedOpen.current = true;
+	});
+	const showAdvanced = $derived(advancedOpen.current);
 </script>
 
 <VersionInfoDialog
@@ -110,23 +134,45 @@
 		{/if}
 	</Sidebar.Header>
 	<Sidebar.Content>
-		{#if overviewItems.length > 0}
+		{#if mainItems.length > 0}
+			<SidebarItemGroup label={m.sidebar_main()} items={mainItems} />
+		{/if}
+		{#if advancedItems.length > 0}
+			<Sidebar.Group>
+				<Sidebar.Menu>
+					<Sidebar.MenuItem>
+						<Sidebar.MenuButton
+							aria-expanded={showAdvanced}
+							tooltipContent={isCollapsed ? m.sidebar_advanced() : undefined}
+							onclick={() => (advancedOpen.current = !advancedOpen.current)}
+						>
+							<LayersIcon />
+							<span>{m.sidebar_advanced()}</span>
+							<ArrowRightIcon class="ml-auto size-3.5 transition-transform {showAdvanced ? 'rotate-90' : ''}" />
+						</Sidebar.MenuButton>
+					</Sidebar.MenuItem>
+				</Sidebar.Menu>
+			</Sidebar.Group>
+		{/if}
+		{#if showAdvanced && overviewItems.length > 0}
 			<SidebarItemGroup label={m.sidebar_overview()} items={overviewItems} />
 		{/if}
-		{#if deployItems.length > 0}
-			<SidebarItemGroup label={m.deploy()} items={deployItems} />
-		{/if}
-		{#if resourceItems.length > 0}
-			<SidebarItemGroup label={m.resources()} items={resourceItems} />
-		{/if}
-		{#if swarmItems.length > 0}
-			<SidebarItemGroup label={m.swarm()} items={swarmItems} />
-		{/if}
-		{#if podmanItems.length > 0}
-			<SidebarItemGroup label={m.podman()} items={podmanItems} />
-		{/if}
-		{#if adminItems.length > 0}
-			<SidebarItemGroup label={m.sidebar_administration()} items={adminItems} />
+		{#if showAdvanced}
+			{#if deployItems.length > 0}
+				<SidebarItemGroup label={m.deploy()} items={deployItems} />
+			{/if}
+			{#if resourceItems.length > 0}
+				<SidebarItemGroup label={m.resources()} items={resourceItems} />
+			{/if}
+			{#if swarmItems.length > 0}
+				<SidebarItemGroup label={m.swarm()} items={swarmItems} />
+			{/if}
+			{#if podmanItems.length > 0}
+				<SidebarItemGroup label={m.podman()} items={podmanItems} />
+			{/if}
+			{#if adminItems.length > 0}
+				<SidebarItemGroup label={m.sidebar_administration()} items={adminItems} />
+			{/if}
 		{/if}
 	</Sidebar.Content>
 	<Sidebar.Footer collapsed={isCollapsed}>

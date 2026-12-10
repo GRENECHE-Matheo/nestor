@@ -75,7 +75,7 @@
 	const apps = $derived(
 		open
 			? buildHome(
-					detectApps(appsQuery.data?.data ?? [], page.url.hostname, page.url.origin),
+					detectApps(appsQuery.data?.data ?? [], page.url.hostname, page.url.origin, m.home_games_group()),
 					userStore.current?.preferences?.homeBoard,
 					m.home_apps_group()
 				).groups.flatMap((group) => group.tiles.flatMap((tile) => (tile.url ? [{ ...tile, url: tile.url }] : [])))

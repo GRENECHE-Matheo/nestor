@@ -4,6 +4,7 @@ import type { ContainerPort, ContainerSummary } from '#lib/types/container.js';
 import type { HomeApp, HomeBoard, HomeSection, HomeWidget, HomeWidgetType } from '#lib/types/user.js';
 
 export const DEFAULT_SECTION_ID = 'apps';
+export const GAMES_SECTION_ID = 'games';
 export const HOME_WIDGET_TYPES: HomeWidgetType[] = ['clock', 'weather', 'system', 'containers', 'notes'];
 const WIDGETS_SHOWN_BY_DEFAULT: HomeWidgetType[] = ['clock', 'weather', 'system', 'containers'];
 
@@ -145,6 +146,10 @@ const NOT_WEB_PORTS = new Set([
 	2049, 3306, 3389, 5432, 5672, 5900, 6379, 8883, 9042, 9092, 11211, 19132, 19133, 24454, 25565, 25575, 27015, 27017, 51820
 ]);
 const HTTPS_PORTS = new Set([443, 8443, 9443]);
+/** Game and voice servers have no web page but an address that players type in their game. */
+const GAME_PORTS = new Set([2456, 7777, 8211, 9987, 15636, 19132, 25565, 26900, 27015, 34197, 64738]);
+const GAME_IMAGES =
+	/minecraft|valheim|terraria|factorio|satisfactory|palworld|7daystodie|enshrouded|vintagestory|teamspeak|mumble|steamcmd|ark-?server|rust-?server/i;
 const PREFERRED_PORTS = [80, 443, 8080, 8000, 3000, 5000, 8096, 8443, 9000, 9443, 8081, 8888];
 
 function portRank(port: number): number {
@@ -162,11 +167,24 @@ function portUrl(ports: ContainerPort[], host: string): string | undefined {
 	);
 	const best = usable.toSorted((a, b) => portRank(a.privatePort) - portRank(b.privatePort) || a.publicPort! - b.publicPort!)[0];
 	if (!best?.publicPort) return undefined;
-	const boundTo = best.ip && best.ip !== '0.0.0.0' && best.ip !== '::' ? best.ip : host;
-	const hostPart = boundTo.includes(':') && !boundTo.startsWith('[') ? `[${boundTo}]` : boundTo;
+	const hostPart = publicHost(best, host);
 	const scheme = HTTPS_PORTS.has(best.privatePort) ? 'https' : 'http';
 	const defaultPort = (scheme === 'http' && best.publicPort === 80) || (scheme === 'https' && best.publicPort === 443);
 	return `${scheme}://${hostPart}${defaultPort ? '' : `:${best.publicPort}`}`;
+}
+
+function publicHost(port: ContainerPort, host: string): string {
+	const boundTo = port.ip && port.ip !== '0.0.0.0' && port.ip !== '::' ? port.ip : host;
+	return boundTo.includes(':') && !boundTo.startsWith('[') ? `[${boundTo}]` : boundTo;
+}
+
+/** Address to type in a game, such as "192.168.1.50:25566"; undefined when the server publishes no game port. */
+function gameAddress(ports: ContainerPort[], host: string): string | undefined {
+	const port = ports.find(
+		(candidate) =>
+			candidate.publicPort && GAME_PORTS.has(candidate.privatePort) && !(candidate.ip && /^(127\.|::1$)/.test(candidate.ip))
+	);
+	return port?.publicPort ? `${publicHost(port, host)}:${port.publicPort}` : undefined;
 }
 
 /** Address from a Traefik router rule such as Host(`films.example.com`). */
@@ -216,10 +234,18 @@ export type DetectedApp = {
 	iconCandidates: string[];
 	description?: string;
 	section?: { id: string; name: string };
+	/** A game or voice server: shown even without a web page, with the address players connect to. */
+	game: boolean;
+	address?: string;
 	container: { id: string; name: string; state: string; health?: ContainerHealth; image: string };
 };
 
-export function detectApps(containers: ContainerSummary[], host: string, ownOrigin: string): DetectedApp[] {
+export function detectApps(
+	containers: ContainerSummary[],
+	host: string,
+	ownOrigin: string,
+	gamesGroupName: string
+): DetectedApp[] {
 	const apps: DetectedApp[] = [];
 	for (const container of containers) {
 		const labels = container.labels ?? {};
@@ -233,6 +259,11 @@ export function detectApps(containers: ContainerSummary[], host: string, ownOrig
 		const fallbackName = service && !GENERIC_SERVICE_NAMES.has(service) ? service : (project ?? containerName);
 		const group = label(labels, 'group');
 		const labelIcon = label(labels, 'icon');
+		const ports = container.ports ?? [];
+		const game = GAME_IMAGES.test(container.image) || ports.some((port) => GAME_PORTS.has(port.privatePort));
+		let section: DetectedApp['section'];
+		if (group) section = { id: `label:${slugify(group)}`, name: group };
+		else if (game && !url) section = { id: GAMES_SECTION_ID, name: gamesGroupName };
 		apps.push({
 			id: `docker:${containerName}`,
 			name: label(labels, 'name') ?? prettyName(fallbackName),
@@ -242,7 +273,9 @@ export function detectApps(containers: ContainerSummary[], host: string, ownOrig
 				(name): name is string => !!name && !GENERIC_IMAGE_NAMES.has(name)
 			),
 			description: label(labels, 'description'),
-			section: group ? { id: `label:${slugify(group)}`, name: group } : undefined,
+			section,
+			game,
+			address: game ? gameAddress(ports, host) : undefined,
 			container: {
 				id: container.id,
 				name: containerName,
@@ -290,6 +323,8 @@ export type HomeTile = {
 	order: number;
 	hidden: boolean;
 	manual: boolean;
+	/** Where players connect, for game servers. */
+	address?: string;
 	detected?: DetectedApp;
 };
 
@@ -320,9 +355,10 @@ export function buildHome(detected: DetectedApp[], board: HomeBoard | undefined,
 			description: change?.description || app.description,
 			section: pickSection(change?.section ?? app.section?.id, sectionIds),
 			order: change?.order ?? Number.MAX_SAFE_INTEGER,
-			// Services with no web page (databases, game servers…) start hidden.
-			hidden: change?.hidden ?? !url,
+			// Services with neither a web page nor a game address (databases, tunnels…) start hidden.
+			hidden: change?.hidden ?? !(url || app.game),
 			manual: false,
+			address: app.address,
 			detected: app
 		});
 	}

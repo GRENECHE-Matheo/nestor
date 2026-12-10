@@ -10,6 +10,7 @@
     "allow-serveur-enregistre",
     "allow-chercher",
     "allow-verifier",
-    "allow-ouvrir"
+    "allow-ouvrir",
+    "allow-mettre-a-jour"
   ]
 }

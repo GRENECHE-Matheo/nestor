@@ -38,6 +38,7 @@
 	import { saveUserPreferences } from '#lib/utils/user-preferences.js';
 
 	import AppDialog, { type AppDialogResult } from './components/app-dialog.svelte';
+	import AppManageSheet from './components/app-manage-sheet.svelte';
 	import AppTile, { type TileStatus } from './components/app-tile.svelte';
 	import ClockWidget from './components/clock-widget.svelte';
 	import ContainersWidget from './components/containers-widget.svelte';
@@ -58,7 +59,7 @@
 	const containers = $derived(containersQuery.data?.data ?? []);
 
 	const board = $derived(userStore.current?.preferences?.homeBoard);
-	const detected = $derived(detectApps(containers, page.url.hostname, page.url.origin));
+	const detected = $derived(detectApps(containers, page.url.hostname, page.url.origin, m.home_games_group()));
 	const layout = $derived(buildHome(detected, board, m.home_apps_group()));
 	const widgets = $derived(homeWidgets(board));
 	const shownWidgets = $derived(widgets.filter((widget) => !widget.hidden && (widget.type !== 'containers' || canSeeContainers)));
@@ -165,6 +166,18 @@
 			event.preventDefault();
 			searchInput?.focus();
 		}
+	}
+
+	// --- Managing an app (start, stop, memory…) --------------------------------------------------------
+
+	// Kept by tile ID: the container behind it gets a new ID when it is recreated.
+	let manageId = $state<string | null>(null);
+	let manageOpen = $state(false);
+	const manageTile = $derived(layout.tiles.find((tile) => tile.id === manageId) ?? null);
+
+	function manage(tile: HomeTile) {
+		manageId = tile.id;
+		manageOpen = true;
 	}
 
 	// --- Editing ------------------------------------------------------------------------------------
@@ -313,7 +326,12 @@
 				<div class={tileGrid}>
 					{#each matches as tile (tile.id)}
 						{@const dot = tileStatus(tile)}
-						<AppTile {tile} status={dot.status} statusLabel={dot.label} />
+						<AppTile
+							{tile}
+							status={dot.status}
+							statusLabel={dot.label}
+							onManage={tile.detected ? () => manage(tile) : undefined}
+						/>
 					{/each}
 				</div>
 			{/if}
@@ -486,6 +504,7 @@
 										statusLabel={dot.label}
 										dragging={dragId === tile.id}
 										onEdit={() => openApp(tile)}
+										onManage={tile.detected ? () => manage(tile) : undefined}
 										ondragstart={(event: DragEvent) => dragStart(event, tile)}
 										ondragend={dragEnd}
 									/>
@@ -543,6 +562,16 @@
 		{/if}
 	{/if}
 </div>
+
+<AppManageSheet
+	bind:open={manageOpen}
+	tile={manageTile}
+	environmentId={LOCAL_DOCKER_ENVIRONMENT_ID}
+	onEditTile={() => {
+		manageOpen = false;
+		if (manageTile) openApp(manageTile);
+	}}
+/>
 
 <AppDialog
 	bind:open={dialogOpen}

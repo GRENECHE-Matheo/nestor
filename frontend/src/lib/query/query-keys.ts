@@ -222,7 +222,8 @@ export const queryKeys = {
 		environment: (environmentId: string) => ['container', environmentId] as const,
 		detail: (environmentId: string, containerId: string) => ['container', environmentId, containerId] as const,
 		editConfig: (environmentId: string, containerId: string) => ['container', environmentId, containerId, 'edit-config'] as const,
-		processes: (environmentId: string, containerId: string) => ['container', environmentId, containerId, 'processes'] as const
+		processes: (environmentId: string, containerId: string) => ['container', environmentId, containerId, 'processes'] as const,
+		resources: (environmentId: string, containerId: string) => ['container', environmentId, containerId, 'resources'] as const
 	},
 	images: {
 		all: ['images'] as const,

@@ -2,20 +2,32 @@ package projects
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"go.yaml.in/yaml/v4"
+
+	kit "kit.getarcane.app"
 )
 
-// ScalarEdit replaces the source span of one YAML scalar.
-type ScalarEdit struct {
-	Text       []byte
-	Start, End int
-}
+type (
+	// ScalarEdit replaces a span of YAML source; an empty span inserts Text and empty Text deletes the span.
+	ScalarEdit struct {
+		Text       []byte
+		Start, End int
+	}
+
+	// ResourceLimits are a service's limits as Compose writes them, such as "512m" and "1.5"; empty removes one.
+	ResourceLimits struct {
+		Memory string
+		CPUs   string
+	}
+)
 
 // NewScalarEdit locates node's single-line scalar text in source so it can be
 // replaced without re-encoding, which would drop comments and formatting.
@@ -60,9 +72,111 @@ func NewScalarEdit(source []byte, node *yaml.Node, value string) (ScalarEdit, er
 // ApplyScalarEdits splices non-overlapping edits into a copy of source.
 func ApplyScalarEdits(source []byte, edits []ScalarEdit) []byte {
 	updated := slices.Clone(source)
-	// Splice from the end so earlier spans keep their offsets.
-	for _, edit := range slices.SortedFunc(slices.Values(edits), func(a, b ScalarEdit) int { return b.Start - a.Start }) {
+	// Splice from the end so earlier spans keep their offsets; at one offset, the wider span goes first so an insertion lands before it.
+	for _, edit := range slices.SortedFunc(slices.Values(edits), func(a, b ScalarEdit) int { return cmp.Or(b.Start-a.Start, b.End-a.End) }) {
 		updated = slices.Concat(updated[:edit.Start], edit.Text, updated[edit.End:])
 	}
 	return updated
+}
+
+// SetServiceResourceLimits writes a service's memory and CPU limits in place, keeping comments and layout.
+// A limit already under deploy.resources.limits is changed there; a new one is added as mem_limit or cpus.
+func SetServiceResourceLimits(source []byte, service string, limits ResourceLimits) ([]byte, error) {
+	var document yaml.Node
+	decoder := yaml.NewDecoder(bytes.NewReader(source))
+	if err := decoder.Decode(&document); err != nil {
+		return nil, fmt.Errorf("parse Compose source: %w", err)
+	}
+	var extra yaml.Node
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		return nil, errors.New("resource limits can only be written to a single YAML document")
+	}
+	if len(document.Content) != 1 {
+		return nil, errors.New("Compose source must contain a mapping") //nolint:staticcheck // Matches the other Compose edit errors.
+	}
+	_, services := mappingEntry(document.Content[0], "services")
+	serviceKey, serviceNode := mappingEntry(services, service)
+	if serviceKey == nil {
+		return nil, fmt.Errorf("service %s is not in the main Compose file; set its limits where it is defined", service)
+	}
+	if serviceNode.Kind != yaml.MappingNode || serviceNode.Style&yaml.FlowStyle != 0 || len(serviceNode.Content) == 0 {
+		return nil, fmt.Errorf("service %s must be written as an indented block to add limits; change them in the Compose file", service)
+	}
+	_, deploy := mappingEntry(serviceNode, "deploy")
+	_, resources := mappingEntry(deploy, "resources")
+	_, deployLimits := mappingEntry(resources, "limits")
+	newline := kit.Ternary(bytes.Contains(source, []byte("\r\n")), "\r\n", "\n")
+
+	var edits []ScalarEdit
+	var added strings.Builder
+	indent := strings.Repeat(" ", serviceNode.Content[0].Column-1)
+	for _, field := range []struct{ key, nested, value string }{
+		{key: "mem_limit", nested: "memory", value: limits.Memory},
+		{key: "cpus", nested: "cpus", value: limits.CPUs},
+	} {
+		found := false
+		for _, place := range []struct {
+			node *yaml.Node
+			key  string
+		}{{node: serviceNode, key: field.key}, {node: deployLimits, key: field.nested}} {
+			key, value := mappingEntry(place.node, place.key)
+			if key == nil {
+				continue
+			}
+			found = true
+			if field.value != "" && value.Value == field.value {
+				continue // Unchanged: left exactly as written.
+			}
+			edit, err := limitEdit(source, key, value, field.value)
+			if err != nil {
+				return nil, err
+			}
+			edits = append(edits, edit)
+		}
+		if !found && field.value != "" {
+			added.WriteString(indent + field.key + ": " + field.value + newline)
+		}
+	}
+	if added.Len() > 0 {
+		start := lineOffset(source, serviceNode.Content[0].Line)
+		edits = append(edits, ScalarEdit{Text: []byte(added.String()), Start: start, End: start})
+	}
+	return ApplyScalarEdits(source, edits), nil
+}
+
+// limitEdit changes one limit's value, or removes its line when limit is empty.
+func limitEdit(source []byte, key, value *yaml.Node, limit string) (ScalarEdit, error) {
+	if value.Kind != yaml.ScalarNode || value.Line != key.Line || strings.Contains(value.Value, "$") {
+		return ScalarEdit{}, fmt.Errorf("%s on line %d is set through a variable or spans lines; change it in the Compose file", key.Value, key.Line)
+	}
+	if limit != "" {
+		return NewScalarEdit(source, value, limit)
+	}
+	return ScalarEdit{Text: nil, Start: lineOffset(source, key.Line), End: lineOffset(source, key.Line+1)}, nil
+}
+
+// mappingEntry returns the key and value nodes for key, or nils when node is not a mapping holding it.
+func mappingEntry(node *yaml.Node, key string) (*yaml.Node, *yaml.Node) {
+	if node == nil || node.Kind != yaml.MappingNode {
+		return nil, nil
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == key {
+			return node.Content[i], node.Content[i+1]
+		}
+	}
+	return nil, nil
+}
+
+// lineOffset is the byte offset where the 1-based line starts, or the end of source past its last line.
+func lineOffset(source []byte, line int) int {
+	offset := 0
+	for range line - 1 {
+		next := bytes.IndexByte(source[offset:], '\n')
+		if next < 0 {
+			return len(source)
+		}
+		offset += next + 1
+	}
+	return offset
 }

@@ -373,6 +373,24 @@ export interface ContainerProcesses {
 	processes: string[][];
 }
 
+/** Memory in MiB and CPU in cores; 0 means no limit. */
+export interface ContainerResourceLimits {
+	memoryMb: number;
+	cpus: number;
+}
+
+export type ContainerResourceOwner = 'container' | 'project' | 'external';
+
+export interface ContainerResources extends ContainerResourceLimits {
+	containerId: string;
+	owner: ContainerResourceOwner;
+	projectId?: string;
+	composeProject?: string;
+	hostMemoryMb: number;
+	hostCpus: number;
+	recreated: boolean;
+}
+
 export type ContainerPaginatedResponse = PaginatedWithCounts<ContainerSummary, ContainerStatusCounts> & {
 	groups?: ContainerSummaryGroup[];
 	resourceSortSupported?: boolean;

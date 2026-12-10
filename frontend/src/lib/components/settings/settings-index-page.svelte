@@ -179,7 +179,7 @@
 
 	const navOnlyCategories = $derived(
 		filterByPermissions(
-			navigationItems.adminItems.find((item) => item.url === rootUrl)?.items,
+			[...navigationItems.mainItems, ...navigationItems.adminItems].find((item) => item.url === rootUrl)?.items,
 			user ?? null,
 			permissionsManifest
 		).flatMap((item): NormalizedCategory[] => {

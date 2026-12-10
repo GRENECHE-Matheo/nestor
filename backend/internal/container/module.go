@@ -188,6 +188,26 @@ func RegisterContainers(
 	}, authz.PermContainersUpdate, h.EditContainer)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "get-container-resources",
+		Method:      http.MethodGet,
+		Path:        "/agents/{id}/containers/{containerId}/resources",
+		Summary:     "Get container resource limits",
+		Description: "Memory and CPU limits, where they are kept, and the memory and processors of the host",
+		Tags:        []string{"Containers"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermContainersRead, h.GetContainerResources)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "update-container-resources",
+		Method:      http.MethodPut,
+		Path:        "/agents/{id}/containers/{containerId}/resources",
+		Summary:     "Update container resource limits",
+		Description: "Change memory and CPU limits on the running container and save them in its Nestor project. Lifting a limit recreates the container.",
+		Tags:        []string{"Containers"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermContainersUpdate, h.UpdateContainerResources)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "delete-container",
 		Method:      http.MethodDelete,
 		Path:        "/agents/{id}/containers/{containerId}",

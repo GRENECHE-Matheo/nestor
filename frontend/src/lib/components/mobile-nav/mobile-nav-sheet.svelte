@@ -9,7 +9,9 @@
 	import { navigationItems, filterByPermissions } from '#lib/config/navigation-config.js';
 	import type { NavigationItem } from '#lib/config/navigation-config.js';
 	import { useUpgradeCheck } from '#lib/hooks/use-upgrade-check.svelte.js';
+	import { ArrowRightIcon, LayersIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { sidebarAdvancedStore as advancedOpen } from '#lib/stores/sidebar-advanced.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { PermissionsManifest } from '#lib/types/role.js';
 	import type { User } from '#lib/types/user.js';
@@ -38,6 +40,8 @@
 
 	const currentPath = $derived(page.url.pathname);
 	const memoizedUser = $derived(user ?? userStore.current);
+	const mainItems = $derived(filterByPermissions(navigationItems.mainItems, memoizedUser ?? null, permissionsManifest));
+	// Same "Advanced" switch as the sidebar: the everyday entries first, the rest folded away.
 	const overviewItems = $derived(filterByPermissions(navigationItems.overviewItems, memoizedUser ?? null, permissionsManifest));
 	const deployItems = $derived(filterByPermissions(navigationItems.deployItems, memoizedUser ?? null, permissionsManifest));
 	const resourceItems = $derived(filterByPermissions(navigationItems.resourceItems, memoizedUser ?? null, permissionsManifest));
@@ -130,6 +134,28 @@
 
 		<div class="scrollbar-hide flex-1 overflow-y-auto px-6">
 			<div class="space-y-8">
+				{#if mainItems.length > 0}
+					<section>
+						<h4 class="mb-4 px-3 text-2xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
+							{m.sidebar_main()}
+						</h4>
+						{@render navItems(mainItems, true)}
+					</section>
+				{/if}
+
+				<button
+					type="button"
+					class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+					aria-expanded={advancedOpen.current}
+					onclick={() => (advancedOpen.current = !advancedOpen.current)}
+				>
+					<LayersIcon class="size-5" />
+					{m.sidebar_advanced()}
+					<ArrowRightIcon class="ml-auto size-4 transition-transform {advancedOpen.current ? 'rotate-90' : ''}" />
+				</button>
+			</div>
+
+			<div class="mt-8 space-y-8" hidden={!advancedOpen.current}>
 				<section>
 					<h4 class="mb-4 px-3 text-2xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
 						{m.sidebar_overview()}

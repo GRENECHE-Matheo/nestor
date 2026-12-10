@@ -16,9 +16,8 @@ use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::NewWindowResponse,
-    AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry,
 };
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
 
@@ -34,6 +33,17 @@ struct Reglages {
 /// Adresse du serveur actuellement ouvert, partagée avec le filtre de navigation.
 #[derive(Default, Clone)]
 struct Serveur(Arc<Mutex<Option<Url>>>);
+
+/// Entrée « mise à jour » du menu de la barre des tâches : elle annonce une nouvelle version.
+struct MenuMiseAJour(MenuItem<Wry>);
+
+/// Avancement d'une mise à jour, envoyé à la page locale pour sa barre de progression.
+#[derive(Clone, Serialize)]
+struct Progression {
+    version: String,
+    pourcent: Option<u8>,
+    installation: bool,
+}
 
 #[derive(Serialize)]
 struct Trouve {
@@ -194,14 +204,19 @@ fn aller_au_serveur(app: &AppHandle, url: Url) {
     }
 }
 
+/// Page locale de l'appli, avec une demande (« changer=1 », « maj=1 »).
+fn page_locale(demande: &str) -> Url {
+    let base = if cfg!(windows) { "http://tauri.localhost/index.html" } else { "tauri://localhost/index.html" };
+    let mut u = Url::parse(base).expect("url");
+    u.set_query(Some(demande));
+    u
+}
+
 /// Revient à la page locale pour choisir un autre serveur.
 fn changer_de_serveur(app: &AppHandle) {
     *app.state::<Serveur>().0.lock().expect("verrou") = None;
     if let Some(f) = fenetre(app) {
-        let base = if cfg!(windows) { "http://tauri.localhost/index.html" } else { "tauri://localhost/index.html" };
-        let mut u = Url::parse(base).expect("url");
-        u.set_query(Some("changer=1"));
-        let _ = f.navigate(u);
+        let _ = f.navigate(page_locale("changer=1"));
     }
     montrer(app);
 }
@@ -211,42 +226,66 @@ fn est_page_locale(url: &Url) -> bool {
     url.scheme() == "tauri" || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost"))
 }
 
-async fn chercher_mise_a_jour(app: AppHandle, manuel: bool) {
-    let Ok(updater) = app.updater() else { return };
-    match updater.check().await {
-        Ok(Some(maj)) => {
-            let version = maj.version.clone();
-            let app2 = app.clone();
-            app.dialog()
-                .message(format!("Nestor {version} est disponible. L'installer maintenant ?"))
-                .title("Mise à jour de Nestor")
-                .buttons(MessageDialogButtons::OkCancelCustom("Mettre à jour".into(), "Plus tard".into()))
-                .show(move |oui| {
-                    if oui {
-                        tauri::async_runtime::spawn(async move {
-                            if maj.download_and_install(|_, _| {}, || {}).await.is_ok() {
-                                app2.restart();
-                            } else {
-                                app2.dialog()
-                                    .message("La mise à jour n'a pas pu s'installer. Réessaie plus tard.")
-                                    .title("Mise à jour de Nestor")
-                                    .show(|_| {});
-                            }
-                        });
-                    }
-                });
-        }
-        Ok(None) if manuel => {
-            app.dialog().message("Nestor est à jour.").title("Mise à jour de Nestor").show(|_| {});
-        }
-        Err(_) if manuel => {
-            app.dialog()
-                .message("Impossible de vérifier les mises à jour pour l'instant.")
-                .title("Mise à jour de Nestor")
-                .show(|_| {});
-        }
-        _ => {}
+/// Comme un lanceur de jeux : s'il existe une nouvelle version, elle est téléchargée et installée tout de suite,
+/// la page locale montrant l'avancement, puis Nestor redémarre. Renvoie false quand il n'y a rien à installer.
+#[tauri::command]
+async fn mettre_a_jour(app: AppHandle, fenetre: WebviewWindow) -> bool {
+    if cfg!(debug_assertions) {
+        return false;
     }
+    let Ok(updater) = app.updater_builder().timeout(Duration::from_secs(8)).build() else {
+        return false;
+    };
+    let Ok(Some(maj)) = updater.check().await else {
+        return false;
+    };
+    let version = maj.version.clone();
+    let envoyer = |pourcent: Option<u8>, installation: bool| {
+        let _ = fenetre.emit("maj", Progression { version: version.clone(), pourcent, installation });
+    };
+    envoyer(None, false);
+    let (mut recu, mut affiche) = (0u64, None);
+    let installee = maj
+        .download_and_install(
+            |morceau, total| {
+                recu += morceau as u64;
+                let pourcent = total.filter(|t| *t > 0).map(|t| (recu * 100 / t).min(100) as u8);
+                if pourcent != affiche {
+                    affiche = pourcent;
+                    envoyer(pourcent, false);
+                }
+            },
+            || envoyer(Some(100), true),
+        )
+        .await
+        .is_ok();
+    if installee {
+        app.restart();
+    }
+    false
+}
+
+/// Pendant que Nestor tourne, regarde toutes les 6 heures s'il existe une nouvelle version ; le menu de la
+/// barre des tâches propose alors de l'installer (sans rien interrompre).
+async fn surveiller_mises_a_jour(app: AppHandle) {
+    loop {
+        tokio::time::sleep(Duration::from_secs(6 * 60 * 60)).await;
+        let Ok(updater) = app.updater() else { return };
+        if let Ok(Some(maj)) = updater.check().await {
+            if let Some(menu) = app.try_state::<MenuMiseAJour>() {
+                let _ = menu.0.set_text(format!("Installer Nestor {} et redémarrer", maj.version));
+            }
+        }
+    }
+}
+
+/// Repasse par la page locale, qui installe la mise à jour s'il y en a une (ou dit que Nestor est à jour).
+fn installer_mise_a_jour(app: &AppHandle) {
+    *app.state::<Serveur>().0.lock().expect("verrou") = None;
+    if let Some(f) = fenetre(app) {
+        let _ = f.navigate(page_locale("maj=1"));
+    }
+    montrer(app);
 }
 
 fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
@@ -269,14 +308,14 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
                 return true;
             }
             if matches!(url.scheme(), "http" | "https" | "mailto") {
-                let _ = app_nav.opener().open_url(url.as_str(), None::<&str>);
+                ouvrir_dans_le_navigateur(&app_nav, url.as_str());
             }
             false
         })
         // Liens « nouvel onglet » (tuiles des applis…) : navigateur par défaut.
         .on_new_window(move |url, _| {
             if matches!(url.scheme(), "http" | "https" | "mailto") {
-                let _ = app_popup.opener().open_url(url.as_str(), None::<&str>);
+                ouvrir_dans_le_navigateur(&app_popup, url.as_str());
             }
             NewWindowResponse::Deny
         })
@@ -296,7 +335,20 @@ Système : {} {}",
     );
     let mut url = Url::parse(DEPOT_PROBLEMES).expect("url");
     url.query_pairs_mut().append_pair("template", "bug.yml").append_pair("environment", &infos);
-    let _ = app.opener().open_url(url.as_str(), None::<&str>);
+    ouvrir_dans_le_navigateur(app, url.as_str());
+}
+
+/// Ouvre une adresse dans le navigateur par défaut, au premier plan. Sous Windows, un navigateur déjà
+/// ouvert n'a pas le droit de passer devant : l'onglet s'ouvrait caché et l'icône clignotait seulement
+/// dans la barre des tâches. Nestor, au premier plan puisqu'on vient de cliquer, lui donne ce droit.
+fn ouvrir_dans_le_navigateur(app: &AppHandle, url: &str) {
+    #[cfg(windows)]
+    // SAFETY: appel Windows sans pointeur ; sans effet si Nestor n'est pas au premier plan.
+    unsafe {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
+        AllowSetForegroundWindow(ASFW_ANY);
+    }
+    let _ = app.opener().open_url(url, None::<&str>);
 }
 
 fn creer_icone_barre(app: &AppHandle) -> tauri::Result<()> {
@@ -304,6 +356,7 @@ fn creer_icone_barre(app: &AppHandle) -> tauri::Result<()> {
     let recharger = MenuItem::with_id(app, "recharger", "Recharger", true, None::<&str>)?;
     let changer = MenuItem::with_id(app, "changer", "Changer de serveur…", true, None::<&str>)?;
     let maj = MenuItem::with_id(app, "maj", "Rechercher une mise à jour", true, None::<&str>)?;
+    app.manage(MenuMiseAJour(maj.clone()));
     let signaler = MenuItem::with_id(app, "signaler", "Signaler un problème…", true, None::<&str>)?;
     let quitter = MenuItem::with_id(app, "quitter", "Quitter", true, None::<&str>)?;
     let separateur = PredefinedMenuItem::separator(app)?;
@@ -320,9 +373,7 @@ fn creer_icone_barre(app: &AppHandle) -> tauri::Result<()> {
                 }
             }
             "changer" => changer_de_serveur(app),
-            "maj" => {
-                tauri::async_runtime::spawn(chercher_mise_a_jour(app.clone(), true));
-            }
+            "maj" => installer_mise_a_jour(app),
             "signaler" => signaler_un_probleme(app),
             "quitter" => app.exit(0),
             _ => {}
@@ -343,21 +394,17 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| montrer(app)))
         .plugin(tauri_plugin_window_state::Builder::default().build())
-        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Serveur::default())
-        .invoke_handler(tauri::generate_handler![serveur_enregistre, chercher, verifier, ouvrir])
+        .invoke_handler(tauri::generate_handler![serveur_enregistre, chercher, verifier, ouvrir, mettre_a_jour])
         .setup(|app| {
             let handle = app.handle().clone();
             creer_fenetre(&handle)?;
             creer_icone_barre(&handle)?;
+            // Au démarrage, la page locale installe déjà la mise à jour du moment (mettre_a_jour).
             if !cfg!(debug_assertions) {
-                let h = handle.clone();
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(Duration::from_secs(8)).await;
-                    chercher_mise_a_jour(h, false).await;
-                });
+                tauri::async_runtime::spawn(surveiller_mises_a_jour(handle.clone()));
             }
             Ok(())
         })

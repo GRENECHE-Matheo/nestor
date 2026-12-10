@@ -9112,7 +9112,7 @@ func TestPrepareProjectServiceImagesRejectsUnsupportedSource(t *testing.T) {
 	}
 }
 
-func TestPersistProjectServiceImages(t *testing.T) {
+func TestPersistComposeSource(t *testing.T) {
 	for _, name := range []string{"success", "concurrent edit", "symlink", "cancellation"} {
 		t.Run(name, func(t *testing.T) {
 			directory := t.TempDir()
@@ -9132,7 +9132,7 @@ func TestPersistProjectServiceImages(t *testing.T) {
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
 			}
-			err := update.PersistProjectServiceImages(ctx, directory, "/compose.yaml", original, updated)
+			err := update.PersistComposeSource(ctx, directory, "/compose.yaml", original, updated)
 			content, readErr := os.ReadFile(path)
 			require.NoError(t, readErr)
 			if name == "success" {

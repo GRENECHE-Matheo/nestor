@@ -39,7 +39,8 @@ import {
 	AgentIcon,
 	PaletteIcon,
 	ConnectionIcon,
-	HomeIcon
+	HomeIcon,
+	AddIcon
 } from '#lib/icons/index.js';
 import { m } from '#lib/paraglide/messages.js';
 import { environmentStore } from '#lib/stores/environment.store.svelte.js';
@@ -62,6 +63,8 @@ export type NavigationItem = {
 };
 
 export type NavigationSections = {
+	/** Everyday entries, always shown; the other sections sit under "Advanced". */
+	mainItems: NavigationItem[];
 	overviewItems: NavigationItem[];
 	deployItems: NavigationItem[];
 	resourceItems: NavigationItem[];
@@ -71,17 +74,17 @@ export type NavigationSections = {
 };
 
 export const navigationItems: NavigationSections = {
-	overviewItems: [
+	mainItems: [
 		{
 			title: m.home_title(),
 			url: resolve('/(app)/home'),
 			icon: HomeIcon
 		},
 		{
-			title: m.dashboard_title(),
-			url: resolve('/(app)/dashboard'),
-			icon: DashboardIcon,
-			shortcut: ['mod', '1']
+			title: m.nav_add_app(),
+			url: resolve('/(app)/projects/templates'),
+			icon: AddIcon,
+			accessSurfaceId: 'route.projects.templates'
 		},
 		{
 			title: m.updates(),
@@ -89,6 +92,71 @@ export const navigationItems: NavigationSections = {
 			icon: UpdateIcon,
 			shortcut: ['mod', 'u'],
 			accessSurfaceId: 'route.updates'
+		},
+		{
+			title: m.settings(),
+			url: resolve('/(app)/settings'),
+			icon: SettingsIcon,
+			shortcut: ['mod', '0'],
+			accessSurfaceId: 'landing.settings',
+			items: [
+				{
+					title: m.storage_limits(),
+					url: resolve('/(app)/settings/storage'),
+					icon: VolumesIcon,
+					accessSurfaceId: 'settings.category.storage'
+				},
+				{
+					title: m.docker_title(),
+					url: resolve('/(app)/settings/docker'),
+					icon: DockerBrandIcon,
+					accessSurfaceId: 'settings.category.docker'
+				},
+				{
+					title: m.security(),
+					url: resolve('/(app)/settings/security'),
+					icon: SecurityIcon,
+					accessSurfaceId: 'settings.category.security'
+				},
+				{
+					title: m.timeouts_settings(),
+					url: resolve('/(app)/settings/timeouts'),
+					icon: ClockIcon,
+					accessSurfaceId: 'settings.category.timeouts'
+				},
+				{
+					title: m.agent_tunnel_settings(),
+					url: resolve('/(app)/settings/tunnel'),
+					icon: AgentIcon,
+					accessSurfaceId: 'settings.category.tunnel'
+				},
+				{
+					title: m.activity(),
+					url: resolve('/(app)/settings/activity'),
+					icon: ActivityIcon,
+					accessSurfaceId: 'settings.category.activity'
+				},
+				{
+					title: m.builds(),
+					url: resolve('/(app)/settings/builds'),
+					icon: CodeIcon,
+					accessSurfaceId: 'settings.category.build'
+				},
+				{
+					title: m.automations(),
+					url: resolve('/(app)/settings/automations'),
+					icon: JobsIcon,
+					accessSurfaceId: 'settings.category.jobschedule'
+				}
+			]
+		}
+	],
+	overviewItems: [
+		{
+			title: m.dashboard_title(),
+			url: resolve('/(app)/dashboard'),
+			icon: DashboardIcon,
+			shortcut: ['mod', '1']
 		},
 		{
 			title: m.security(),
@@ -113,12 +181,6 @@ export const navigationItems: NavigationSections = {
 			shortcut: ['mod', '2'],
 			accessSurfaceId: 'route.projects',
 			items: [
-				{
-					title: m.templates_title(),
-					url: resolve('/(app)/projects/templates'),
-					icon: TemplateIcon,
-					accessSurfaceId: 'route.projects.templates'
-				},
 				{
 					title: m.variables_title(),
 					url: resolve('/(app)/projects/variables'),
@@ -231,63 +293,6 @@ export const navigationItems: NavigationSections = {
 			accessSurfaceId: 'route.environments'
 		},
 		{
-			title: m.settings(),
-			url: resolve('/(app)/settings'),
-			icon: SettingsIcon,
-			shortcut: ['mod', '0'],
-			accessSurfaceId: 'landing.settings',
-			items: [
-				{
-					title: m.storage_limits(),
-					url: resolve('/(app)/settings/storage'),
-					icon: VolumesIcon,
-					accessSurfaceId: 'settings.category.storage'
-				},
-				{
-					title: m.docker_title(),
-					url: resolve('/(app)/settings/docker'),
-					icon: DockerBrandIcon,
-					accessSurfaceId: 'settings.category.docker'
-				},
-				{
-					title: m.security(),
-					url: resolve('/(app)/settings/security'),
-					icon: SecurityIcon,
-					accessSurfaceId: 'settings.category.security'
-				},
-				{
-					title: m.timeouts_settings(),
-					url: resolve('/(app)/settings/timeouts'),
-					icon: ClockIcon,
-					accessSurfaceId: 'settings.category.timeouts'
-				},
-				{
-					title: m.agent_tunnel_settings(),
-					url: resolve('/(app)/settings/tunnel'),
-					icon: AgentIcon,
-					accessSurfaceId: 'settings.category.tunnel'
-				},
-				{
-					title: m.activity(),
-					url: resolve('/(app)/settings/activity'),
-					icon: ActivityIcon,
-					accessSurfaceId: 'settings.category.activity'
-				},
-				{
-					title: m.builds(),
-					url: resolve('/(app)/settings/builds'),
-					icon: CodeIcon,
-					accessSurfaceId: 'settings.category.build'
-				},
-				{
-					title: m.automations(),
-					url: resolve('/(app)/settings/automations'),
-					icon: JobsIcon,
-					accessSurfaceId: 'settings.category.jobschedule'
-				}
-			]
-		},
-		{
 			title: m.system(),
 			url: resolve('/(app)/system'),
 			icon: MonitorIcon,
@@ -368,7 +373,7 @@ export const navigationItems: NavigationSections = {
 	]
 };
 
-for (const parent of navigationItems.adminItems) {
+for (const parent of [...navigationItems.mainItems, ...navigationItems.adminItems]) {
 	if (parent.url === resolve('/(app)/settings') || parent.url === resolve('/(app)/system')) {
 		parent.items?.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
 	}
@@ -431,18 +436,18 @@ export function getNavigationTitleForPath(pathname: string): string | undefined 
 }
 
 export function getSettingsSubpageUrlsInNavOrder(): string[] {
-	const entry = navigationItems.adminItems.find((item) => item.url === resolve('/(app)/settings'));
+	const entry = navigationItems.mainItems.find((item) => item.url === resolve('/(app)/settings'));
 	return entry?.items?.map((item) => item.url) ?? [];
 }
 
-const defaultMobilePinnedItems: NavigationItem[] = [
-	...navigationItems.overviewItems,
-	...navigationItems.deployItems,
-	...navigationItems.resourceItems
-].filter((item) =>
-	[resolve('/(app)/dashboard'), resolve('/(app)/projects'), resolve('/(app)/containers'), resolve('/(app)/images')].includes(
-		item.url
-	)
+const defaultMobilePinnedItems: NavigationItem[] = [...navigationItems.mainItems, ...navigationItems.resourceItems].filter(
+	(item) =>
+		[
+			resolve('/(app)/home'),
+			resolve('/(app)/projects/templates'),
+			resolve('/(app)/updates'),
+			resolve('/(app)/containers')
+		].includes(item.url)
 );
 
 export function getSwarmNavigationItems(swarmEnabled: boolean | undefined): NavigationItem[] {
@@ -471,6 +476,7 @@ export const DEFAULT_LANDING_PAGE = resolve('/(app)/home');
 
 export function getLandingPageNavItems(): NavigationItem[] {
 	return [
+		...navigationItems.mainItems.filter((item) => !item.items),
 		...navigationItems.overviewItems,
 		...navigationItems.deployItems,
 		...navigationItems.resourceItems,
@@ -490,7 +496,12 @@ export function getAvailableMobileNavItems(options?: {
 	accessManifest?: PermissionsManifest | null;
 }): NavigationItem[] {
 	const flatItems: NavigationItem[] = [];
-	flatItems.push(...navigationItems.overviewItems, ...navigationItems.deployItems, ...navigationItems.resourceItems);
+	flatItems.push(
+		...navigationItems.mainItems,
+		...navigationItems.overviewItems,
+		...navigationItems.deployItems,
+		...navigationItems.resourceItems
+	);
 
 	const swarmItems = getSwarmNavigationItems(options?.swarmEnabled);
 	if (swarmItems.length > 0) {

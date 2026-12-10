@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"math"
 	"net/netip"
 	"net/url"
 	"path"
@@ -170,6 +171,10 @@ const (
 	redeployBackupInfix = "-arcane-redeploy-"
 
 	ResourceSampleLimit = 500
+
+	bytesPerMiB = 1024 * 1024
+	// Docker refuses memory limits under 6 MiB; anything that small would not start an app anyway.
+	minMemoryLimitMiB = 16
 )
 
 var (
@@ -1536,6 +1541,174 @@ func (s *ContainerService) EditContainer(ctx context.Context, containerID string
 	}
 
 	return s.recreateContainer(ctx, containerInfo, "edit", newName, &newConfig, &newHostConfig, networkingConfig, apiVersion, event.EventTypeContainerUpdate, user)
+}
+
+// GetContainerResources reports a container's memory and CPU limits, where they are kept, and what the machine offers.
+func (s *ContainerService) GetContainerResources(ctx context.Context, containerID string) (types.ContainerResources, error) {
+	containerInfo, err := s.GetContainerByReference(ctx, containerID)
+	if err != nil {
+		return types.ContainerResources{}, err
+	}
+	return s.containerResources(ctx, containerInfo, false)
+}
+
+// UpdateContainerResources changes memory and CPU limits on the running container, as Docker allows, so the app keeps
+// running; a Nestor project also gets them in its Compose file. Only lifting a limit recreates the container.
+func (s *ContainerService) UpdateContainerResources(ctx context.Context, containerID string, limits types.ContainerResourceLimits, user types.Actor) (types.ContainerResources, error) {
+	if limits.MemoryMB != 0 && limits.MemoryMB < minMemoryLimitMiB {
+		return types.ContainerResources{}, common.Classify(common.ErrValidation, fmt.Errorf("memory limit must be at least %d MiB", minMemoryLimitMiB))
+	}
+	containerInfo, err := s.GetContainerByReference(ctx, containerID)
+	if err != nil {
+		return types.ContainerResources{}, err
+	}
+	containerLabels := kit.FromPtr(containerInfo.Config).Labels
+	currentContainerID, currentContainerErr := cgroup.CurrentContainerID()
+	if labels.ShouldDisableArcaneServerRedeploy(labels.RedeployCheck{
+		CurrentErr:         currentContainerErr,
+		Labels:             containerLabels,
+		ContainerID:        containerInfo.ID,
+		CurrentContainerID: currentContainerID,
+	}) {
+		return types.ContainerResources{}, common.Classify(common.ErrValidation, errors.New("nestor cannot change its own limits; set them where it is deployed"))
+	}
+	if guardErr := s.podmanService.GuardQuadletManaged(ctx, containerLabels); guardErr != nil {
+		return types.ContainerResources{}, guardErr
+	}
+	current, err := s.containerResources(ctx, containerInfo, false)
+	if err != nil {
+		return types.ContainerResources{}, err
+	}
+
+	hostConfig := kit.FromPtr(containerInfo.HostConfig)
+	memory := limits.MemoryMB * bytesPerMiB
+	nanoCPUs := int64(math.Round(limits.CPUs * 1e9))
+	// Docker can lower or raise a limit on a running container, but not lift one.
+	lifts := (memory == 0 && hostConfig.Memory > 0) || (nanoCPUs == 0 && hostConfig.NanoCPUs > 0)
+	if lifts && current.Owner == types.ResourceOwnerExternal {
+		return types.ContainerResources{}, common.Classify(common.ErrValidation,
+			fmt.Errorf("docker cannot lift a limit from a running container; remove it in the tool that manages compose project %s", current.ComposeProject))
+	}
+	if current.Owner == types.ResourceOwnerProject {
+		if saveErr := s.projectService.SaveServiceResourceLimits(ctx, current.ProjectID, docker.ComposeServiceLabel(containerLabels), composeResourceLimits(limits)); saveErr != nil {
+			return types.ContainerResources{}, saveErr
+		}
+	}
+
+	swap := memorySwapFor(hostConfig, memory)
+	switch {
+	case lifts && current.Owner == types.ResourceOwnerProject:
+		err = s.projectService.DeployProject(ctx, current.ProjectID, user, &types.ProjectDeployOptions{PullPolicy: "missing"})
+	case lifts:
+		_, err = s.EditContainer(ctx, containerInfo.ID, types.ContainerEdit{
+			HostConfig: &types.ContainerHostConfigEdit{Memory: &memory, MemorySwap: &swap, NanoCPUs: &nanoCPUs},
+		}, user)
+	default:
+		err = s.updateRunningResources(ctx, containerInfo.ID, mobyContainer.Resources{Memory: memory, MemorySwap: swap, NanoCPUs: nanoCPUs})
+	}
+	if err != nil {
+		return types.ContainerResources{}, err
+	}
+
+	containerName := strings.TrimPrefix(containerInfo.Name, "/")
+	if logErr := s.eventService.LogResourceEvent(ctx, event.ResourceEvent{
+		Metadata:      database.JSON{"action": "resources", "memoryMb": limits.MemoryMB, "cpus": limits.CPUs, "recreated": lifts},
+		Type:          event.EventTypeContainerUpdate,
+		ResourceType:  "container",
+		ResourceID:    containerInfo.ID,
+		ResourceName:  containerName,
+		UserID:        user.ID,
+		Username:      user.Username,
+		EnvironmentID: "0",
+	}); logErr != nil {
+		slog.WarnContext(ctx, "could not log container resource change", "container", containerName, "error", logErr)
+	}
+	// A recreated container keeps its name but not its ID.
+	updated, err := s.GetContainerByReference(ctx, containerName)
+	if err != nil {
+		return types.ContainerResources{}, err
+	}
+	return s.containerResources(ctx, updated, lifts)
+}
+
+func (s *ContainerService) updateRunningResources(ctx context.Context, containerID string, resources mobyContainer.Resources) error {
+	unlock, err := s.lockContainer(ctx, "update container resources", containerID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	_, err = s.dockerService.Call(ctx, dockerInternal.TimeoutContainer, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.ContainerUpdateResult, error) {
+		return dockerClient.ContainerUpdate(ctx, containerID, mobyClient.ContainerUpdateOptions{Resources: &resources, RestartPolicy: nil})
+	})
+	if err != nil {
+		return common.ClassifyDockerError(fmt.Errorf("update container resources: %w", err))
+	}
+	return nil
+}
+
+func (s *ContainerService) containerResources(ctx context.Context, containerInfo *mobyContainer.InspectResponse, recreated bool) (types.ContainerResources, error) {
+	owner, projectID, composeProject := types.ResourceOwnerContainer, "", docker.ComposeProjectLabel(kit.FromPtr(containerInfo.Config).Labels)
+	if composeProject != "" {
+		proj, err := s.projectService.GetProjectByComposeName(ctx, composeProject)
+		switch {
+		case err == nil:
+			owner, projectID, composeProject = types.ResourceOwnerProject, proj.ID, ""
+		case errors.Is(err, common.ErrNotFound):
+			owner = types.ResourceOwnerExternal
+		default:
+			return types.ContainerResources{}, err
+		}
+	}
+	host, err := s.dockerService.Call(ctx, dockerInternal.TimeoutDockerAPI, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.SystemInfoResult, error) {
+		return dockerClient.Info(ctx, mobyClient.InfoOptions{})
+	})
+	if err != nil {
+		return types.ContainerResources{}, fmt.Errorf("read host resources: %w", err)
+	}
+	hostConfig := kit.FromPtr(containerInfo.HostConfig)
+	return types.ContainerResources{ //exhaustruct:enforce
+		ContainerID:    containerInfo.ID,
+		Owner:          owner,
+		ProjectID:      projectID,
+		ComposeProject: composeProject,
+		MemoryMB:       hostConfig.Memory / bytesPerMiB,
+		CPUs:           float64(hostConfig.NanoCPUs) / 1e9,
+		HostMemoryMB:   host.Info.MemTotal / bytesPerMiB,
+		HostCPUs:       host.Info.NCPU,
+		Recreated:      recreated,
+	}, nil
+}
+
+// memorySwapFor keeps a container's swap allowance when its memory limit changes: Docker refuses a memory limit above the current swap limit.
+func memorySwapFor(hostConfig mobyContainer.HostConfig, memory int64) int64 {
+	switch {
+	case memory == 0:
+		return 0
+	case hostConfig.MemorySwap < 0:
+		return -1
+	case hostConfig.Memory > 0 && hostConfig.MemorySwap > 0:
+		return memory + hostConfig.MemorySwap - hostConfig.Memory
+	default:
+		// Docker's own default for a memory limit given alone: as much swap as memory.
+		return 2 * memory
+	}
+}
+
+// composeResourceLimits writes limits the way Compose files usually do, such as "512m", "2g" and "1.5".
+func composeResourceLimits(limits types.ContainerResourceLimits) projects.ResourceLimits {
+	memory := ""
+	switch {
+	case limits.MemoryMB == 0:
+	case limits.MemoryMB%1024 == 0:
+		memory = strconv.FormatInt(limits.MemoryMB/1024, 10) + "g"
+	default:
+		memory = strconv.FormatInt(limits.MemoryMB, 10) + "m"
+	}
+	cpus := ""
+	if limits.CPUs > 0 {
+		cpus = strconv.FormatFloat(limits.CPUs, 'f', -1, 64)
+	}
+	return projects.ResourceLimits{Memory: memory, CPUs: cpus}
 }
 
 func (s *ContainerService) GetContainerByReference(ctx context.Context, ref string) (*mobyContainer.InspectResponse, error) {

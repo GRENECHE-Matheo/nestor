@@ -128,6 +128,17 @@ type (
 		Body          types.ContainerEdit
 	}
 
+	GetContainerResourcesInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		ContainerID   string `path:"containerId" doc:"Container ID"`
+	}
+
+	UpdateContainerResourcesInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		ContainerID   string `path:"containerId" doc:"Container ID"`
+		Body          types.ContainerResourceLimits
+	}
+
 	GenerateComposeInput struct {
 		EnvironmentID string `path:"id" doc:"Environment ID"`
 		Body          types.ContainerGenerateComposeRequest
@@ -744,6 +755,36 @@ func (h *ContainerHandler) EditContainer(ctx context.Context, input *EditContain
 	activitylib.CompleteHandlerActivity(runtimeCtx, h.activityService, activityID, "Container edited", nil)
 
 	return h.recreatedContainerOutput(runtimeCtx, newContainerID, activityID), nil
+}
+
+func (h *ContainerHandler) GetContainerResources(ctx context.Context, input *GetContainerResourcesInput) (*handlerutil.Out[types.ContainerResources], error) {
+	if err := h.containerService.CheckContainerAccess(ctx, input.EnvironmentID, authz.PermContainersRead, input.ContainerID); err != nil {
+		return nil, err
+	}
+	resources, err := h.containerService.GetContainerResources(ctx, input.ContainerID)
+	if err != nil {
+		return nil, handlerutil.APIError(common.ClassifyDockerError(err))
+	}
+	return &handlerutil.Out[types.ContainerResources]{
+		Body: types.ApiResponse[types.ContainerResources]{Success: true, Data: resources},
+	}, nil
+}
+
+func (h *ContainerHandler) UpdateContainerResources(ctx context.Context, input *UpdateContainerResourcesInput) (*handlerutil.Out[types.ContainerResources], error) {
+	if err := h.containerService.CheckContainerAccess(ctx, input.EnvironmentID, authz.PermContainersUpdate, input.ContainerID); err != nil {
+		return nil, err
+	}
+	user, err := handlerutil.RequireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	resources, err := h.containerService.UpdateContainerResources(ctx, input.ContainerID, input.Body, *user)
+	if err != nil {
+		return nil, handlerutil.APIError(common.ClassifyDockerError(err))
+	}
+	return &handlerutil.Out[types.ContainerResources]{
+		Body: types.ApiResponse[types.ContainerResources]{Success: true, Data: resources},
+	}, nil
 }
 
 func (h *ContainerHandler) DeleteContainer(ctx context.Context, input *DeleteContainerInput) (*handlerutil.Out[types.MessageResponse], error) {

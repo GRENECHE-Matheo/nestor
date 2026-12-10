@@ -84,11 +84,11 @@ export default defineConfig(({ command }) => ({
 							priority: 1
 						},
 						{
+							// One chunk, not split per page: bits-ui and its helpers build classes when they load, and a
+							// per-page split left two chunks importing each other ("Context is not a constructor").
 							name: 'ui',
-							test: /[\\/]node_modules[\\/](?:bits-ui|tailwind-variants|tailwind-merge|svelte-sonner|runed|svelte-toolbelt|@floating-ui|tabbable|mode-watcher|clsx)[\\/]/,
-							priority: 1,
-							entriesAware: true,
-							entriesAwareMergeThreshold: 100000
+							test: /[\\/]node_modules[\\/](?:bits-ui|tailwind-variants|tailwind-merge|svelte-sonner|runed|svelte-toolbelt|style-to-object|inline-style-parser|@floating-ui|tabbable|mode-watcher|clsx|esm-env)[\\/]/,
+							priority: 1
 						},
 						{
 							name: 'messages',

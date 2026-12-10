@@ -1,7 +1,10 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 
 	import { HardenedImageBadge } from '#lib/components/badges/index.js';
+	import ContainerResources from '#lib/components/containers/container-resources.svelte';
 	import { DetailMetaStrip, DetailSection, KeyValueCard, type DetailMetaItem } from '#lib/components/resource-detail/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -11,6 +14,7 @@
 	import { containerService } from '#lib/services/container-service.js';
 	import type { ContainerDetails } from '#lib/types/container.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
+	import { hasPermission } from '#lib/utils/auth.js';
 	import { AUTO_UPDATE_LABEL, type AutoUpdateLabelControl } from '#lib/utils/container-auto-update.js';
 	import { formatDateTimeShort, formatElapsedTime, formatRelativeTime, parseInstant } from '#lib/utils/formatting.js';
 	import { hardenedSupportSummary } from '#lib/utils/hardened-images.js';
@@ -276,6 +280,21 @@
 						{container.config.user}
 					</KeyValueCard>
 				{/if}
+			</div>
+		</DetailSection>
+	{/if}
+	{#if hasPermission('containers:update', environmentId)}
+		<DetailSection title={m.resources_title()}>
+			<div class="max-w-xl">
+				<ContainerResources
+					{environmentId}
+					containerId={container.id}
+					name={container.name.replace(/^\//, '')}
+					image={container.image}
+					environment={container.config?.env ?? []}
+					onRecreated={(id) =>
+						goto(resolve(`/(app)/containers/[containerId]?env=${encodeURIComponent(environmentId)}`, { containerId: id }))}
+				/>
 			</div>
 		</DetailSection>
 	{/if}

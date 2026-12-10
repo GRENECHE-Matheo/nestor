@@ -362,31 +362,32 @@ func (s *Service) Operations() types.ProjectRenameRecoveryOperations {
 	}
 }
 
-func PersistProjectServiceImages(ctx context.Context, projectPath, logical string, original, updated []byte) error {
-	mode, err := checkProjectServiceImagesSource(ctx, projectPath, logical, original)
+// PersistComposeSource writes an edited Compose file, refusing when it changed since it was read.
+func PersistComposeSource(ctx context.Context, projectPath, logical string, original, updated []byte) error {
+	mode, err := checkComposeSource(ctx, projectPath, logical, original)
 	if err != nil {
 		return err
 	}
 	if writeErr := (acfs.Root{Path: projectPath}).Write(ctx, logical, updated, acfs.WriteOptions{Mode: mode}); writeErr != nil {
-		return fmt.Errorf("persist Compose image changes: %w", writeErr)
+		return fmt.Errorf("persist Compose changes: %w", writeErr)
 	}
 	return nil
 }
 
-func checkProjectServiceImagesSource(ctx context.Context, projectPath, logical string, original []byte) (os.FileMode, error) {
+func checkComposeSource(ctx context.Context, projectPath, logical string, original []byte) (os.FileMode, error) {
 	entry, err := acfs.Root{Path: projectPath}.Stat(ctx, logical, acfstypes.StatOptions{})
 	if err != nil {
 		return 0, fmt.Errorf("inspect Compose source: %w", err)
 	}
 	if entry.IsSymlink {
-		return 0, fmt.Errorf("tag updates refuse a symlinked Compose source: %s", filepath.Base(logical))
+		return 0, fmt.Errorf("Compose edits refuse a symlinked source: %s", filepath.Base(logical)) //nolint:staticcheck // Compose is a proper noun.
 	}
 	current, err := acfs.Root{Path: projectPath}.ReadFile(ctx, logical)
 	if err != nil {
 		return 0, fmt.Errorf("recheck Compose source: %w", err)
 	}
 	if !bytes.Equal(current, original) {
-		return 0, errors.New("Compose source changed during the image update; check updates again") //nolint:staticcheck // Preserve the existing error message.
+		return 0, errors.New("Compose source changed while it was being edited; try again") //nolint:staticcheck // Compose is a proper noun.
 	}
 	return os.FileMode(entry.UnixMode).Perm(), nil
 }
@@ -666,14 +667,14 @@ func (s *Service) ApplyImageChanges(ctx context.Context, projectPath string, eff
 			return nil, followerErr
 		}
 		services = slices.Sorted(slices.Values(slices.Concat(services, followers)))
-		if _, sourceErr := checkProjectServiceImagesSource(ctx, projectPath, logical, original); sourceErr != nil {
+		if _, sourceErr := checkComposeSource(ctx, projectPath, logical, original); sourceErr != nil {
 			return nil, sourceErr
 		}
 		if persistErr := s.persistEnv(ctx, projectPath, content); persistErr != nil {
 			return nil, persistErr
 		}
 	}
-	if persistErr := PersistProjectServiceImages(ctx, projectPath, logical, original, edits.Compose); persistErr != nil {
+	if persistErr := PersistComposeSource(ctx, projectPath, logical, original, edits.Compose); persistErr != nil {
 		return nil, persistErr
 	}
 	return services, nil

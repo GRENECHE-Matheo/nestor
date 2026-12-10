@@ -9,7 +9,9 @@ import type {
 	ContainerCommitResult,
 	ContainerEditConfig,
 	ContainerEdit,
-	ContainerProcesses
+	ContainerProcesses,
+	ContainerResourceLimits,
+	ContainerResources
 } from '#lib/types/container.js';
 import type { ContainerCreate, ContainerListRequestOptions } from '#lib/types/ui/container.js';
 import { transformPaginationParams } from '#lib/utils/tables.js';
@@ -142,6 +144,18 @@ class ContainerService extends BaseAPIService {
 
 	async editContainer(containerId: string, request: ContainerEdit, environmentId: string): Promise<ContainerDetails> {
 		return this.handleResponse(this.api.put(`/agents/${environmentId}/containers/${containerId}/config`, request));
+	}
+
+	async getContainerResources(containerId: string, environmentId: string): Promise<ContainerResources> {
+		return this.handleResponse(this.api.get(`/agents/${environmentId}/containers/${containerId}/resources`));
+	}
+
+	async updateContainerResources(
+		containerId: string,
+		limits: ContainerResourceLimits,
+		environmentId: string
+	): Promise<ContainerResources> {
+		return this.handleResponse(this.api.put(`/agents/${environmentId}/containers/${containerId}/resources`, limits));
 	}
 
 	async setAutoUpdate(

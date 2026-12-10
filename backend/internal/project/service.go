@@ -4292,6 +4292,54 @@ func (s *ProjectService) saveProjectServiceImages(ctx context.Context, projectID
 	return services, nil
 }
 
+// SaveServiceResourceLimits writes a service's memory and CPU limits into the project's Compose file so the next deploy keeps them.
+func (s *ProjectService) SaveServiceResourceLimits(ctx context.Context, projectID, service string, limits projects.ResourceLimits) error {
+	unlock, err := s.LockProject(ctx, "save service resource limits", projectID)
+	if err != nil {
+		return err
+	}
+	saved := false
+	defer s.publishTagSave(projectID, &saved)
+	defer unlock()
+	proj, err := s.getMutableProject(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	gitOwnedSync, err := s.gitOwnedProjectSync(ctx, proj)
+	if err != nil {
+		return err
+	}
+	if gitOwnedSync != nil {
+		return common.Classify(common.ErrValidation, errors.New("this project's files come from Git; change its limits in the repository"))
+	}
+	effective, err := s.loadComposeProjectForProject(ctx, proj, nil, service)
+	if err != nil {
+		return fmt.Errorf("load project for resource limits: %w", err)
+	}
+	if len(effective.ComposeFiles) != 1 {
+		return common.Classify(common.ErrValidation, errors.New("limits can only be saved to a project with one Compose file; change them in its files"))
+	}
+	root := acfs.Root{Path: proj.Path}
+	logical, err := root.LogicalPath(effective.ComposeFiles[0])
+	if err != nil {
+		return fmt.Errorf("compose file must be inside the project directory: %w", err)
+	}
+	original, err := root.ReadFile(ctx, logical)
+	if err != nil {
+		return fmt.Errorf("read Compose source for resource limits: %w", err)
+	}
+	updated, err := projects.SetServiceResourceLimits(original, service, limits)
+	if err != nil {
+		return common.Classify(common.ErrValidation, err)
+	}
+	if persistErr := update.PersistComposeSource(ctx, proj.Path, logical, original, updated); persistErr != nil {
+		return persistErr
+	}
+	saved = true
+	s.invalidateProjectCaches(projectID)
+	return nil
+}
+
 func (s *ProjectService) resolveServiceImageEnv(ctx context.Context, projectPath string, effective *composeTypes.Project, values map[string]string) (*composeTypes.Project, string, error) {
 	env := s.newProjectMetadataEnv(ctx, nil)
 	if env.projectsDirectoryErr != nil {

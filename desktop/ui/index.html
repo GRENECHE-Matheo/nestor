@@ -9,14 +9,36 @@
 	<body>
 		<main class="carte">
 			<svg class="logo" viewBox="0 0 100 100" aria-hidden="true">
-				<polygon points="10,25 37,40 37,60 10,75 17,50" />
-				<polygon points="90,25 63,40 63,60 90,75 83,50" />
-				<rect x="42" y="37" width="16" height="26" rx="6" />
+				<!-- Un kéa perché : le perroquet dont le nom latin est Nestor (même dessin que nestor/logo.py). -->
+				<defs>
+					<mask id="creux" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+						<rect width="100" height="100" fill="#fff" />
+						<path d="M63 31C58 46 50 60 36 75" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" />
+						<circle cx="70" cy="21" r="3.4" fill="#000" />
+					</mask>
+				</defs>
+				<g mask="url(#creux)">
+					<path class="pattes" d="M56 74L56 88M64 72L66 88" />
+					<rect x="40" y="86" width="50" height="5" rx="2.5" />
+					<path d="M58 15C65 9 76 9 81 15C90 18 96 31 88 43C87 37 85 33 80 32C80 35 78 38 74 38C80 48 78 62 68 71C63 75 58 77 52 78C42 82 28 90 12 97C22 84 32 70 40 56C45 44 50 28 53 21C54 18 56 16 58 15Z" />
+				</g>
 			</svg>
 
 			<section id="connexion" hidden>
 				<h1 data-t="connexion_titre"></h1>
 				<p class="adresse" id="adresseConnexion"></p>
+				<div class="roue" aria-hidden="true"></div>
+			</section>
+
+			<section id="maj" hidden>
+				<h1 data-t="maj_titre"></h1>
+				<p><span data-t="maj_version"></span> <b id="majVersion"></b></p>
+				<progress id="majBarre" max="100"></progress>
+				<p class="discret" id="majEtat" data-t="maj_telechargement"></p>
+			</section>
+
+			<section id="ajour" hidden>
+				<h1 data-t="ajour_titre"></h1>
 				<div class="roue" aria-hidden="true"></div>
 			</section>
 
