@@ -20,7 +20,7 @@ body {
 	min-height: 100vh;
 	display: grid;
 	place-items: center;
-	background: radial-gradient(1200px 600px at 50% -10%, #2a1d4d 0%, var(--fond) 60%);
+	background: radial-gradient(1200px 600px at 50% -10%, #0f3a36 0%, var(--fond) 60%);
 	color: var(--texte);
 }
 

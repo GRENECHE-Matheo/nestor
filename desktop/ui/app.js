@@ -147,8 +147,9 @@ $('rechercher').addEventListener('click', chercher);
 $('changer').addEventListener('click', async () => choisir(await invoke('serveur_enregistre')));
 $('reessayer').addEventListener('click', async () => connecterEnregistre(await invoke('serveur_enregistre')));
 
-// Comme un lanceur de jeux : une nouvelle version s'installe au démarrage, avec sa progression, puis l'appli redémarre.
-async function mettreAJour(demandee) {
+// Demandée depuis le menu quand la version suivante n'est pas encore prête : son téléchargement s'affiche ici, puis
+// l'appli s'installe et redémarre. D'habitude, tout se fait sans rien montrer (voir src-tauri/src/maj.rs).
+async function mettreAJour() {
 	const mo = (octets) => (octets / 1048576).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 });
 	await listen('maj', ({ payload }) => {
 		montrer('maj');
@@ -163,13 +164,13 @@ async function mettreAJour(demandee) {
 			$('majTaille').textContent = `${mo(payload.recu)} / ${mo(payload.total)} Mo`;
 		}
 	});
-	return invoke('mettre_a_jour', { demandee });
+	return invoke('mettre_a_jour');
 }
 
 (async () => {
 	const demande = new URLSearchParams(location.search);
 	montrer('connexion');
-	if (!(await mettreAJour(demande.has('maj'))) && demande.has('maj')) {
+	if (demande.has('maj') && !(await mettreAJour())) {
 		montrer('ajour');
 		await new Promise((fini) => setTimeout(fini, 1500));
 	}
