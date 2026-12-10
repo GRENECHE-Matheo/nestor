@@ -28,11 +28,16 @@ class PasskeyService extends BaseAPIService {
 		return this.handleResponse(this.api.post('/auth/passkey/login/begin'));
 	}
 
-	async finishLogin(ceremonyId: string, credential: AuthenticationResponseJSON): Promise<AuthenticationResponse> {
+	async finishLogin(
+		ceremonyId: string,
+		credential: AuthenticationResponseJSON,
+		rememberMe = true
+	): Promise<AuthenticationResponse> {
 		return this.handleResponse(
 			this.api.post('/auth/passkey/login/finish', {
 				ceremonyId,
-				credential
+				credential,
+				rememberMe
 			})
 		);
 	}
@@ -51,17 +56,22 @@ class PasskeyService extends BaseAPIService {
 		);
 	}
 
-	async finishMFA(transactionId: string, credential: AuthenticationResponseJSON): Promise<AuthenticationResponse> {
+	async finishMFA(
+		transactionId: string,
+		credential: AuthenticationResponseJSON,
+		rememberMe = true
+	): Promise<AuthenticationResponse> {
 		return this.handleResponse(
 			this.api.post('/auth/mfa/passkey/finish', {
 				transactionId,
-				credential
+				credential,
+				rememberMe
 			})
 		);
 	}
 
-	async finishRecovery(transactionId: string, code: string): Promise<AuthenticationResponse> {
-		return this.handleResponse(this.api.post('/auth/mfa/recovery', { transactionId, code }));
+	async finishRecovery(transactionId: string, code: string, rememberMe = true): Promise<AuthenticationResponse> {
+		return this.handleResponse(this.api.post('/auth/mfa/recovery', { transactionId, code, rememberMe }));
 	}
 
 	async listMine(): Promise<Passkey[]> {

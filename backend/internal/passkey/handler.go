@@ -38,8 +38,15 @@ type (
 	}
 
 	mfaFinishBody struct {
+		RememberMe    *bool          `json:"rememberMe,omitempty" doc:"Keep the session after the browser closes (default true)"`
 		Credential    map[string]any `json:"credential"`
 		TransactionID string         `json:"transactionId"`
+	}
+
+	passkeyLoginBody struct {
+		RememberMe *bool          `json:"rememberMe,omitempty" doc:"Keep the session after the browser closes (default true)"`
+		Credential map[string]any `json:"credential"`
+		CeremonyID string         `json:"ceremonyId,omitempty"`
 	}
 
 	mobilePasskeyFinishBody struct {
@@ -59,6 +66,7 @@ type (
 	}
 
 	recoveryBody struct {
+		RememberMe    *bool  `json:"rememberMe,omitempty" doc:"Keep the session after the browser closes (default true)"`
 		TransactionID string `json:"transactionId"`
 		Code          string `json:"code"`
 	}
@@ -73,7 +81,7 @@ type (
 
 	PasskeyLoginFinishInput struct {
 		UserAgent string `header:"User-Agent"`
-		Body      passkeyCredentialBody
+		Body      passkeyLoginBody
 	}
 
 	PasskeyLoginFinishOutput struct {
@@ -199,7 +207,11 @@ func (h *PasskeyHandler) FinishPasskeyLogin(ctx context.Context, input *PasskeyL
 	if err != nil {
 		return nil, passkeyHTTPError(err)
 	}
-	meta := types.SessionMeta{UserAgent: input.UserAgent, IPAddress: middleware.GetRemoteAddrFromContext(ctx)}
+	meta := types.SessionMeta{
+		UserAgent: input.UserAgent,
+		IPAddress: middleware.GetRemoteAddrFromContext(ctx),
+		Temporary: types.TemporarySession(input.Body.RememberMe),
+	}
 	tokenPair, err := h.authService.CompleteLogin(ctx, userModel, meta, session.UserSessionSourcePasskey, "")
 	if err != nil {
 		return nil, huma.Error500InternalServerError("authentication failed")
@@ -262,6 +274,7 @@ func (h *PasskeyHandler) FinishMFA(ctx context.Context, input *PasskeyMFAFinishI
 	if err != nil {
 		return nil, passkeyHTTPError(err)
 	}
+	completion.Meta.Temporary = types.TemporarySession(input.Body.RememberMe)
 	tokenPair, err := h.authService.CompleteLogin(ctx, completion.User, completion.Meta, completion.Source, completion.Meta.MFAMethod)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("authentication failed")
@@ -281,6 +294,7 @@ func (h *PasskeyHandler) UseRecoveryCode(ctx context.Context, input *PasskeyReco
 	if err != nil {
 		return nil, passkeyHTTPError(err)
 	}
+	completion.Meta.Temporary = types.TemporarySession(input.Body.RememberMe)
 	tokenPair, err := h.authService.CompleteLogin(ctx, completion.User, completion.Meta, completion.Source, completion.Meta.MFAMethod)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("authentication failed")

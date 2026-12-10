@@ -38,7 +38,8 @@ import {
 	MonitorIcon,
 	AgentIcon,
 	PaletteIcon,
-	ConnectionIcon
+	ConnectionIcon,
+	HomeIcon
 } from '#lib/icons/index.js';
 import { m } from '#lib/paraglide/messages.js';
 import { environmentStore } from '#lib/stores/environment.store.svelte.js';
@@ -71,6 +72,11 @@ export type NavigationSections = {
 
 export const navigationItems: NavigationSections = {
 	overviewItems: [
+		{
+			title: m.home_title(),
+			url: resolve('/(app)/home'),
+			icon: HomeIcon
+		},
 		{
 			title: m.dashboard_title(),
 			url: resolve('/(app)/dashboard'),
@@ -461,7 +467,7 @@ export function getPodmanNavigationItems(statuses: Record<string, PodmanStatus>)
 	);
 }
 
-export const DEFAULT_LANDING_PAGE = resolve('/(app)/dashboard');
+export const DEFAULT_LANDING_PAGE = resolve('/(app)/home');
 
 export function getLandingPageNavItems(): NavigationItem[] {
 	return [

@@ -6,8 +6,9 @@ import (
 
 type (
 	AuthLogin struct {
-		Username string `json:"username" minLength:"1" maxLength:"255" doc:"Username of the user" example:"admin"`
-		Password string `json:"password" writeOnly:"true" minLength:"1" doc:"Password of the user"`
+		RememberMe *bool  `json:"rememberMe,omitempty" doc:"Keep the session after the browser closes. Defaults to true; false gives a session that ends with the browser and lasts at most 24 hours"`
+		Username   string `json:"username" minLength:"1" maxLength:"255" doc:"Username of the user" example:"admin"`
+		Password   string `json:"password" writeOnly:"true" minLength:"1" doc:"Password of the user"`
 	}
 
 	AuthRefresh struct {
@@ -29,6 +30,8 @@ type (
 		IPAddress     string
 		Source        string
 		MFAMethod     string
+		// Temporary sessions end when the browser closes and last at most 24 hours.
+		Temporary bool
 	}
 
 	AuthenticationStatus string
@@ -72,8 +75,9 @@ type (
 	}
 
 	AuthSetup struct {
-		Username string `json:"username" minLength:"1" maxLength:"255" pattern:"^[^@]+$" patternDescription:"No @ character" doc:"Username of the first administrator" example:"admin"`
-		Password string `json:"password" writeOnly:"true" minLength:"8" doc:"Password of the first administrator"`
+		RememberMe *bool  `json:"rememberMe,omitempty" doc:"Keep the session after the browser closes. Defaults to true; false gives a session that ends with the browser and lasts at most 24 hours"`
+		Username   string `json:"username" minLength:"1" maxLength:"255" pattern:"^[^@]+$" patternDescription:"No @ character" doc:"Username of the first administrator" example:"admin"`
+		Password   string `json:"password" writeOnly:"true" minLength:"8" doc:"Password of the first administrator"`
 	}
 
 	SetupStatus struct {
@@ -167,3 +171,8 @@ const (
 	AuthenticationStatusAuthenticated AuthenticationStatus = "authenticated"
 	AuthenticationStatusMFARequired   AuthenticationStatus = "mfa_required"
 )
+
+// TemporarySession reports whether a login asked not to be remembered: only an explicit false does.
+func TemporarySession(rememberMe *bool) bool {
+	return rememberMe != nil && !*rememberMe
+}

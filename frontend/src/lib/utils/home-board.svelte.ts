@@ -1,0 +1,454 @@
+// Home page (Homarr-style board): apps are found in Docker with no setup, then the user may rename,
+// move, hide or add apps by hand. Only the user's changes are stored, in their preferences.
+import type { ContainerPort, ContainerSummary } from '#lib/types/container.js';
+import type { HomeApp, HomeBoard, HomeSection, HomeWidget, HomeWidgetType } from '#lib/types/user.js';
+
+export const DEFAULT_SECTION_ID = 'apps';
+export const HOME_WIDGET_TYPES: HomeWidgetType[] = ['clock', 'weather', 'system', 'containers', 'notes'];
+const WIDGETS_SHOWN_BY_DEFAULT: HomeWidgetType[] = ['clock', 'weather', 'system', 'containers'];
+
+const ICON_CDN = 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons';
+const ICON_CACHE_KEY = 'nestor.dashboard-icons';
+const ICON_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+type IconNames = { svg: Set<string>; png: Set<string>; compact: Map<string, string> };
+
+function iconNames(svg: string[], png: string[]): IconNames {
+	const compact = new Map<string, string>();
+	for (const name of [...svg, ...png]) {
+		const key = name.replace(/-/g, '');
+		if (!compact.has(key)) compact.set(key, name);
+	}
+	return { svg: new Set(svg), png: new Set(png), compact };
+}
+
+/** Names of the dashboard-icons catalogue, loaded once and kept for a week in the browser. */
+class IconCatalog {
+	names = $state<IconNames | null>(null);
+	#loading: Promise<void> | null = null;
+
+	load(): Promise<void> {
+		this.#loading ??= this.#fetch();
+		return this.#loading;
+	}
+
+	async #fetch() {
+		try {
+			const cached = JSON.parse(localStorage.getItem(ICON_CACHE_KEY) ?? 'null') as {
+				at: number;
+				svg: string[];
+				png: string[];
+			} | null;
+			if (cached && Date.now() - cached.at < ICON_CACHE_MAX_AGE_MS) {
+				this.names = iconNames(cached.svg, cached.png);
+				return;
+			}
+		} catch {
+			// A broken cache is fetched again.
+		}
+		try {
+			const response = await fetch(`${ICON_CDN}/tree.json`);
+			if (!response.ok) return;
+			const tree = (await response.json()) as { svg?: string[]; png?: string[] };
+			const svg = (tree.svg ?? []).map((file) => file.replace(/\.svg$/, ''));
+			const png = (tree.png ?? []).map((file) => file.replace(/\.png$/, ''));
+			this.names = iconNames(svg, png);
+			try {
+				localStorage.setItem(ICON_CACHE_KEY, JSON.stringify({ at: Date.now(), svg, png }));
+			} catch {
+				// Storage full: the catalogue is simply fetched again next time.
+			}
+		} catch {
+			// Offline: tiles show their first letter instead of an icon.
+		}
+	}
+
+	has(slug: string): boolean {
+		return !!this.names && (this.names.svg.has(slug) || this.names.png.has(slug));
+	}
+
+	/** Image address for an icon name or URL; null when the catalogue has no such icon. */
+	url(icon: string | undefined, dark: boolean): string | null {
+		if (!icon) return null;
+		if (/^https?:\/\//i.test(icon)) return icon;
+		const slug = slugify(icon);
+		if (!slug) return null;
+		if (!this.names) return `${ICON_CDN}/svg/${slug}.svg`;
+		// "-light" icons are drawn for dark backgrounds, "-dark" ones for light backgrounds.
+		const themed = `${slug}-${dark ? 'light' : 'dark'}`;
+		for (const name of [themed, slug]) {
+			if (this.names.svg.has(name)) return `${ICON_CDN}/svg/${name}.svg`;
+			if (this.names.png.has(name)) return `${ICON_CDN}/png/${name}.png`;
+		}
+		return null;
+	}
+
+	/** Icon names starting with or containing the text, for the icon picker. */
+	search(text: string, limit = 24): string[] {
+		const query = slugify(text);
+		if (!query || !this.names) return [];
+		const all = [...new Set([...this.names.svg, ...this.names.png])].filter((name) => !/-(light|dark)$/.test(name));
+		const starts = all.filter((name) => name.startsWith(query));
+		const contains = all.filter((name) => !name.startsWith(query) && name.includes(query));
+		return [...starts.toSorted((a, b) => a.length - b.length), ...contains.toSorted()].slice(0, limit);
+	}
+
+	/** First candidate the catalogue knows, trying a few simplified spellings of each ("pihole" finds "pi-hole"). */
+	guess(candidates: (string | undefined)[]): string | undefined {
+		for (const candidate of candidates) {
+			for (const name of iconSpellings(candidate)) {
+				if (this.has(name)) return name;
+				const spelled = this.names?.compact.get(name.replace(/-/g, ''));
+				if (spelled) return spelled;
+			}
+		}
+		return undefined;
+	}
+}
+
+export const iconCatalog = new IconCatalog();
+
+export function slugify(value: string): string {
+	return value
+		.toLowerCase()
+		.normalize('NFD')
+		.replace(/[̀-ͯ]/g, '')
+		.replace(/\.(svg|png|webp)$/, '')
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-+|-+$/g, '');
+}
+
+function iconSpellings(value: string | undefined): string[] {
+	if (!value) return [];
+	const slug = slugify(value);
+	const stripped = slug.replace(/^(docker|linuxserver)-/, '').replace(/-(docker|server|app|web|ui|official|oss)$/, '');
+	return [...new Set([slug, stripped, stripped.split('-')[0] ?? ''])].filter((name) => name.length > 1);
+}
+
+// --- Apps found in Docker -------------------------------------------------------------------
+
+const LABEL_PREFIXES = ['nestor', 'homepage', 'homarr'];
+
+function label(labels: Record<string, string> | undefined, ...keys: string[]): string | undefined {
+	for (const prefix of LABEL_PREFIXES) {
+		for (const key of keys) {
+			const value = labels?.[`${prefix}.${key}`]?.trim();
+			if (value) return value;
+		}
+	}
+	return undefined;
+}
+
+/** Ports that never serve a web page (SSH, databases, game servers…). */
+const NOT_WEB_PORTS = new Set([
+	21, 22, 23, 25, 53, 67, 68, 110, 123, 137, 138, 139, 143, 161, 389, 445, 465, 514, 587, 636, 993, 995, 1194, 1433, 1521, 1883,
+	2049, 3306, 3389, 5432, 5672, 5900, 6379, 8883, 9042, 9092, 11211, 19132, 19133, 24454, 25565, 25575, 27015, 27017, 51820
+]);
+const HTTPS_PORTS = new Set([443, 8443, 9443]);
+const PREFERRED_PORTS = [80, 443, 8080, 8000, 3000, 5000, 8096, 8443, 9000, 9443, 8081, 8888];
+
+function portRank(port: number): number {
+	const index = PREFERRED_PORTS.indexOf(port);
+	return index === -1 ? PREFERRED_PORTS.length : index;
+}
+
+function portUrl(ports: ContainerPort[], host: string): string | undefined {
+	const usable = ports.filter(
+		(port) =>
+			port.publicPort &&
+			port.type === 'tcp' &&
+			!NOT_WEB_PORTS.has(port.privatePort) &&
+			!(port.ip && /^(127\.|::1$)/.test(port.ip))
+	);
+	const best = usable.toSorted((a, b) => portRank(a.privatePort) - portRank(b.privatePort) || a.publicPort! - b.publicPort!)[0];
+	if (!best?.publicPort) return undefined;
+	const boundTo = best.ip && best.ip !== '0.0.0.0' && best.ip !== '::' ? best.ip : host;
+	const hostPart = boundTo.includes(':') && !boundTo.startsWith('[') ? `[${boundTo}]` : boundTo;
+	const scheme = HTTPS_PORTS.has(best.privatePort) ? 'https' : 'http';
+	const defaultPort = (scheme === 'http' && best.publicPort === 80) || (scheme === 'https' && best.publicPort === 443);
+	return `${scheme}://${hostPart}${defaultPort ? '' : `:${best.publicPort}`}`;
+}
+
+/** Address from a Traefik router rule such as Host(`films.example.com`). */
+function traefikUrl(labels: Record<string, string> | undefined): string | undefined {
+	for (const [key, value] of Object.entries(labels ?? {})) {
+		const router = /^traefik\.http\.routers\.([^.]+)\.rule$/.exec(key)?.[1];
+		const host = router && /Host\(`([^`]+)`\)/.exec(value)?.[1];
+		if (!router || !host) continue;
+		const base = `traefik.http.routers.${router}`;
+		const tls =
+			labels?.[`${base}.tls`] === 'true' ||
+			!!labels?.[`${base}.tls.certresolver`] ||
+			/websecure|https/i.test(labels?.[`${base}.entrypoints`] ?? '');
+		return `${tls ? 'https' : 'http'}://${host}`;
+	}
+	return undefined;
+}
+
+const GENERIC_SERVICE_NAMES = new Set(['app', 'web', 'server', 'main', 'service', 'frontend', 'backend', 'api', 'ui']);
+
+export function prettyName(value: string): string {
+	const spaced = value
+		.replace(/[-_.]+/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
+	return spaced.replace(/^\p{L}/u, (letter) => letter.toUpperCase());
+}
+
+const GENERIC_IMAGE_NAMES = new Set(['server', 'app', 'web', 'docker', 'core', 'main', 'latest', 'base', 'image']);
+
+/** Names an image suggests: "lscr.io/linuxserver/jellyfin:latest" gives "jellyfin", "vaultwarden/server" gives "vaultwarden". */
+function imageNames(image: string): string[] {
+	const withoutDigest = image.split('@')[0] ?? image;
+	const parts = withoutDigest.split('/');
+	const last = (parts.pop() ?? '').split(':')[0] ?? '';
+	const owner = parts.length > 0 && !parts.at(-1)!.includes('.') ? parts.at(-1)! : undefined;
+	return GENERIC_IMAGE_NAMES.has(last) && owner ? [owner, last] : [last];
+}
+
+export type ContainerHealth = 'healthy' | 'unhealthy' | 'starting';
+
+export type DetectedApp = {
+	id: string;
+	name: string;
+	url?: string;
+	icon?: string;
+	iconCandidates: string[];
+	description?: string;
+	section?: { id: string; name: string };
+	container: { id: string; name: string; state: string; health?: ContainerHealth; image: string };
+};
+
+export function detectApps(containers: ContainerSummary[], host: string, ownOrigin: string): DetectedApp[] {
+	const apps: DetectedApp[] = [];
+	for (const container of containers) {
+		const labels = container.labels ?? {};
+		if (/^(true|1|yes)$/i.test(label(labels, 'hide') ?? '')) continue;
+		const containerName = (container.names?.[0] ?? container.id.slice(0, 12)).replace(/^\//, '');
+		const service = labels['com.docker.compose.service'];
+		const project = labels['com.docker.compose.project'];
+		const url = label(labels, 'url', 'href') ?? traefikUrl(labels) ?? portUrl(container.ports ?? [], host);
+		// Nestor itself is already open.
+		if (url && safeOrigin(url) === ownOrigin) continue;
+		const fallbackName = service && !GENERIC_SERVICE_NAMES.has(service) ? service : (project ?? containerName);
+		const group = label(labels, 'group');
+		const labelIcon = label(labels, 'icon');
+		apps.push({
+			id: `docker:${containerName}`,
+			name: label(labels, 'name') ?? prettyName(fallbackName),
+			url,
+			icon: labelIcon && /^https?:\/\//i.test(labelIcon) ? labelIcon : (container.iconDarkUrl ?? container.iconLightUrl),
+			iconCandidates: [labelIcon, ...imageNames(container.image), service, containerName, project].filter(
+				(name): name is string => !!name && !GENERIC_IMAGE_NAMES.has(name)
+			),
+			description: label(labels, 'description'),
+			section: group ? { id: `label:${slugify(group)}`, name: group } : undefined,
+			container: {
+				id: container.id,
+				name: containerName,
+				state: container.state,
+				health: /\(unhealthy\)/i.test(container.status)
+					? 'unhealthy'
+					: /health: starting/i.test(container.status)
+						? 'starting'
+						: /\(healthy\)/i.test(container.status)
+							? 'healthy'
+							: undefined,
+				image: container.image
+			}
+		});
+	}
+	return apps;
+}
+
+function safeOrigin(url: string): string | null {
+	try {
+		return new URL(url).origin;
+	} catch {
+		return null;
+	}
+}
+
+/** Links that would run code when opened are never rendered (the server refuses to store them too). */
+export function safeLink(url: string | undefined): string | null {
+	const trimmed = url?.trim();
+	if (!trimmed) return null;
+	const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(trimmed)?.[1]?.toLowerCase();
+	if (!scheme) return `http://${trimmed}`;
+	return ['javascript', 'vbscript', 'data', 'file', 'blob'].includes(scheme) ? null : trimmed;
+}
+
+// --- The board as shown -----------------------------------------------------------------------
+
+export type HomeTile = {
+	id: string;
+	name: string;
+	url: string | null;
+	icon?: string;
+	description?: string;
+	section: string;
+	order: number;
+	hidden: boolean;
+	manual: boolean;
+	detected?: DetectedApp;
+};
+
+export type HomeGroup = { id: string; name: string; collapsed: boolean; tiles: HomeTile[] };
+
+export type HomeLayout = { groups: HomeGroup[]; hidden: HomeTile[]; tiles: HomeTile[] };
+
+export function buildHome(detected: DetectedApp[], board: HomeBoard | undefined, defaultSectionName: string): HomeLayout {
+	const saved = new Map((board?.apps ?? []).map((app) => [app.id, app]));
+	const sections: HomeSection[] = [...(board?.sections ?? [])];
+	if (!sections.some((section) => section.id === DEFAULT_SECTION_ID)) sections.unshift({ id: DEFAULT_SECTION_ID });
+	for (const app of detected) {
+		if (app.section && !sections.some((section) => section.id === app.section!.id)) {
+			sections.push({ id: app.section.id, name: app.section.name });
+		}
+	}
+	const sectionIds = new Set(sections.map((section) => section.id));
+
+	const tiles: HomeTile[] = [];
+	for (const app of detected.toSorted((a, b) => a.name.localeCompare(b.name))) {
+		const change = saved.get(app.id);
+		const url = safeLink(change?.url || app.url);
+		tiles.push({
+			id: app.id,
+			name: change?.name || app.name,
+			url,
+			icon: change?.icon || app.icon || iconCatalog.guess(app.iconCandidates),
+			description: change?.description || app.description,
+			section: pickSection(change?.section ?? app.section?.id, sectionIds),
+			order: change?.order ?? Number.MAX_SAFE_INTEGER,
+			// Services with no web page (databases, game servers…) start hidden.
+			hidden: change?.hidden ?? !url,
+			manual: false,
+			detected: app
+		});
+	}
+	for (const app of board?.apps ?? []) {
+		if (!app.manual) continue;
+		tiles.push({
+			id: app.id,
+			name: app.name || app.url || '?',
+			url: safeLink(app.url),
+			icon: app.icon || iconCatalog.guess([app.name, hostLabel(app.url)]),
+			description: app.description,
+			section: pickSection(app.section, sectionIds),
+			order: app.order ?? Number.MAX_SAFE_INTEGER,
+			hidden: !!app.hidden,
+			manual: true
+		});
+	}
+
+	const byOrder = (a: HomeTile, b: HomeTile) => a.order - b.order || a.name.localeCompare(b.name);
+	const groups = sections.map((section) => ({
+		id: section.id,
+		name: section.name || (section.id === DEFAULT_SECTION_ID ? defaultSectionName : section.id),
+		collapsed: !!section.collapsed,
+		tiles: tiles.filter((tile) => !tile.hidden && tile.section === section.id).toSorted(byOrder)
+	}));
+	return { groups, hidden: tiles.filter((tile) => tile.hidden).toSorted(byOrder), tiles };
+}
+
+function pickSection(id: string | undefined, known: Set<string>): string {
+	return id && known.has(id) ? id : DEFAULT_SECTION_ID;
+}
+
+function hostLabel(url: string | undefined): string | undefined {
+	try {
+		return url ? new URL(safeLink(url) ?? '').hostname.split('.')[0] : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+export function homeWidgets(board: HomeBoard | undefined): HomeWidget[] {
+	const saved = (board?.widgets ?? []).filter((widget) => HOME_WIDGET_TYPES.includes(widget.type));
+	const missing = HOME_WIDGET_TYPES.filter((type) => !saved.some((widget) => widget.type === type)).map((type) => ({
+		type,
+		hidden: !WIDGETS_SHOWN_BY_DEFAULT.includes(type)
+	}));
+	return [...saved, ...missing];
+}
+
+// --- Changes (each returns a new board to save) --------------------------------------------------
+
+export function changeApp(board: HomeBoard | undefined, id: string, change: Partial<HomeApp>): HomeBoard {
+	const apps = board?.apps ?? [];
+	const existing = apps.find((app) => app.id === id);
+	const next: HomeApp = { ...existing, ...change, id };
+	return { ...board, apps: existing ? apps.map((app) => (app.id === id ? next : app)) : [...apps, next] };
+}
+
+export function forgetApp(board: HomeBoard | undefined, id: string): HomeBoard {
+	return { ...board, apps: (board?.apps ?? []).filter((app) => app.id !== id) };
+}
+
+/** Saves the order of a group after a drag, moving the dragged tile into it. */
+export function placeTiles(board: HomeBoard | undefined, sectionId: string, orderedIds: string[]): HomeBoard {
+	let next: HomeBoard = { ...board };
+	orderedIds.forEach((id, index) => {
+		next = changeApp(next, id, { section: sectionId, order: index * 10 });
+	});
+	return next;
+}
+
+export function newId(prefix: string): string {
+	return `${prefix}${crypto.randomUUID().slice(0, 8)}`;
+}
+
+/** The groups as shown, in the stored form; the default group keeps its translated name unless renamed. */
+function storedSections(board: HomeBoard | undefined, current: HomeGroup[]): HomeSection[] {
+	return current.map((group) => {
+		const savedName = board?.sections?.find((section) => section.id === group.id)?.name;
+		const name = group.id === DEFAULT_SECTION_ID ? savedName : group.name;
+		return { id: group.id, ...(name ? { name } : {}), ...(group.collapsed ? { collapsed: true } : {}) };
+	});
+}
+
+export function addSection(board: HomeBoard | undefined, current: HomeGroup[], id: string, name: string): HomeBoard {
+	return { ...board, sections: [...storedSections(board, current), { id, name }] };
+}
+
+export function changeSection(
+	board: HomeBoard | undefined,
+	current: HomeGroup[],
+	id: string,
+	change: Partial<HomeSection>
+): HomeBoard {
+	return {
+		...board,
+		sections: storedSections(board, current).map((section) => (section.id === id ? { ...section, ...change } : section))
+	};
+}
+
+export function removeSection(board: HomeBoard | undefined, current: HomeGroup[], id: string): HomeBoard {
+	return {
+		...board,
+		sections: storedSections(board, current).filter((section) => section.id !== id),
+		apps: (board?.apps ?? []).map((app) => (app.section === id ? { ...app, section: undefined } : app))
+	};
+}
+
+export function moveSection(board: HomeBoard | undefined, current: HomeGroup[], id: string, step: -1 | 1): HomeBoard {
+	const sections = storedSections(board, current);
+	const from = sections.findIndex((section) => section.id === id);
+	const to = from + step;
+	if (from < 0 || to < 0 || to >= sections.length) return board ?? {};
+	[sections[from], sections[to]] = [sections[to]!, sections[from]!];
+	return { ...board, sections };
+}
+
+// --- Reachability of apps added by hand ------------------------------------------------------------
+
+/** True when the browser reaches the address; opaque no-cors replies are enough to know it is up. */
+export async function probe(url: string, timeoutMs = 6000): Promise<boolean> {
+	if (!/^https?:\/\//i.test(url)) return true;
+	try {
+		await fetch(url, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) });
+		return true;
+	} catch {
+		return false;
+	}
+}

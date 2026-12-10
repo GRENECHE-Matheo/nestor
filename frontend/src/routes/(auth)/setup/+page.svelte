@@ -6,6 +6,7 @@
 
 	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import AuthAmbient from '#lib/components/auth/auth-ambient.svelte';
+	import RememberMeCheckbox from '#lib/components/auth/remember-me-checkbox.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
@@ -31,6 +32,7 @@
 	let username = $state('');
 	let password = $state('');
 	let confirmPassword = $state('');
+	let rememberMe = $state(true);
 	let error = $state<string | null>(null);
 	const queryClient = useQueryClient();
 
@@ -39,7 +41,7 @@
 	const markUrl = $derived(getApplicationLogo(false, logoColor, logoColor, { animated: true, ...branding }));
 
 	const setupMutation = createMutation(() => ({
-		mutationFn: () => authService.setupFirstAdmin({ username: username.trim(), password }),
+		mutationFn: () => authService.setupFirstAdmin({ username: username.trim(), password, rememberMe }),
 		onSuccess: async () => {
 			await refreshAll();
 			await queryClient.invalidateQueries({ queryKey: queryKeys.auth.all });
@@ -172,6 +174,7 @@
 									/>
 								</InputGroup.Root>
 							</div>
+							<RememberMeCheckbox bind:checked={rememberMe} disabled={isLoading} />
 							<ArcaneButton
 								type="submit"
 								action="login"

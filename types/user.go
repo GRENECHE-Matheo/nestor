@@ -46,6 +46,46 @@ type (
 		ActivityCenterLayout        *string                      `json:"activityCenterLayout,omitempty" enum:"tray,inspector" doc:"Display layout of the activity center"`
 		TopologyDefaultNetworks     *map[string]bool             `json:"topologyDefaultNetworks,omitempty" doc:"Visibility of default networks in the network topology diagram"`
 		SplitPaneSizes              *map[string]int              `json:"splitPaneSizes,omitempty" doc:"Saved pixel widths of resizable split panes"`
+		HomeBoard                   *HomeBoard                   `json:"homeBoard,omitempty" doc:"Home page: app tiles, their groups, and widgets"`
+	}
+
+	// HomeBoard holds only what the user changed on the home page: apps found in Docker appear
+	// without being stored here.
+	HomeBoard struct {
+		Weather  *HomeWeather  `json:"weather,omitempty" doc:"Place shown by the weather widget"`
+		Notes    string        `json:"notes,omitempty" maxLength:"20000" doc:"Text of the notes widget"`
+		Apps     []HomeApp     `json:"apps,omitempty" maxItems:"300" doc:"Apps added by hand, and changes to apps found in Docker"`
+		Sections []HomeSection `json:"sections,omitempty" maxItems:"30" doc:"App groups in display order"`
+		Widgets  []HomeWidget  `json:"widgets,omitempty" maxItems:"12" doc:"Widgets in display order"`
+	}
+
+	HomeApp struct {
+		ID          string `json:"id" minLength:"1" maxLength:"200" doc:"'docker:' and the container name for an app found in Docker, or a random ID for an app added by hand"`
+		Name        string `json:"name,omitempty" maxLength:"64" doc:"Name shown on the tile; empty keeps the detected name"`
+		URL         string `json:"url,omitempty" maxLength:"2048" doc:"Address opened by the tile; empty keeps the detected address"`
+		Icon        string `json:"icon,omitempty" maxLength:"2048" doc:"Icon name from dashboard-icons, or an http(s) image address"`
+		Description string `json:"description,omitempty" maxLength:"200" doc:"Short text shown under the name"`
+		Section     string `json:"section,omitempty" maxLength:"64" doc:"Group holding the app; empty uses the detected group"`
+		Order       int    `json:"order,omitempty" minimum:"0" maximum:"100000" doc:"Position of the app inside its group"`
+		Hidden      bool   `json:"hidden,omitempty" doc:"Whether the app is left off the home page"`
+		Manual      bool   `json:"manual,omitempty" doc:"Whether the app was added by hand rather than found in Docker"`
+	}
+
+	HomeSection struct {
+		ID        string `json:"id" minLength:"1" maxLength:"64" doc:"Group identifier"`
+		Name      string `json:"name,omitempty" maxLength:"64" doc:"Group title"`
+		Collapsed bool   `json:"collapsed,omitempty" doc:"Whether the group is folded"`
+	}
+
+	HomeWidget struct {
+		Type   string `json:"type" enum:"clock,weather,system,containers,notes" doc:"Widget kind"`
+		Hidden bool   `json:"hidden,omitempty" doc:"Whether the widget is left off the home page"`
+	}
+
+	HomeWeather struct {
+		Name      string  `json:"name" maxLength:"128" doc:"Place name shown on the widget"`
+		Latitude  float64 `json:"latitude" minimum:"-90" maximum:"90" doc:"Latitude of the place"`
+		Longitude float64 `json:"longitude" minimum:"-180" maximum:"180" doc:"Longitude of the place"`
 	}
 
 	TablePreferences struct {

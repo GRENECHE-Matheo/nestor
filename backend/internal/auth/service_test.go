@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -1477,4 +1478,47 @@ func TestVerifyToken_RejectsDisabledUser(t *testing.T) {
 
 	_, err = s.RefreshToken(t.Context(), makeRefreshToken(t, s.signingKey, refreshJTI, exp, "u-off", localSession.ID), types.SessionMeta{})
 	require.ErrorIs(t, err, common.ErrInvalidToken)
+}
+
+func TestTemporarySessionKeepsBrowserSessionCookies(t *testing.T) {
+	db := setupAuthServiceTestDB(t)
+	userSvc := user.NewUserService(user.UserServiceParams{
+		DB:                   db,
+		RoleService:          role.NewRoleService(db),
+		RevokeSessionsExcept: session.RevokeAllUserSessionsExceptInDB,
+	})
+	settingsSvc, err := newSettingsServiceForAuthTest(t, t.Context(), db)
+	require.NoError(t, err)
+	s := newTestAuthService()
+	s.userService = userSvc
+	s.settingsService = settingsSvc
+	s.sessionService = session.NewSessionService(db)
+
+	localUser := &user.User{ID: "u-temporary", Username: "temporary-user"}
+	_, err = userSvc.CreateUser(t.Context(), localUser)
+	require.NoError(t, err)
+
+	for _, temporary := range []bool{true, false} {
+		exp := time.Now().Add(time.Hour)
+		localSession, refreshJTI := createTestSession(t, db, localUser.ID, exp)
+		pair, pairErr := s.buildTokenPair(t.Context(), localUser, localSession, refreshJTI, temporary)
+		require.NoError(t, pairErr)
+		require.Equal(t, temporary, pair.Temporary)
+
+		withMaxAge := 0
+		for _, header := range pair.CookieHeaders(false) {
+			if strings.Contains(header, "Max-Age=") && !strings.Contains(header, "Max-Age=0") {
+				withMaxAge++
+			}
+		}
+		if temporary {
+			require.Zero(t, withMaxAge, "temporary sessions must use browser-session cookies")
+		} else {
+			require.NotZero(t, withMaxAge)
+		}
+
+		refreshed, refreshErr := s.RefreshToken(t.Context(), pair.BrowserRefresh, types.SessionMeta{})
+		require.NoError(t, refreshErr)
+		require.Equal(t, temporary, refreshed.Temporary, "the choice must survive a refresh")
+	}
 }

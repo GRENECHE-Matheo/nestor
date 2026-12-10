@@ -4,9 +4,12 @@ import (
 	"cmp"
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -40,6 +43,8 @@ const (
 )
 
 var (
+	// homeIconName is a dashboard-icons name such as "jellyfin" or "home-assistant".
+	homeIconName         = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,127}$`)
 	dashboardWidgetSizes = map[string]struct {
 		minW, minH, maxH int
 		multi            bool
@@ -196,6 +201,7 @@ func mergeUserPreferences(base, patch types.UserPreferences) types.UserPreferenc
 		ActivityCenterLayout:        cmp.Or(patch.ActivityCenterLayout, base.ActivityCenterLayout),
 		TopologyDefaultNetworks:     cmp.Or(patch.TopologyDefaultNetworks, base.TopologyDefaultNetworks),
 		SplitPaneSizes:              mergeMapPtr(base.SplitPaneSizes, patch.SplitPaneSizes),
+		HomeBoard:                   cmp.Or(patch.HomeBoard, base.HomeBoard),
 	}
 }
 
@@ -222,6 +228,9 @@ func validateUserPreferences(prefs *types.UserPreferences) error {
 		return err
 	}
 	if err := validateSplitPaneSizes(kit.FromPtr(prefs.SplitPaneSizes)); err != nil {
+		return err
+	}
+	if err := validateHomeBoard(prefs.HomeBoard); err != nil {
 		return err
 	}
 	if layout := prefs.DashboardLayout; layout != nil {
@@ -470,4 +479,51 @@ func sanitizeDashboardWidgetConfig(config *types.DashboardWidgetConfig) *types.D
 func truncateRunes(value string, limit int) string {
 	runes := []rune(value)
 	return string(runes[:min(len(runes), limit)])
+}
+
+// validateHomeBoard refuses tile and icon addresses that would run code when opened, such as
+// javascript: links; other schemes (http, https, smb, steam…) stay allowed, as on Homarr.
+func validateHomeBoard(board *types.HomeBoard) error {
+	if board == nil {
+		return nil
+	}
+	for i, app := range board.Apps {
+		if !safeHomeLink(app.URL) {
+			return common.Classify(common.ErrValidation, &types.FieldError{
+				Field: fmt.Sprintf("homeBoard.apps[%d].url", i),
+				Err:   errors.New("this address type is not allowed"),
+			})
+		}
+		if !safeHomeIcon(app.Icon) {
+			return common.Classify(common.ErrValidation, &types.FieldError{
+				Field: fmt.Sprintf("homeBoard.apps[%d].icon", i),
+				Err:   errors.New("use an icon name or an http(s) image address"),
+			})
+		}
+	}
+	return nil
+}
+
+func safeHomeLink(link string) bool {
+	trimmed := strings.TrimSpace(link)
+	if trimmed == "" {
+		return true
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil {
+		return false
+	}
+	switch strings.ToLower(parsed.Scheme) {
+	case "javascript", "vbscript", "data", "file", "blob":
+		return false
+	}
+	return true
+}
+
+func safeHomeIcon(icon string) bool {
+	if icon == "" || homeIconName.MatchString(icon) {
+		return true
+	}
+	parsed, err := url.Parse(icon)
+	return err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != ""
 }

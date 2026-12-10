@@ -2,11 +2,12 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 
+	import ReportProblemDialog from '#lib/components/dialogs/report-problem-dialog.svelte';
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { useSidebar } from '#lib/components/ui/sidebar/index.js';
-	import { LogoutIcon, SettingsIcon, UserIcon } from '#lib/icons/index.js';
+	import { BugIcon, LogoutIcon, SettingsIcon, UserIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import settingsStore from '#lib/stores/config-store.svelte.js';
 	import type { User } from '#lib/types/user.js';
@@ -19,6 +20,7 @@
 	const sidebar = useSidebar();
 
 	const displayLabel = $derived(user.displayName || user.username);
+	let reportOpen = $state(false);
 
 	async function getGravatarUrl(email: string | undefined, size = 40): Promise<string> {
 		if (!email) return '';
@@ -110,6 +112,11 @@
 						<span>{m.account_preferences()}</span>
 					</DropdownMenu.Item>
 
+					<DropdownMenu.Item onSelect={() => (reportOpen = true)}>
+						<BugIcon class="size-4 shrink-0 text-muted-foreground" />
+						<span>{m.common_report_problem()}</span>
+					</DropdownMenu.Item>
+
 					{#if !autoLoginEnabled}
 						<form action="/logout" method="POST" class="w-full">
 							<button
@@ -126,3 +133,5 @@
 		{/key}
 	</Sidebar.MenuItem>
 </Sidebar.Menu>
+
+<ReportProblemDialog bind:open={reportOpen} />

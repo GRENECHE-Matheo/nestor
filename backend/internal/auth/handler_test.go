@@ -690,7 +690,7 @@ func TestAuthMiddleware_ManagerAuthResolvesPermissionsByKeyKind(t *testing.T) {
 		expiresAt := time.Now().Add(time.Hour)
 		browserSession, refreshJTI, err := sessionSvc.CreateSession(ctx, browserUser.ID, expiresAt, types.SessionMeta{})
 		require.NoError(t, err)
-		tokenPair, err := authSvc.buildTokenPair(ctx, browserUser, browserSession, refreshJTI)
+		tokenPair, err := authSvc.buildTokenPair(ctx, browserUser, browserSession, refreshJTI, false)
 		require.NoError(t, err)
 
 		router := echo.New()

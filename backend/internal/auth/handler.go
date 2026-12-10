@@ -156,6 +156,7 @@ type (
 
 func (h *AuthHandler) Login(ctx context.Context, input *LoginInput) (*LoginOutput, error) {
 	meta := handlerutil.SessionMetaFromContext(ctx, input.UserAgent)
+	meta.Temporary = types.TemporarySession(input.Body.RememberMe)
 	userModel, err := h.authService.AuthenticateLocalPrimary(ctx, input.Body.Username, input.Body.Password)
 	if err != nil {
 		switch {
@@ -225,6 +226,7 @@ func (h *AuthHandler) GetSetupStatus(ctx context.Context, _ *struct{}) (*handler
 
 func (h *AuthHandler) SetupFirstAdmin(ctx context.Context, input *SetupInput) (*LoginOutput, error) {
 	meta := handlerutil.SessionMetaFromContext(ctx, input.UserAgent)
+	meta.Temporary = types.TemporarySession(input.Body.RememberMe)
 	if !isLocalNetworkAddress(meta.IPAddress) {
 		slog.WarnContext(ctx, "Refused first administrator setup from outside the local network", "ip", meta.IPAddress)
 		return nil, huma.Error403Forbidden("The first account can only be created from the local network")

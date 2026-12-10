@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
+	import ReportProblemDialog from '#lib/components/dialogs/report-problem-dialog.svelte';
 	import LocalePicker from '#lib/components/locale-picker.svelte';
 	import ThemeModeSelector from '#lib/components/theme-mode/theme-mode-selector.svelte';
-	import { ArrowDownIcon, LogoutIcon, LanguageIcon } from '#lib/icons/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { ArrowDownIcon, BugIcon, LogoutIcon, LanguageIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import settingsStore from '#lib/stores/config-store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
@@ -19,6 +21,7 @@
 	const autoLoginEnabled = settingsStore.autoLoginEnabled;
 
 	let userCardExpanded = $state(false);
+	let reportOpen = $state(false);
 
 	const effectiveUser = $derived(user);
 </script>
@@ -97,6 +100,11 @@
 					</div>
 				</div>
 			</div>
+			<Button variant="outline" class="w-full" onclick={() => (reportOpen = true)}>
+				<BugIcon class="size-4" />{m.common_report_problem()}
+			</Button>
 		</div>
 	{/if}
 </div>
+
+<ReportProblemDialog bind:open={reportOpen} />

@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
+	import { mode } from 'mode-watcher';
 
 	import * as Command from '#lib/components/ui/command/index.js';
 	import {
@@ -8,19 +10,21 @@
 		navigationItems,
 		type NavigationItem
 	} from '#lib/config/navigation-config.js';
-	import { SettingsIcon } from '#lib/icons/index.js';
+	import { HomeIcon, SearchIcon, SettingsIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { containerInventoryQuery } from '#lib/query/containers.js';
 	import { resourceSearchQuery } from '#lib/query/search.js';
 	import { settingsCategoriesQuery } from '#lib/query/settings.js';
 	import settingsStore from '#lib/stores/config-store.svelte.js';
-	import { environmentStore } from '#lib/stores/environment.store.svelte.js';
+	import { environmentStore, LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { PodmanStatus } from '#lib/types/podman.js';
 	import type { PermissionsManifest } from '#lib/types/role.js';
 	import type { User } from '#lib/types/user.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
-	import { canReachAccessSurfaceUrl } from '#lib/utils/auth.js';
+	import { canReachAccessSurfaceUrl, hasPermission } from '#lib/utils/auth.js';
 	import { environmentName } from '#lib/utils/environments.js';
+	import { buildHome, detectApps, iconCatalog } from '#lib/utils/home-board.svelte.js';
 	import { formatShortcutKeys, matchesShortcutEvent } from '#lib/utils/navigation.js';
 	import { debounced } from '#lib/utils/ws.js';
 
@@ -62,6 +66,24 @@
 	);
 
 	const categoriesQuery = createQuery(() => ({ ...settingsCategoriesQuery(), enabled: open }));
+
+	// The apps of the home page, so Ctrl+K opens them from anywhere.
+	const appsQuery = createQuery(() => ({
+		...containerInventoryQuery(LOCAL_DOCKER_ENVIRONMENT_ID),
+		enabled: open && hasPermission('containers:read', LOCAL_DOCKER_ENVIRONMENT_ID)
+	}));
+	const apps = $derived(
+		open
+			? buildHome(
+					detectApps(appsQuery.data?.data ?? [], page.url.hostname, page.url.origin),
+					userStore.current?.preferences?.homeBoard,
+					m.home_apps_group()
+				).groups.flatMap((group) => group.tiles.flatMap((tile) => (tile.url ? [{ ...tile, url: tile.url }] : [])))
+			: []
+	);
+	$effect(() => {
+		if (open) void iconCatalog.load();
+	});
 	const settings = $derived(
 		(categoriesQuery.data ?? [])
 			.filter(
@@ -153,6 +175,29 @@
 				})}
 			</p>
 		{/if}
+		{#if apps.length > 0}
+			<Command.Group heading={m.home_apps_group()}>
+				{#each apps as app (app.id)}
+					{@const icon = iconCatalog.url(app.icon, mode.current !== 'light')}
+					<Command.LinkItem
+						href={app.url}
+						target="_blank"
+						rel="noopener noreferrer"
+						value={`${app.name} ${app.description ?? ''}`}
+						keywords={[app.url]}
+						onSelect={() => setOpen(false)}
+					>
+						{#if icon}
+							<img src={icon} alt="" class="size-4 object-contain" />
+						{:else}
+							<HomeIcon />
+						{/if}
+						<span class="flex-1 truncate">{app.name}</span>
+						<span class="truncate text-xs text-muted-foreground">{app.description ?? app.url}</span>
+					</Command.LinkItem>
+				{/each}
+			</Command.Group>
+		{/if}
 		<Command.Group heading={m.pages()}>
 			{#each pages as item (item.url)}
 				{@render pageItem(item, sectionLabel(item))}
@@ -198,6 +243,19 @@
 						</span>
 					</Command.LinkItem>
 				{/each}
+			</Command.Group>
+			<Command.Group>
+				<Command.LinkItem
+					href={`https://duckduckgo.com/?q=${encodeURIComponent(query.trim())}`}
+					target="_blank"
+					rel="noopener noreferrer"
+					value={`web ${query}`}
+					keywords={[query]}
+					onSelect={() => setOpen(false)}
+				>
+					<SearchIcon />
+					<span class="flex-1 truncate">{m.home_search_web({ query: query.trim() })}</span>
+				</Command.LinkItem>
 			</Command.Group>
 		{/if}
 	</Command.List>

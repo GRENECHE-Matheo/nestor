@@ -9,6 +9,8 @@ import type { VersionInfo } from './version';
 export interface AuthLogin {
 	username: string;
 	password: string;
+	/** False asks for a session that ends when the browser closes. */
+	rememberMe?: boolean;
 }
 
 export type AuthenticationStatus = 'authenticated' | 'mfa_required';

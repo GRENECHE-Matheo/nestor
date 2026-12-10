@@ -15,10 +15,12 @@
 
 	let {
 		challenge,
+		rememberMe = true,
 		onComplete,
 		onCancel
 	}: {
 		challenge: MFAChallenge;
+		rememberMe?: boolean;
 		onComplete: (response: AuthenticationResponse) => Promise<void>;
 		onCancel?: () => void;
 	} = $props();
@@ -44,7 +46,7 @@
 				}
 				return;
 			}
-			const response = await tryCatch(passkeyService.finishMFA(challenge.transactionId, credential.data));
+			const response = await tryCatch(passkeyService.finishMFA(challenge.transactionId, credential.data, rememberMe));
 			if (response.error !== null) {
 				if (!isCancelledError(response.error)) {
 					error = normalizeAuthenticationError(response.error, m.auth_mfa_failed()).message;
@@ -67,7 +69,7 @@
 		busy = true;
 		error = null;
 		try {
-			const response = await tryCatch(passkeyService.finishRecovery(challenge.transactionId, recoveryCode.trim()));
+			const response = await tryCatch(passkeyService.finishRecovery(challenge.transactionId, recoveryCode.trim(), rememberMe));
 			if (response.error !== null) {
 				error = normalizeAuthenticationError(response.error, m.auth_mfa_failed()).message;
 				return;

@@ -162,6 +162,48 @@ export type UserPreferences = {
 	activityCenterLayout?: ActivityCenterLayout;
 	topologyDefaultNetworks?: Record<string, boolean>;
 	splitPaneSizes?: Record<string, number>;
+	homeBoard?: HomeBoard;
+};
+
+export type HomeWidgetType = 'clock' | 'weather' | 'system' | 'containers' | 'notes';
+
+/** A change to an app found in Docker, or an app added by hand (manual). */
+export type HomeApp = {
+	id: string;
+	name?: string;
+	url?: string;
+	icon?: string;
+	description?: string;
+	section?: string;
+	order?: number;
+	hidden?: boolean;
+	manual?: boolean;
+};
+
+export type HomeSection = {
+	id: string;
+	name?: string;
+	collapsed?: boolean;
+};
+
+export type HomeWidget = {
+	type: HomeWidgetType;
+	hidden?: boolean;
+};
+
+export type HomeWeather = {
+	name: string;
+	latitude: number;
+	longitude: number;
+};
+
+/** Only what the user changed on the home page; apps found in Docker appear without being stored. */
+export type HomeBoard = {
+	apps?: HomeApp[];
+	sections?: HomeSection[];
+	widgets?: HomeWidget[];
+	weather?: HomeWeather;
+	notes?: string;
 };
 
 export type RoleAssignmentSource = 'manual' | 'oidc' | 'ldap';

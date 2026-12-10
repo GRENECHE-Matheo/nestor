@@ -1,0 +1,22 @@
+name: 💡 Une idée
+description: Proposer une amélioration ou une nouvelle fonction pour Nestor
+title: '💡 '
+labels: ['enhancement']
+body:
+  - type: textarea
+    id: idee
+    attributes:
+      label: Votre idée
+      description: Ce qui vous serait utile, et pourquoi.
+      placeholder: J'aimerais pouvoir…
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Infos techniques
+      description: Facultatif.
+      render: text
+    validations:
+      required: false

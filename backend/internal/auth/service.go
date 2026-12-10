@@ -53,6 +53,8 @@ type (
 		BrowserToken     string    `json:"-"`
 		RefreshToken     string    `json:"refreshToken"`
 		BrowserRefresh   string    `json:"-"`
+		// Temporary pairs are sent as browser-session cookies, which the browser drops when it closes.
+		Temporary bool `json:"-"`
 	}
 
 	AuthService struct {
@@ -101,6 +103,8 @@ type (
 
 const (
 	sessionBootstrapVersionTimeout = 2 * time.Second
+	// temporarySessionLength caps a session whose user did not ask to stay signed in.
+	temporarySessionLength = 24 * time.Hour
 )
 
 var (
@@ -115,6 +119,13 @@ var (
 )
 
 func (p *TokenPair) CookieHeaders(secure bool) []string {
+	if p.Temporary {
+		// No Max-Age: the browser forgets these cookies when it closes.
+		return append(
+			cookie.BuildTokenCookieStringFor(0, p.BrowserToken, secure),
+			cookie.BuildRefreshCookieStringFor(0, p.BrowserRefresh, secure),
+		)
+	}
 	return append(
 		cookie.BuildTokenCookieStringFor(max(int(time.Until(p.ExpiresAt).Seconds()), 0)+60, p.BrowserToken, secure),
 		cookie.BuildRefreshCookieStringFor(int(time.Until(p.RefreshExpiresAt).Seconds()), p.BrowserRefresh, secure),
@@ -320,11 +331,12 @@ func (s *AuthService) CompleteLogin(ctx context.Context, localUser *user.User, m
 		MFAVerifiedAt: cmp.Or(meta.MFAVerifiedAt, kit.Ternary(mfaMethod != "", new(time.Now()), nil)),
 	}
 
-	localSession, refreshJTI, err := s.sessionService.CreateSession(ctx, localUser.ID, time.Now().Add(s.refreshExpiry), sessionMeta)
+	sessionLength := kit.Ternary(meta.Temporary, min(s.refreshExpiry, temporarySessionLength), s.refreshExpiry)
+	localSession, refreshJTI, err := s.sessionService.CreateSession(ctx, localUser.ID, time.Now().Add(sessionLength), sessionMeta)
 	if err != nil {
 		return nil, err
 	}
-	tokenPair, err := s.buildTokenPair(ctx, localUser, localSession, refreshJTI)
+	tokenPair, err := s.buildTokenPair(ctx, localUser, localSession, refreshJTI, meta.Temporary)
 	if err != nil {
 		return nil, err
 	}
@@ -694,7 +706,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string, met
 		return nil, err
 	}
 
-	return s.buildTokenPair(ctx, localUser, rotatedSession, refreshJTI)
+	return s.buildTokenPair(ctx, localUser, rotatedSession, refreshJTI, claims.Temporary)
 }
 
 func (s *AuthService) VerifyToken(ctx context.Context, accessToken string) (*user.User, string, error) {
@@ -891,7 +903,7 @@ func userIdentityClaims(localUser *user.User) map[string]any {
 	return claims
 }
 
-func (s *AuthService) buildTokenPair(ctx context.Context, localUser *user.User, localSession *session.UserSession, refreshJTI string) (*TokenPair, error) {
+func (s *AuthService) buildTokenPair(ctx context.Context, localUser *user.User, localSession *session.UserSession, refreshJTI string, temporary bool) (*TokenPair, error) {
 	minutes := s.settingsService.GetSettingsConfig().AuthSessionTimeout.AsInt()
 	sessionTimeout := kit.Ternary(minutes <= 0, 60, min(max(minutes, 15), 525600))
 	now := time.Now()
@@ -907,7 +919,9 @@ func (s *AuthService) buildTokenPair(ctx context.Context, localUser *user.User, 
 	if err != nil {
 		return nil, err
 	}
-	refreshToken, err := signSessionJWT(refreshJTI, refreshTokenSubject, localUser.ID, localSession.ID, now, localSession.ExpiresAt, nil, mldsaOpt)
+	// The refresh tokens carry the choice so every rotation keeps the same kind of cookies.
+	refreshClaims := kit.Ternary(temporary, map[string]any{claimTemporary: true}, nil)
+	refreshToken, err := signSessionJWT(refreshJTI, refreshTokenSubject, localUser.ID, localSession.ID, now, localSession.ExpiresAt, refreshClaims, mldsaOpt)
 	if err != nil {
 		return nil, err
 	}
@@ -922,7 +936,7 @@ func (s *AuthService) buildTokenPair(ctx context.Context, localUser *user.User, 
 	if err != nil {
 		return nil, err
 	}
-	browserRefresh, err := signSessionJWT(refreshJTI, browserRefreshSubject, localUser.ID, localSession.ID, now, localSession.ExpiresAt, nil, hs512Opt)
+	browserRefresh, err := signSessionJWT(refreshJTI, browserRefreshSubject, localUser.ID, localSession.ID, now, localSession.ExpiresAt, refreshClaims, hs512Opt)
 	if err != nil {
 		return nil, err
 	}
@@ -934,6 +948,7 @@ func (s *AuthService) buildTokenPair(ctx context.Context, localUser *user.User, 
 		BrowserRefresh:   browserRefresh,
 		ExpiresAt:        accessTokenExpiry,
 		RefreshExpiresAt: localSession.ExpiresAt,
+		Temporary:        temporary,
 	}, nil
 }
 

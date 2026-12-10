@@ -157,7 +157,7 @@ export function getAuthRedirectPath(
 	user: User | null,
 	accessManifest?: PermissionsManifest | null,
 	accessManifestLoadFailed = false,
-	landingPath: ResolvedPathname = resolve('/(app)/dashboard')
+	landingPath: ResolvedPathname = resolve('/(app)/home')
 ): ResolvedPathname | null {
 	if (path === '/') {
 		return user ? landingPath : resolve('/(auth)/login/[[mode]]', {});

@@ -33,6 +33,7 @@ type (
 		UserID     string
 		SessionID  string
 		AppVersion string
+		Temporary  bool
 	}
 )
 
@@ -50,6 +51,7 @@ const (
 	claimAppVersion              = "app_version"
 	claimTokenType               = "token_type"
 	claimFederatedCredentialID   = "federated_credential_id"
+	claimTemporary               = "temporary"
 )
 
 var tokenParseOptions = []jwt.ParseOption{
@@ -153,7 +155,11 @@ func parseRefreshToken(ctx context.Context, rawToken, wantSubject string, key jw
 	if errors.Is(appVersionErr, jwt.ClaimTypeMismatchError{}) {
 		return nil, common.ErrTokenValidation
 	}
-	return new(refreshTokenClaims{ID: id, UserID: userID, SessionID: sessionID, AppVersion: appVersion}), nil
+	temporary, temporaryErr := jwt.Get[bool](token, claimTemporary)
+	if errors.Is(temporaryErr, jwt.ClaimTypeMismatchError{}) {
+		return nil, common.ErrTokenValidation
+	}
+	return new(refreshTokenClaims{ID: id, UserID: userID, SessionID: sessionID, AppVersion: appVersion, Temporary: temporary}), nil
 }
 
 func requireUser(ctx context.Context) (*user.User, error) {

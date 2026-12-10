@@ -13,6 +13,7 @@
 	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import AuthAmbient from '#lib/components/auth/auth-ambient.svelte';
 	import MFAChallenge from '#lib/components/auth/mfa-challenge.svelte';
+	import RememberMeCheckbox from '#lib/components/auth/remember-me-checkbox.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
@@ -38,6 +39,7 @@
 	let error = $state<string | null>(null);
 	let username = $state('');
 	let password = $state('');
+	let rememberMe = $state(true);
 	let mfaChallenge = $state<MFAChallengeData | null>(null);
 	let passkeySupported = $state(false);
 	const showPasskeyLoginButton = $derived(passkeySupported && data.passkeyLoginAvailable === true);
@@ -82,7 +84,7 @@
 	}));
 
 	const loginMutation = createMutation(() => ({
-		mutationFn: () => authService.login({ username, password }),
+		mutationFn: () => authService.login({ username, password, rememberMe }),
 		onSuccess: async (user) => {
 			await userStore.setUser(user);
 			await queryClient.invalidateQueries({
@@ -107,7 +109,7 @@
 			const credential = await startAuthentication({
 				optionsJSON: challenge.options as unknown as PublicKeyCredentialRequestOptionsJSON
 			});
-			return passkeyService.finishLogin(challenge.ceremonyId, credential);
+			return passkeyService.finishLogin(challenge.ceremonyId, credential, rememberMe);
 		},
 		onSuccess: async (response) => {
 			if (response.status === 'mfa_required' && response.mfa) {
@@ -259,6 +261,7 @@
 						{#if mfaChallenge}
 							<MFAChallenge
 								challenge={mfaChallenge}
+								{rememberMe}
 								onComplete={completeMFA}
 								onCancel={() => {
 									mfaChallenge = null;
@@ -323,6 +326,7 @@
 											/>
 										</InputGroup.Root>
 									</div>
+									<RememberMeCheckbox bind:checked={rememberMe} disabled={isAnyLoading} />
 									<ArcaneButton
 										type="submit"
 										action="login"

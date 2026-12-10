@@ -85,8 +85,8 @@ type (
 
 	AuthenticationCompletion struct {
 		User   *userdomain.User
-		Meta   types.SessionMeta
 		Source string
+		Meta   types.SessionMeta
 	}
 
 	PasskeyService struct {

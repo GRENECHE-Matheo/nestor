@@ -130,3 +130,19 @@ export { default as ShieldXIcon } from 'virtual:icons/solar/shield-cross-bold';
 
 export { default as GithubIcon } from 'virtual:icons/garden/github-stroke-16';
 export { default as DockerBrandIcon } from 'virtual:icons/cib/docker';
+
+// Nestor home page
+export { default as HomeIcon } from 'virtual:icons/solar/home-smile-bold';
+export { default as NotebookIcon } from 'virtual:icons/solar/notebook-bold';
+export { default as WidgetAddIcon } from 'virtual:icons/solar/widget-add-bold';
+export { default as WeatherCloudSunIcon } from 'virtual:icons/solar/cloud-sun-2-bold';
+export { default as WeatherCloudIcon } from 'virtual:icons/solar/cloud-bold';
+export { default as WeatherFogIcon } from 'virtual:icons/solar/fog-bold';
+export { default as WeatherRainIcon } from 'virtual:icons/solar/cloud-rain-bold';
+export { default as WeatherSnowIcon } from 'virtual:icons/solar/cloud-snowfall-bold';
+export { default as WeatherStormIcon } from 'virtual:icons/solar/cloud-bolt-bold';
+export { default as MapPointIcon } from 'virtual:icons/solar/map-point-bold';
+export { default as MemoryIcon } from 'virtual:icons/solar/server-minimalistic-bold';
+export { default as DiskIcon } from 'virtual:icons/solar/ssd-round-bold';
+export { default as BugIcon } from 'virtual:icons/solar/bug-bold';
+export { default as LightbulbIcon } from 'virtual:icons/solar/lightbulb-bolt-bold';
