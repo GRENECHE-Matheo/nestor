@@ -34,8 +34,9 @@ whoever makes it, and nobody has to wait for it:
    `vX.Y.Z` with its notes, installers and `latest.json`. Never tag or create a release by hand. If a build fails, fix
    the cause in a pull request, then run "Nestor release" again on `main` from the Actions tab.
 
-The desktop app installs a published release by itself at start-up unless its "Mises à jour automatiques" box is off;
-servers see it under « Mises à jour ». Never commit the signing key: it lives in the repository secret
+Unless its "Mises à jour automatiques" box is off, the desktop app downloads a published release in the background and
+installs it, with no window, when it is closed (or at the next start, before any window), so it opens already up to
+date (`desktop/src-tauri/src/maj.rs`). Servers see a new release under « Mises à jour ». Never commit the signing key: it lives in the repository secret
 `TAURI_SIGNING_PRIVATE_KEY`.
 
 ### Public repository
