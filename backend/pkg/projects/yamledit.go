@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/docker/go-units"
 	"go.yaml.in/yaml/v4"
 
 	kit "kit.getarcane.app"
@@ -141,7 +144,73 @@ func SetServiceResourceLimits(source []byte, service string, limits ResourceLimi
 		start := lineOffset(source, serviceNode.Content[0].Line)
 		edits = append(edits, ScalarEdit{Text: []byte(added.String()), Start: start, End: start})
 	}
+	swapEdit, err := memorySwapEdit(source, serviceNode, deployLimits, limits.Memory)
+	if err != nil {
+		return nil, err
+	}
+	if swapEdit != nil {
+		edits = append(edits, *swapEdit)
+	}
 	return ApplyScalarEdits(source, edits), nil
+}
+
+// memorySwapEdit preserves an explicit swap allowance when the RAM limit changes.
+func memorySwapEdit(source []byte, service, deployLimits *yaml.Node, memory string) (*ScalarEdit, error) {
+	swapKey, swapNode := mappingEntry(service, "memswap_limit")
+	if swapKey == nil {
+		return nil, nil
+	}
+	value := ""
+	if memory != "" {
+		_, memoryNode := mappingEntry(service, "mem_limit")
+		if memoryNode == nil {
+			_, memoryNode = mappingEntry(deployLimits, "memory")
+		}
+		if memoryNode != nil && memoryNode.Kind == yaml.ScalarNode && memory == memoryNode.Value {
+			return nil, nil
+		}
+		nextMemory, nextErr := units.RAMInBytes(memory)
+		if nextErr != nil || nextMemory <= 0 {
+			return nil, fmt.Errorf("memory limit %q is not a positive supported memory size", memory)
+		}
+		var previousMemory int64
+		var previousErr error
+		if memoryNode != nil && memoryNode.Kind == yaml.ScalarNode {
+			previousMemory, previousErr = units.RAMInBytes(memoryNode.Value)
+		}
+		if previousErr == nil && previousMemory == nextMemory {
+			return nil, nil
+		}
+		if swapNode.Kind != yaml.ScalarNode || strings.Contains(swapNode.Value, "$") {
+			return nil, errors.New("memswap_limit is set through a variable or alias; change it in the Compose file")
+		}
+		if swapNode.Value == "-1" {
+			return nil, nil // Unlimited swap stays unlimited.
+		}
+		swapBytes, swapErr := units.RAMInBytes(swapNode.Value)
+		if swapErr != nil || swapBytes < 0 {
+			return nil, fmt.Errorf("memswap_limit %q is not a supported memory size", swapNode.Value)
+		}
+		if swapBytes == 0 {
+			return nil, nil // Zero keeps Docker's default swap policy.
+		}
+		if memoryNode == nil || memoryNode.Kind != yaml.ScalarNode || strings.Contains(memoryNode.Value, "$") {
+			return nil, errors.New("memswap_limit requires an explicit memory limit; change both in the Compose file")
+		}
+		if previousErr != nil || previousMemory <= 0 || swapBytes < previousMemory {
+			return nil, errors.New("memswap_limit must be at least the positive memory limit; change both in the Compose file")
+		}
+		allowance := swapBytes - previousMemory
+		if nextMemory > math.MaxInt64-allowance {
+			return nil, errors.New("memory and swap allowance exceed the supported size")
+		}
+		value = strconv.FormatInt(nextMemory+allowance, 10)
+	}
+	edit, err := limitEdit(source, swapKey, swapNode, value)
+	if err != nil {
+		return nil, err
+	}
+	return &edit, nil
 }
 
 // limitEdit changes one limit's value, or removes its line when limit is empty.
