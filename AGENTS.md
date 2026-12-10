@@ -14,22 +14,25 @@ each with an AI assistant (Claude Code, ChatGPT/Codex). These rules come before 
   change the same files at once. Rebase on `main` often and keep pull requests small.
 - Do not rewrite someone else's work in your pull request; if yours needs theirs, wait until it is merged.
 - Anyone with write access may cut a release (see "Releases and updates" below); say so first, so two people do not
-  release at the same time.
+  raise the version at the same time.
 - Commit under your own name with your GitHub noreply address. Conventional commit titles in English; say which AI helped.
 
 ### Releases and updates
 
-Anyone with write access may cut a release. Everything is built and signed on GitHub, so it works the same whoever
-makes it:
+Anyone with write access may cut a release. Everything is built, signed and published on GitHub, so it works the same
+whoever makes it, and nobody has to wait for it:
 
 1. In a pull request, set the new version in `.arcane.json`, `desktop/src-tauri/tauri.conf.json` and
-   `desktop/src-tauri/Cargo.toml` (then `cargo check` updates `Cargo.lock`), and merge it.
-2. Tag `main` with `vX.Y.Z` and push the tag. "Nestor release" builds the server image
-   (`ghcr.io/greneche-matheo/nestor`) and the signed desktop app, and creates a **draft** release with the installers and
-   `latest.json`. Publish that draft; never create a second release for the same tag.
-3. The release notes must use these headings, which the app reads for its "what's new" window and release history:
+   `desktop/src-tauri/Cargo.toml` (then `cargo check` updates `Cargo.lock`), and write its notes in
+   `nestor/notes-de-version/X.Y.Z.md`. The "Version" check refuses the pull request if the three numbers differ or the
+   notes of a new version are missing.
+2. The notes use these headings, which the app reads for its "what's new" window and release history:
    `## Nouveau`, `## Amélioré`, `## Corrigé`, each with `- ` bullets in plain French addressed to the user (« vous »).
-   Other sections (such as install steps) are shown on GitHub only.
+   Write only those sections: the beta line and the install steps are added when the release is published.
+3. Merge the pull request; `gh pr merge --auto --rebase` merges it by itself once every check passes. "Nestor release"
+   then builds the server image (`ghcr.io/greneche-matheo/nestor`) and the signed desktop app, and publishes release
+   `vX.Y.Z` with its notes, installers and `latest.json`. Never tag or create a release by hand. If a build fails, fix
+   the cause in a pull request, then run "Nestor release" again on `main` from the Actions tab.
 
 The desktop app installs a published release by itself at start-up unless its "Mises à jour automatiques" box is off;
 servers see it under « Mises à jour ». Never commit the signing key: it lives in the repository secret
@@ -39,6 +42,8 @@ servers see it under « Mises à jour ». Never commit the signing key: it lives
 
 - Never commit personal information: real names, family details, home or server addresses (use `192.168.1.50` or
   `example.com` in examples), e-mail addresses, nor any secret, key or password.
+- Merging on GitHub records the e-mail address of the account that merges. Turn on « Keep my email addresses private »
+  in your GitHub e-mail settings before you merge, so your noreply address is used instead.
 - Nothing from the maintainer's private projects goes into Nestor.
 
 ### Product rules

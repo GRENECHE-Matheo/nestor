@@ -3,6 +3,7 @@
 	import { ArrowDownIcon, ArrowRightIcon, CheckIcon, CopyIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
+	import { copyText } from '#lib/utils/clipboard.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
 	import StructuredLogJson from './structured-log-json.svelte';
@@ -229,7 +230,7 @@
 
 	async function copyToClipboard() {
 		await handleApiResultWithCallbacks({
-			result: await tryCatch(navigator.clipboard.writeText(jsonString)),
+			result: await tryCatch(copyText(jsonString)),
 			message: m.common_copy_failed(),
 			onSuccess: () => {
 				copied = true;

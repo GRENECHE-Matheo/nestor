@@ -12,6 +12,7 @@
 	import type { ApiKeyUpdate, PersonalApiKeyCreate } from '#lib/types/ui/apikey.js';
 	import { confirmDeleteApiKey } from '#lib/utils/api-keys.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
+	import { copyText } from '#lib/utils/clipboard.js';
 	import { formatDate, formatRelativeTime } from '#lib/utils/formatting.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
@@ -68,9 +69,13 @@
 		});
 	}
 
-	function copyKeyToClipboard(key: string) {
-		void navigator.clipboard.writeText(key);
-		toast.success(m.common_key_copied());
+	async function copyKeyToClipboard(key: string) {
+		try {
+			await copyText(key);
+			toast.success(m.common_key_copied());
+		} catch {
+			toast.error(m.common_copy_failed());
+		}
 	}
 </script>
 

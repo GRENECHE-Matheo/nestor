@@ -1,6 +1,6 @@
 [package]
 name = "nestor-desktop"
-version = "0.2.2"
+version = "0.2.3"
 description = "Nestor pour Windows et Linux : ton serveur maison dans sa propre fenêtre"
 authors = ["GRENECHE Mathéo"]
 license = "BSD-3-Clause"
@@ -13,6 +13,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
