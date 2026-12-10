@@ -10,7 +10,9 @@ import (
 	"kit.getarcane.app/docker/convert"
 	converttypes "kit.getarcane.app/docker/convert/types"
 
+	"getarcane.dev/arcane/v3/internal/middleware"
 	"getarcane.dev/arcane/v3/pkg/activity"
+	"getarcane.dev/arcane/v3/pkg/authz"
 	"getarcane.dev/arcane/v3/pkg/handlerutil"
 	"getarcane.dev/types/v3"
 )
@@ -64,6 +66,19 @@ func (h *SystemHandler) GetDockerInfo(ctx context.Context, input *types.Environm
 	}
 
 	return &GetDockerInfoOutput{Body: info}, nil
+}
+
+func (h *SystemHandler) GetHostingCapabilities(ctx context.Context, input *types.EnvironmentInput) (*handlerutil.Out[types.HostingCapabilities], error) {
+	if err := middleware.RequirePermissions(ctx, input.EnvironmentID, []string{authz.PermSystemRead}); err != nil {
+		return nil, err
+	}
+	capabilities, err := h.systemService.GetHostingCapabilities(ctx)
+	if err != nil {
+		return nil, huma.Error503ServiceUnavailable("Hosting capabilities are unavailable on the selected host")
+	}
+	return &handlerutil.Out[types.HostingCapabilities]{
+		Body: types.ApiResponse[types.HostingCapabilities]{Success: true, Data: capabilities},
+	}, nil
 }
 
 func (h *SystemHandler) RunContainersAction(ctx context.Context, input *ContainersActionInput) (*handlerutil.Out[types.ContainerActionResult], error) {

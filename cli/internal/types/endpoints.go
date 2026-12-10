@@ -370,6 +370,10 @@ func SystemDockerInfo(envID string) string {
 	return pathf("/api/agents/%s/system/docker/info", envID)
 }
 
+func SystemHostingCapabilities(envID string) string {
+	return pathf("/api/agents/%s/system/hosting/capabilities", envID)
+}
+
 func SystemContainersAction(envID, action string) string {
 	return pathf("/api/agents/%s/system/containers", envID) + "?" + url.Values{"action": {action}}.Encode()
 }

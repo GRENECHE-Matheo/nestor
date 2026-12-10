@@ -73,6 +73,16 @@ func RegisterSystem(api huma.API, h *SystemHandler) {
 		Security:    handlerutil.DefaultOperationSecurity(),
 	}, authz.PermSystemRead, h.GetDockerInfo)
 
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "get-hosting-capabilities",
+		Method:      http.MethodGet,
+		Path:        "/agents/{id}/system/hosting/capabilities",
+		Summary:     "Inspect hosting capabilities",
+		Description: "Read the selected engine's reported resources and known limitations without reserving or applying resources",
+		Tags:        []string{"System"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermSystemRead, h.GetHostingCapabilities)
+
 	middleware.RegisterWithActionPermissions(api, huma.Operation{
 		OperationID: "system-containers-action",
 		Method:      http.MethodPost,

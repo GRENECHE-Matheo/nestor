@@ -3,6 +3,36 @@ package types
 import "time"
 
 type (
+	HostingCapabilities struct {
+		ObservedAt            time.Time                 `json:"observedAt" doc:"Time the selected engine was observed; this response is not a reservation"`
+		Source                string                    `json:"source" enum:"docker-info"`
+		Engine                string                    `json:"engine" enum:"docker-compatible" doc:"A Docker-compatible info endpoint answered; the product is not inferred"`
+		ServerVersion         *string                   `json:"serverVersion"`
+		OSType                *string                   `json:"osType"`
+		Architecture          *string                   `json:"architecture"`
+		CPUCount              *int64                    `json:"cpuCount" minimum:"1" doc:"Logical CPUs reported by the selected engine; not allocatable or reserved capacity"`
+		MemoryTotalBytes      *int64                    `json:"memoryTotalBytes" minimum:"1" doc:"Total memory reported by the selected engine in bytes; not free or allocatable memory"`
+		CgroupVersion         *string                   `json:"cgroupVersion"`
+		CgroupDriver          *string                   `json:"cgroupDriver"`
+		Rootless              string                    `json:"rootless" enum:"reported,unknown" doc:"Reported only when the engine explicitly announces rootless mode; unknown does not mean rootful"`
+		CPULimit              string                    `json:"cpuLimit" enum:"reported,unknown" doc:"Linux CPU period and quota support announced by the engine; not verified under load"`
+		MemoryLimit           string                    `json:"memoryLimit" enum:"reported,unknown" doc:"Memory limit support announced by the engine; false or absent flags remain unknown"`
+		SwapLimit             string                    `json:"swapLimit" enum:"reported,unknown" doc:"Swap limit support announced by the engine; false or absent flags remain unknown"`
+		StorageDriver         *string                   `json:"storageDriver"`
+		StorageTotalBytes     *int64                    `json:"storageTotalBytes" minimum:"0" doc:"Unknown until a provider measures persistent storage on the selected host"`
+		StorageAvailableBytes *int64                    `json:"storageAvailableBytes" minimum:"0" doc:"Unknown; the Nestor process filesystem is not a measurement of the selected engine host"`
+		StorageQuota          string                    `json:"storageQuota" enum:"unconfigured" doc:"A storage driver name does not prove a persistent volume quota"`
+		AdmissionReady        bool                      `json:"admissionReady" doc:"False until resource admission and host reserves are implemented"`
+		BudgetsEnforced       bool                      `json:"budgetsEnforced" doc:"False; this diagnostic does not apply or verify any limits"`
+		Reasons               []HostingCapabilityReason `json:"reasons"`
+	}
+
+	HostingCapabilityReason struct {
+		Code     string `json:"code"`
+		Resource string `json:"resource"`
+		Message  string `json:"message"`
+	}
+
 	HostingSpace struct {
 		CreatedAt        time.Time  `json:"createdAt"`
 		UpdatedAt        *time.Time `json:"updatedAt,omitempty"`

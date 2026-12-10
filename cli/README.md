@@ -87,6 +87,21 @@ For an application with persistent data, add `--volume-target /data` using the p
 
 Use `--json` to retrieve the preparation result, including Compose content and the explicit `storageBudgetEnforced` and `remoteAccessConfigured` statuses. Remote URLs, TLS, tunnels and dedicated hosting-space management are not configured by this command. See the [Hosting action plan](../nestor/HOSTING_PLAN.md) for the next stages.
 
+## Inspect a host's hosting capabilities
+
+Use the manager and CLI built from this branch to read the selected agent's reported capacity and resource controls:
+
+```bash
+arcane --agent 0 system hosting-capabilities
+arcane --agent 0 system hosting-capabilities --json
+```
+
+The command requires `system:read` at global or selected-agent scope. It reads the selected daemon's information, including its CPU count, memory total, operating system, cgroups, announced limits, rootless mode and storage driver. The response includes its observation time and source. An unavailable or disabled daemon returns an error; the command does not substitute the manager's local resources for another destination.
+
+CPU and memory totals describe the daemon's host, not free capacity or budgets that Nestor has admitted. `reported` means that the daemon announced a capability; it does not prove that a running workload is constrained. Missing information remains `unknown` in text output and unknown numeric values remain `null` in JSON. The diagnostic does not infer a storage quota or free disk capacity from the manager's filesystem or the storage driver's name.
+
+At this stage, `storageQuota` is `unconfigured`, `admissionReady` is `false`, and `budgetsEnforced` is `false`. The command is read-only: it neither reserves capacity nor applies limits. See the [Hosting action plan](../nestor/HOSTING_PLAN.md) for admission and enforcement work.
+
 ## Manage persistent hosting spaces
 
 `projects spaces` manages named groups of existing projects on one agent. Use the manager and CLI built from this branch, as above. Each space has an immutable ID, a unique name on its agent, a description, an intended usage and a revision. The recorded owner is the authenticated creator; this metadata does not grant extra permissions. Space operations require the corresponding project permissions at global or agent scope: permission over only one project does not grant access to all spaces.

@@ -74,6 +74,23 @@ arcane --agent 0 projects spaces projects <space-id>
 
 L'identifiant et la révision proviennent de la réponse réelle ; après une modification, utiliser la nouvelle révision retournée. Les listes sont paginées, avec au plus 100 éléments par requête. Le préfixe API est `/api/agents/{id}/projects/hosting/spaces`. Le [guide CLI](../cli/README.md) décrit les commandes de modification, détachement, archivage et suppression. L'interface Hosting relève de H06.
 
+## H01 — Lire les capacités de l'hôte sélectionné
+
+Le diagnostic est accessible avec la permission `system:read` à portée globale ou sur l'environnement sélectionné :
+
+```bash
+arcane --agent 0 system hosting-capabilities
+arcane --agent 0 system hosting-capabilities --json
+```
+
+La route `GET /api/agents/{id}/system/hosting/capabilities` lit les informations du moteur compatible Docker de cette destination. Elle retourne la date d'observation, la source `docker-info`, les totaux CPU/RAM annoncés, le système, les cgroups, le mode rootless annoncé et le pilote de stockage. Elle ne remplace pas ces valeurs par les ressources du processus Nestor : le moteur peut se trouver sur un autre hôte. Un moteur désactivé ou indisponible produit une réponse `503` ; un agent absent ne provoque aucun repli sur le moteur local.
+
+`reported` signifie que le moteur annonce une capacité, sans preuve de son application à une charge réelle. Une information absente reste `unknown` ou `null`. Les totaux ne sont ni des ressources libres, ni des budgets déjà admis. Le nom du pilote de stockage ne suffit pas à déduire une capacité libre ou un quota : les capacités disque restent inconnues et `storageQuota` vaut `unconfigured`. Les champs `admissionReady` et `budgetsEnforced` restent `false`.
+
+Les raisons structurées expliquent les informations manquantes et les étapes non réalisées. En mode rootless, les prérequis de contrôle des ressources dépendent notamment des cgroups et de la délégation des contrôleurs ; voir la [documentation Docker](https://docs.docker.com/engine/security/rootless/tips/#limiting-resources). Ce diagnostic ne crée aucun conteneur, ne réserve aucune ressource et ne modifie aucun espace.
+
+La qualification API/CLI et ses limites sont consignées dans la PR. Des réponses moteur simulées permettent de vérifier les cas incomplets et contradictoires, mais ne valident pas un moteur réel, Windows/WSL2, une limite sous charge ou un quota. Ces vérifications restent requises avant de valider les critères correspondants du MVP.
+
 ## Décisions de conception
 
 ### Un espace est rattaché à un hôte
@@ -117,23 +134,23 @@ L'administration Nestor reste privée. Une exposition d'application ne publie ni
 
 Les statuts concernent la fonction complète décrite, pas la seule présence de fichiers. Les briques existantes sont mentionnées pour éviter de les compter comme nouveaux travaux.
 
-| ID  | Priorité | Travail                                                               | Dépendances                              | État                                                                  |
-| --- | -------- | --------------------------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------- |
-| H01 | P0       | Contrats Hosting, validation et diagnostic des capacités de l'hôte    | Services Docker et permissions existants | Commencé : préparation ; diagnostic hôte à faire                      |
-| H02 | P0       | Création, modification, archivage et rattachement des espaces/projets | H01                                      | Implémenté : API/CLI et budgets indicatifs ; qualification dans la PR |
-| H03 | P0       | Admission des budgets et application des plafonds CPU/RAM/stockage    | H01, H02                                 | À faire ; limites par conteneur déjà présentes                        |
-| H04 | P0       | Réseaux, volumes, secrets et permissions propres à chaque espace      | H02                                      | À faire                                                               |
-| H05 | P0       | Déploiement d'une application dans un espace via le moteur existant   | H03, H04                                 | Commencé : génération du Compose ; moteur existant réutilisé          |
-| H06 | P0       | Parcours Hosting dans l'interface et intégration à l'accueil          | H01–H05                                  | À faire ; gestion des applications déjà présente                      |
-| H07 | P0       | Routage HTTP/HTTPS par application avec proxy inverse                 | H04, H05                                 | À faire                                                               |
-| H08 | P0       | Accès distant Tailscale, puis Cloudflare Tunnel/Access                | H07                                      | À faire                                                               |
-| H09 | P1       | Déploiement depuis GitHub et mises à jour reproductibles              | H05 ; GitOps existant                    | À faire                                                               |
-| H10 | P1       | Commandes Hosting dans la CLI existante                               | H02, H05, H08                            | Commencé : préparation et espaces ; orchestration complète à faire    |
-| H11 | P1       | Vue consommation/budgets/plafonds, alertes et historique              | H03, H05                                 | À faire ; mesures Docker existantes                                   |
-| H12 | P1       | Sauvegarde/restauration d'espace et retour à une version              | H02, H05 ; sauvegardes existantes        | À faire                                                               |
-| H13 | P1       | Espaces de test temporaires, expiration et arrêt automatique          | H05, H12                                 | À faire                                                               |
-| H14 | P2       | Isolation par VM pour les usages qui la nécessitent                   | MVP Docker qualifié                      | À étudier                                                             |
-| H15 | P2       | Placement et gestion d'espaces sur plusieurs hôtes                    | H01–H12 ; agents existants               | À faire                                                               |
+| ID  | Priorité | Travail                                                               | Dépendances                              | État                                                                                 |
+| --- | -------- | --------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------ |
+| H01 | P0       | Contrats Hosting, validation et diagnostic des capacités de l'hôte    | Services Docker et permissions existants | Implémenté : préparation et diagnostic API/CLI ; qualification sur hôte réel à faire |
+| H02 | P0       | Création, modification, archivage et rattachement des espaces/projets | H01                                      | Implémenté : API/CLI et budgets indicatifs ; qualification dans la PR                |
+| H03 | P0       | Admission des budgets et application des plafonds CPU/RAM/stockage    | H01, H02                                 | À faire ; limites par conteneur déjà présentes                                       |
+| H04 | P0       | Réseaux, volumes, secrets et permissions propres à chaque espace      | H02                                      | À faire                                                                              |
+| H05 | P0       | Déploiement d'une application dans un espace via le moteur existant   | H03, H04                                 | Commencé : génération du Compose ; moteur existant réutilisé                         |
+| H06 | P0       | Parcours Hosting dans l'interface et intégration à l'accueil          | H01–H05                                  | À faire ; gestion des applications déjà présente                                     |
+| H07 | P0       | Routage HTTP/HTTPS par application avec proxy inverse                 | H04, H05                                 | À faire                                                                              |
+| H08 | P0       | Accès distant Tailscale, puis Cloudflare Tunnel/Access                | H07                                      | À faire                                                                              |
+| H09 | P1       | Déploiement depuis GitHub et mises à jour reproductibles              | H05 ; GitOps existant                    | À faire                                                                              |
+| H10 | P1       | Commandes Hosting dans la CLI existante                               | H02, H05, H08                            | Commencé : diagnostic, préparation et espaces ; orchestration complète à faire       |
+| H11 | P1       | Vue consommation/budgets/plafonds, alertes et historique              | H03, H05                                 | À faire ; mesures Docker existantes                                                  |
+| H12 | P1       | Sauvegarde/restauration d'espace et retour à une version              | H02, H05 ; sauvegardes existantes        | À faire                                                                              |
+| H13 | P1       | Espaces de test temporaires, expiration et arrêt automatique          | H05, H12                                 | À faire                                                                              |
+| H14 | P2       | Isolation par VM pour les usages qui la nécessitent                   | MVP Docker qualifié                      | À étudier                                                                            |
+| H15 | P2       | Placement et gestion d'espaces sur plusieurs hôtes                    | H01–H12 ; agents existants               | À faire                                                                              |
 
 ### H01 — Contrats et diagnostic
 
