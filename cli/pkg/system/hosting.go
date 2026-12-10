@@ -47,8 +47,8 @@ func renderHostingCapabilities(data types.HostingCapabilities) error {
 	output.KeyValue("Source", data.Source)
 	output.KeyValue("Engine", data.Engine)
 	for _, field := range []struct {
-		label string
 		value *string
+		label string
 	}{
 		{label: "Server Version", value: data.ServerVersion},
 		{label: "OS", value: data.OSType},
@@ -66,8 +66,8 @@ func renderHostingCapabilities(data types.HostingCapabilities) error {
 	}
 	output.KeyValue("CPU Total", cpuCount)
 	for _, field := range []struct {
-		label string
 		bytes *int64
+		label string
 	}{
 		{label: "Memory Total", bytes: data.MemoryTotalBytes},
 		{label: "Storage Total", bytes: data.StorageTotalBytes},

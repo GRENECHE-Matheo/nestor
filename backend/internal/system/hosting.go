@@ -98,16 +98,17 @@ func (s *SystemService) GetHostingCapabilities(ctx context.Context) (types.Hosti
 			Code: "cgroup_details_unknown", Resource: "cgroup", Message: "The cgroup version or driver was not reported.",
 		})
 	}
-	if rootless == hostingCapabilityUnknown {
+	switch {
+	case rootless == hostingCapabilityUnknown:
 		reasons = append(reasons, types.HostingCapabilityReason{ //exhaustruct:enforce
 			Code: "rootless_unknown", Resource: "rootless", Message: "Rootless mode was not explicitly reported; rootful mode is not inferred.",
 		})
-	} else if cgroupVersion != "2" || cgroupDriver != "systemd" {
+	case cgroupVersion != "2" || cgroupDriver != "systemd":
 		reasons = append(reasons, types.HostingCapabilityReason{ //exhaustruct:enforce
 			Code: "rootless_cgroup_requirements", Resource: "cgroup",
 			Message: "Rootless resource limits require cgroup v2, systemd and delegated controllers; these requirements are not established.",
 		})
-	} else {
+	default:
 		reasons = append(reasons, types.HostingCapabilityReason{ //exhaustruct:enforce
 			Code: "rootless_delegation_unverified", Resource: "cgroup",
 			Message: "Controller delegation has not been verified for this rootless engine.",
