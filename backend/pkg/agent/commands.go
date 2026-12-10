@@ -107,6 +107,7 @@ var (
 		{Method: http.MethodPost, PathPattern: "/api/agents/{id}/projects/{projectId}", CommandName: "project.action"},
 		{Method: http.MethodPost, PathPattern: "/api/agents/{id}/projects/{projectId}/deploy", CommandName: "project.deploy"},
 		{Method: http.MethodPost, PathPattern: "/api/agents/{id}/projects", CommandName: "project.create"},
+		{Method: http.MethodPost, PathPattern: "/api/agents/{id}/projects/hosting/preview", CommandName: "project.hosting.preview"},
 		{Method: http.MethodPost, PathPattern: "/api/agents/{id}/projects/import", CommandName: "project.import"},
 		{Method: http.MethodPost, PathPattern: "/api/agents/{id}/projects/{projectId}/export", CommandName: "project.export"},
 		{Method: http.MethodGet, PathPattern: "/api/agents/{id}/projects/{projectId}/export", CommandName: "project.export.options"},
