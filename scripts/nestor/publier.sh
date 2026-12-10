@@ -20,7 +20,7 @@ id=$(gh api "repos/$repo/releases?per_page=30" --jq ".[] | select(.tag_name == \
 
 body=$(mktemp)
 {
-	echo "**Nestor est en cours d'amélioration (bêta)** : ça marche déjà, mais ça change vite. Un souci, une idée ? Cliquez sur « Donner mon avis », en bas de la barre de gauche."
+	echo "**Nestor est en cours d'amélioration (bêta)** : ça marche déjà, mais ça change vite. Un souci, une idée ? Cliquez sur « Envoyer des commentaires », en bas à droite de Nestor."
 	echo
 	cat "$NOTES"
 	echo
