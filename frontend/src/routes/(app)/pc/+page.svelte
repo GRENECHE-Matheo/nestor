@@ -13,12 +13,16 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
-	import { AddIcon, ComputerIcon, EditIcon, InfoIcon, PowerIcon, SearchIcon, TrashIcon } from '#lib/icons/index.js';
+	import { AddIcon, ComputerIcon, EditIcon, InfoIcon, MoonIcon, PowerIcon, SearchIcon, TrashIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { computerService } from '#lib/services/computer-service.js';
-	import type { ComputerInput, ComputerState, NetworkDevice } from '#lib/types/computer.js';
+	import type { ComputerInput, ComputerOrder, ComputerState, NetworkDevice } from '#lib/types/computer.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
+	import { desktopApp } from '#lib/utils/desktop-app.svelte.js';
+
+	// The Nestor desktop app: installed and linked on a PC, it lets Nestor turn the PC off.
+	const APP_DOWNLOAD = 'https://github.com/GRENECHE-Matheo/nestor/releases/latest';
 
 	// A PC just woken shows « Démarrage… » for up to two minutes, until it answers on the network.
 	const WAKE_WINDOW_MS = 120_000;
@@ -125,6 +129,81 @@
 		onError: (error) => toast.error(m.computers_save_failed(), { description: extractApiErrorMessage(error) })
 	}));
 
+	// Turning off or sleep goes through the Nestor app linked on the PC: it is the only way a server can do it.
+	const orderMutation = createMutation(() => ({
+		mutationFn: ({ computer, order }: { computer: ComputerState; order: ComputerOrder }) =>
+			computerService.order(computer.id, order),
+		onSuccess: async (_, { computer, order }) => {
+			toast.success(
+				order === 'shutdown'
+					? m.computers_shutdown_sent({ name: computer.name })
+					: m.computers_sleep_sent({ name: computer.name }),
+				{
+					description: order === 'shutdown' ? m.computers_shutdown_sent_hint() : undefined
+				}
+			);
+			await refresh();
+		},
+		onError: (error) => toast.error(m.computers_order_failed(), { description: extractApiErrorMessage(error) })
+	}));
+
+	function confirmOrder(computer: ComputerState, order: ComputerOrder) {
+		openConfirmDialog({
+			title:
+				order === 'shutdown'
+					? m.computers_shutdown_title({ name: computer.name })
+					: m.computers_sleep_title({ name: computer.name }),
+			message: order === 'shutdown' ? m.computers_shutdown_message() : m.computers_sleep_message(),
+			confirm: {
+				label: order === 'shutdown' ? m.computers_shutdown() : m.computers_sleep(),
+				destructive: order === 'shutdown',
+				button: order === 'shutdown' ? 'stop' : 'confirm',
+				action: () => orderMutation.mutate({ computer, order })
+			}
+		});
+	}
+
+	const canOrder = (computer: ComputerState) => computer.agent?.connected === true;
+
+	// This PC, when the page is shown by the Nestor app: it links itself with a one-time code, through the app's own
+	// page, then comes back here.
+	const thisPC = $derived(desktopApp.pc);
+	const thisPCListed = $derived(!!thisPC?.id && computers.some((computer) => computer.id === thisPC.id));
+	const linkMutation = createMutation(() => ({
+		mutationFn: () => computerService.linkCode(),
+		onSuccess: ({ code }) => {
+			if (thisPC) window.location.href = thisPC.linkUrl + encodeURIComponent(code);
+		},
+		onError: (error) => toast.error(m.computers_link_failed(), { description: extractApiErrorMessage(error) })
+	}));
+
+	onMount(() => {
+		const url = new URL(window.location.href);
+		if (url.searchParams.has('relie')) {
+			toast.success(m.computers_linked(), { description: m.computers_linked_hint() });
+			url.searchParams.delete('relie');
+			history.replaceState(history.state, '', url);
+		}
+	});
+
+	const unlinkMutation = createMutation(() => ({
+		mutationFn: (computer: ComputerState) => computerService.unlink(computer.id),
+		onSuccess: async () => {
+			toast.success(m.computers_unlinked());
+			editorOpen = false;
+			await refresh();
+		},
+		onError: (error) => toast.error(m.computers_save_failed(), { description: extractApiErrorMessage(error) })
+	}));
+
+	function confirmUnlink(computer: ComputerState) {
+		openConfirmDialog({
+			title: m.computers_unlink_title({ name: computer.name }),
+			message: m.computers_unlink_message(),
+			confirm: { label: m.computers_unlink(), destructive: true, action: () => unlinkMutation.mutate(computer) }
+		});
+	}
+
 	function confirmRemove(computer: ComputerState) {
 		openConfirmDialog({
 			title: m.computers_delete_title({ name: computer.name }),
@@ -146,6 +225,12 @@
 			<li>{m.computers_tip_bios()}</li>
 			<li>{m.computers_tip_card()}</li>
 			<li>{m.computers_tip_cable()}</li>
+			<li>
+				{m.computers_tip_app()}
+				<a class="text-primary underline-offset-4 hover:underline" href={APP_DOWNLOAD} target="_blank" rel="noopener noreferrer"
+					>{m.computers_tip_app_link()}</a
+				>
+			</li>
 		</ul>
 	</div>
 {/snippet}
@@ -160,6 +245,22 @@
 			<AddIcon class="size-4" />{m.computers_add()}
 		</Button>
 	</header>
+
+	{#if thisPC && (!thisPC.linked || !thisPCListed)}
+		<div class="flex flex-col gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center">
+			<span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+				<ComputerIcon class="size-6" />
+			</span>
+			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+				<p class="font-medium">{m.computers_this_pc_title()}</p>
+				<p class="text-sm text-muted-foreground">{m.computers_this_pc_text()}</p>
+			</div>
+			<Button disabled={linkMutation.isPending} onclick={() => linkMutation.mutate()}>
+				{#if linkMutation.isPending}<Spinner />{/if}
+				{m.computers_link()}
+			</Button>
+		</div>
+	{/if}
 
 	{#if isMobile.current && !installed}
 		<Alert.Root variant="info">
@@ -199,8 +300,17 @@
 							<ComputerIcon class="size-6" />
 						</span>
 						<div class="min-w-0 flex-1">
-							<h2 class="truncate font-medium">{computer.name}</h2>
+							<div class="flex min-w-0 items-center gap-2">
+								<h2 class="truncate font-medium">{computer.name}</h2>
+								{#if thisPC?.id === computer.id}
+									<span class="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-xs text-primary">{m.computers_this_pc()}</span
+									>
+								{/if}
+							</div>
 							<p class="truncate font-mono text-xs text-muted-foreground">{computer.address || computer.mac}</p>
+							{#if computer.agent}
+								<p class="truncate text-xs text-muted-foreground">{m.computers_app_linked()}</p>
+							{/if}
 						</div>
 						<span
 							class="flex shrink-0 items-center gap-1.5 text-xs font-medium {state.text}"
@@ -211,14 +321,33 @@
 						</span>
 					</div>
 					<div class="flex items-center gap-2">
-						<Button
-							class="flex-1"
-							disabled={busy || status(computer) === 'online' || status(computer) === 'waking'}
-							onclick={() => wakeMutation.mutate(computer)}
-						>
-							{#if busy}<Spinner />{:else}<PowerIcon class="size-4" />{/if}
-							{m.computers_wake()}
-						</Button>
+						{#if status(computer) === 'online' && canOrder(computer)}
+							{@const ordering = orderMutation.isPending && orderMutation.variables?.computer.id === computer.id}
+							<Button class="flex-1" variant="outline" disabled={ordering} onclick={() => confirmOrder(computer, 'shutdown')}>
+								{#if ordering}<Spinner />{:else}<PowerIcon class="size-4" />{/if}
+								{m.computers_shutdown()}
+							</Button>
+							<Button
+								variant="outline"
+								size="icon"
+								title={m.computers_sleep()}
+								aria-label={m.computers_sleep()}
+								disabled={ordering}
+								onclick={() => confirmOrder(computer, 'sleep')}
+							>
+								<MoonIcon class="size-4" />
+							</Button>
+						{:else}
+							<Button
+								class="flex-1"
+								disabled={busy || status(computer) === 'online' || status(computer) === 'waking'}
+								title={status(computer) === 'online' && !computer.agent ? m.computers_shutdown_needs_app() : undefined}
+								onclick={() => wakeMutation.mutate(computer)}
+							>
+								{#if busy}<Spinner />{:else}<PowerIcon class="size-4" />{/if}
+								{m.computers_wake()}
+							</Button>
+						{/if}
 						<Button
 							variant="outline"
 							size="icon"
@@ -308,6 +437,15 @@
 			/>
 			<p class="text-xs text-muted-foreground">{m.computers_mac_hint()}</p>
 		</div>
+		{#if editing?.agent}
+			{@const linked = editing}
+			<div class="flex items-center justify-between gap-3 rounded-2xl border p-3 text-sm">
+				<span class="text-muted-foreground">{m.computers_app_linked()}</span>
+				<Button type="button" variant="destructive" size="sm" onclick={() => confirmUnlink(linked)}>
+					{m.computers_unlink()}
+				</Button>
+			</div>
+		{/if}
 		<div class="grid gap-2">
 			<Label for="computer-address">{m.computers_address()}</Label>
 			<Input id="computer-address" bind:value={form.address} placeholder="192.168.1.50" autocomplete="off" spellcheck={false} />

@@ -24,6 +24,20 @@ type (
 	ComputerIDInput struct {
 		ID string `path:"id" doc:"Computer identifier"`
 	}
+
+	OrderComputerInput struct {
+		ID   string `path:"id" doc:"Computer identifier"`
+		Body types.ComputerOrderInput
+	}
+
+	LinkAgentInput struct {
+		Body types.ComputerAgentLinkInput
+	}
+
+	PollAgentInput struct {
+		Key  string `header:"X-Nestor-PC-Key" required:"true" doc:"Secret key the app received when it was linked"`
+		Body types.ComputerAgentReport
+	}
 )
 
 func (h *ComputerHandler) ListComputers(ctx context.Context, _ *struct{}) (*handlerutil.Out[types.ComputerList], error) {
@@ -77,5 +91,47 @@ func (h *ComputerHandler) ScanNetwork(ctx context.Context, _ *struct{}) (*handle
 	}
 	return &handlerutil.Out[types.NetworkDeviceList]{
 		Body: types.ApiResponse[types.NetworkDeviceList]{Success: true, Data: types.NetworkDeviceList{Devices: devices}},
+	}, nil
+}
+
+func (h *ComputerHandler) CreateLinkCode(_ context.Context, _ *struct{}) (*handlerutil.Out[types.ComputerLinkCode], error) {
+	code, err := h.service.CreateLinkCode()
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.ComputerLinkCode]{Body: types.ApiResponse[types.ComputerLinkCode]{Success: true, Data: code}}, nil
+}
+
+func (h *ComputerHandler) LinkAgent(ctx context.Context, input *LinkAgentInput) (*handlerutil.Out[types.ComputerAgentLink], error) {
+	link, err := h.service.LinkAgent(ctx, input.Body)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.ComputerAgentLink]{Body: types.ApiResponse[types.ComputerAgentLink]{Success: true, Data: link}}, nil
+}
+
+func (h *ComputerHandler) PollAgent(ctx context.Context, input *PollAgentInput) (*handlerutil.Out[types.ComputerOrder], error) {
+	order, err := h.service.Poll(ctx, input.Key, input.Body)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.ComputerOrder]{Body: types.ApiResponse[types.ComputerOrder]{Success: true, Data: order}}, nil
+}
+
+func (h *ComputerHandler) OrderComputer(ctx context.Context, input *OrderComputerInput) (*handlerutil.Out[types.MessageResponse], error) {
+	if err := h.service.Order(ctx, input.ID, input.Body.Order); err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.MessageResponse]{
+		Body: types.ApiResponse[types.MessageResponse]{Success: true, Data: types.MessageResponse{Message: "Order sent to the PC"}},
+	}, nil
+}
+
+func (h *ComputerHandler) UnlinkAgent(ctx context.Context, input *ComputerIDInput) (*handlerutil.Out[types.MessageResponse], error) {
+	if err := h.service.Unlink(ctx, input.ID); err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.MessageResponse]{
+		Body: types.ApiResponse[types.MessageResponse]{Success: true, Data: types.MessageResponse{Message: "App unlinked"}},
 	}, nil
 }

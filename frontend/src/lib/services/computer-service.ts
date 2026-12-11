@@ -1,4 +1,4 @@
-import type { Computer, ComputerInput, ComputerState, NetworkDevice } from '#lib/types/computer.js';
+import type { Computer, ComputerInput, ComputerOrder, ComputerState, NetworkDevice } from '#lib/types/computer.js';
 
 import BaseAPIService from './api-service';
 
@@ -26,6 +26,20 @@ class ComputerService extends BaseAPIService {
 	async scan(): Promise<NetworkDevice[]> {
 		const list = await this.handleResponse<{ devices?: NetworkDevice[] }>(this.api.post('/computers/scan'));
 		return list.devices ?? [];
+	}
+
+	/** A one-time code, valid ten minutes, that the Nestor app of a PC uses to link it. */
+	async linkCode(): Promise<{ code: string; expiresAt: string }> {
+		return this.handleResponse(this.api.post('/computers/link-code'));
+	}
+
+	/** Turns a PC off or puts it to sleep, through its Nestor app. */
+	async order(id: string, order: ComputerOrder): Promise<void> {
+		await this.api.post(`/computers/${encodeURIComponent(id)}/order`, { order });
+	}
+
+	async unlink(id: string): Promise<void> {
+		await this.api.delete(`/computers/${encodeURIComponent(id)}/agent`);
 	}
 
 	async wake(id: string): Promise<void> {

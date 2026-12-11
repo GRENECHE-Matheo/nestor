@@ -71,4 +71,54 @@ func RegisterComputers(api huma.API, service *ComputerService) {
 		Tags:        []string{"Computers"},
 		Security:    handlerutil.DefaultOperationSecurity(),
 	}, authz.PermSettingsUpdate, h.WakeComputer)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "create-computer-link-code",
+		Method:      http.MethodPost,
+		Path:        "/computers/link-code",
+		Summary:     "Make a code that links a PC's Nestor app",
+		Description: "One-time code, valid ten minutes, that the Nestor desktop app of a PC uses to join « Mes PC »",
+		Tags:        []string{"Computers"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermSettingsUpdate, h.CreateLinkCode)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "order-computer",
+		Method:      http.MethodPost,
+		Path:        "/computers/{id}/order",
+		Summary:     "Turn a computer off or put it to sleep",
+		Description: "Sent to the Nestor app installed on the PC, which only knows these two orders",
+		Tags:        []string{"Computers"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermSettingsUpdate, h.OrderComputer)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "unlink-computer-agent",
+		Method:      http.MethodDelete,
+		Path:        "/computers/{id}/agent",
+		Summary:     "Unlink a PC's Nestor app",
+		Tags:        []string{"Computers"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermSettingsUpdate, h.UnlinkAgent)
+
+	// The app of a PC has no account: it proves itself with a one-time code, then with its own key.
+	huma.Register(api, huma.Operation{
+		OperationID: "link-computer-agent",
+		Method:      http.MethodPost,
+		Path:        "/computers/agent/link",
+		Summary:     "Link a PC's Nestor app",
+		Description: "Called by the Nestor desktop app with a one-time code from « Mes PC »; returns the app's key, once",
+		Tags:        []string{"Computers"},
+		Security:    []map[string][]string{},
+	}, h.LinkAgent)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "poll-computer-agent",
+		Method:      http.MethodPost,
+		Path:        "/computers/agent/poll",
+		Summary:     "Check in from a PC's Nestor app",
+		Description: "Called by the Nestor desktop app with its key: reports the PC's address and waits briefly for an order",
+		Tags:        []string{"Computers"},
+		Security:    []map[string][]string{},
+	}, h.PollAgent)
 }

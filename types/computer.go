@@ -1,5 +1,7 @@
 package types
 
+import "time"
+
 type (
 	// Computer is a PC of the home network that Nestor can wake up (« Mes PC »).
 	Computer struct {
@@ -16,8 +18,55 @@ type (
 	}
 
 	ComputerState struct {
-		Online *bool `json:"online,omitempty" doc:"Whether it answers on the network; absent when it has no address"`
+		Online *bool          `json:"online,omitempty" doc:"Whether it answers on the network; absent when it has no address"`
+		Agent  *ComputerAgent `json:"agent,omitempty" doc:"The Nestor app installed on this PC, when one is linked"`
 		Computer
+	}
+
+	// ComputerAgent is the Nestor desktop app installed on a PC: it lets Nestor turn the PC off or put it to sleep.
+	ComputerAgent struct {
+		SeenAt    *time.Time `json:"seenAt,omitempty" doc:"Last time the app checked in"`
+		OS        string     `json:"os,omitempty" doc:"Operating system of the PC"`
+		Version   string     `json:"version,omitempty" doc:"Version of the app"`
+		Connected bool       `json:"connected" doc:"Whether the app checked in during the last minute or so"`
+	}
+
+	// ComputerLinkCode is a one-time code that links the Nestor app of a PC to « Mes PC ».
+	ComputerLinkCode struct {
+		ExpiresAt time.Time `json:"expiresAt" doc:"When the code stops working"`
+		Code      string    `json:"code" doc:"One-time code, given to the app"`
+	}
+
+	// ComputerAgentLinkInput is what the Nestor app of a PC sends to link it, with a one-time code.
+	ComputerAgentLinkInput struct {
+		Code    string `json:"code" minLength:"8" maxLength:"16" doc:"One-time code from « Mes PC »"`
+		Name    string `json:"name" minLength:"1" maxLength:"60" doc:"Name of the PC"`
+		MAC     string `json:"mac" minLength:"12" maxLength:"17" doc:"Address of its network card"`
+		Address string `json:"address,omitempty" maxLength:"253" doc:"Its IP address on the home network"`
+		OS      string `json:"os,omitempty" maxLength:"32" doc:"Operating system"`
+		Version string `json:"version,omitempty" maxLength:"32" doc:"Version of the app"`
+	}
+
+	// ComputerAgentLink is the key the app keeps to check in; it is given once.
+	ComputerAgentLink struct {
+		ComputerID string `json:"computerId" doc:"The PC in « Mes PC »"`
+		Key        string `json:"key" doc:"Secret key of the app, given once"`
+	}
+
+	// ComputerAgentReport is what the app tells each time it checks in.
+	ComputerAgentReport struct {
+		Address string `json:"address,omitempty" maxLength:"253" doc:"Its IP address on the home network"`
+		OS      string `json:"os,omitempty" maxLength:"32" doc:"Operating system"`
+		Version string `json:"version,omitempty" maxLength:"32" doc:"Version of the app"`
+	}
+
+	// ComputerOrder is what Nestor asks the app of a PC: turn the PC off, or put it to sleep.
+	ComputerOrder struct {
+		Order string `json:"order" enum:",shutdown,sleep" doc:"shutdown, sleep, or empty when there is nothing to do"`
+	}
+
+	ComputerOrderInput struct {
+		Order string `json:"order" enum:"shutdown,sleep" doc:"shutdown or sleep"`
 	}
 
 	ComputerList struct {
