@@ -96,9 +96,34 @@
 {:else if packQuery.isError || !packState}
 	<p class="text-sm text-destructive">{packQuery.error ? extractApiErrorMessage(packQuery.error) : ''}</p>
 {:else if packState.managedElsewhere}
-	<section class="flex flex-col gap-2 rounded-2xl border p-4">
-		<p class="font-medium">{fileName(packState.url)}</p>
-		<p class="text-sm text-muted-foreground">{m.minecraft_pack_elsewhere()}</p>
+	{@const where = packState.project
+		? packState.manager === 'portainer'
+			? m.minecraft_pack_where_portainer({ project: packState.project })
+			: m.minecraft_pack_where_project({ project: packState.project })
+		: m.minecraft_pack_where_container()}
+	<section class="flex flex-col gap-3 rounded-2xl border p-4">
+		<div class="flex flex-col gap-0.5">
+			<p class="font-medium">{fileName(packState.url)}</p>
+			<p class="text-sm text-muted-foreground">{m.minecraft_pack_elsewhere({ where })}</p>
+		</div>
+		<div class="flex flex-col gap-2 rounded-xl bg-muted/30 p-3 text-sm">
+			<p class="font-medium">{m.minecraft_pack_handover_title()}</p>
+			<ol class="flex list-decimal flex-col gap-1 pl-5 text-muted-foreground">
+				<li>
+					{m.minecraft_pack_handover_remove({ where })}
+					{#each packState.variables ?? [] as variable (variable)}
+						<code class="mx-0.5 rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">{variable}</code>
+					{/each}
+				</li>
+				<li>{m.minecraft_pack_handover_redeploy()}</li>
+				<li>{m.minecraft_pack_handover_drop()}</li>
+			</ol>
+			{#if !packState.fromInternet}
+				<p class="flex items-start gap-2 text-xs text-warning">
+					<InfoIcon class="mt-0.5 size-3.5 shrink-0" />{m.minecraft_pack_handover_internet()}
+				</p>
+			{/if}
+		</div>
 	</section>
 {:else}
 	<div class="flex flex-col gap-4">

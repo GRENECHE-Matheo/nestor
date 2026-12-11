@@ -76,6 +76,9 @@ type (
 		Pack             *MinecraftPack `json:"pack,omitempty" doc:"The pack Nestor keeps for this server, if it offers that one"`
 		URL              string         `json:"url,omitempty" doc:"Address of the pack the server offers, whoever set it"`
 		Address          string         `json:"address" doc:"Address of Nestor the players' game downloads packs from"`
+		Project          string         `json:"project,omitempty" doc:"Compose project the server comes from, when the pack is set in its configuration"`
+		Manager          string         `json:"manager,omitempty" enum:",portainer" doc:"Tool that keeps that configuration, when Nestor recognises it"`
+		Variables        []string       `json:"variables,omitempty" doc:"Lines of the configuration that set the pack"`
 		Required         bool           `json:"required" doc:"Whether players must accept the pack to join"`
 		ManagedElsewhere bool           `json:"managedElsewhere" doc:"Whether the pack is set in the container's configuration, so Nestor leaves it"`
 		FromInternet     bool           `json:"fromInternet" doc:"Whether that address can be reached from the Internet"`

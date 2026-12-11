@@ -50,4 +50,8 @@ export interface MinecraftPackState {
 	required: boolean;
 	managedElsewhere: boolean;
 	fromInternet: boolean;
+	/** Where the pack is set, when it is set in the server's configuration. */
+	project?: string;
+	manager?: 'portainer';
+	variables?: string[];
 }
