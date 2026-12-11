@@ -69,4 +69,94 @@ func RegisterMinecraft(api huma.API, service *MinecraftService) {
 		Tags:        []string{"Minecraft"},
 		Security:    handlerutil.DefaultOperationSecurity(),
 	}, authz.PermContainersExec, h.RemoveOperator)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "get-minecraft-server",
+		Method:      http.MethodGet,
+		Path:        "/minecraft/servers/{id}",
+		Summary:     "Get a Minecraft server",
+		Tags:        []string{"Minecraft"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermContainersRead, h.GetServer)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "start-minecraft-server",
+		Method:      http.MethodPost,
+		Path:        "/minecraft/servers/{id}/start",
+		Summary:     "Start a Minecraft server",
+		Tags:        []string{"Minecraft"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermContainersStart, h.Start)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "stop-minecraft-server",
+		Method:      http.MethodPost,
+		Path:        "/minecraft/servers/{id}/stop",
+		Summary:     "Stop a Minecraft server; with players online, only once confirmed",
+		Tags:        []string{"Minecraft"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermContainersStop, h.Stop)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "restart-minecraft-server",
+		Method:      http.MethodPost,
+		Path:        "/minecraft/servers/{id}/restart",
+		Summary:     "Restart a Minecraft server; with players online, only once confirmed",
+		Tags:        []string{"Minecraft"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermContainersRestart, h.Restart)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "resume-minecraft-server",
+		Method:      http.MethodPost,
+		Path:        "/minecraft/servers/{id}/resume",
+		Summary:     "Resume a paused Minecraft server",
+		Tags:        []string{"Minecraft"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermContainersPause, h.Resume)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "get-minecraft-logs",
+		Method:      http.MethodGet,
+		Path:        "/minecraft/servers/{id}/logs",
+		Summary:     "Last lines of a Minecraft server log",
+		Tags:        []string{"Minecraft"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermContainersLogs, h.GetLogs)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "run-minecraft-command",
+		Method:      http.MethodPost,
+		Path:        "/minecraft/servers/{id}/command",
+		Summary:     "Run a command in a Minecraft server console",
+		Tags:        []string{"Minecraft"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermContainersExec, h.RunCommand)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "get-minecraft-settings",
+		Method:      http.MethodGet,
+		Path:        "/minecraft/servers/{id}/settings",
+		Summary:     "Settings of a Minecraft server",
+		Tags:        []string{"Minecraft"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermContainersRead, h.GetSettings)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "save-minecraft-settings",
+		Method:      http.MethodPut,
+		Path:        "/minecraft/servers/{id}/settings",
+		Summary:     "Change settings of a Minecraft server, applied at its next start",
+		Tags:        []string{"Minecraft"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermContainersUpdate, h.SaveSettings)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "download-minecraft-backup",
+		Method:      http.MethodGet,
+		Path:        "/minecraft/servers/{id}/backup",
+		Summary:     "Download a copy of a Minecraft server's world",
+		Tags:        []string{"Minecraft"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermContainersExec, h.DownloadBackup)
 }

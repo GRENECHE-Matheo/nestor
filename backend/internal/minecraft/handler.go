@@ -3,6 +3,8 @@ package minecraft
 import (
 	"context"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"getarcane.dev/arcane/v3/pkg/handlerutil"
 	"getarcane.dev/types/v3"
 )
@@ -19,6 +21,26 @@ type (
 	PlayerInput struct {
 		ID   string `path:"id" doc:"Container identifier of the server"`
 		Body types.MinecraftPlayerInput
+	}
+
+	PowerInput struct {
+		ID   string `path:"id" doc:"Container identifier of the server"`
+		Body types.MinecraftPowerInput
+	}
+
+	LogsInput struct {
+		ID    string `path:"id" doc:"Container identifier of the server"`
+		Lines int    `query:"lines" default:"200" minimum:"1" maximum:"500" doc:"How many of the last lines"`
+	}
+
+	CommandInput struct {
+		ID   string `path:"id" doc:"Container identifier of the server"`
+		Body types.MinecraftCommandInput
+	}
+
+	SettingsInput struct {
+		Body types.MinecraftSettingsInput
+		ID   string `path:"id" doc:"Container identifier of the server"`
 	}
 
 	PlayerPathInput struct {
@@ -68,4 +90,74 @@ func done(err error, message string) (*handlerutil.Out[types.MessageResponse], e
 	return &handlerutil.Out[types.MessageResponse]{
 		Body: types.ApiResponse[types.MessageResponse]{Success: true, Data: types.MessageResponse{Message: message}},
 	}, nil
+}
+
+func (h *MinecraftHandler) GetServer(ctx context.Context, input *ServerIDInput) (*handlerutil.Out[types.MinecraftServer], error) {
+	server, err := h.service.Get(ctx, input.ID)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.MinecraftServer]{Body: types.ApiResponse[types.MinecraftServer]{Success: true, Data: server}}, nil
+}
+
+func (h *MinecraftHandler) power(ctx context.Context, id, action string, confirm bool, message string) (*handlerutil.Out[types.MessageResponse], error) {
+	return done(h.service.Power(ctx, handlerutil.CurrentActor(ctx), id, action, confirm), message)
+}
+
+func (h *MinecraftHandler) Start(ctx context.Context, input *ServerIDInput) (*handlerutil.Out[types.MessageResponse], error) {
+	return h.power(ctx, input.ID, "start", false, "Server starting")
+}
+
+func (h *MinecraftHandler) Stop(ctx context.Context, input *PowerInput) (*handlerutil.Out[types.MessageResponse], error) {
+	return h.power(ctx, input.ID, "stop", input.Body.Confirm, "Server stopped")
+}
+
+func (h *MinecraftHandler) Restart(ctx context.Context, input *PowerInput) (*handlerutil.Out[types.MessageResponse], error) {
+	return h.power(ctx, input.ID, "restart", input.Body.Confirm, "Server restarting")
+}
+
+func (h *MinecraftHandler) Resume(ctx context.Context, input *ServerIDInput) (*handlerutil.Out[types.MessageResponse], error) {
+	return h.power(ctx, input.ID, "resume", false, "Server resumed")
+}
+
+func (h *MinecraftHandler) GetLogs(ctx context.Context, input *LogsInput) (*handlerutil.Out[types.MinecraftLogs], error) {
+	lines, err := h.service.Logs(ctx, input.ID, input.Lines)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.MinecraftLogs]{Body: types.ApiResponse[types.MinecraftLogs]{Success: true, Data: types.MinecraftLogs{Lines: lines}}}, nil
+}
+
+func (h *MinecraftHandler) RunCommand(ctx context.Context, input *CommandInput) (*handlerutil.Out[types.MinecraftCommandOutput], error) {
+	output, err := h.service.Command(ctx, input.ID, input.Body.Command)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.MinecraftCommandOutput]{
+		Body: types.ApiResponse[types.MinecraftCommandOutput]{Success: true, Data: types.MinecraftCommandOutput{Output: output}},
+	}, nil
+}
+
+func (h *MinecraftHandler) GetSettings(ctx context.Context, input *ServerIDInput) (*handlerutil.Out[types.MinecraftSettings], error) {
+	settings, err := h.service.Settings(ctx, input.ID)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.MinecraftSettings]{Body: types.ApiResponse[types.MinecraftSettings]{Success: true, Data: settings}}, nil
+}
+
+func (h *MinecraftHandler) SaveSettings(ctx context.Context, input *SettingsInput) (*handlerutil.Out[types.MinecraftSettings], error) {
+	settings, err := h.service.SaveSettings(ctx, input.ID, input.Body.Values)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.MinecraftSettings]{Body: types.ApiResponse[types.MinecraftSettings]{Success: true, Data: settings}}, nil
+}
+
+func (h *MinecraftHandler) DownloadBackup(ctx context.Context, input *ServerIDInput) (*huma.StreamResponse, error) {
+	reader, filename, err := h.service.Backup(ctx, input.ID)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return handlerutil.DownloadResponse(reader, -1, filename), nil
 }
