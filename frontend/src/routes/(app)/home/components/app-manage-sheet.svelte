@@ -14,17 +14,21 @@
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import type { HomeTile } from '#lib/utils/home-board.svelte.js';
+	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 
 	import AppIcon from './app-icon.svelte';
+	import type { TileStatus } from './app-tile.svelte';
 
 	let {
 		open = $bindable(false),
 		tile,
+		status,
 		environmentId,
 		onEditTile
 	}: {
 		open?: boolean;
 		tile: HomeTile | null;
+		status?: { status: TileStatus; label?: string };
 		environmentId: string;
 		onEditTile: () => void;
 	} = $props();
@@ -32,12 +36,20 @@
 	const container = $derived(tile?.detected?.container);
 	const running = $derived(container?.state === 'running');
 
+	const simple = $derived(interfaceMode.simple);
+	const minecraft = $derived(/minecraft/i.test(container?.image ?? ''));
+	const canTune = $derived(hasPermission('containers:update', environmentId));
+	const statusColor = $derived.by(() => {
+		if (!running) return 'bg-destructive';
+		if (status?.status === 'warn') return 'bg-warning';
+		return 'bg-success';
+	});
 	const queryClient = useQueryClient();
 	// The full details carry the environment variables (Minecraft's memory, for instance).
 	const detailsQuery = createQuery(() => ({
 		queryKey: queryKeys.containers.detail(environmentId, container?.id ?? ''),
 		queryFn: () => containerService.getContainerForEnvironment(environmentId, container!.id),
-		enabled: open && !!container
+		enabled: open && !!container && minecraft && canTune
 	}));
 
 	type Action = 'start' | 'stop' | 'restart';
@@ -48,7 +60,7 @@
 			if (action === 'stop') return containerService.stopContainer(id, environmentId);
 			return containerService.restartContainer(id, environmentId);
 		},
-		onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.containers.all }),
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.containers.listPrefix(environmentId) }),
 		onError: (error) => toast.error(m.manage_action_failed(), { description: extractApiErrorMessage(error) })
 	}));
 
@@ -63,13 +75,15 @@
 					<AppIcon name={tile.name} icon={tile.icon} class="size-11 shrink-0 text-xl" />
 					<div class="min-w-0">
 						<Sheet.Title><span class="block truncate">{tile.name}</span></Sheet.Title>
-						<Sheet.Description><span class="block truncate font-mono text-xs">{container.image}</span></Sheet.Description>
+						<Sheet.Description
+							><span class="block truncate text-xs">{simple ? m.manage_short_help() : container.image}</span></Sheet.Description
+						>
 					</div>
 				</div>
 			</Sheet.Header>
 
 			<div class="flex flex-col gap-6 px-4 pb-6">
-				{#if tile.url}
+				{#if tile.url && (running || !simple)}
 					<a class={buttonVariants({ size: 'lg' })} href={tile.url} target="_blank" rel="noopener noreferrer">
 						<ExternalLinkIcon class="size-4" />{m.home_open_app({ name: tile.name })}
 					</a>
@@ -77,8 +91,8 @@
 
 				<div class="flex flex-wrap items-center gap-2">
 					<span class="mr-auto flex items-center gap-2 text-sm">
-						<span class="size-2.5 rounded-full {running ? 'bg-success' : 'bg-destructive'}"></span>
-						{running ? m.home_status_running() : m.home_status_stopped()}
+						<span class="size-2.5 rounded-full {statusColor}"></span>
+						{status?.label}
 					</span>
 					{#if running}
 						{#if can('containers:restart')}
@@ -123,15 +137,27 @@
 					</section>
 				{/if}
 
-				{#if can('containers:update')}
+				{#if canTune && open}
 					<section class="flex flex-col gap-3">
 						<h3 class="text-sm font-semibold">{m.resources_title()}</h3>
-						<ContainerResources
-							{environmentId}
-							containerId={container.id}
-							image={container.image}
-							environment={detailsQuery.data?.config.env ?? []}
-						/>
+						{#if minecraft && detailsQuery.isError}
+							<p role="alert" class="text-sm text-destructive">{extractApiErrorMessage(detailsQuery.error)}</p>
+							<Button variant="outline" onclick={() => void detailsQuery.refetch()}>{m.common_retry()}</Button>
+						{:else if minecraft && !detailsQuery.data}
+							<p role="status">{m.common_loading()}</p>
+						{:else}
+							{#key container.id}
+								<ContainerResources
+									guided
+									{simple}
+									running={running && status?.status === 'up' && !actionMutation.isPending}
+									{environmentId}
+									containerId={container.id}
+									image={container.image}
+									environment={detailsQuery.data?.config?.env ?? []}
+								/>
+							{/key}
+						{/if}
 					</section>
 				{/if}
 
