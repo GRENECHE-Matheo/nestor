@@ -2,6 +2,7 @@ package minecraft
 
 import (
 	"context"
+	"mime/multipart"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -41,6 +42,15 @@ type (
 	SettingsInput struct {
 		Body types.MinecraftSettingsInput
 		ID   string `path:"id" doc:"Container identifier of the server"`
+	}
+
+	UploadPackInput struct {
+		RawBody multipart.Form `contentType:"multipart/form-data"`
+		ID      string         `path:"id" doc:"Container identifier of the server"`
+	}
+
+	PackFileInput struct {
+		File string `path:"file" doc:"Pack file name"`
 	}
 
 	PlayerPathInput struct {
@@ -160,4 +170,41 @@ func (h *MinecraftHandler) DownloadBackup(ctx context.Context, input *ServerIDIn
 		return nil, handlerutil.APIError(err)
 	}
 	return handlerutil.DownloadResponse(reader, -1, filename), nil
+}
+
+func (h *MinecraftHandler) GetPack(ctx context.Context, input *ServerIDInput) (*handlerutil.Out[types.MinecraftPackState], error) {
+	return packOut(h.service.Pack(ctx, input.ID))
+}
+
+func (h *MinecraftHandler) UploadPack(ctx context.Context, input *UploadPackInput) (*handlerutil.Out[types.MinecraftPackState], error) {
+	files := input.RawBody.File["file"]
+	if len(files) == 0 {
+		return nil, huma.Error400BadRequest("no file uploaded; include a 'file' field in the multipart form")
+	}
+	file, err := files[0].Open()
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to read the uploaded file")
+	}
+	defer func() { _ = file.Close() }()
+	return packOut(h.service.UploadPack(ctx, input.ID, files[0].Filename, file))
+}
+
+func (h *MinecraftHandler) RemovePack(ctx context.Context, input *ServerIDInput) (*handlerutil.Out[types.MinecraftPackState], error) {
+	return packOut(h.service.RemovePack(ctx, input.ID))
+}
+
+// DownloadPack gives a pack to the players' game: no account, and nothing but the packs Nestor keeps.
+func (h *MinecraftHandler) DownloadPack(_ context.Context, input *PackFileInput) (*huma.StreamResponse, error) {
+	file, size, err := OpenPack(input.File)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return handlerutil.DownloadResponse(file, size, input.File), nil
+}
+
+func packOut(state types.MinecraftPackState, err error) (*handlerutil.Out[types.MinecraftPackState], error) {
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.MinecraftPackState]{Body: types.ApiResponse[types.MinecraftPackState]{Success: true, Data: state}}, nil
 }

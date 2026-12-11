@@ -1,4 +1,10 @@
-import type { MinecraftAccess, MinecraftList, MinecraftServer, MinecraftSettings } from '#lib/types/minecraft.js';
+import type {
+	MinecraftAccess,
+	MinecraftList,
+	MinecraftPackState,
+	MinecraftServer,
+	MinecraftSettings
+} from '#lib/types/minecraft.js';
 
 import BaseAPIService from './api-service';
 
@@ -41,6 +47,21 @@ class MinecraftService extends BaseAPIService {
 
 	async saveSettings(id: string, values: Record<string, string>): Promise<MinecraftSettings> {
 		return this.handleResponse(this.api.put(`/minecraft/servers/${encodeURIComponent(id)}/settings`, { values }));
+	}
+
+	async pack(id: string): Promise<MinecraftPackState> {
+		return this.handleResponse(this.api.get(`/minecraft/servers/${encodeURIComponent(id)}/pack`));
+	}
+
+	/** Gives the server a resource pack: Nestor keeps the .zip and offers it to the players. */
+	async uploadPack(id: string, file: File): Promise<MinecraftPackState> {
+		const formData = new FormData();
+		formData.append('file', file);
+		return this.handleResponse(this.api.post(`/minecraft/servers/${encodeURIComponent(id)}/pack`, formData));
+	}
+
+	async removePack(id: string): Promise<MinecraftPackState> {
+		return this.handleResponse(this.api.delete(`/minecraft/servers/${encodeURIComponent(id)}/pack`));
 	}
 
 	/** Address that downloads a copy of the server's world. */

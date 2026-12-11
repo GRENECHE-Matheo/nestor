@@ -159,4 +159,43 @@ func RegisterMinecraft(api huma.API, service *MinecraftService) {
 		Tags:        []string{"Minecraft"},
 		Security:    handlerutil.DefaultOperationSecurity(),
 	}, authz.PermContainersExec, h.DownloadBackup)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "get-minecraft-pack",
+		Method:      http.MethodGet,
+		Path:        "/minecraft/servers/{id}/pack",
+		Summary:     "Resource pack of a Minecraft server",
+		Tags:        []string{"Minecraft"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermContainersRead, h.GetPack)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID:  "upload-minecraft-pack",
+		Method:       http.MethodPost,
+		Path:         "/minecraft/servers/{id}/pack",
+		Summary:      "Give a Minecraft server a resource pack",
+		Description:  "Nestor keeps the .zip, offers it to the players and sets the server; it applies at the next start",
+		Tags:         []string{"Minecraft"},
+		Security:     handlerutil.DefaultOperationSecurity(),
+		MaxBodyBytes: maxPackBytes + 1<<20,
+	}, authz.PermContainersUpdate, h.UploadPack)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "remove-minecraft-pack",
+		Method:      http.MethodDelete,
+		Path:        "/minecraft/servers/{id}/pack",
+		Summary:     "Remove the resource pack Nestor keeps for a Minecraft server",
+		Tags:        []string{"Minecraft"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermContainersUpdate, h.RemovePack)
+
+	// The players' game downloads the pack without an account: only the packs Nestor keeps, by exact file name.
+	huma.Register(api, huma.Operation{
+		OperationID: "download-minecraft-pack",
+		Method:      http.MethodGet,
+		Path:        "/minecraft/packs/{file}",
+		Summary:     "Download a resource pack (for the players' game)",
+		Tags:        []string{"Minecraft"},
+		Security:    []map[string][]string{},
+	}, h.DownloadPack)
 }
