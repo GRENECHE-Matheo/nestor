@@ -155,3 +155,4 @@ export { default as HistoryIcon } from 'virtual:icons/solar/history-bold';
 export { default as GamepadIcon } from 'virtual:icons/solar/gamepad-bold';
 export { default as CrownIcon } from 'virtual:icons/solar/crown-minimalistic-bold';
 export { default as ShieldUserIcon } from 'virtual:icons/solar/shield-user-bold';
+export { default as GripIcon } from 'virtual:icons/fluent/re-order-dots-vertical-20-filled';
