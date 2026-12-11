@@ -1,10 +1,13 @@
 <script lang="ts">
+	import { flip } from 'svelte/animate';
+
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as ResponsiveDialog from '#lib/components/ui/responsive-dialog/index.js';
 	import { arrangeMainItems, filterByModules, flattenItems, type NavigationItem } from '#lib/config/navigation-config.js';
-	import { AddIcon, ArrowDownIcon, ArrowUpIcon, CloseIcon, ResetIcon } from '#lib/icons/index.js';
+	import { AddIcon, CloseIcon, GripIcon, ResetIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
+	import { SortableList } from '#lib/utils/sortable.svelte.js';
 	import { saveUserPreferences } from '#lib/utils/user-preferences.js';
 
 	// Arranges « Mon serveur »: its pages, their order, and pages of the other sections pinned there. Each change is saved
@@ -38,13 +41,11 @@
 		void saveUserPreferences({ menuLayout: { order, hidden } });
 	}
 
-	function move(index: number, by: number) {
-		const order: string[] = shown.map((item) => item.url);
-		const [url] = order.splice(index, 1);
-		if (url === undefined) return;
-		order.splice(index + by, 0, url);
-		save(order);
-	}
+	// Pages are moved by dragging their handle; the order is saved when the page is dropped.
+	const sortable = new SortableList(() => shown.map((item) => item.url), save);
+	const byUrl = $derived(new Map(shown.map((item) => [item.url as string, item])));
+	const ordered = $derived(sortable.order.flatMap((url) => byUrl.get(url) ?? []));
+	let list = $state<HTMLUListElement | null>(null);
 
 	const remove = (url: string) => save(shown.map((item) => item.url).filter((entry) => entry !== url));
 	const add = (url: string) => save([...shown.map((item) => item.url), url]);
@@ -67,33 +68,27 @@
 	<div class="flex flex-col gap-6 py-4">
 		<section class="flex flex-col gap-2">
 			<h3 class="text-xs font-semibold tracking-widest text-muted-foreground uppercase">{m.sidebar_main()}</h3>
-			<ul class="flex flex-col gap-1">
-				{#each shown as item, index (item.url)}
-					<li class="flex items-center gap-3 rounded-xl border px-2 py-1.5">
+			<ul class="flex flex-col gap-1" bind:this={list}>
+				{#each ordered as item (item.url)}
+					<li
+						data-sort-id={item.url}
+						animate:flip={{ duration: 150 }}
+						class="flex items-center gap-3 rounded-xl border bg-background px-2 py-1.5 {sortable.dragging === item.url
+							? 'border-primary shadow-lg'
+							: ''}"
+					>
+						<button
+							type="button"
+							class="flex size-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing"
+							title={m.menu_drag()}
+							aria-label={m.menu_drag_label({ page: item.title })}
+							onpointerdown={(event) => sortable.start(event, item.url, list)}
+							onkeydown={(event) => sortable.key(event, item.url)}
+						>
+							<GripIcon class="size-4" />
+						</button>
 						{@render icon(item)}
-						<span class="min-w-0 flex-1 truncate text-sm font-medium">{item.title}</span>
-						<Button
-							variant="ghost"
-							size="icon"
-							class="size-8"
-							title={m.menu_move_up()}
-							aria-label={m.menu_move_up()}
-							disabled={index === 0}
-							onclick={() => move(index, -1)}
-						>
-							<ArrowUpIcon class="size-4" />
-						</Button>
-						<Button
-							variant="ghost"
-							size="icon"
-							class="size-8"
-							title={m.menu_move_down()}
-							aria-label={m.menu_move_down()}
-							disabled={index === shown.length - 1}
-							onclick={() => move(index, 1)}
-						>
-							<ArrowDownIcon class="size-4" />
-						</Button>
+						<span class="min-w-0 flex-1 truncate text-sm font-medium select-none">{item.title}</span>
 						<Button
 							variant="ghost"
 							size="icon"
