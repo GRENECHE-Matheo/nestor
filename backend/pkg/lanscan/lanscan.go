@@ -3,8 +3,11 @@
 //
 // It asks every address of the host's home networks for its NetBIOS name (one UDP packet to port 137, answered by
 // Windows PCs). Sending it makes the host learn each device's MAC address, read next from the host's neighbour table.
-// Devices without a NetBIOS name keep the name the home router gives them, if any. Nothing else is sent, and no
-// privilege is needed.
+// Devices without a NetBIOS name keep the name the home router gives them, if any.
+//
+// Each device is then described: the maker of its network card, from the public IEEE registry, and its kind (PC,
+// phone, console, TV…), guessed from its name and maker. A device they say nothing of is asked a few well-known
+// services, by opening and closing a connection (see portRules). No privilege is needed.
 package lanscan
 
 import (
@@ -25,10 +28,15 @@ import (
 
 // Device is a device that answered on the home network.
 type Device struct {
-	IP     string `json:"ip"`
-	MAC    string `json:"mac"`
-	Name   string `json:"name,omitempty"`
+	IP   string `json:"ip"`
+	MAC  string `json:"mac"`
+	Name string `json:"name,omitempty"`
+	// Vendor is the maker of its network card, such as "MSI".
+	Vendor string `json:"vendor,omitempty"`
+	Kind   Kind   `json:"kind,omitempty"`
 	Router bool   `json:"router,omitempty"`
+	// Self is the host the scan runs on.
+	Self bool `json:"self,omitempty"`
 }
 
 const (
@@ -54,7 +62,7 @@ var (
 
 // Scan finds the devices of the host's home networks.
 func Scan(ctx context.Context) ([]Device, error) {
-	hosts := localHosts()
+	hosts, selves := localHosts()
 	if len(hosts) == 0 {
 		return nil, errNoNetwork
 	}
@@ -79,6 +87,8 @@ func Scan(ctx context.Context) ([]Device, error) {
 		}
 	}
 	nameFromRouter(ctx, devices)
+	devices = append(devices, selves...)
+	describe(ctx, devices, names)
 	slices.SortFunc(devices, func(a, b Device) int {
 		if (a.Name == "") != (b.Name == "") {
 			return map[bool]int{true: 1, false: -1}[a.Name == ""]
@@ -88,13 +98,15 @@ func Scan(ctx context.Context) ([]Device, error) {
 	return devices, nil
 }
 
-// localHosts lists the addresses of the host's private IPv4 networks, a /24 at most per network, without the host.
-func localHosts() []net.IP {
+// localHosts lists the addresses of the host's private IPv4 networks, a /24 at most per network, without the host,
+// and the host itself on these networks.
+func localHosts() ([]net.IP, []Device) {
 	interfaces, err := net.Interfaces()
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	var hosts []net.IP
+	var selves []Device
 	seen := map[string]bool{}
 	for _, iface := range interfaces {
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 || isVirtual(iface.Name) {
@@ -109,6 +121,7 @@ func localHosts() []net.IP {
 			if !ok || ipNet.IP.To4() == nil || !ipNet.IP.IsPrivate() {
 				continue
 			}
+			selves = append(selves, Device{IP: ipNet.IP.String(), MAC: strings.ToUpper(iface.HardwareAddr.String()), Self: true})
 			for _, host := range hostsOf(ipNet) {
 				if key := host.String(); !seen[key] && len(hosts) < maxHosts {
 					seen[key] = true
@@ -117,7 +130,7 @@ func localHosts() []net.IP {
 			}
 		}
 	}
-	return hosts
+	return hosts, selves
 }
 
 func isVirtual(name string) bool {
@@ -315,4 +328,26 @@ func compareIP(a, b string) int {
 		return strings.Compare(a, b)
 	}
 	return cmp.Compare(binary.BigEndian.Uint32(ipA), binary.BigEndian.Uint32(ipB))
+}
+
+// describe tells each device's maker and kind. The devices their name, maker or Windows name say nothing of are
+// asked which well-known services they answer on.
+func describe(ctx context.Context, devices []Device, netbiosNames map[string]string) {
+	var undecided []string
+	for i := range devices {
+		devices[i].Vendor = vendorOf(devices[i].MAC)
+		_, answered := netbiosNames[devices[i].IP]
+		if devices[i].Kind = surestKind(devices[i], answered); devices[i].Kind == "" {
+			undecided = append(undecided, devices[i].IP)
+		}
+	}
+	if len(undecided) == 0 {
+		return
+	}
+	open := probe(ctx, undecided)
+	for i := range devices {
+		if devices[i].Kind == "" {
+			devices[i].Kind = lastKind(devices[i], open[devices[i].IP])
+		}
+	}
 }

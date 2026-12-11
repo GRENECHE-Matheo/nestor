@@ -237,8 +237,11 @@ func (s *ComputerService) Scan(ctx context.Context) ([]types.NetworkDevice, erro
 			IP:     device.IP,
 			MAC:    device.MAC,
 			Name:   device.Name,
+			Vendor: device.Vendor,
+			Kind:   string(device.Kind),
 			Router: device.Router,
-			Known:  sameMAC(computers, device.MAC, ""),
+			Self:   device.Self,
+			Known:  !device.Self && sameMAC(computers, device.MAC, ""),
 		})
 	}
 	return devices, nil
