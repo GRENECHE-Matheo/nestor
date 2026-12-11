@@ -4,6 +4,8 @@
 	import { toast } from 'svelte-sonner';
 	import { SvelteMap } from 'svelte/reactivity';
 
+	import { deviceDetail, deviceLabel, kindInfo, macKey } from '#lib/components/computers/device-kinds.js';
+	import NetworkMap, { type MapNode } from '#lib/components/computers/network-map.svelte';
 	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -13,7 +15,7 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
-	import { AddIcon, ComputerIcon, EditIcon, InfoIcon, MoonIcon, PowerIcon, SearchIcon, TrashIcon } from '#lib/icons/index.js';
+	import { AddIcon, ComputerIcon, EditIcon, InfoIcon, MoonIcon, PowerIcon, TrashIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { computerService } from '#lib/services/computer-service.js';
@@ -73,27 +75,104 @@
 	let editing = $state<ComputerState | null>(null);
 	let form = $state<ComputerInput>({ name: '', mac: '', address: '' });
 
+	// Typing the addresses is for a PC the map does not show: it is off, or asleep.
+	let manual = $state(false);
+
 	function openEditor(computer: ComputerState | null) {
 		editing = computer;
 		form = { name: computer?.name ?? '', mac: computer?.mac ?? '', address: computer?.address ?? '' };
-		devices = null;
+		manual = false;
+		dialogPick = null;
 		editorOpen = true;
 	}
 
-	// Network search: the devices of the home network, to fill the form with one click.
-	let devices = $state<NetworkDevice[] | null>(null);
-	const scanMutation = createMutation(() => ({
-		mutationFn: () => computerService.scan(),
-		onSuccess: (found) => (devices = found),
-		onError: (error) => toast.error(m.computers_scan_failed(), { description: extractApiErrorMessage(error) })
+	// The map of the home network: the devices found, and the PCs of « Mes PC », found or not. The search runs when
+	// the page opens and is kept five minutes; the button of the map runs it again.
+	const scanQuery = createQuery(() => ({
+		queryKey: queryKeys.networkScan,
+		queryFn: () => computerService.scan(),
+		staleTime: 5 * 60_000,
+		retry: false,
+		refetchOnWindowFocus: false
 	}));
+	const devices = $derived(scanQuery.data ?? []);
 
-	// A MAC address with the "locally administered" bit is a private address, which phones and tablets use.
-	const privateMAC = (mac: string) => /^.[26AE]/i.test(mac);
+	interface MapEntry {
+		node: MapNode;
+		device?: NetworkDevice;
+		computer?: ComputerState;
+	}
 
-	function pick(device: NetworkDevice) {
-		form = { name: device.name ?? form.name, mac: device.mac, address: device.ip };
-		devices = null;
+	const MAP_STATUS = { online: 'online', waking: 'waking', offline: 'offline', unknown: undefined } as const;
+
+	function computerNode(computer: ComputerState, device?: NetworkDevice): MapNode {
+		return {
+			id: `pc-${computer.id}`,
+			label: computer.name,
+			detail: STATUS[status(computer)].label(),
+			kind: device?.kind && kindInfo(device.kind).pc ? device.kind : 'computer',
+			saved: true,
+			status: MAP_STATUS[status(computer)]
+		};
+	}
+
+	const mapEntries = $derived.by((): MapEntry[] => {
+		const saved = new Map(computers.map((computer) => [macKey(computer.mac), computer]));
+		const shown = new Set<string>();
+		const entries: MapEntry[] = devices.map((device) => {
+			const computer = device.router || device.self ? undefined : saved.get(macKey(device.mac));
+			if (computer) {
+				shown.add(computer.id);
+				return { device, computer, node: computerNode(computer, device) };
+			}
+			return {
+				device,
+				node: {
+					id: `device-${macKey(device.mac) || device.ip}`,
+					label: deviceLabel(device),
+					detail: deviceDetail(device),
+					kind: device.kind,
+					router: device.router,
+					self: device.self
+				}
+			};
+		});
+		for (const computer of computers) {
+			if (!shown.has(computer.id)) entries.push({ computer, node: computerNode(computer) });
+		}
+		return entries;
+	});
+	const entryOf = (id: string) => mapEntries.find((entry) => entry.node.id === id);
+
+	// On the page, everything is on the map; to add a PC, only the devices found, the PCs already added greyed.
+	const pageNodes = $derived(mapEntries.map((entry) => entry.node));
+	const pickNodes = $derived(
+		mapEntries
+			.filter((entry) => entry.device)
+			.map((entry) =>
+				entry.computer
+					? { ...entry.node, detail: m.computers_scan_known(), status: undefined, disabled: true }
+					: { ...entry.node, disabled: entry.node.self }
+			)
+	);
+	let pageSelected = $state<string | null>(null);
+	let dialogPick = $state<string | null>(null);
+
+	// The name of the device picked, ready to change before adding it.
+	let pickName = $state('');
+	let namedFor = '';
+	$effect(() => {
+		const id = editorOpen ? dialogPick : pageSelected;
+		const device = id ? entryOf(id)?.device : undefined;
+		if (device && id !== namedFor) {
+			namedFor = id ?? '';
+			pickName = device.name || deviceLabel(device);
+		}
+	});
+
+	function addDevice(device: NetworkDevice) {
+		editing = null;
+		saveMutation.mutate({ name: pickName.trim(), mac: device.mac, address: device.ip });
 	}
 
 	async function refresh() {
@@ -105,6 +184,7 @@
 		onSuccess: async () => {
 			toast.success(m.computers_saved());
 			editorOpen = false;
+			pageSelected = null;
 			await refresh();
 		},
 		onError: (error) => toast.error(m.computers_save_failed(), { description: extractApiErrorMessage(error) })
@@ -218,6 +298,107 @@
 	}
 </script>
 
+{#snippet power(computer: ComputerState)}
+	{@const busy = wakeMutation.isPending && wakeMutation.variables?.id === computer.id}
+	{#if status(computer) === 'online' && canOrder(computer)}
+		{@const ordering = orderMutation.isPending && orderMutation.variables?.computer.id === computer.id}
+		<Button class="flex-1" variant="outline" disabled={ordering} onclick={() => confirmOrder(computer, 'shutdown')}>
+			{#if ordering}<Spinner />{:else}<PowerIcon class="size-4" />{/if}
+			{m.computers_shutdown()}
+		</Button>
+		<Button
+			variant="outline"
+			size="icon"
+			title={m.computers_sleep()}
+			aria-label={m.computers_sleep()}
+			disabled={ordering}
+			onclick={() => confirmOrder(computer, 'sleep')}
+		>
+			<MoonIcon class="size-4" />
+		</Button>
+	{:else}
+		<Button
+			class="flex-1"
+			disabled={busy || status(computer) === 'online' || status(computer) === 'waking'}
+			title={status(computer) === 'online' && !computer.agent ? m.computers_shutdown_needs_app() : undefined}
+			onclick={() => wakeMutation.mutate(computer)}
+		>
+			{#if busy}<Spinner />{:else}<PowerIcon class="size-4" />{/if}
+			{m.computers_wake()}
+		</Button>
+	{/if}
+{/snippet}
+
+{#snippet addPanel(device: NetworkDevice)}
+	{@const info = kindInfo(device.kind)}
+	{@const Icon = info.icon}
+	<form
+		class="flex flex-col gap-2"
+		onsubmit={(event) => {
+			event.preventDefault();
+			addDevice(device);
+		}}
+	>
+		<div class="flex items-center gap-3">
+			<span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+				<Icon class="size-6" />
+			</span>
+			<div class="flex min-w-0 flex-1 flex-col gap-1">
+				<Input bind:value={pickName} maxlength={60} aria-label={m.computers_name()} required />
+				<p class="truncate font-mono text-xs text-muted-foreground">{device.ip} · {device.mac}</p>
+			</div>
+			<Button type="submit" disabled={saveMutation.isPending || !pickName.trim()}>
+				{#if saveMutation.isPending}<Spinner />{:else}<AddIcon class="size-4" />{/if}
+				{m.network_add()}
+			</Button>
+		</div>
+		{#if !info.pc}
+			<p class="text-xs text-muted-foreground">{m.network_not_pc({ kind: info.label().toLowerCase() })}</p>
+		{/if}
+	</form>
+{/snippet}
+
+{#snippet mapPanel(node: MapNode)}
+	{@const entry = entryOf(node.id)}
+	{#if entry?.computer}
+		{@const computer = entry.computer}
+		{@const Icon = kindInfo(node.kind).icon}
+		<div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+			<div class="flex min-w-0 flex-1 items-center gap-3">
+				<span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+					<Icon class="size-6" />
+				</span>
+				<div class="min-w-0">
+					<p class="truncate font-medium">{computer.name}</p>
+					<p class="truncate text-xs {STATUS[status(computer)].text}">
+						{STATUS[status(computer)].label()}<span class="font-mono text-muted-foreground">
+							· {computer.address || computer.mac}</span
+						>
+					</p>
+				</div>
+			</div>
+			<div class="flex items-center gap-2">
+				{@render power(computer)}
+				<Button
+					variant="outline"
+					size="icon"
+					title={m.computers_edit()}
+					aria-label={m.computers_edit()}
+					onclick={() => openEditor(computer)}
+				>
+					<EditIcon class="size-4" />
+				</Button>
+			</div>
+		</div>
+	{:else if entry?.device?.self}
+		<p class="text-sm">
+			{m.network_self_text()}<span class="font-mono text-xs text-muted-foreground"> · {entry.device.ip}</span>
+		</p>
+	{:else if entry?.device}
+		{@render addPanel(entry.device)}
+	{/if}
+{/snippet}
+
 {#snippet tips()}
 	<div class="flex flex-col gap-2 rounded-2xl border border-border/60 p-4 text-sm">
 		<p class="font-medium">{m.computers_tips_title()}</p>
@@ -270,6 +451,17 @@
 		</Alert.Root>
 	{/if}
 
+	<NetworkMap
+		title={m.network_title()}
+		hint={m.network_hint()}
+		nodes={pageNodes}
+		scanning={scanQuery.isFetching}
+		error={scanQuery.isError ? m.computers_scan_failed() : undefined}
+		bind:selected={pageSelected}
+		onrescan={() => scanQuery.refetch()}
+		selection={mapPanel}
+	/>
+
 	{#if computersQuery.isPending}
 		<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
 			<Skeleton class="h-36" />
@@ -293,7 +485,6 @@
 		<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
 			{#each computers as computer (computer.id)}
 				{@const state = STATUS[status(computer)]}
-				{@const busy = wakeMutation.isPending && wakeMutation.variables?.id === computer.id}
 				<article class="flex flex-col gap-4 rounded-2xl border bg-card p-4">
 					<div class="flex items-start gap-3">
 						<span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -321,33 +512,7 @@
 						</span>
 					</div>
 					<div class="flex items-center gap-2">
-						{#if status(computer) === 'online' && canOrder(computer)}
-							{@const ordering = orderMutation.isPending && orderMutation.variables?.computer.id === computer.id}
-							<Button class="flex-1" variant="outline" disabled={ordering} onclick={() => confirmOrder(computer, 'shutdown')}>
-								{#if ordering}<Spinner />{:else}<PowerIcon class="size-4" />{/if}
-								{m.computers_shutdown()}
-							</Button>
-							<Button
-								variant="outline"
-								size="icon"
-								title={m.computers_sleep()}
-								aria-label={m.computers_sleep()}
-								disabled={ordering}
-								onclick={() => confirmOrder(computer, 'sleep')}
-							>
-								<MoonIcon class="size-4" />
-							</Button>
-						{:else}
-							<Button
-								class="flex-1"
-								disabled={busy || status(computer) === 'online' || status(computer) === 'waking'}
-								title={status(computer) === 'online' && !computer.agent ? m.computers_shutdown_needs_app() : undefined}
-								onclick={() => wakeMutation.mutate(computer)}
-							>
-								{#if busy}<Spinner />{:else}<PowerIcon class="size-4" />{/if}
-								{m.computers_wake()}
-							</Button>
-						{/if}
+						{@render power(computer)}
 						<Button
 							variant="outline"
 							size="icon"
@@ -377,89 +542,68 @@
 <ResponsiveDialog.Root
 	bind:open={editorOpen}
 	title={editing ? m.computers_edit_title({ name: editing.name }) : m.computers_add()}
-	contentClass="sm:max-w-120"
+	contentClass={editing ? 'sm:max-w-120' : 'sm:max-w-2xl'}
 >
-	<form id="computer-form" onsubmit={save} class="grid gap-4 py-4">
-		{#if !editing}
-			<div class="flex flex-col gap-2 rounded-2xl border border-primary/30 bg-primary/5 p-3">
-				<Button type="button" variant="outline" disabled={scanMutation.isPending} onclick={() => scanMutation.mutate()}>
-					{#if scanMutation.isPending}<Spinner />{:else}<SearchIcon class="size-4" />{/if}
-					{scanMutation.isPending ? m.computers_scanning() : m.computers_scan()}
-				</Button>
-				{#if devices !== null}
-					{#if devices.length === 0}
-						<p class="text-sm text-muted-foreground">{m.computers_scan_none()}</p>
-					{:else}
-						<p class="text-xs text-muted-foreground">{m.computers_scan_pick()}</p>
-						<ul class="flex max-h-64 flex-col gap-1 overflow-y-auto">
-							{#each devices as device (device.mac)}
-								<li>
-									<button
-										type="button"
-										class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-muted/60 disabled:opacity-50"
-										disabled={device.known}
-										onclick={() => pick(device)}
-									>
-										<span class="min-w-0 flex-1">
-											<span class="block truncate text-sm font-medium">{device.name || m.computers_scan_unnamed()}</span>
-											<span class="block truncate font-mono text-xs text-muted-foreground">{device.ip} · {device.mac}</span>
-										</span>
-										{#if device.known}
-											<span class="shrink-0 text-xs text-muted-foreground">{m.computers_scan_known()}</span>
-										{:else if device.router}
-											<span class="shrink-0 text-xs text-muted-foreground">{m.computers_scan_router()}</span>
-										{:else if privateMAC(device.mac)}
-											<span class="shrink-0 text-xs text-muted-foreground" title={m.computers_scan_phone_hint()}
-												>{m.computers_scan_phone()}</span
-											>
-										{/if}
-									</button>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-				{/if}
-			</div>
-		{/if}
-		<div class="grid gap-2">
-			<Label for="computer-name">{m.computers_name()}</Label>
-			<Input id="computer-name" bind:value={form.name} placeholder={m.computers_name_placeholder()} maxlength={60} required />
-		</div>
-		<div class="grid gap-2">
-			<Label for="computer-mac">{m.computers_mac()}</Label>
-			<Input
-				id="computer-mac"
-				bind:value={form.mac}
-				placeholder="AA:BB:CC:DD:EE:FF"
-				autocomplete="off"
-				spellcheck={false}
-				required
+	{#if !editing}
+		<div class="flex flex-col gap-3 pt-4">
+			<NetworkMap
+				hint={m.network_pick_hint()}
+				nodes={pickNodes}
+				scanning={scanQuery.isFetching}
+				error={scanQuery.isError ? m.computers_scan_failed() : undefined}
+				bind:selected={dialogPick}
+				onrescan={() => scanQuery.refetch()}
+				selection={mapPanel}
 			/>
-			<p class="text-xs text-muted-foreground">{m.computers_mac_hint()}</p>
+			{#if !manual}
+				<Button variant="link" onclick={() => (manual = true)}>{m.network_manual()}</Button>
+			{/if}
 		</div>
-		{#if editing?.agent}
-			{@const linked = editing}
-			<div class="flex items-center justify-between gap-3 rounded-2xl border p-3 text-sm">
-				<span class="text-muted-foreground">{m.computers_app_linked()}</span>
-				<Button type="button" variant="destructive" size="sm" onclick={() => confirmUnlink(linked)}>
-					{m.computers_unlink()}
-				</Button>
+	{/if}
+	{#if editing || manual}
+		<form id="computer-form" onsubmit={save} class="grid gap-4 py-4">
+			<div class="grid gap-2">
+				<Label for="computer-name">{m.computers_name()}</Label>
+				<Input id="computer-name" bind:value={form.name} placeholder={m.computers_name_placeholder()} maxlength={60} required />
 			</div>
-		{/if}
-		<div class="grid gap-2">
-			<Label for="computer-address">{m.computers_address()}</Label>
-			<Input id="computer-address" bind:value={form.address} placeholder="192.168.1.50" autocomplete="off" spellcheck={false} />
-			<p class="text-xs text-muted-foreground">{m.computers_address_hint()}</p>
-		</div>
-	</form>
+			<div class="grid gap-2">
+				<Label for="computer-mac">{m.computers_mac()}</Label>
+				<Input
+					id="computer-mac"
+					bind:value={form.mac}
+					placeholder="AA:BB:CC:DD:EE:FF"
+					autocomplete="off"
+					spellcheck={false}
+					required
+				/>
+				<p class="text-xs text-muted-foreground">{m.computers_mac_hint()}</p>
+			</div>
+			{#if editing?.agent}
+				{@const linked = editing}
+				<div class="flex items-center justify-between gap-3 rounded-2xl border p-3 text-sm">
+					<span class="text-muted-foreground">{m.computers_app_linked()}</span>
+					<Button type="button" variant="destructive" size="sm" onclick={() => confirmUnlink(linked)}>
+						{m.computers_unlink()}
+					</Button>
+				</div>
+			{/if}
+			<div class="grid gap-2">
+				<Label for="computer-address">{m.computers_address()}</Label>
+				<Input id="computer-address" bind:value={form.address} placeholder="192.168.1.50" autocomplete="off" spellcheck={false} />
+				<p class="text-xs text-muted-foreground">{m.computers_address_hint()}</p>
+			</div>
+		</form>
+	{/if}
 
 	{#snippet footer()}
 		<div class="flex justify-end gap-2">
 			<Button variant="ghost" onclick={() => (editorOpen = false)}>{m.common_cancel()}</Button>
-			<Button type="submit" form="computer-form" disabled={saveMutation.isPending}>
-				{#if saveMutation.isPending}<Spinner />{/if}
-				{m.computers_save()}
-			</Button>
+			{#if editing || manual}
+				<Button type="submit" form="computer-form" disabled={saveMutation.isPending}>
+					{#if saveMutation.isPending}<Spinner />{/if}
+					{m.computers_save()}
+				</Button>
+			{/if}
 		</div>
 	{/snippet}
 </ResponsiveDialog.Root>
