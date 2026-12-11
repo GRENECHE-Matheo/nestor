@@ -70,6 +70,7 @@ type (
 		Apps     []HomeApp     `json:"apps,omitempty" maxItems:"300" doc:"Apps added by hand, and changes to apps found in Docker"`
 		Sections []HomeSection `json:"sections,omitempty" maxItems:"30" doc:"App groups in display order"`
 		Widgets  []HomeWidget  `json:"widgets,omitempty" maxItems:"12" doc:"Widgets in display order"`
+		ShowAll  bool          `json:"showAll,omitempty" doc:"Show all detected apps, including future ones without a web or game port"`
 	}
 
 	HomeApp struct {

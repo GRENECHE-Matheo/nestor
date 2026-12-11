@@ -9,8 +9,10 @@
 	import { MODULES } from '#lib/config/modules.js';
 	import { HomeIcon, LayersIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import { releaseNotesView } from '#lib/stores/release-notes.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
+	import { hasPermission } from '#lib/utils/auth.js';
 	import { interfaceMode, moduleEnabled, NESTOR_MODULES, type NestorModule } from '#lib/utils/interface-mode.svelte.js';
 	import { saveUserPreferences } from '#lib/utils/user-preferences.js';
 
@@ -19,6 +21,8 @@
 	// Welcome assistant: how to use Nestor (simple or advanced), which modules to add, then where to start. It opens by
 	// itself on the first visit, and from the account menu later on.
 	let step = $state<'mode' | 'modules' | 'ready'>('mode');
+	let showAll = $state(false);
+	const canManage = $derived(hasPermission('containers:read', LOCAL_DOCKER_ENVIRONMENT_ID));
 	let simple = $state(true);
 	let chosen = $state<NestorModule[]>([]);
 
@@ -38,6 +42,7 @@
 		untrack(() => {
 			const returning = userStore.current?.preferences?.welcomeDone === true;
 			step = 'mode';
+			showAll = !!userStore.current?.preferences?.homeBoard?.showAll;
 			simple = returning ? interfaceMode.simple : true;
 			chosen = returning ? NESTOR_MODULES.filter((id) => moduleEnabled(interfaceMode.disabledModules, id)) : [];
 		});
@@ -49,7 +54,13 @@
 
 	function save() {
 		const disabledModules = NESTOR_MODULES.filter((id) => !chosen.includes(id));
-		void saveUserPreferences({ simpleMode: simple, disabledModules, welcomeDone: true });
+		const board = userStore.current?.preferences?.homeBoard;
+		void saveUserPreferences({
+			simpleMode: simple,
+			disabledModules,
+			welcomeDone: true,
+			...(canManage && !!board?.showAll !== showAll ? { homeBoard: { ...board, showAll } } : {})
+		});
 	}
 
 	// With modules added, a last step says where to start; without, the assistant is done.
@@ -115,6 +126,25 @@
 				{@render modeCard(true, HomeIcon, m.welcome_simple_title(), m.welcome_simple_text())}
 				{@render modeCard(false, LayersIcon, m.welcome_advanced_title(), m.welcome_advanced_text())}
 			</div>
+			{#if canManage}
+				<button
+					type="button"
+					class="flex items-center justify-between gap-3 rounded-xl border p-3 text-left hover:bg-muted/50"
+					class:border-primary={showAll}
+					aria-pressed={showAll}
+					onclick={() => (showAll = !showAll)}
+				>
+					<span class="grid gap-1">
+						<span class="font-medium">{m.apps_manage_all()}</span>
+						<span class="text-sm text-muted-foreground">{m.apps_auto_hint()}</span>
+					</span>
+					<span
+						class="shrink-0 rounded-full border px-3 py-1 text-sm"
+						class:bg-primary={showAll}
+						class:text-primary-foreground={showAll}>{showAll ? m.apps_auto_on() : m.apps_auto_off()}</span
+					>
+				</button>
+			{/if}
 		{:else if step === 'modules'}
 			<ModuleCards {chosen} onToggle={toggle} />
 		{:else}

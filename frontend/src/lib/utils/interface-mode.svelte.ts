@@ -1,8 +1,15 @@
 // Simple or advanced interface, and the optional parts of Nestor ("modules") turned off, for the signed-in user.
 // Both live in the user's preferences: simpleMode and disabledModules.
 
+import { goto } from '$app/navigation';
+import { resolve } from '$app/paths';
+import { page } from '$app/state';
+import { toast } from 'svelte-sonner';
+
+import { m } from '#lib/paraglide/messages.js';
 import userStore from '#lib/stores/user-store.svelte.js';
 import type { MenuLayout } from '#lib/types/user.js';
+import { tryCatch } from '#lib/utils/try-catch.js';
 import { saveUserPreferences } from '#lib/utils/user-preferences.js';
 
 export const NESTOR_MODULES = ['computers', 'minecraft'] as const;
@@ -19,6 +26,17 @@ class InterfaceMode {
 	menuEditor = $state(false);
 	/** Single-use request to reveal a specific app on Home. Never an instruction to change it. */
 	requestedApp = $state<{ userId: string; tileId: string; containerId: string } | null>(null);
+
+	async showApp(request: NonNullable<InterfaceMode['requestedApp']>) {
+		if (page.url.pathname !== resolve('/(app)/home')) {
+			const { error } = await tryCatch(goto(resolve('/(app)/home')));
+			if (error || page.url.pathname !== resolve('/(app)/home')) {
+				toast.error(m.app_no_longer_available());
+				return;
+			}
+		}
+		this.requestedApp = request;
+	}
 
 	get simple(): boolean {
 		return userStore.current?.preferences?.simpleMode === true;

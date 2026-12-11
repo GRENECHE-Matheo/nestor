@@ -211,6 +211,7 @@ export type HomeWeather = {
 
 /** Only what the user changed on the home page; apps found in Docker appear without being stored. */
 export type HomeBoard = {
+	showAll?: boolean;
 	apps?: HomeApp[];
 	sections?: HomeSection[];
 	widgets?: HomeWidget[];

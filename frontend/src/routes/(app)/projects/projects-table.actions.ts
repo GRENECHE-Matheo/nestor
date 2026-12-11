@@ -157,8 +157,9 @@ export function createProjectActions({
 		const key = rowKey({ id, environmentId, environmentTagged: true });
 		openConfirmDialog({
 			title: m.common_confirm_removal_title(),
-			message: m.compose_confirm_removal_message(),
+			message: m.project_uninstall_hint(),
 			checkboxes: [
+				{ id: 'files', label: m.project_delete_files(), initialState: false },
 				{
 					id: 'volumes',
 					label: m.confirm_remove_volumes_warning(),
@@ -173,7 +174,9 @@ export function createProjectActions({
 					actionStatus[key] = 'destroying';
 
 					await handleApiResultWithCallbacks({
-						result: await tryCatch(projectService.destroyProject(id, removeVolumes, environmentId)),
+						result: await tryCatch(
+							projectService.destroyProject(id, removeVolumes, environmentId, !!(result?.checkboxes?.files ?? result?.files))
+						),
 						message: m.compose_destroy_failed(),
 						setLoadingState: (value) => {
 							actionStatus[key] = value ? 'destroying' : '';
@@ -293,12 +296,15 @@ export function createProjectActions({
 		bulkConfirmAndRun({
 			ids,
 			title: m.destroy_count_projects({ count: ids.length }),
-			message: m.destroy_projects_confirm_message({ count: ids.length }),
+			message: m.project_uninstall_hint(),
 			confirmLabel: m.compose_destroy(),
 			destructive: true,
-			checkboxes: [{ id: 'volumes', label: m.confirm_remove_volumes_warning(), initialState: false }],
+			checkboxes: [
+				{ id: 'files', label: m.project_delete_files(), initialState: false },
+				{ id: 'volumes', label: m.confirm_remove_volumes_warning(), initialState: false }
+			],
 			runInEnvironment: (id, environmentId, checkboxStates) =>
-				projectService.destroyProject(id, !!checkboxStates['volumes'], environmentId),
+				projectService.destroyProject(id, !!checkboxStates['volumes'], environmentId, !!checkboxStates['files']),
 			messages: {
 				success: (count) => m.destroyed_count_projects({ count }),
 				partial: (success, total, failed) => m.destroyed_projects_partial({ success, total, failed }),

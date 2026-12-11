@@ -2010,14 +2010,13 @@ func (s *ProjectService) destroyProject(ctx context.Context, projectID string, o
 		"projectName", proj.Name,
 		"projectPath", proj.Path)
 
-	if opts.RemoveFiles {
-		if soleErr := s.soleDirectory(ctx, types.Project{
-			ID:   proj.ID,
-			Name: proj.Name,
-			Path: proj.Path,
-		}); soleErr != nil {
-			return soleErr
-		}
+	// Keeping files also moves the directory out of discovery. Never move a sibling project's files.
+	if soleErr := s.soleDirectory(ctx, types.Project{
+		ID:   proj.ID,
+		Name: proj.Name,
+		Path: proj.Path,
+	}); soleErr != nil {
+		return soleErr
 	}
 
 	// Stops at the first real failure; missing Docker resources or compose file leave nothing to tear down.
