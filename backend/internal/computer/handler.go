@@ -69,3 +69,13 @@ func (h *ComputerHandler) WakeComputer(ctx context.Context, input *ComputerIDInp
 		Body: types.ApiResponse[types.MessageResponse]{Success: true, Data: types.MessageResponse{Message: "Wake-up packet sent"}},
 	}, nil
 }
+
+func (h *ComputerHandler) ScanNetwork(ctx context.Context, _ *struct{}) (*handlerutil.Out[types.NetworkDeviceList], error) {
+	devices, err := h.service.Scan(ctx)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.NetworkDeviceList]{
+		Body: types.ApiResponse[types.NetworkDeviceList]{Success: true, Data: types.NetworkDeviceList{Devices: devices}},
+	}, nil
+}

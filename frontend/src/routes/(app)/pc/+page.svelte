@@ -13,11 +13,11 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
-	import { AddIcon, ComputerIcon, EditIcon, InfoIcon, PowerIcon, TrashIcon } from '#lib/icons/index.js';
+	import { AddIcon, ComputerIcon, EditIcon, InfoIcon, PowerIcon, SearchIcon, TrashIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { computerService } from '#lib/services/computer-service.js';
-	import type { ComputerInput, ComputerState } from '#lib/types/computer.js';
+	import type { ComputerInput, ComputerState, NetworkDevice } from '#lib/types/computer.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 
 	// A PC just woken shows « Démarrage… » for up to two minutes, until it answers on the network.
@@ -72,7 +72,24 @@
 	function openEditor(computer: ComputerState | null) {
 		editing = computer;
 		form = { name: computer?.name ?? '', mac: computer?.mac ?? '', address: computer?.address ?? '' };
+		devices = null;
 		editorOpen = true;
+	}
+
+	// Network search: the devices of the home network, to fill the form with one click.
+	let devices = $state<NetworkDevice[] | null>(null);
+	const scanMutation = createMutation(() => ({
+		mutationFn: () => computerService.scan(),
+		onSuccess: (found) => (devices = found),
+		onError: (error) => toast.error(m.computers_scan_failed(), { description: extractApiErrorMessage(error) })
+	}));
+
+	// A MAC address with the "locally administered" bit is a private address, which phones and tablets use.
+	const privateMAC = (mac: string) => /^.[26AE]/i.test(mac);
+
+	function pick(device: NetworkDevice) {
+		form = { name: device.name ?? form.name, mac: device.mac, address: device.ip };
+		devices = null;
 	}
 
 	async function refresh() {
@@ -234,6 +251,47 @@
 	contentClass="sm:max-w-120"
 >
 	<form id="computer-form" onsubmit={save} class="grid gap-4 py-4">
+		{#if !editing}
+			<div class="flex flex-col gap-2 rounded-2xl border border-primary/30 bg-primary/5 p-3">
+				<Button type="button" variant="outline" disabled={scanMutation.isPending} onclick={() => scanMutation.mutate()}>
+					{#if scanMutation.isPending}<Spinner />{:else}<SearchIcon class="size-4" />{/if}
+					{scanMutation.isPending ? m.computers_scanning() : m.computers_scan()}
+				</Button>
+				{#if devices !== null}
+					{#if devices.length === 0}
+						<p class="text-sm text-muted-foreground">{m.computers_scan_none()}</p>
+					{:else}
+						<p class="text-xs text-muted-foreground">{m.computers_scan_pick()}</p>
+						<ul class="flex max-h-64 flex-col gap-1 overflow-y-auto">
+							{#each devices as device (device.mac)}
+								<li>
+									<button
+										type="button"
+										class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-muted/60 disabled:opacity-50"
+										disabled={device.known}
+										onclick={() => pick(device)}
+									>
+										<span class="min-w-0 flex-1">
+											<span class="block truncate text-sm font-medium">{device.name || m.computers_scan_unnamed()}</span>
+											<span class="block truncate font-mono text-xs text-muted-foreground">{device.ip} · {device.mac}</span>
+										</span>
+										{#if device.known}
+											<span class="shrink-0 text-xs text-muted-foreground">{m.computers_scan_known()}</span>
+										{:else if device.router}
+											<span class="shrink-0 text-xs text-muted-foreground">{m.computers_scan_router()}</span>
+										{:else if privateMAC(device.mac)}
+											<span class="shrink-0 text-xs text-muted-foreground" title={m.computers_scan_phone_hint()}
+												>{m.computers_scan_phone()}</span
+											>
+										{/if}
+									</button>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				{/if}
+			</div>
+		{/if}
 		<div class="grid gap-2">
 			<Label for="computer-name">{m.computers_name()}</Label>
 			<Input id="computer-name" bind:value={form.name} placeholder={m.computers_name_placeholder()} maxlength={60} required />

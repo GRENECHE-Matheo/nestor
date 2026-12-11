@@ -35,6 +35,16 @@ func RegisterComputers(api huma.API, service *ComputerService) {
 	}, authz.PermSettingsUpdate, h.CreateComputer)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "scan-network-computers",
+		Method:      http.MethodPost,
+		Path:        "/computers/scan",
+		Summary:     "Find the devices of the home network",
+		Description: "Devices that answered on the home network, with their IP and MAC addresses and their name, to add a PC",
+		Tags:        []string{"Computers"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermSettingsUpdate, h.ScanNetwork)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "update-computer",
 		Method:      http.MethodPut,
 		Path:        "/computers/{id}",

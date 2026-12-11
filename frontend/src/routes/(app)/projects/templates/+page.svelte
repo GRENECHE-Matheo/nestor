@@ -19,6 +19,7 @@
 	import type { TemplateRegistryCreate, TemplateRegistryUpdate } from '#lib/types/ui/template.js';
 	import { extractApiErrorMessage, handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { hasShownPermission } from '#lib/utils/environments.js';
+	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 	import { ResourceListPageState } from '#lib/utils/resource-list-page.svelte.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
@@ -36,6 +37,9 @@
 	const templates = $derived(templatesQuery.data ?? data.templates);
 	const registriesQuery = createQuery(() => templateRegistriesQuery());
 	const registries = $derived(registriesQuery.data ?? data.registries);
+	// The simple interface keeps the catalogue only: no template editing, no registry management.
+	const simple = $derived(interfaceMode.simple);
+
 	const tabItems: TabItem[] = [
 		{
 			value: 'browse',
@@ -164,7 +168,7 @@
 
 	const actionButtons: ActionButton[] = $derived.by(() => {
 		const buttons: ActionButton[] = [];
-		if (canCreateTemplate) {
+		if (canCreateTemplate && !simple) {
 			buttons.push({
 				id: 'create',
 				action: 'create',
@@ -173,7 +177,7 @@
 				onclick: () => goto(resolve('/(app)/projects/templates/create'))
 			});
 		}
-		if (canUpdateTemplate) {
+		if (canUpdateTemplate && !simple) {
 			buttons.push({
 				id: 'default',
 				action: 'edit',
@@ -195,35 +199,41 @@
 	const localTemplatesCount = $derived(templates.data?.filter((t) => !t.isRemote).length ?? 0);
 	const remoteTemplatesCount = $derived(templates.data?.filter((t) => t.isRemote).length ?? 0);
 
-	const statCards: StatCardConfig[] = $derived([
-		{
-			title: m.templates_local_templates(),
-			value: localTemplatesCount,
-			icon: FolderOpenIcon,
-			iconColor: 'text-info'
-		},
-		{
-			title: m.templates_remote_templates(),
-			value: remoteTemplatesCount,
-			icon: RegistryIcon,
-			iconColor: 'text-success'
-		},
-		{
-			title: m.templates_registries(),
-			value: registries.length,
-			icon: TemplateIcon,
-			iconColor: 'text-purple'
-		}
-	]);
+	const statCards: StatCardConfig[] = $derived(
+		simple
+			? []
+			: [
+					{
+						title: m.templates_local_templates(),
+						value: localTemplatesCount,
+						icon: FolderOpenIcon,
+						iconColor: 'text-info'
+					},
+					{
+						title: m.templates_remote_templates(),
+						value: remoteTemplatesCount,
+						icon: RegistryIcon,
+						iconColor: 'text-success'
+					},
+					{
+						title: m.templates_registries(),
+						value: registries.length,
+						icon: TemplateIcon,
+						iconColor: 'text-purple'
+					}
+				]
+	);
 </script>
 
 <ResourcePageLayout title={m.templates_title()} {actionButtons} {statCards}>
 	{#snippet mainContent()}
 		<div class="space-y-6">
-			<Tabs.Root value={activeView}>
-				<div class="pb-6">
-					<TabBar items={tabItems} onValueChange={urlTab.select} />
-				</div>
+			<Tabs.Root value={simple ? 'browse' : activeView}>
+				{#if !simple}
+					<div class="pb-6">
+						<TabBar items={tabItems} onValueChange={urlTab.select} />
+					</div>
+				{/if}
 
 				<Tabs.Content value="browse">
 					<TemplateGallery {templates} bind:requestOptions={pageState.requestOptions} />
