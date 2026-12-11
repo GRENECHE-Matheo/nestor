@@ -205,6 +205,9 @@ func mergeUserPreferences(base, patch types.UserPreferences) types.UserPreferenc
 		HomeBoard:                   cmp.Or(patch.HomeBoard, base.HomeBoard),
 		LastSeenVersion:             cmp.Or(patch.LastSeenVersion, base.LastSeenVersion),
 		ShowWhatsNew:                cmp.Or(patch.ShowWhatsNew, base.ShowWhatsNew),
+		SimpleMode:                  cmp.Or(patch.SimpleMode, base.SimpleMode),
+		DisabledModules:             cmp.Or(patch.DisabledModules, base.DisabledModules),
+		WelcomeDone:                 cmp.Or(patch.WelcomeDone, base.WelcomeDone),
 	}
 }
 

@@ -1,6 +1,6 @@
 [package]
 name = "nestor-desktop"
-version = "0.2.7"
+version = "0.2.8"
 description = "Nestor pour Windows et Linux : ton serveur maison dans sa propre fenêtre"
 authors = ["GRENECHE Mathéo"]
 license = "BSD-3-Clause"

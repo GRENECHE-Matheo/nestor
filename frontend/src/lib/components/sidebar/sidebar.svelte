@@ -3,6 +3,7 @@
 		navigationItems,
 		getSwarmNavigationItems,
 		getPodmanNavigationItems,
+		filterByModules,
 		filterByPermissions
 	} from '#lib/config/navigation-config.js';
 </script>
@@ -26,6 +27,7 @@
 	import type { PermissionsManifest } from '#lib/types/role.js';
 	import type { User } from '#lib/types/user.js';
 	import type { VersionInfo } from '#lib/types/version.js';
+	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 
 	import SidebarItemGroup from './sidebar-itemgroup.svelte';
 	import SidebarLogo from './sidebar-logo.svelte';
@@ -63,7 +65,12 @@
 	const effectiveUser = $derived(storeUser.current ?? user);
 
 	const isCollapsed = $derived(sidebar.state === 'collapsed');
-	const mainItems = $derived(filterByPermissions(navigationItems.mainItems, effectiveUser ?? null, permissionsManifest));
+	const mainItems = $derived(
+		filterByModules(
+			filterByPermissions(navigationItems.mainItems, effectiveUser ?? null, permissionsManifest),
+			interfaceMode.disabledModules
+		)
+	);
 	const overviewItems = $derived(filterByPermissions(navigationItems.overviewItems, effectiveUser ?? null, permissionsManifest));
 	const deployItems = $derived(filterByPermissions(navigationItems.deployItems, effectiveUser ?? null, permissionsManifest));
 	const resourceItems = $derived(filterByPermissions(navigationItems.resourceItems, effectiveUser ?? null, permissionsManifest));
@@ -137,41 +144,44 @@
 		{#if mainItems.length > 0}
 			<SidebarItemGroup label={m.sidebar_main()} items={mainItems} />
 		{/if}
-		{#if advancedItems.length > 0}
-			<Sidebar.Group>
-				<Sidebar.Menu>
-					<Sidebar.MenuItem>
-						<Sidebar.MenuButton
-							aria-expanded={showAdvanced}
-							tooltipContent={isCollapsed ? m.sidebar_advanced() : undefined}
-							onclick={() => (advancedOpen.current = !advancedOpen.current)}
-						>
-							<LayersIcon />
-							<span>{m.sidebar_advanced()}</span>
-							<ArrowRightIcon class="ml-auto size-3.5 transition-transform {showAdvanced ? 'rotate-90' : ''}" />
-						</Sidebar.MenuButton>
-					</Sidebar.MenuItem>
-				</Sidebar.Menu>
-			</Sidebar.Group>
-		{/if}
-		{#if showAdvanced && overviewItems.length > 0}
-			<SidebarItemGroup label={m.sidebar_overview()} items={overviewItems} />
-		{/if}
-		{#if showAdvanced}
-			{#if deployItems.length > 0}
-				<SidebarItemGroup label={m.deploy()} items={deployItems} />
+		<!-- The simple interface keeps the everyday entries only. -->
+		{#if !interfaceMode.simple}
+			{#if advancedItems.length > 0}
+				<Sidebar.Group>
+					<Sidebar.Menu>
+						<Sidebar.MenuItem>
+							<Sidebar.MenuButton
+								aria-expanded={showAdvanced}
+								tooltipContent={isCollapsed ? m.sidebar_advanced() : undefined}
+								onclick={() => (advancedOpen.current = !advancedOpen.current)}
+							>
+								<LayersIcon />
+								<span>{m.sidebar_advanced()}</span>
+								<ArrowRightIcon class="ml-auto size-3.5 transition-transform {showAdvanced ? 'rotate-90' : ''}" />
+							</Sidebar.MenuButton>
+						</Sidebar.MenuItem>
+					</Sidebar.Menu>
+				</Sidebar.Group>
 			{/if}
-			{#if resourceItems.length > 0}
-				<SidebarItemGroup label={m.resources()} items={resourceItems} />
+			{#if showAdvanced && overviewItems.length > 0}
+				<SidebarItemGroup label={m.sidebar_overview()} items={overviewItems} />
 			{/if}
-			{#if swarmItems.length > 0}
-				<SidebarItemGroup label={m.swarm()} items={swarmItems} />
-			{/if}
-			{#if podmanItems.length > 0}
-				<SidebarItemGroup label={m.podman()} items={podmanItems} />
-			{/if}
-			{#if adminItems.length > 0}
-				<SidebarItemGroup label={m.sidebar_administration()} items={adminItems} />
+			{#if showAdvanced}
+				{#if deployItems.length > 0}
+					<SidebarItemGroup label={m.deploy()} items={deployItems} />
+				{/if}
+				{#if resourceItems.length > 0}
+					<SidebarItemGroup label={m.resources()} items={resourceItems} />
+				{/if}
+				{#if swarmItems.length > 0}
+					<SidebarItemGroup label={m.swarm()} items={swarmItems} />
+				{/if}
+				{#if podmanItems.length > 0}
+					<SidebarItemGroup label={m.podman()} items={podmanItems} />
+				{/if}
+				{#if adminItems.length > 0}
+					<SidebarItemGroup label={m.sidebar_administration()} items={adminItems} />
+				{/if}
 			{/if}
 		{/if}
 	</Sidebar.Content>

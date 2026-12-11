@@ -13,6 +13,7 @@
 	import ReleaseNotesWatcher from '#lib/components/release-notes/release-notes-watcher.svelte';
 	import AppSidebar from '#lib/components/sidebar/sidebar.svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
+	import WelcomeAssistant from '#lib/components/welcome/welcome-assistant.svelte';
 	import { navigationItems, filterByPermissions, type NavigationItem } from '#lib/config/navigation-config.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import { IsTablet } from '#lib/hooks/is-tablet.svelte.js';
@@ -177,3 +178,4 @@
 <OperationWatchDialog />
 <QuickSearch bind:open={quickSearchOpen} {user} {permissionsManifest} {swarmEnabled} {podmanStatuses} />
 <ReleaseNotesWatcher version={versionInformation?.currentVersion} />
+<WelcomeAssistant />

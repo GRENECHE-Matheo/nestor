@@ -6,11 +6,12 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { useSidebar } from '#lib/components/ui/sidebar/index.js';
-	import { HistoryIcon, LogoutIcon, SettingsIcon, UserIcon } from '#lib/icons/index.js';
+	import { HistoryIcon, LogoutIcon, SettingsIcon, UserIcon, WidgetAddIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import settingsStore from '#lib/stores/config-store.svelte.js';
 	import { releaseNotesView } from '#lib/stores/release-notes.store.svelte.js';
 	import type { User } from '#lib/types/user.js';
+	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 
 	let {
 		user,
@@ -109,6 +110,17 @@
 					>
 						<SettingsIcon class="size-4 shrink-0 text-muted-foreground" />
 						<span>{m.account_preferences()}</span>
+					</DropdownMenu.Item>
+
+					<DropdownMenu.CheckboxItem
+						checked={interfaceMode.simple}
+						onCheckedChange={(simple) => void interfaceMode.setSimple(simple)}
+					>
+						{m.interface_simple_mode()}
+					</DropdownMenu.CheckboxItem>
+					<DropdownMenu.Item onSelect={() => (interfaceMode.assistant = true)}>
+						<WidgetAddIcon class="size-4 shrink-0 text-muted-foreground" />
+						<span>{m.interface_assistant()}</span>
 					</DropdownMenu.Item>
 
 					<DropdownMenu.Item onSelect={() => (releaseNotesView.history = true)}>
