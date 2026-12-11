@@ -1,0 +1,70 @@
+package types
+
+import "time"
+
+type (
+	// InstallContext is what Nestor cannot know on the server: how the person reaches it and who they are. It fills
+	// an app's addresses, time zone and admin account.
+	InstallContext struct {
+		Host     string `json:"host" maxLength:"253" doc:"Address the person reaches Nestor at, such as 192.168.1.50"`
+		TimeZone string `json:"timeZone,omitempty" maxLength:"64" doc:"Time zone of the person, such as Europe/Paris"`
+		Email    string `json:"email,omitempty" maxLength:"254" doc:"Email of the person, for the app's admin account"`
+		Username string `json:"username,omitempty" maxLength:"64" doc:"Name of the person, for the app's admin account"`
+	}
+
+	InstallPrepareInput struct {
+		InstallContext
+	}
+
+	// InstallPlan is what installing a catalogue app does: Nestor fills everything it can, and asks the rest.
+	InstallPlan struct {
+		IconURL   string            `json:"iconUrl,omitempty" doc:"Icon of the app"`
+		Name      string            `json:"name" doc:"Name of the app"`
+		Project   string            `json:"project" doc:"Name of the project Nestor will make"`
+		URL       string            `json:"url,omitempty" doc:"Address of the app once installed"`
+		Questions []InstallQuestion `json:"questions" doc:"What Nestor could not guess"`
+		Ports     []InstallPort     `json:"ports" doc:"Ports the app will use on the server"`
+		Filled    []string          `json:"filled" doc:"Settings Nestor filled by itself, by name (never their values)"`
+	}
+
+	// InstallQuestion is a setting Nestor could not guess.
+	InstallQuestion struct {
+		Key     string `json:"key" doc:"Name of the setting, such as BOOKS_PATH"`
+		Kind    string `json:"kind" enum:"folder,email,url,secret,text" doc:"What it is"`
+		Default string `json:"default,omitempty" doc:"Value used when left empty"`
+		// Hint is the template's own example, when it gives one.
+		Hint     string `json:"hint,omitempty" doc:"Example given by the app"`
+		Required bool   `json:"required" doc:"Whether the app cannot start without it"`
+	}
+
+	InstallPort struct {
+		Service   string `json:"service" doc:"Service of the app"`
+		Host      int    `json:"host" doc:"Port on the server"`
+		Container int    `json:"container" doc:"Port in the app"`
+		Moved     bool   `json:"moved,omitempty" doc:"Whether Nestor moved it off a port already taken"`
+	}
+
+	InstallInput struct {
+		Answers map[string]string `json:"answers,omitempty" doc:"Answers to the questions, by name"`
+		InstallContext
+	}
+
+	// InstallJob is an install running in the background: pulling an app's images can take minutes.
+	InstallJob struct {
+		UpdatedAt   time.Time           `json:"updatedAt" doc:"Last change"`
+		Credentials *InstallCredentials `json:"credentials,omitempty" doc:"Admin account Nestor made, given once"`
+		ID          string              `json:"id" doc:"Identifier of the install"`
+		State       string              `json:"state" enum:"preparing,starting,done,failed" doc:"Where it stands"`
+		ProjectID   string              `json:"projectId,omitempty" doc:"The project made"`
+		ProjectName string              `json:"projectName,omitempty" doc:"Name of the project made"`
+		URL         string              `json:"url,omitempty" doc:"Address of the app"`
+		Error       string              `json:"error,omitempty" doc:"Why it failed"`
+		Ports       []InstallPort       `json:"ports,omitempty" doc:"Ports the app uses"`
+	}
+
+	// InstallCredentials is the admin account Nestor set for an app, when the app has one to set.
+	InstallCredentials struct {
+		Username string `json:"username,omitempty" doc:"Admin name or email"`
+		Password string `json:"password" doc:"Admin password"`
+	}
+)

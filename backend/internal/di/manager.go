@@ -16,6 +16,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/environment"
 	"getarcane.dev/arcane/v3/internal/federated"
 	"getarcane.dev/arcane/v3/internal/group"
+	"getarcane.dev/arcane/v3/internal/installer"
 	"getarcane.dev/arcane/v3/internal/ldap"
 	"getarcane.dev/arcane/v3/internal/minecraft"
 	"getarcane.dev/arcane/v3/internal/notification"
@@ -43,6 +44,7 @@ var (
 				}),
 			),
 			takeover.NewTakeoverService,
+			installer.NewInstallerService,
 			federated.NewFederatedCredentialService,
 			group.NewGroupService,
 			appimages.NewApplicationImagesService,

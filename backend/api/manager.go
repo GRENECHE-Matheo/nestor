@@ -20,6 +20,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/environment"
 	"getarcane.dev/arcane/v3/internal/federated"
 	"getarcane.dev/arcane/v3/internal/group"
+	"getarcane.dev/arcane/v3/internal/installer"
 	"getarcane.dev/arcane/v3/internal/ldap"
 	"getarcane.dev/arcane/v3/internal/middleware"
 	"getarcane.dev/arcane/v3/internal/minecraft"
@@ -56,6 +57,7 @@ type ManagerHandlerDeps struct {
 	Computers    *computer.ComputerService
 	Minecraft    *minecraft.MinecraftService
 	Takeover     *takeover.TakeoverService
+	Installer    *installer.InstallerService
 	Webhook      *webhook.Module
 	Role         *role.Module
 	Group        *group.Module
@@ -92,6 +94,7 @@ func registerManagerRoutes(api huma.API, p SetupParams) {
 	computer.RegisterComputers(api, p.ManagerDeps.Computers)
 	minecraft.RegisterMinecraft(api, p.ManagerDeps.Minecraft)
 	takeover.RegisterTakeover(api, p.ManagerDeps.Takeover)
+	installer.RegisterInstaller(api, p.ManagerDeps.Installer)
 	p.ManagerDeps.Role.RegisterRoutes(api)
 	p.ManagerDeps.Group.RegisterRoutes(api)
 	appimages.RegisterAppImages(api, p.ManagerDeps.AppImages)

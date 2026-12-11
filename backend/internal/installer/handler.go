@@ -1,0 +1,93 @@
+package installer
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"getarcane.dev/arcane/v3/internal/middleware"
+	"getarcane.dev/arcane/v3/pkg/authz"
+	"getarcane.dev/arcane/v3/pkg/handlerutil"
+	"getarcane.dev/types/v3"
+)
+
+type (
+	InstallerHandler struct {
+		service *InstallerService
+	}
+
+	PrepareInput struct {
+		ID   string `path:"id" doc:"Identifier of the catalogue app"`
+		Body types.InstallPrepareInput
+	}
+
+	InstallInput struct {
+		ID   string `path:"id" doc:"Identifier of the catalogue app"`
+		Body types.InstallInput
+	}
+
+	JobInput struct {
+		ID string `path:"id" doc:"Identifier of the install"`
+	}
+)
+
+// RegisterInstaller adds the routes to install a catalogue app in one click. Installing makes and starts a project:
+// it needs the right to create projects.
+func RegisterInstaller(api huma.API, service *InstallerService) {
+	h := &InstallerHandler{service: service}
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "prepare-app-install",
+		Method:      http.MethodPost,
+		Path:        "/install/templates/{id}/plan",
+		Summary:     "What installing a catalogue app does",
+		Description: "The ports and settings Nestor fills by itself, and the questions left",
+		Tags:        []string{"Install"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsCreate, h.Prepare)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "install-app",
+		Method:      http.MethodPost,
+		Path:        "/install/templates/{id}",
+		Summary:     "Install a catalogue app",
+		Description: "Nestor fills the app's settings, makes its project and starts it in the background",
+		Tags:        []string{"Install"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsCreate, h.Install)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "get-app-install",
+		Method:      http.MethodGet,
+		Path:        "/install/jobs/{id}",
+		Summary:     "How an install goes",
+		Description: "Where an install stands; once done, the admin account Nestor made is given once",
+		Tags:        []string{"Install"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsCreate, h.Job)
+}
+
+func (h *InstallerHandler) Prepare(ctx context.Context, input *PrepareInput) (*handlerutil.Out[types.InstallPlan], error) {
+	plan, err := h.service.Prepare(ctx, input.ID, input.Body.InstallContext)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.InstallPlan]{Body: types.ApiResponse[types.InstallPlan]{Success: true, Data: plan}}, nil
+}
+
+func (h *InstallerHandler) Install(ctx context.Context, input *InstallInput) (*handlerutil.Out[types.InstallJob], error) {
+	started, err := h.service.Install(ctx, handlerutil.CurrentActor(ctx), input.ID, input.Body)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.InstallJob]{Body: types.ApiResponse[types.InstallJob]{Success: true, Data: started}}, nil
+}
+
+func (h *InstallerHandler) Job(ctx context.Context, input *JobInput) (*handlerutil.Out[types.InstallJob], error) {
+	installing, err := h.service.Job(ctx, handlerutil.CurrentActor(ctx), input.ID)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.InstallJob]{Body: types.ApiResponse[types.InstallJob]{Success: true, Data: installing}}, nil
+}
