@@ -178,7 +178,7 @@ export const navigationItems: NavigationSections = {
 			shortcut: ['mod', '1']
 		},
 		{
-			title: m.security(),
+			title: m.nav_security_scan(),
 			url: resolve('/(app)/security'),
 			requiredFeature: 'vulnerabilityManagement',
 			icon: SecurityIcon,
@@ -572,4 +572,28 @@ export function arrangeMainItems(
 	const placed = [...new Set(order)].flatMap((url) => byUrl.get(url) ?? []);
 	const rest = mainItems.filter((item) => !order.includes(item.url) && !hidden.has(item.url));
 	return [...placed, ...rest];
+}
+
+/**
+ * The menu entry of the page shown: the most precise address that holds it, so a page whose address sits under another
+ * entry's (Add an app under Projects) lights only its own entry.
+ */
+export function activeMenuUrl(pathname: string, items: NavigationItem[]): string | undefined {
+	let best: string | undefined;
+	for (const item of items.flatMap((entry) => [entry, ...(entry.items ?? [])])) {
+		const url: string = item.url;
+		const holds = pathname === url || (url !== '/' && pathname.startsWith(`${url}/`));
+		if (holds && (!best || url.length > best.length)) best = url;
+	}
+	return best;
+}
+
+/** Leaves out of a section the pages already in « Mon serveur »; an entry that still has sub-pages stays. */
+export function withoutShown(items: NavigationItem[], shown: NavigationItem[]): NavigationItem[] {
+	const urls = new Set<string>(shown.map((item) => item.url));
+	return items.flatMap((item) => {
+		const children = item.items?.filter((child) => !urls.has(child.url));
+		if (urls.has(item.url) && !children?.length) return [];
+		return [{ ...item, items: children?.length ? children : undefined }];
+	});
 }

@@ -16,9 +16,12 @@
 	let {
 		items,
 		label,
-		edit
+		edit,
+		activeUrl
 	}: {
 		label: string;
+		/** The entry of the page shown, chosen over the whole menu; otherwise each entry checks the address itself. */
+		activeUrl?: string;
 		/** A pencil next to the label, to arrange the group. */
 		edit?: { label: string; onclick: () => void };
 		items: {
@@ -38,6 +41,7 @@
 	const sidebar = useSidebar();
 
 	function isActiveItem(url: string): boolean {
+		if (activeUrl !== undefined) return url === activeUrl;
 		return page.url.pathname === url || (page.url.pathname.startsWith(url) && url !== '/');
 	}
 

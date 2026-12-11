@@ -6,7 +6,14 @@
 	import EnvironmentFilter from '#lib/components/environment-filter.svelte';
 	import UpdateAvailableBanner from '#lib/components/sidebar/update-available-banner.svelte';
 	import * as Drawer from '#lib/components/ui/drawer/index.js';
-	import { arrangeMainItems, navigationItems, filterByModules, filterByPermissions } from '#lib/config/navigation-config.js';
+	import {
+		activeMenuUrl,
+		arrangeMainItems,
+		navigationItems,
+		filterByModules,
+		filterByPermissions,
+		withoutShown
+	} from '#lib/config/navigation-config.js';
 	import type { NavigationItem } from '#lib/config/navigation-config.js';
 	import { useUpgradeCheck } from '#lib/hooks/use-upgrade-check.svelte.js';
 	import { ArrowRightIcon, LayersIcon } from '#lib/icons/index.js';
@@ -72,8 +79,27 @@
 		open = false;
 	}
 
+	// Each page has one place in the menu, and one entry lights up: the most precise one for the page shown.
+	const shownOverview = $derived(withoutShown(overviewItems, arrangedMainItems));
+	const shownDeploy = $derived(withoutShown(deployItems, arrangedMainItems));
+	const shownResources = $derived(withoutShown(resourceItems, arrangedMainItems));
+	const shownSwarm = $derived(withoutShown(swarmItems, arrangedMainItems));
+	const shownPodman = $derived(withoutShown(permittedPodmanItems, arrangedMainItems));
+	const shownAdmin = $derived(withoutShown(adminItems, arrangedMainItems));
+	const activeUrl = $derived(
+		activeMenuUrl(currentPath, [
+			...arrangedMainItems,
+			...shownOverview,
+			...shownDeploy,
+			...shownResources,
+			...shownSwarm,
+			...shownPodman,
+			...shownAdmin
+		])
+	);
+
 	function isActiveItem(item: NavigationItem): boolean {
-		return currentPath === item.url || currentPath.startsWith(item.url + '/');
+		return item.url === activeUrl;
 	}
 </script>
 
@@ -176,43 +202,43 @@
 					<h4 class="mb-4 px-3 text-2xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
 						{m.sidebar_overview()}
 					</h4>
-					{@render navItems(overviewItems, true)}
+					{@render navItems(shownOverview, true)}
 				</section>
 
 				<section>
 					<h4 class="mb-4 px-3 text-2xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
 						{m.deploy()}
 					</h4>
-					{@render navItems(deployItems, true)}
+					{@render navItems(shownDeploy, true)}
 				</section>
 
 				<section>
 					<h4 class="mb-4 px-3 text-2xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
 						{m.resources()}
 					</h4>
-					{@render navItems(resourceItems, true)}
+					{@render navItems(shownResources, true)}
 				</section>
 
-				{#if swarmItems.length > 0}
+				{#if shownSwarm.length > 0}
 					<section>
 						<h4 class="mb-4 px-3 text-2xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
 							{m.swarm()}
 						</h4>
 						<div class="space-y-2">
-							{#each swarmItems as item (item.url)}
+							{#each shownSwarm as item (item.url)}
 								{@render navLink(item, true)}
 							{/each}
 						</div>
 					</section>
 				{/if}
 
-				{#if permittedPodmanItems.length > 0}
+				{#if shownPodman.length > 0}
 					<section>
 						<h4 class="mb-4 px-3 text-2xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
 							{m.podman()}
 						</h4>
 						<div class="space-y-2">
-							{#each permittedPodmanItems as item (item.url)}
+							{#each shownPodman as item (item.url)}
 								{@render navLink(item, true)}
 							{/each}
 						</div>
@@ -224,7 +250,7 @@
 						<h4 class="mb-4 px-3 text-2xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
 							{m.sidebar_administration()}
 						</h4>
-						{@render navItems(adminItems, false)}
+						{@render navItems(shownAdmin, false)}
 					</section>
 				{/if}
 			</div>
