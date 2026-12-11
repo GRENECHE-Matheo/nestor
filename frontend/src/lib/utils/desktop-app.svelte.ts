@@ -2,8 +2,13 @@
 // liaison.rs): a newer version of the app is ready and which of the app's own pages installs it; whether this PC is
 // linked to « Mes PC » and which page links it. In a browser there is nothing.
 
+import { compareVersions } from './release-notes.js';
+
 type DesktopInfo = {
-	majPrete?: string;
+	/** The version of the app itself. */
+	versionAppli?: string;
+	majPrete?: string | null;
+	/** The app's own page that updates it: it restarts on the version ready, or downloads it in front of the user. */
 	installer?: string;
 	pc?: { relie?: boolean; id?: string | null; relier?: string };
 };
@@ -19,15 +24,20 @@ const LOCAL_PAGES = ['http://tauri.localhost/', 'tauri://localhost/'];
 
 class DesktopApp {
 	update = $state<{ version: string; url: string } | null>(null);
+	/** The app's version, and its page that updates it, when the page is shown by the desktop app. */
+	version = $state<string | null>(null);
+	updateUrl = $state<string | null>(null);
 	/** This PC, when the page is shown by the desktop app: whether it is linked, and the page that links it. */
 	pc = $state<{ linked: boolean; id?: string; linkUrl: string } | null>(null);
 
 	constructor() {
 		if (typeof window === 'undefined') return;
 		const read = () => {
-			const { majPrete, installer, pc } = window.nestorBureau ?? {};
+			const { versionAppli, majPrete, installer, pc } = window.nestorBureau ?? {};
 			const local = (url?: string) => !!url && LOCAL_PAGES.some((page) => url.startsWith(page));
 			this.update = majPrete && installer && local(installer) ? { version: majPrete, url: installer } : null;
+			this.version = versionAppli ?? null;
+			this.updateUrl = installer && local(installer) ? installer : null;
 			this.pc =
 				pc && pc.relier && local(pc.relier) ? { linked: pc.relie === true, id: pc.id ?? undefined, linkUrl: pc.relier } : null;
 		};
@@ -37,3 +47,13 @@ class DesktopApp {
 }
 
 export const desktopApp = new DesktopApp();
+
+/**
+ * The page that updates the desktop app, when this page is shown by it and the app is behind the server (or has its
+ * next version ready); null in a browser or when the app is up to date.
+ */
+export function desktopAppUpdateUrl(serverVersion: string): string | null {
+	if (desktopApp.update) return desktopApp.update.url;
+	if (!desktopApp.updateUrl || !desktopApp.version) return null;
+	return compareVersions(desktopApp.version, serverVersion) < 0 ? desktopApp.updateUrl : null;
+}

@@ -194,15 +194,20 @@ fn annoncer(app: &AppHandle, version: &str, texte: String) {
     signaler_page(app);
 }
 
-/// Dit à la page Nestor (le serveur, pas la page locale) qu'une nouvelle version de l'appli existe, et quelle page
-/// ouvrir pour l'installer. Rien d'autre ne lui est donné : elle n'a accès à aucune commande de l'appli.
+/// Dit à la page Nestor (le serveur, pas la page locale) la version de l'appli, la nouvelle version prête s'il y en a
+/// une, et quelle page ouvrir pour mettre l'appli à jour. Rien d'autre ne lui est donné : elle n'a accès à aucune
+/// commande de l'appli. La page propose ainsi la mise à jour dès que le serveur est plus récent que l'appli.
 pub fn signaler_page(app: &AppHandle) {
-    let Some(version) = app.try_state::<Disponible>().and_then(|d| d.0.lock().ok()?.clone()) else { return };
+    let prete = app.try_state::<Disponible>().and_then(|d| d.0.lock().ok()?.clone());
     let Some(fenetre) = app.get_webview_window("main") else { return };
     if fenetre.url().is_ok_and(|u| crate::est_page_locale(&u)) {
         return;
     }
-    let infos = serde_json::json!({ "majPrete": version, "installer": crate::page_locale("maj=1").as_str() });
+    let infos = serde_json::json!({
+        "versionAppli": app.package_info().version.to_string(),
+        "majPrete": prete,
+        "installer": crate::page_locale("maj=1").as_str(),
+    });
     let script = format!("window.nestorBureau = Object.assign(window.nestorBureau || {{}}, {infos});");
     let _ = fenetre.eval(script + "window.dispatchEvent(new CustomEvent('nestor-bureau'));");
 }
