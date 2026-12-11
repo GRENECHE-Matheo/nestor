@@ -6,7 +6,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { useSidebar } from '#lib/components/ui/sidebar/index.js';
-	import { HistoryIcon, LogoutIcon, SettingsIcon, UserIcon, WidgetAddIcon } from '#lib/icons/index.js';
+	import { EditIcon, HistoryIcon, LogoutIcon, SettingsIcon, UserIcon, WidgetAddIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import settingsStore from '#lib/stores/config-store.svelte.js';
 	import { releaseNotesView } from '#lib/stores/release-notes.store.svelte.js';
@@ -118,6 +118,10 @@
 					>
 						{m.interface_simple_mode()}
 					</DropdownMenu.CheckboxItem>
+					<DropdownMenu.Item onSelect={() => (interfaceMode.menuEditor = true)}>
+						<EditIcon class="size-4 shrink-0 text-muted-foreground" />
+						<span>{m.menu_customize()}</span>
+					</DropdownMenu.Item>
 					<DropdownMenu.Item onSelect={() => (interfaceMode.assistant = true)}>
 						<WidgetAddIcon class="size-4 shrink-0 text-muted-foreground" />
 						<span>{m.interface_assistant()}</span>

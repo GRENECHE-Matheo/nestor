@@ -3,6 +3,7 @@
 		navigationItems,
 		getSwarmNavigationItems,
 		getPodmanNavigationItems,
+		arrangeMainItems,
 		filterByModules,
 		filterByPermissions
 	} from '#lib/config/navigation-config.js';
@@ -91,6 +92,8 @@
 		...podmanItems,
 		...adminItems
 	]);
+	// « Mon serveur » as the user arranged it, pages from the other sections included.
+	const arrangedMainItems = $derived(arrangeMainItems(mainItems, advancedItems, interfaceMode.menuLayout));
 	const onAdvancedPage = $derived(
 		advancedItems.some((item) =>
 			[item, ...(item.items ?? [])].some(
@@ -142,7 +145,11 @@
 	</Sidebar.Header>
 	<Sidebar.Content>
 		{#if mainItems.length > 0}
-			<SidebarItemGroup label={m.sidebar_main()} items={mainItems} />
+			<SidebarItemGroup
+				label={m.sidebar_main()}
+				items={arrangedMainItems}
+				edit={{ label: m.menu_customize(), onclick: () => (interfaceMode.menuEditor = true) }}
+			/>
 		{/if}
 		<!-- The simple interface keeps the everyday entries only. -->
 		{#if !interfaceMode.simple}

@@ -2,6 +2,7 @@
 // Both live in the user's preferences: simpleMode and disabledModules.
 
 import userStore from '#lib/stores/user-store.svelte.js';
+import type { MenuLayout } from '#lib/types/user.js';
 import { saveUserPreferences } from '#lib/utils/user-preferences.js';
 
 export const NESTOR_MODULES = ['computers', 'minecraft'] as const;
@@ -14,9 +15,15 @@ export function moduleEnabled(disabled: string[] | undefined, id: NestorModule):
 class InterfaceMode {
 	/** Whether the welcome assistant is open, from the first visit or the account menu. */
 	assistant = $state(false);
+	/** Whether the menu editor is open. */
+	menuEditor = $state(false);
 
 	get simple(): boolean {
 		return userStore.current?.preferences?.simpleMode === true;
+	}
+
+	get menuLayout(): MenuLayout | undefined {
+		return userStore.current?.preferences?.menuLayout;
 	}
 
 	get disabledModules(): string[] | undefined {

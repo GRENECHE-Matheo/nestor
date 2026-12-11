@@ -11,14 +11,17 @@
 	import SettingsSection from '#lib/components/settings/settings-section.svelte';
 	import ThemeModeSelector from '#lib/components/theme-mode/theme-mode-selector.svelte';
 	import TimeFormatPicker from '#lib/components/time-format-picker.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
+	import ModuleCards from '#lib/components/welcome/module-cards.svelte';
 	import { DEFAULT_LANDING_PAGE, getLandingPageNavItems } from '#lib/config/navigation-config.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLayoutMode, layoutModeStore, type LayoutMode } from '#lib/stores/layout-mode.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { EditorTabWidth, ProjectEditorLayout, ToastPosition } from '#lib/types/user.js';
 	import type { ApplicationTheme, IconCatalog } from '#lib/types/user.js';
+	import { interfaceMode, moduleEnabled, NESTOR_MODULES, type NestorModule } from '#lib/utils/interface-mode.svelte.js';
 	import { applyAccentColor, applyGlassEffects, applyInterfaceAnimations, applyOledMode } from '#lib/utils/theme.svelte.js';
 	import { saveUserPreferences } from '#lib/utils/user-preferences.js';
 
@@ -103,6 +106,13 @@
 		void saveUserPreferences({ defaultShell: shell });
 	}
 
+	// Modules: the optional parts of Nestor this user turned on; a change shows in the menu right away.
+	const enabledModules = $derived(NESTOR_MODULES.filter((id) => moduleEnabled(interfaceMode.disabledModules, id)));
+	function toggleModule(id: NestorModule, on: boolean) {
+		const enabled = on ? [...enabledModules, id] : enabledModules.filter((entry) => entry !== id);
+		void saveUserPreferences({ disabledModules: NESTOR_MODULES.filter((entry) => !enabled.includes(entry)) });
+	}
+
 	const landingPageOptions = $derived(getLandingPageNavItems().map((item) => ({ value: item.url, label: item.title })));
 	const landingValue = $derived.by(() => {
 		const current = preferences.defaultLandingPage ?? DEFAULT_LANDING_PAGE;
@@ -111,6 +121,28 @@
 </script>
 
 <div class="space-y-8">
+	<SettingsSection title={m.modules_title()}>
+		<SettingsRow label={m.interface_simple_mode()} description={m.modules_simple_description()} layout="switch">
+			{#snippet children({ describedBy })}
+				<Switch
+					id="account-simple-mode"
+					aria-describedby={describedBy}
+					checked={interfaceMode.simple}
+					onCheckedChange={(checked) => void interfaceMode.setSimple(checked)}
+				/>
+			{/snippet}
+		</SettingsRow>
+		<SettingsRow label={m.menu_customize()} description={m.menu_customize_text()} layout="switch">
+			{#snippet children()}
+				<Button variant="outline" onclick={() => (interfaceMode.menuEditor = true)}>{m.menu_customize_button()}</Button>
+			{/snippet}
+		</SettingsRow>
+		<div class="flex flex-col gap-3 py-2">
+			<p class="text-sm text-muted-foreground">{m.modules_description()}</p>
+			<ModuleCards chosen={enabledModules} onToggle={toggleModule} />
+		</div>
+	</SettingsSection>
+
 	<SettingsSection title={m.theme()}>
 		<SettingsRow label={m.account_theme()} description={m.appearance_theme_current_user_description()} layout="switch">
 			{#snippet children({ describedBy })}

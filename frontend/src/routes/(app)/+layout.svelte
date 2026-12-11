@@ -11,6 +11,7 @@
 	import MobileNav from '#lib/components/mobile-nav/mobile-nav.svelte';
 	import OperationWatchDialog from '#lib/components/operation-watch-dialog.svelte';
 	import ReleaseNotesWatcher from '#lib/components/release-notes/release-notes-watcher.svelte';
+	import MenuEditor from '#lib/components/sidebar/menu-editor.svelte';
 	import AppSidebar from '#lib/components/sidebar/sidebar.svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import WelcomeAssistant from '#lib/components/welcome/welcome-assistant.svelte';
@@ -179,3 +180,12 @@
 <QuickSearch bind:open={quickSearchOpen} {user} {permissionsManifest} {swarmEnabled} {podmanStatuses} />
 <ReleaseNotesWatcher version={versionInformation?.currentVersion} />
 <WelcomeAssistant />
+<MenuEditor
+	{mainItems}
+	sections={[
+		{ label: m.sidebar_overview(), items: overviewItems },
+		{ label: m.deploy(), items: deployItems },
+		{ label: m.resources(), items: resourceItems },
+		{ label: m.sidebar_administration(), items: adminItems }
+	]}
+/>

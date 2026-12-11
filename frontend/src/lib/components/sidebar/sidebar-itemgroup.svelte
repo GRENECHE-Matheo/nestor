@@ -6,7 +6,7 @@
 	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
 	import { useSidebar } from '#lib/components/ui/sidebar/context.svelte.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
-	import { ArrowRightIcon } from '#lib/icons/index.js';
+	import { ArrowRightIcon, EditIcon } from '#lib/icons/index.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { ShortcutKey } from '#lib/utils/navigation.js';
 
@@ -15,9 +15,12 @@
 
 	let {
 		items,
-		label
+		label,
+		edit
 	}: {
 		label: string;
+		/** A pencil next to the label, to arrange the group. */
+		edit?: { label: string; onclick: () => void };
 		items: {
 			title: string;
 			url: ResolvedPathname;
@@ -101,6 +104,11 @@
 
 <Sidebar.Group>
 	<Sidebar.GroupLabel>{label}</Sidebar.GroupLabel>
+	{#if edit}
+		<Sidebar.GroupAction title={edit.label} aria-label={edit.label} onclick={edit.onclick}>
+			<EditIcon />
+		</Sidebar.GroupAction>
+	{/if}
 	<Sidebar.Menu>
 		{#each enhancedItems as item (item.url)}
 			{#if (item.items?.length ?? 0) > 0}
