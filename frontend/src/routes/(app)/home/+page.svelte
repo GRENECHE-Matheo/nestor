@@ -1,22 +1,33 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { flip } from 'svelte/animate';
 
+	import Nestor from '#lib/components/nestor/nestor.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card } from '#lib/components/ui/card/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Kbd } from '#lib/components/ui/kbd/index.js';
-	import { AddIcon, ArrowDownIcon, ArrowUpIcon, EditIcon, SearchIcon, TrashIcon, WidgetAddIcon } from '#lib/icons/index.js';
+	import {
+		AddIcon,
+		ArrowDownIcon,
+		ArrowUpIcon,
+		EditIcon,
+		ExternalLinkIcon,
+		SearchIcon,
+		TrashIcon,
+		WidgetAddIcon
+	} from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { containerInventoryQuery } from '#lib/query/containers.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { HomeBoard, HomeWidgetType } from '#lib/types/user.js';
-	import { hasPermission } from '#lib/utils/auth.js';
+	import { canReachAccessSurfaceUrl, hasPermission } from '#lib/utils/auth.js';
 	import {
 		addSection,
 		buildHome,
@@ -52,19 +63,33 @@
 
 	// --- Data ---------------------------------------------------------------------------------------
 
+	const catalogue = resolve('/(app)/projects/templates');
+	const canBrowse = $derived(canReachAccessSurfaceUrl(page.data['permissionsManifest'], catalogue, userStore.current));
 	const canSeeContainers = $derived(hasPermission('containers:read', LOCAL_DOCKER_ENVIRONMENT_ID));
 	const containersQuery = createQuery(() => ({
 		...containerInventoryQuery(LOCAL_DOCKER_ENVIRONMENT_ID),
 		enabled: canSeeContainers,
 		refetchInterval: 15_000
 	}));
-	const containers = $derived(containersQuery.data?.data ?? []);
+	const containers = $derived(canSeeContainers ? (containersQuery.data?.data ?? []) : []);
 
 	const board = $derived(userStore.current?.preferences?.homeBoard);
 	const detected = $derived(detectApps(containers, page.url.hostname, page.url.origin, m.home_games_group()));
 	const layout = $derived(buildHome(detected, board, m.home_apps_group()));
 	const widgets = $derived(homeWidgets(board));
 	const shownWidgets = $derived(widgets.filter((widget) => !widget.hidden && (widget.type !== 'containers' || canSeeContainers)));
+
+	const attention = $derived(
+		layout.tiles.find(
+			(tile) => !tile.hidden && tile.detected?.container.health === 'unhealthy' && tile.detected.container.state === 'running'
+		)
+	);
+	const guidePose = $derived.by(() => {
+		if (editing) return 'take';
+		if (attention) return 'oops';
+		return 'wave';
+	});
+	const unavailable = $derived(canSeeContainers && containersQuery.isError);
 
 	function save(next: HomeBoard) {
 		void saveUserPreferences({ homeBoard: next });
@@ -74,14 +99,9 @@
 
 	const greeting = $derived.by(() => {
 		const hour = new Date().getHours();
-		const base =
-			hour >= 5 && hour < 12
-				? m.dashboard_greeting_morning()
-				: hour >= 12 && hour < 18
-					? m.dashboard_greeting_afternoon()
-					: hour >= 18 && hour < 23
-						? m.dashboard_greeting_evening()
-						: m.welcome_back();
+		let base = m.dashboard_greeting_evening();
+		if (hour >= 5 && hour < 12) base = m.dashboard_greeting_morning();
+		else if (hour >= 12 && hour < 18) base = m.dashboard_greeting_afternoon();
 		const name = userStore.current?.displayName?.trim() || userStore.current?.username?.trim();
 		return name
 			? m.dashboard_greeting_with_name({ greeting: base, name })
@@ -92,14 +112,14 @@
 
 	// Apps added by hand are checked from this browser: it tells whether *you* can reach them.
 	let reachable = $state<Record<string, boolean>>({});
+	function canProbe(url: string | null): url is string {
+		return !!url && (/^https:\/\//i.test(url) || (page.url.protocol === 'http:' && /^http:\/\//i.test(url)));
+	}
+
 	const probeTargets = $derived(
 		JSON.stringify(
 			[
-				...new Set(
-					layout.tiles
-						.filter((tile) => tile.manual && !tile.hidden && tile.url && /^https?:/i.test(tile.url))
-						.map((tile) => tile.url!)
-				)
+				...new Set(layout.tiles.filter((tile) => tile.manual && !tile.hidden && canProbe(tile.url)).map((tile) => tile.url!))
 			].toSorted()
 		)
 	);
@@ -107,14 +127,20 @@
 		const urls = JSON.parse(probeTargets) as string[];
 		if (urls.length === 0) return;
 		let stopped = false;
+		let pending = false;
 		const run = async () => {
+			if (document.hidden || pending) return;
+			pending = true;
 			const results = await Promise.all(urls.map(async (url) => [url, await probe(url)] as const));
-			if (!stopped) reachable = { ...reachable, ...Object.fromEntries(results) };
+			pending = false;
+			if (!stopped) reachable = Object.fromEntries(results);
 		};
 		void run();
 		const timer = setInterval(run, 60_000);
+		document.addEventListener('visibilitychange', run);
 		return () => {
 			stopped = true;
+			document.removeEventListener('visibilitychange', run);
 			clearInterval(timer);
 		};
 	});
@@ -127,7 +153,7 @@
 			if (container.health === 'starting') return { status: 'warn', label: m.home_status_starting() };
 			return { status: 'up', label: m.home_status_running() };
 		}
-		if (!tile.url || !/^https?:/i.test(tile.url)) return { status: 'none' };
+		if (!canProbe(tile.url)) return { status: 'none' };
 		const up = reachable[tile.url];
 		if (up === undefined) return { status: 'pending' };
 		return up ? { status: 'up', label: m.home_status_reachable() } : { status: 'down', label: m.home_status_unreachable() };
@@ -153,8 +179,11 @@
 			return;
 		}
 		if (event.key !== 'Enter' || !query) return;
-		const target = matches.find((tile) => tile.url)?.url ?? webSearch;
-		window.open(target, '_blank', 'noopener,noreferrer');
+		const target = matches[0];
+		if (target?.detected) manage(target);
+		else if (target?.url) window.open(target.url, '_blank', 'noopener,noreferrer');
+		else if (target) openApp(target);
+		else if (!interfaceMode.simple) window.open(webSearch, '_blank', 'noopener,noreferrer');
 	}
 
 	function onWindowKey(event: KeyboardEvent) {
@@ -198,6 +227,7 @@
 	// --- Editing ------------------------------------------------------------------------------------
 
 	let editing = $state(false);
+	let droppedUrl = $state('');
 	let dialogOpen = $state(false);
 	let dialogTile = $state<HomeTile | null>(null);
 	let dialogSection = $state(DEFAULT_SECTION_ID);
@@ -209,10 +239,22 @@
 		dialogOpen = true;
 	}
 
-	function newApp(section = DEFAULT_SECTION_ID) {
+	function newApp(section = DEFAULT_SECTION_ID, url = '') {
+		droppedUrl = url;
 		dialogTile = null;
 		dialogSection = section;
 		dialogOpen = true;
+	}
+
+	function dropLink(event: DragEvent) {
+		if (dragId || !event.dataTransfer) return;
+		event.preventDefault();
+		const uri = event.dataTransfer
+			.getData('text/uri-list')
+			.split(/\r?\n/)
+			.find((line) => line && !line.startsWith('#'));
+		const text = (uri || event.dataTransfer.getData('text/plain')).trim();
+		if (/^https?:\/\//i.test(text)) newApp(DEFAULT_SECTION_ID, text);
 	}
 
 	function saveApp(result: AppDialogResult) {
@@ -308,10 +350,26 @@
 <svelte:window onkeydown={onWindowKey} />
 
 <div class="@container flex w-full flex-col gap-6 p-4 pb-16 md:p-6 lg:p-8">
-	<header class="flex flex-col gap-4 @4xl:flex-row @4xl:items-center @4xl:justify-between">
-		<h1 class="text-2xl font-semibold tracking-tight md:text-3xl">{greeting}</h1>
-		<div class="flex w-full items-center gap-2 @4xl:w-auto">
-			<InputGroup.Root class="min-w-0 flex-1 @4xl:w-96 @4xl:flex-none">
+	<header class="flex flex-col gap-4 @6xl:flex-row @6xl:items-center @6xl:justify-between">
+		<div class="flex flex-wrap items-center gap-3">
+			<h1 class="min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere md:text-3xl">{greeting}</h1>
+			<div class="inline-flex rounded-full border bg-muted/40 p-1" role="group" aria-label={m.welcome_mode_question()}>
+				{#each [true, false] as simple (simple)}
+					<button
+						type="button"
+						class="rounded-full px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
+						aria-pressed={interfaceMode.simple === simple}
+						onclick={() => {
+							if (interfaceMode.simple !== simple) void interfaceMode.setSimple(simple);
+						}}
+					>
+						{simple ? m.welcome_simple_title() : m.welcome_advanced_title()}
+					</button>
+				{/each}
+			</div>
+		</div>
+		<div class="flex w-full items-center gap-2 @6xl:w-auto">
+			<InputGroup.Root class="min-w-0 flex-1 @6xl:w-72 @6xl:flex-none">
 				<InputGroup.Addon>
 					<SearchIcon aria-hidden="true" />
 				</InputGroup.Addon>
@@ -326,15 +384,70 @@
 					<Kbd>/</Kbd>
 				</InputGroup.Addon>
 			</InputGroup.Root>
-			<Button variant="outline" onclick={() => newApp()} title={m.home_add_app()}>
-				<AddIcon class="size-4" /><span class="hidden sm:inline">{m.home_add_app()}</span>
-			</Button>
-			<Button variant={editing ? 'default' : 'outline'} onclick={() => (editing = !editing)}>
+			{#if canBrowse}
+				<Button href={catalogue} aria-label={m.nav_add_app()} title={m.nav_add_app()}>
+					<AddIcon class="size-4" /><span class="hidden sm:inline">{m.nav_add_app()}</span>
+				</Button>
+			{/if}
+			{#if !interfaceMode.simple || query}
+				<Button variant="outline" size="icon" onclick={() => newApp()} title={m.add_shortcut()} aria-label={m.add_shortcut()}>
+					<ExternalLinkIcon class="size-4" />
+				</Button>
+			{/if}
+			<Button
+				aria-label={editing ? m.home_edit_done() : m.home_edit()}
+				variant={editing ? 'default' : 'outline'}
+				onclick={() => (editing = !editing)}
+			>
 				<EditIcon class="size-4" /><span class="hidden sm:inline">{editing ? m.home_edit_done() : m.home_edit()}</span>
 			</Button>
 		</div>
 	</header>
 
+	{#if unavailable}
+		<div class="flex flex-wrap items-center gap-3 rounded-xl border border-warning/40 bg-warning/5 p-3 text-sm" role="alert">
+			<Nestor pose="oops" size={44} />
+			<span class="flex-1">{m.cannot_refresh_apps()}</span>
+			<Button size="sm" variant="outline" disabled={containersQuery.isFetching} onclick={() => void containersQuery.refetch()}
+				>{m.common_retry()}</Button
+			>
+		</div>
+	{/if}
+	{#if interfaceMode.simple && !query}
+		<div
+			class="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/20 bg-linear-to-r from-primary/10 to-card/60 px-4 py-3"
+		>
+			<Nestor pose={guidePose} size={58} />
+			<div class="min-w-40 flex-1 text-sm wrap-anywhere">
+				{#if editing}
+					<p class="font-medium">{m.home_edit_hint()}</p>
+				{:else if attention && !unavailable}
+					<p class="font-medium">{m.app_reports_trouble({ name: attention.name })}</p>
+					<Button size="inline" variant="link" onclick={() => attention && manage(attention)}
+						>{m.home_manage_app({ name: attention.name })}</Button
+					>
+				{:else}
+					<p class="font-medium">{m.shortcut_guide()}</p>
+					<button
+						type="button"
+						class="text-xs text-muted-foreground hover:underline"
+						onclick={() => (interfaceMode.assistant = true)}>{m.interface_assistant()}</button
+					>
+				{/if}
+			</div>
+			<button
+				type="button"
+				class="flex min-h-11 items-center gap-2 rounded-xl border border-dashed border-primary/50 bg-background/50 px-4 text-sm font-medium hover:bg-primary/10"
+				ondragover={(event) => {
+					if (!dragId) event.preventDefault();
+				}}
+				ondrop={dropLink}
+				onclick={() => newApp()}
+			>
+				<ExternalLinkIcon class="size-4 text-primary" />{m.add_or_drop_link()}
+			</button>
+		</div>
+	{/if}
 	{#if query}
 		<section class="flex flex-col gap-3">
 			{#if matches.length > 0}
@@ -363,7 +476,7 @@
 	{:else}
 		{#if editing}
 			<div class="flex flex-col gap-3 rounded-xl border border-dashed border-primary/40 bg-primary/5 px-4 py-3 text-sm">
-				<span class="text-muted-foreground">{m.home_edit_hint()}</span>
+				{#if !interfaceMode.simple}<span class="text-muted-foreground">{m.home_edit_hint()}</span>{/if}
 				<div class="flex flex-wrap items-center gap-2">
 					<WidgetAddIcon class="size-4 text-primary" />
 					<span class="font-medium">{m.home_widgets()} :</span>
@@ -380,7 +493,7 @@
 								clock: m.home_widget_clock,
 								weather: m.home_widget_weather,
 								system: m.home_widget_system,
-								containers: m.home_widget_containers,
+								containers: interfaceMode.simple ? m.home_apps_group : m.home_widget_containers,
 								notes: m.home_widget_notes
 							}[widget.type]()}
 						</button>
@@ -411,13 +524,13 @@
 			</section>
 		{/if}
 
-		{#if nothingShown && !editing && !containersQuery.isLoading}
+		{#if nothingShown && !unavailable && !editing && !containersQuery.isLoading}
 			<Card variant="glass">
 				<div class="flex flex-col items-center gap-3 px-6 py-12 text-center">
 					<h2 class="text-lg font-semibold">{m.home_empty_title()}</h2>
 					<p class="max-w-md text-sm text-muted-foreground">{m.home_empty_text()}</p>
 					<div class="flex gap-2">
-						<Button onclick={() => newApp()}><AddIcon class="size-4" />{m.home_add_app()}</Button>
+						<Button onclick={() => newApp()}><AddIcon class="size-4" />{m.add_shortcut()}</Button>
 						{#if layout.hidden.length > 0}
 							<Button variant="outline" onclick={() => (editing = true)}>{m.home_hidden_apps()} ({layout.hidden.length})</Button>
 						{/if}
@@ -532,7 +645,7 @@
 									onclick={() => newApp(group.id)}
 								>
 									<AddIcon class="size-7" />
-									{m.home_add_app()}
+									{m.add_shortcut()}
 								</button>
 							{/if}
 						</div>
@@ -581,6 +694,7 @@
 <AppManageSheet
 	bind:open={manageOpen}
 	tile={manageTile}
+	status={manageTile ? tileStatus(manageTile) : undefined}
 	environmentId={LOCAL_DOCKER_ENVIRONMENT_ID}
 	onEditTile={() => {
 		manageOpen = false;
@@ -593,6 +707,7 @@
 	tile={dialogTile}
 	groups={layout.groups}
 	section={dialogSection}
+	initialUrl={droppedUrl}
 	onSave={saveApp}
 	onHide={() => dialogTile && save(changeApp(board, dialogTile.id, { hidden: true }))}
 	onReset={() => dialogTile && save(forgetApp(board, dialogTile.id))}
