@@ -7,6 +7,7 @@
 	import { deviceDetail, deviceLabel, kindInfo, macKey } from '#lib/components/computers/device-kinds.js';
 	import NetworkMap, { type MapNode } from '#lib/components/computers/network-map.svelte';
 	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
+	import Nestor from '#lib/components/nestor/nestor.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -471,9 +472,7 @@
 		<p class="text-sm text-destructive">{extractApiErrorMessage(computersQuery.error)}</p>
 	{:else if computers.length === 0}
 		<div class="flex flex-col items-center gap-3 rounded-2xl border border-dashed p-8 text-center">
-			<span class="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-				<ComputerIcon class="size-7" />
-			</span>
+			<Nestor pose="idle" size={96} />
 			<p class="font-medium">{m.computers_empty_title()}</p>
 			<p class="max-w-md text-sm text-muted-foreground">{m.computers_empty_text()}</p>
 			<Button onclick={() => openEditor(null)}>
