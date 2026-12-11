@@ -1,9 +1,6 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { toast } from 'svelte-sonner';
 
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { ArrowRightIcon } from '#lib/icons/index.js';
@@ -14,7 +11,6 @@
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { buildHome, detectApps, type HomeTile, type DetectedApp } from '#lib/utils/home-board.svelte.js';
 	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
-	import { tryCatch } from '#lib/utils/try-catch.js';
 
 	import { normalizeWords } from './intent.js';
 
@@ -66,14 +62,7 @@
 		if (!allowed || !tile.detected) return;
 		const request = { userId, tileId: tile.id, containerId: tile.detected.container.id };
 		close();
-		if (page.url.pathname !== resolve('/(app)/home')) {
-			const { error } = await tryCatch(goto(resolve('/(app)/home')));
-			if (error || page.url.pathname !== resolve('/(app)/home')) {
-				toast.error(m.app_no_longer_available());
-				return;
-			}
-		}
-		interfaceMode.requestedApp = request;
+		await interfaceMode.showApp(request);
 	}
 </script>
 

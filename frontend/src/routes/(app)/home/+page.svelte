@@ -476,7 +476,20 @@
 	{:else}
 		{#if editing}
 			<div class="flex flex-col gap-3 rounded-xl border border-dashed border-primary/40 bg-primary/5 px-4 py-3 text-sm">
-				{#if !interfaceMode.simple}<span class="text-muted-foreground">{m.home_edit_hint()}</span>{/if}
+				{#if canSeeContainers}
+					<div class="flex flex-wrap items-center gap-3">
+						<Button
+							size="sm"
+							variant={board?.showAll ? 'outline' : 'default'}
+							aria-pressed={!!board?.showAll}
+							onclick={() => save({ ...board, showAll: !board?.showAll })}
+							>{board?.showAll ? m.apps_auto_stop() : m.apps_manage_all()}</Button
+						>
+						<p class="min-w-48 flex-1 text-xs text-muted-foreground">
+							{board?.showAll ? m.apps_auto_stop_hint() : m.apps_auto_hint()}
+						</p>
+					</div>
+				{/if}
 				<div class="flex flex-wrap items-center gap-2">
 					<WidgetAddIcon class="size-4 text-primary" />
 					<span class="font-medium">{m.home_widgets()} :</span>
@@ -696,6 +709,11 @@
 	tile={manageTile}
 	status={manageTile ? tileStatus(manageTile) : undefined}
 	environmentId={LOCAL_DOCKER_ENVIRONMENT_ID}
+	onHide={() => {
+		if (!manageTile) return;
+		manageOpen = false;
+		save(changeApp(board, manageTile.id, { hidden: true }));
+	}}
 	onEditTile={() => {
 		manageOpen = false;
 		if (manageTile) openApp(manageTile);

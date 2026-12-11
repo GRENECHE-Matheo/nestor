@@ -1,19 +1,27 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { createMutation, createQuery } from '@tanstack/svelte-query';
 
 	import Nestor from '#lib/components/nestor/nestor.svelte';
-	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { CopyButton } from '#lib/components/ui/copy-button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as ResponsiveDialog from '#lib/components/ui/responsive-dialog/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { containerInventoryQuery } from '#lib/query/containers.js';
 	import { installService } from '#lib/services/install-service.js';
+	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { InstallContext, InstallCredentials, InstallQuestion } from '#lib/types/install.js';
 	import type { Template } from '#lib/types/template.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
+	import { hasPermission } from '#lib/utils/auth.js';
+	import { detectApps } from '#lib/utils/home-board.svelte.js';
+	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
+
+	import AppLink from './app-link.svelte';
 
 	// « Ajouter » on a catalogue app: Nestor fills its settings by itself, asks only what he cannot guess, installs
 	// it in the background, then gives its address (and the admin account he made, once).
@@ -169,6 +177,43 @@
 	}
 
 	const customizeHref = $derived(resolve(`/(app)/projects/new?templateId=${encodeURIComponent(template.id)}`));
+	const env = LOCAL_DOCKER_ENVIRONMENT_ID;
+	const inventory = createQuery(() => ({
+		...containerInventoryQuery(env),
+		enabled: open && stage === 'done' && !!job?.projectName && hasPermission('containers:read', env),
+		staleTime: 0
+	}));
+	const installed = $derived.by(() => {
+		if (
+			!job?.projectName ||
+			!inventory.data ||
+			inventory.isFetching ||
+			inventory.isError ||
+			!hasPermission('containers:read', env)
+		)
+			return;
+		const members = inventory.data.data.filter((item) => item.labels?.['com.docker.compose.project'] === job?.projectName);
+		const apps = detectApps(members, page.url.hostname, page.url.origin, m.home_games_group());
+		const candidates =
+			apps.length === 1 ? apps : apps.filter((app) => app.url && (app.url === job?.url || app.setupUrl === job?.url));
+		return candidates.length === 1 ? candidates[0] : undefined;
+	});
+
+	function manage() {
+		const user = userStore.current;
+		if (!user || !installed) return;
+		open = false;
+		void interfaceMode.showApp({ userId: user.id, tileId: installed.id, containerId: installed.container.id });
+	}
+
+	const address = $derived(job?.url && /^https?:\/\//i.test(job.url) ? job.url : undefined);
+	const dashboard = $derived.by(() => {
+		if (!address || !/adguard[ -]?home/i.test(name) || !URL.canParse(address)) return;
+		const setup = job?.ports?.find((port) => port.container === 3000 && port.host === Number(new URL(address).port));
+		const web = job?.ports?.find((port) => port.service === setup?.service && port.container === 80);
+		if (setup && web) return `http://${page.url.hostname}:${web.host}`;
+		return undefined;
+	});
 	const portsText = $derived((job?.ports ?? plan?.ports ?? []).map((port) => port.host).join(', '));
 </script>
 
@@ -219,13 +264,22 @@
 				{#if portsText}<p class="text-xs text-muted-foreground">{m.install_ports({ ports: portsText })}</p>{/if}
 			</div>
 		{:else if stage === 'done'}
-			<div class="flex flex-col items-center gap-2 rounded-2xl border border-primary/30 bg-primary/5 p-6 text-center">
-				<Nestor pose="happy" size={112} />
-				{#if job?.url}
-					<p class="font-mono text-sm">{job.url}</p>
+			<div class="grid justify-items-center gap-2 text-center">
+				<Nestor pose="happy" size={80} />
+				{#if installed}
+					<Button onclick={manage}>{m.install_manage()}</Button>
+					<p class="text-xs text-muted-foreground">{m.install_manage_hint()}</p>
 				{/if}
-				{#if portsText}<p class="text-xs text-muted-foreground">{m.install_ports({ ports: portsText })}</p>{/if}
 			</div>
+			{#if address}
+				<div class="grid gap-2 border-t pt-4 {dashboard ? 'sm:grid-cols-2' : ''}">
+					<AppLink url={address} secondary={!!installed} label={dashboard ? m.install_setup() : m.install_open({ name })} />
+					{#if dashboard}<AppLink url={dashboard} secondary label={m.install_dashboard()} />{/if}
+				</div>
+			{/if}
+			{#if portsText && !interfaceMode.simple}<p class="text-center text-xs text-muted-foreground">
+					{m.install_ports({ ports: portsText })}
+				</p>{/if}
 			{#if credentials}
 				<div class="flex flex-col gap-2 rounded-2xl border p-4">
 					<p class="text-sm font-medium">{m.install_credentials()}</p>
@@ -262,7 +316,12 @@
 				{#if stage === 'questions' || stage === 'preparing'}
 					<Button variant="link" href={customizeHref}>{m.install_customize()}</Button>
 				{:else if (stage === 'done' || stage === 'failed') && job?.projectId}
-					<Button variant="link" href={resolve('/(app)/projects/[projectId]', { projectId: job.projectId })}>
+					<Button
+						variant="link"
+						href={resolve(`/(app)/projects/[projectId]?env=${encodeURIComponent(env)}&tab=services`, {
+							projectId: job.projectId
+						})}
+					>
 						{m.install_view_project()}
 					</Button>
 				{/if}
@@ -273,12 +332,6 @@
 					<Button type="submit" form="install-form" disabled={missingRequired || startMutation.isPending}>
 						{m.install_start()}
 					</Button>
-				{:else if stage === 'done'}
-					<Button variant="ghost" onclick={() => (open = false)}>{m.common_close()}</Button>
-					{#if job?.url}
-						<!-- The app's own address, on the server: outside Nestor's pages. -->
-						<a class={buttonVariants()} href={job.url} target="_blank" rel="noopener noreferrer">{m.install_open({ name })}</a>
-					{/if}
 				{:else}
 					<Button variant="ghost" onclick={() => (open = false)}>{m.common_close()}</Button>
 				{/if}

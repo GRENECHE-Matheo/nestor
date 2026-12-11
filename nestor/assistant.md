@@ -2,6 +2,12 @@
 
 Dans « Demander à Nestor », les raccourcis fonctionnent sans modèle génératif. Le guide léger classe les demandes en français ou en anglais dans le navigateur. Les informations sur Minecraft viennent de la liste des serveurs de Nestor et décrivent leur état actuel.
 
+## Utiliser votre clé Mistral
+
+Dans « Demander à Nestor », choisissez « Utiliser ma clé API ». Un administrateur global peut activer Mistral Small pour cette discussion sur une connexion HTTPS ou sur localhost. La clé reste en mémoire dans le panneau. Le serveur Nestor la reçoit avec chaque message libre et l’utilise uniquement auprès de `https://api.mistral.ai/v1/chat/completions`. Faites-le uniquement sur un serveur de confiance. La clé ne fait pas partie des préférences. « Oublier la clé » ou la fermeture du panneau la retire. Des frais peuvent s’appliquer.
+
+Sur un réseau en HTTP, utilisez la configuration côté serveur ci-dessous pour éviter d’envoyer la clé en clair.
+
 ## Proposer un moteur aux administrateurs
 
 La discussion est désactivée par défaut. Le gestionnaire Nestor lit les variables suivantes au démarrage. Configurez un moteur ou les deux. Seuls les administrateurs globaux voient les modes configurés.

@@ -233,6 +233,7 @@ export type DetectedApp = {
 	url?: string;
 	icon?: string;
 	iconCandidates: string[];
+	setupUrl?: string;
 	description?: string;
 	section?: { id: string; name: string };
 	/** A game or voice server: shown even without a web page, with the address players connect to. */
@@ -278,6 +279,12 @@ export function detectApps(
 		else if (game && !url) section = { id: GAMES_SECTION_ID, name: gamesGroupName };
 		apps.push({
 			id: `docker:${containerName}`,
+			setupUrl: /(?:^|\/)adguardhome(?:[:@]|$)/i.test(container.image)
+				? portUrl(
+						ports.filter((port) => port.privatePort === 3000),
+						host
+					)
+				: undefined,
 			name: label(labels, 'name') ?? prettyName(appName(containerName, service, project)),
 			url,
 			icon: labelIcon && /^https?:\/\//i.test(labelIcon) ? labelIcon : (container.iconDarkUrl ?? container.iconLightUrl),
@@ -372,7 +379,7 @@ export function buildHome(detected: DetectedApp[], board: HomeBoard | undefined,
 			section: pickSection(change?.section ?? app.section?.id, sectionIds),
 			order: change?.order ?? Number.MAX_SAFE_INTEGER,
 			// Services with neither a web page nor a game address (databases, tunnels…) start hidden.
-			hidden: change?.hidden ?? !(url || app.game),
+			hidden: change?.hidden ?? !(board?.showAll || url || app.game),
 			manual: false,
 			address: app.address,
 			detected: app

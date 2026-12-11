@@ -30,6 +30,7 @@ import type { ProjectUpdate } from '#lib/types/ui/project.js';
 import type { UploadProgressCallback } from '#lib/types/ui/upload.js';
 import type { WorkspaceFileDraft } from '#lib/types/ui/workspace.js';
 import type { UploadSession } from '#lib/types/upload.js';
+import { extractApiErrorMessage } from '#lib/utils/api.js';
 import { downloadFromUrl } from '#lib/utils/browser-download.js';
 import { readNdjsonStream } from '#lib/utils/streaming.js';
 import { transformPaginationParams } from '#lib/utils/tables.js';
@@ -390,14 +391,18 @@ class ProjectService extends BaseAPIService {
 		throw result.error;
 	}
 
-	async destroyProject(projectName: string, removeVolumes = false, environmentId: string): Promise<void> {
-		await this.handleResponse(
-			this.api.delete(`/agents/${environmentId}/projects/${projectName}`, {
-				data: {
-					removeVolumes
-				}
-			})
+	async destroyProject(projectName: string, removeVolumes: boolean, environmentId: string, removeFiles: boolean): Promise<void> {
+		const { error } = await tryCatch(
+			this.handleResponse(
+				this.api.delete(`/agents/${environmentId}/projects/${projectName}`, { data: { removeFiles, removeVolumes } })
+			)
 		);
+		if (error !== null) {
+			if (/failed to remove project files:.*(?:not writable|permission denied)/i.test(extractApiErrorMessage(error))) {
+				throw new Error(m.project_files_denied());
+			}
+			throw error;
+		}
 	}
 }
 

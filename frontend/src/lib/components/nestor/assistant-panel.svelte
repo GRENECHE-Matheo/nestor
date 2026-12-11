@@ -47,9 +47,12 @@
 	const options = createQuery(() => ({
 		queryKey: ['assistant', 'options', user.id],
 		queryFn: () => assistantService.options(),
-		enabled: user.isGlobalAdmin && !!model,
+		enabled: user.isGlobalAdmin,
 		retry: false
 	}));
+	let keyForm = $state(false);
+	let personalKey = $state('');
+	const secure = typeof window !== 'undefined' && window.isSecureContext;
 	let mode = $state<ChatMode | null>(null);
 	let turns = $state.raw<ConversationTurn[]>([]);
 	let pending = $state.raw<AbortController>();
@@ -72,6 +75,8 @@
 		smallTalk = '';
 		turns = [];
 		mode = null;
+		keyForm = false;
+		personalKey = '';
 		input = '';
 		answer = undefined;
 	}
@@ -133,6 +138,17 @@
 		if (previous !== next) mode = next;
 	}
 
+	function useKey(event: SubmitEvent) {
+		event.preventDefault();
+		const key = personalKey.trim();
+		if (!secure || !user.isGlobalAdmin || !options.data?.mistral || !key || /\s/.test(key)) return;
+		if (!model) toggleModel();
+		if (!model) return;
+		reset();
+		personalKey = key;
+		mode = 'mistral';
+	}
+
 	async function ask(event: SubmitEvent) {
 		event.preventDefault();
 		const question = input.trim();
@@ -150,6 +166,7 @@
 		if (
 			!mode ||
 			!user.isGlobalAdmin ||
+			(mode === 'mistral' && (!options.data?.mistral || !secure || !personalKey)) ||
 			(mode === 'api' && !options.data?.provider) ||
 			(mode === 'local' && !options.data?.local)
 		) {
@@ -163,7 +180,9 @@
 		pending = controller;
 		// Expand short identity questions for small chat models without changing the displayed message.
 		const prompt = introduction ? m.nestor_identity_question() : question;
-		const { data, error } = await tryCatch(assistantService.reply(mode, prompt, turns, controller.signal));
+		const { data, error } = await tryCatch(
+			assistantService.reply(mode, prompt, turns, controller.signal, mode === 'mistral' ? personalKey : undefined)
+		);
 		if (controller.signal.aborted) return;
 		pending = undefined;
 		if (error || !data?.reply) {
@@ -199,8 +218,60 @@
 	{/each}
 </div>
 
-{#if model}
-	{#if user.isGlobalAdmin && (options.data?.local || options.data?.provider)}
+{#if user.isGlobalAdmin}
+	<div class="grid gap-2">
+		{#if mode === 'mistral'}
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<span class="text-sm font-medium">{m.nestor_personal_active()}</span>
+				<Button size="sm" variant="outline" onclick={reset}>{m.nestor_personal_remove()}</Button>
+			</div>
+			<p class="text-xs text-muted-foreground">{m.nestor_api_notice({ host: 'api.mistral.ai' })}</p>
+		{:else}
+			<Button
+				size="sm"
+				class="justify-self-start"
+				variant="outline"
+				aria-expanded={keyForm}
+				onclick={() => {
+					const next = !keyForm;
+					reset();
+					keyForm = next;
+				}}>{m.nestor_personal_button()}</Button
+			>
+			{#if keyForm}
+				{#if !secure}
+					<p class="text-sm">{m.nestor_personal_secure()}</p>
+				{:else if options.isPending}
+					<p role="status">{m.common_loading()}</p>
+				{:else if !options.data?.mistral}
+					<p class="text-sm">{m.nestor_personal_update()}</p>
+				{:else}
+					<form class="grid gap-2 rounded-xl border p-3" onsubmit={useKey}>
+						<label for="mistral-key" class="text-sm font-medium">{m.nestor_personal_label()}</label>
+						<p class="text-xs text-muted-foreground">{m.nestor_personal_hint()}</p>
+						{#if !model}<p class="text-xs text-muted-foreground">{m.nestor_personal_guide()}</p>{/if}
+						<Input
+							id="mistral-key"
+							type="password"
+							maxlength={512}
+							autocomplete="off"
+							spellcheck={false}
+							bind:value={personalKey}
+						/>
+						<Button size="sm" type="submit" disabled={!personalKey.trim() || /\s/.test(personalKey.trim())}
+							>{m.nestor_personal_use()}</Button
+						>
+					</form>
+				{/if}
+			{/if}
+		{/if}
+	</div>
+{:else}
+	<p class="text-xs text-muted-foreground">{m.nestor_admin_api()}</p>
+{/if}
+
+{#if model && !keyForm}
+	{#if mode !== 'mistral' && user.isGlobalAdmin && (options.data?.local || options.data?.provider)}
 		<div class="grid gap-2">
 			<div class="flex flex-wrap gap-2">
 				{#if options.data.local}<Button
@@ -254,7 +325,7 @@
 
 <div aria-live="polite" class="empty:hidden">
 	{#if pending}<p class="text-sm">{m.nestor_thinking()}</p>
-	{:else if failed}<p class="text-sm" role="alert">{m.nestor_chat_failed()}</p>
+	{:else if failed}<p class="text-sm" role="alert">{mode === 'mistral' ? m.nestor_personal_failed() : m.nestor_chat_failed()}</p>
 	{:else if smallTalk}<p class="rounded-xl bg-primary/10 p-3 text-sm">{smallTalk}</p>
 	{:else if answer}
 		{@const topic = answer.topic}

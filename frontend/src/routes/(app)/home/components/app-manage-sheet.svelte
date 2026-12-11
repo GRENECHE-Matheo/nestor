@@ -4,10 +4,11 @@
 	import { toast } from 'svelte-sonner';
 
 	import ContainerResources from '#lib/components/containers/container-resources.svelte';
-	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
+	import AppLink from '#lib/components/install/app-link.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { CopyButton } from '#lib/components/ui/copy-button/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
-	import { EditIcon, ExternalLinkIcon, FileTextIcon, PlayIcon, RestartIcon, StopIcon } from '#lib/icons/index.js';
+	import { EditIcon, FileTextIcon, PlayIcon, RestartIcon, StopIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { containerService } from '#lib/services/container-service.js';
@@ -24,12 +25,14 @@
 		tile,
 		status,
 		environmentId,
+		onHide,
 		onEditTile
 	}: {
 		open?: boolean;
 		tile: HomeTile | null;
 		status?: { status: TileStatus; label?: string };
 		environmentId: string;
+		onHide: () => void;
 		onEditTile: () => void;
 	} = $props();
 
@@ -84,9 +87,10 @@
 
 			<div class="flex flex-col gap-6 px-4 pb-6">
 				{#if tile.url && (running || !simple)}
-					<a class={buttonVariants({ size: 'lg' })} href={tile.url} target="_blank" rel="noopener noreferrer">
-						<ExternalLinkIcon class="size-4" />{m.home_open_app({ name: tile.name })}
-					</a>
+					<AppLink url={tile.url} label={m.home_open_app({ name: tile.name })} />
+					{#if tile.detected?.setupUrl && tile.detected.setupUrl !== tile.url}
+						<AppLink secondary url={tile.detected.setupUrl} label={m.install_setup()} />
+					{/if}
 				{/if}
 
 				<div class="flex flex-wrap items-center gap-2">
@@ -174,6 +178,10 @@
 					<Button size="sm" variant="ghost" onclick={onEditTile}>
 						<EditIcon class="size-4" />{m.home_edit_app()}
 					</Button>
+				</div>
+				<div class="grid justify-items-start gap-1">
+					<Button size="sm" variant="outline" onclick={onHide}>{m.apps_hide()}</Button>
+					<p class="text-xs text-muted-foreground">{m.apps_hide_hint()}</p>
 				</div>
 			</div>
 		{/if}

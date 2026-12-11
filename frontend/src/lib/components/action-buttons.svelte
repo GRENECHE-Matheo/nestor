@@ -210,13 +210,23 @@
 
 	const removeMutation = createMutation(() => ({
 		mutationKey: ['action', 'remove', type, id],
-		mutationFn: ({ removeVolumes, target }: { removeVolumes: boolean; target: ActionTarget }) => {
+		mutationFn: ({
+			removeVolumes,
+			removeFiles,
+			target
+		}: {
+			removeFiles: boolean;
+			removeVolumes: boolean;
+			target: ActionTarget;
+		}) => {
 			if (type === 'container') {
 				return tryCatch<MessageResponse | void>(
 					containerService.deleteContainer(target.id, { volumes: removeVolumes, environmentId: target.environmentId })
 				);
 			}
-			return tryCatch<MessageResponse | void>(projectService.destroyProject(target.id, removeVolumes, target.environmentId));
+			return tryCatch<MessageResponse | void>(
+				projectService.destroyProject(target.id, removeVolumes, target.environmentId, removeFiles)
+			);
 		},
 		onMutate: () => setLoading('remove', true),
 		onSettled: () => setLoading('remove', false)
@@ -269,7 +279,7 @@
 			const originEnv = page.url.searchParams.get('env');
 			let message = m.common_confirm_removal_message({ type: m.container() });
 			if (type === 'project') {
-				message = m.common_confirm_destroy_message({ type: m.project() });
+				message = m.project_uninstall_hint();
 			}
 			openConfirmDialog({
 				title: type === 'project' ? m.compose_destroy() : m.common_confirm_removal_title(),
@@ -280,7 +290,11 @@
 					action: async (checkboxStates) => {
 						const removeVolumes = checkboxStates['removeVolumes'] === true;
 
-						const result = await removeMutation.mutateAsync({ removeVolumes, target });
+						const result = await removeMutation.mutateAsync({
+							removeVolumes,
+							removeFiles: checkboxStates['files'] === true,
+							target
+						});
 						await handleApiResultWithCallbacks({
 							result,
 							message: m.common_action_failed_with_type({
@@ -303,6 +317,7 @@
 					}
 				},
 				checkboxes: [
+					...(type === 'project' ? [{ id: 'files', label: m.project_delete_files(), initialState: false }] : []),
 					{
 						id: 'removeVolumes',
 						label: m.confirm_remove_volumes_warning(),

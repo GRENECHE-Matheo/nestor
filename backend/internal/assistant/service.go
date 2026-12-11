@@ -47,7 +47,7 @@ const persona = "Tu es Nestor, la loutre qui aide à gérer les serveurs dans l�
 	"Change de sujet et de chute à chaque blague. Tu ne connais ni l’état des serveurs ni les réglages. " +
 	"Ne prétends jamais avoir vérifié ou modifié quoi que ce soit. Aucun code, commande ou lien. /no_think"
 
-// Only the operator can set a destination. A request can never supply a URL or a key.
+// Only the operator can configure destinations. Personal keys never use these endpoints.
 func configuredProvider(mode string) provider {
 	prefix := "NESTOR_CHAT_" + strings.ToUpper(mode) + "_"
 	endpoint := strings.TrimSpace(os.Getenv(prefix + "URL"))
@@ -76,11 +76,20 @@ func newService() *service {
 }
 
 func (s *service) options() types.AssistantOptions {
-	return types.AssistantOptions{Local: s.providers["local"].endpoint != "", Provider: s.providers["api"].host}
+	return types.AssistantOptions{Mistral: true, Local: s.providers["local"].endpoint != "", Provider: s.providers["api"].host}
 }
 
 func (s *service) reply(ctx context.Context, input types.AssistantQuestion) (string, error) {
 	target := s.providers[input.Mode]
+	if input.Mode == "mistral" {
+		key := strings.TrimSpace(input.MistralKey)
+		if key == "" || len(key) > 512 || strings.ContainsAny(key, " \t\r\n") {
+			return "", errors.New("invalid personal key")
+		}
+		target = provider{endpoint: "https://api.mistral.ai/v1/chat/completions", model: "mistral-small-latest", key: key}
+	} else if input.MistralKey != "" {
+		return "", errors.New("unexpected personal key")
+	}
 	if target.endpoint == "" || strings.TrimSpace(input.Question) == "" || len(input.Previous) > 2 {
 		return "", errors.New("chat unavailable")
 	}
@@ -125,7 +134,7 @@ func (s *service) send(ctx context.Context, target provider, body []byte) (strin
 		return "", errors.New("invalid chat response")
 	}
 	reply := strings.TrimSpace(output.Choices[0].Message.Content)
-	if reply == "" || utf8.RuneCountInString(reply) > 600 || strings.Contains(reply, "<think>") {
+	if reply == "" || (target.key != "" && strings.Contains(reply, target.key)) || utf8.RuneCountInString(reply) > 600 || strings.Contains(reply, "<think>") {
 		return "", errors.New("invalid chat reply")
 	}
 	return reply, nil
