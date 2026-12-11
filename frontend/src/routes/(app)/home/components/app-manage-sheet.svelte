@@ -129,7 +129,6 @@
 						<ContainerResources
 							{environmentId}
 							containerId={container.id}
-							name={tile.name}
 							image={container.image}
 							environment={detailsQuery.data?.config.env ?? []}
 						/>

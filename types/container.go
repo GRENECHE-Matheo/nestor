@@ -444,15 +444,14 @@ type (
 	}
 
 	ContainerResources struct {
-		ContainerID    string  `json:"containerId" doc:"Container the limits apply to; lifting a limit recreates it under a new ID"`
+		ContainerID    string  `json:"containerId" doc:"Container the limits apply to"`
 		Owner          string  `json:"owner" enum:"container,project,external" doc:"Where the limits are kept: the container, a Nestor project's Compose file, or another tool that may recreate it"`
 		ProjectID      string  `json:"projectId,omitempty" doc:"Nestor project whose Compose file holds the limits"`
 		ComposeProject string  `json:"composeProject,omitempty" doc:"Compose project name, when another tool manages the container"`
-		MemoryMB       int64   `json:"memoryMb" doc:"Memory limit in MiB; 0 means no limit"`
-		CPUs           float64 `json:"cpus" doc:"CPU limit in cores; 0 means no limit"`
+		MemoryMB       int64   `json:"memoryMb" doc:"Memory limit in MiB; 0 means no limit, including a limit as large as the machine"`
+		CPUs           float64 `json:"cpus" doc:"CPU limit in cores; 0 means no limit, including a limit on every core"`
 		HostMemoryMB   int64   `json:"hostMemoryMb" doc:"Memory of the machine running the container, in MiB"`
 		HostCPUs       int     `json:"hostCpus" doc:"Processor threads of that machine"`
-		Recreated      bool    `json:"recreated" doc:"The container was recreated, since Docker cannot lift a limit from a running container"`
 	}
 )
 

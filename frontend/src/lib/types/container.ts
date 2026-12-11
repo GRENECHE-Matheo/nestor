@@ -388,7 +388,6 @@ export interface ContainerResources extends ContainerResourceLimits {
 	composeProject?: string;
 	hostMemoryMb: number;
 	hostCpus: number;
-	recreated: boolean;
 }
 
 export type ContainerPaginatedResponse = PaginatedWithCounts<ContainerSummary, ContainerStatusCounts> & {
