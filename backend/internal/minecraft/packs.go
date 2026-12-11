@@ -104,6 +104,17 @@ func (s *MinecraftService) Pack(ctx context.Context, id string) (types.Minecraft
 		state.ManagedElsewhere = true
 		state.URL = pack
 		state.Required = strings.EqualFold(values["RESOURCE_PACK_ENFORCE"], "true")
+		// Says which lines to take out, and where, so the pack can be handed to Nestor.
+		for _, variable := range []string{"RESOURCE_PACK", "RESOURCE_PACK_SHA1", "RESOURCE_PACK_ENFORCE"} {
+			if _, set := values[variable]; set {
+				state.Variables = append(state.Variables, variable)
+			}
+		}
+		labels := inspected.Config.Labels
+		state.Project = labels["com.docker.compose.project"]
+		if strings.Contains(strings.ToLower(labels["com.docker.compose.project.config_files"]), "portainer") {
+			state.Manager = "portainer"
+		}
 		return state, nil
 	}
 	content, _, readErr := s.readProperties(ctx, id)
