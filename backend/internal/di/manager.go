@@ -17,6 +17,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/federated"
 	"getarcane.dev/arcane/v3/internal/group"
 	"getarcane.dev/arcane/v3/internal/ldap"
+	"getarcane.dev/arcane/v3/internal/minecraft"
 	"getarcane.dev/arcane/v3/internal/notification"
 	"getarcane.dev/arcane/v3/internal/oidc"
 	"getarcane.dev/arcane/v3/internal/passkey"
@@ -33,6 +34,7 @@ var (
 	managerServiceOptions = fx.Options(
 		fx.Provide(
 			computer.NewComputerService,
+			minecraft.NewMinecraftService,
 			federated.NewFederatedCredentialService,
 			group.NewGroupService,
 			appimages.NewApplicationImagesService,

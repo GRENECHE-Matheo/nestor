@@ -4,7 +4,7 @@
 import userStore from '#lib/stores/user-store.svelte.js';
 import { saveUserPreferences } from '#lib/utils/user-preferences.js';
 
-export const NESTOR_MODULES = ['computers'] as const;
+export const NESTOR_MODULES = ['computers', 'minecraft'] as const;
 export type NestorModule = (typeof NESTOR_MODULES)[number];
 
 export function moduleEnabled(disabled: string[] | undefined, id: NestorModule): boolean {

@@ -152,3 +152,6 @@ export { default as PowerIcon } from 'virtual:icons/solar/power-bold';
 export { default as StarsIcon } from 'virtual:icons/solar/stars-bold';
 export { default as RocketIcon } from 'virtual:icons/solar/rocket-2-bold';
 export { default as HistoryIcon } from 'virtual:icons/solar/history-bold';
+export { default as GamepadIcon } from 'virtual:icons/solar/gamepad-bold';
+export { default as CrownIcon } from 'virtual:icons/solar/crown-minimalistic-bold';
+export { default as ShieldUserIcon } from 'virtual:icons/solar/shield-user-bold';
