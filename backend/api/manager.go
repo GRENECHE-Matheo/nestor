@@ -28,6 +28,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/passkey"
 	"getarcane.dev/arcane/v3/internal/role"
 	"getarcane.dev/arcane/v3/internal/search"
+	"getarcane.dev/arcane/v3/internal/takeover"
 	"getarcane.dev/arcane/v3/internal/telemetry"
 	"getarcane.dev/arcane/v3/internal/template"
 	"getarcane.dev/arcane/v3/internal/user"
@@ -54,6 +55,7 @@ type ManagerHandlerDeps struct {
 	Federated    *federated.FederatedCredentialService
 	Computers    *computer.ComputerService
 	Minecraft    *minecraft.MinecraftService
+	Takeover     *takeover.TakeoverService
 	Webhook      *webhook.Module
 	Role         *role.Module
 	Group        *group.Module
@@ -89,6 +91,7 @@ func registerManagerRoutes(api huma.API, p SetupParams) {
 	federated.RegisterFederatedCredentials(api, p.ManagerDeps.Federated)
 	computer.RegisterComputers(api, p.ManagerDeps.Computers)
 	minecraft.RegisterMinecraft(api, p.ManagerDeps.Minecraft)
+	takeover.RegisterTakeover(api, p.ManagerDeps.Takeover)
 	p.ManagerDeps.Role.RegisterRoutes(api)
 	p.ManagerDeps.Group.RegisterRoutes(api)
 	appimages.RegisterAppImages(api, p.ManagerDeps.AppImages)

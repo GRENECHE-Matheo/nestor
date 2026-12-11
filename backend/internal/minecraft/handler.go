@@ -49,6 +49,10 @@ type (
 		ID      string         `path:"id" doc:"Container identifier of the server"`
 	}
 
+	PackSharingInput struct {
+		Body types.MinecraftPackSharingInput
+	}
+
 	PackFileInput struct {
 		File string `path:"file" doc:"Pack file name"`
 	}
@@ -200,6 +204,21 @@ func (h *MinecraftHandler) DownloadPack(_ context.Context, input *PackFileInput)
 		return nil, handlerutil.APIError(err)
 	}
 	return handlerutil.DownloadResponse(file, size, input.File), nil
+}
+
+func (h *MinecraftHandler) GetPackSharing(ctx context.Context, _ *struct{}) (*handlerutil.Out[types.MinecraftPackSharing], error) {
+	return sharingOut(h.service.PackSharing(ctx))
+}
+
+func (h *MinecraftHandler) SetPackSharing(ctx context.Context, input *PackSharingInput) (*handlerutil.Out[types.MinecraftPackSharing], error) {
+	return sharingOut(h.service.SetPackSharing(ctx, handlerutil.CurrentActor(ctx), input.Body))
+}
+
+func sharingOut(sharing types.MinecraftPackSharing, err error) (*handlerutil.Out[types.MinecraftPackSharing], error) {
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.MinecraftPackSharing]{Body: types.ApiResponse[types.MinecraftPackSharing]{Success: true, Data: sharing}}, nil
 }
 
 func packOut(state types.MinecraftPackState, err error) (*handlerutil.Out[types.MinecraftPackState], error) {
