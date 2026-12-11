@@ -5,6 +5,7 @@ import type { SVGAttributes } from 'svelte/elements';
 
 import {
 	ApiKeyIcon,
+	ComputerIcon,
 	UsersIcon,
 	LockIcon,
 	NotificationsIcon,
@@ -79,6 +80,12 @@ export const navigationItems: NavigationSections = {
 			title: m.home_title(),
 			url: resolve('/(app)/home'),
 			icon: HomeIcon
+		},
+		{
+			title: m.computers_title(),
+			url: resolve('/(app)/pc'),
+			icon: ComputerIcon,
+			accessSurfaceId: 'route.computers'
 		},
 		{
 			title: m.nav_add_app(),
