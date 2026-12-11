@@ -5115,6 +5115,8 @@
   "home_weather_change": "Changer de ville",
   "home_cpu": "Processeur",
   "home_memory": "Mémoire",
+  "home_gpu": "Carte graphique",
+  "home_temperature": "Température",
   "home_disk": "Disque",
   "home_system_unavailable": "Statistiques du serveur indisponibles",
   "home_containers_running": "en marche",
