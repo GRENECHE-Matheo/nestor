@@ -13,13 +13,21 @@
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { bytes } from '#lib/utils/formatting.js';
 
+	import ResourceGuide from './resource-guide.svelte';
+
 	let {
 		environmentId,
+		guided = false,
+		running = false,
+		simple = false,
 		containerId,
 		image = '',
 		environment = []
 	}: {
 		environmentId: string;
+		guided?: boolean;
+		running?: boolean;
+		simple?: boolean;
 		containerId: string;
 		image?: string;
 		environment?: string[];
@@ -37,6 +45,8 @@
 	const current = $derived(resourcesQuery.data);
 
 	// The server's values until the user moves a control.
+	let analyzing = $state(false);
+	let manual = $state(false);
 	let draft = $state<ContainerResourceLimits | null>(null);
 	const shown = $derived(draft ?? { memoryMb: current?.memoryMb ?? 0, cpus: current?.cpus ?? 0 });
 	const changed = $derived(!!current && (shown.memoryMb !== current.memoryMb || shown.cpus !== current.cpus));
@@ -45,13 +55,16 @@
 		Math.max(MEMORY_STEP_MB, Math.floor((current?.hostMemoryMb ?? 0) / MEMORY_STEP_MB) * MEMORY_STEP_MB)
 	);
 	const memoryPresets = $derived(MEMORY_PRESETS_MB.filter((mb) => mb < (current?.hostMemoryMb ?? 0)));
-	const cpuPresets = $derived(CPU_PRESETS.filter((count) => count <= (current?.hostCpus ?? 0)));
+	const cpuPresets = $derived(CPU_PRESETS.filter((count) => count < (current?.hostCpus ?? 0)));
 
 	function size(mb: number): string {
 		return mb === 0 ? m.resources_no_limit() : (bytes.format(mb * 1024 * 1024, { decimalPlaces: 1 }) ?? `${mb} MB`);
 	}
 
 	function cores(count: number): string {
+		if (simple && !manual && current?.hostCpus && count > 0) {
+			return (count / current.hostCpus).toLocaleString(undefined, { style: 'percent', maximumFractionDigits: 2 });
+		}
 		return count === 0 ? m.resources_no_limit() : m.resources_cores({ count: count.toLocaleString() });
 	}
 
@@ -91,8 +104,10 @@
 			toast.success(m.resources_saved(), { description: m.resources_saved_live() });
 			draft = null;
 			queryClient.setQueryData(queryKeys.containers.resources(environmentId, result.containerId), result);
-			await queryClient.invalidateQueries({ queryKey: queryKeys.containers.all });
-			await queryClient.invalidateQueries({ queryKey: queryKeys.containers.detail(environmentId, containerId) });
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: queryKeys.containers.listPrefix(environmentId) }),
+				queryClient.invalidateQueries({ queryKey: queryKeys.containers.detail(environmentId, containerId), exact: true })
+			]);
 		},
 		onError: (error) => toast.error(m.resources_failed(), { description: extractApiErrorMessage(error) })
 	}));
@@ -108,84 +123,134 @@
 	{:else if !current}
 		<Skeleton class="h-40 w-full" />
 	{:else}
-		<div class="flex flex-col gap-3">
-			<div class="flex items-baseline justify-between gap-2">
-				<span class="text-sm font-medium">{m.resources_memory()}</span>
-				<span class="text-sm text-muted-foreground tabular-nums">
-					{shown.memoryMb === 0
-						? size(0)
-						: m.resources_of_host({ value: size(shown.memoryMb), total: size(current.hostMemoryMb) })}
-				</span>
-			</div>
-			<Slider
-				type="single"
-				value={shown.memoryMb}
-				min={0}
-				max={memoryMax}
-				step={MEMORY_STEP_MB}
-				aria-label={m.resources_memory()}
-				onValueChange={(value: number) => setDraft({ memoryMb: value })}
-			/>
-			<div class="flex flex-wrap gap-1.5">
-				{#each [0, ...memoryPresets] as mb (mb)}
-					<Button
-						size="sm"
-						variant={shown.memoryMb === mb ? 'default' : 'outline'}
-						aria-pressed={shown.memoryMb === mb}
-						onclick={() => setDraft({ memoryMb: mb })}
-					>
-						{size(mb)}
-					</Button>
+		{#if guided}
+			<fieldset disabled={saveMutation.isPending} class="min-w-0">
+				<ResourceGuide
+					{environmentId}
+					{current}
+					{simple}
+					{running}
+					{javaRoomMb}
+					{changed}
+					{shown}
+					bind:analyzing
+					onChoose={(limits) => {
+						draft = limits;
+						manual = false;
+					}}
+				/>
+			</fieldset>
+			<div class="rounded-xl border bg-muted/30 p-3 text-sm">
+				<h4 class="mb-2 font-medium">{changed ? m.proposed_limits() : m.current_limits()}</h4>
+				{#each [{ label: m.home_cpu(), before: cores(current.cpus), after: cores(shown.cpus) }, { label: m.home_memory(), before: size(current.memoryMb), after: size(shown.memoryMb) }] as row (row.label)}
+					<div class="flex flex-wrap items-baseline justify-between gap-x-2 py-0.5">
+						<span class="text-muted-foreground">{row.label}</span>
+						<span class="text-right font-medium tabular-nums">
+							{#if row.before !== row.after}<span class="text-muted-foreground">{row.before} →&nbsp;</span>{/if}{row.after}
+						</span>
+					</div>
 				{/each}
 			</div>
-			{#if javaTooTight && javaHeapMb && javaRoomMb}
-				<p class="text-xs text-warning">{m.resources_java_hint({ heap: size(javaHeapMb), recommended: size(javaRoomMb) })}</p>
+			{#if simple}
+				<button
+					type="button"
+					class="self-start text-sm font-medium hover:underline"
+					aria-expanded={manual}
+					disabled={analyzing}
+					onclick={() => (manual = !manual)}
+				>
+					{manual ? m.hide_manual_controls() : m.adjust_manually()}
+				</button>
 			{/if}
-		</div>
+		{/if}
+		{#if !simple || manual}
+			<fieldset class="flex min-w-0 flex-col gap-5" disabled={saveMutation.isPending || analyzing}>
+				<div class="flex flex-col gap-3">
+					<div class="flex items-baseline justify-between gap-2">
+						<span class="text-sm font-medium">{m.resources_memory()}</span>
+						<span class="text-sm text-muted-foreground tabular-nums">
+							{shown.memoryMb === 0
+								? size(0)
+								: m.resources_of_host({ value: size(shown.memoryMb), total: size(current.hostMemoryMb) })}
+						</span>
+					</div>
+					<Slider
+						type="single"
+						disabled={saveMutation.isPending || analyzing}
+						value={shown.memoryMb}
+						min={0}
+						max={memoryMax}
+						step={MEMORY_STEP_MB}
+						aria-label={m.resources_memory()}
+						onValueChange={(value: number) => setDraft({ memoryMb: value })}
+					/>
+					<div class="flex flex-wrap gap-1.5">
+						{#each [0, ...memoryPresets] as mb (mb)}
+							<Button
+								size="sm"
+								variant={shown.memoryMb === mb ? 'default' : 'outline'}
+								aria-pressed={shown.memoryMb === mb}
+								onclick={() => setDraft({ memoryMb: mb })}
+							>
+								{size(mb)}
+							</Button>
+						{/each}
+					</div>
+				</div>
 
-		<div class="flex flex-col gap-3">
-			<div class="flex items-baseline justify-between gap-2">
-				<span class="text-sm font-medium">{m.resources_cpu()}</span>
-				<span class="text-sm text-muted-foreground tabular-nums">
-					{shown.cpus === 0 ? cores(0) : m.resources_of_host({ value: cores(shown.cpus), total: cores(current.hostCpus) })}
-				</span>
+				<div class="flex flex-col gap-3">
+					<div class="flex items-baseline justify-between gap-2">
+						<span class="text-sm font-medium">{m.resources_cpu()}</span>
+						<span class="text-sm text-muted-foreground tabular-nums">
+							{shown.cpus === 0 ? cores(0) : m.resources_of_host({ value: cores(shown.cpus), total: cores(current.hostCpus) })}
+						</span>
+					</div>
+					<Slider
+						type="single"
+						disabled={saveMutation.isPending || analyzing}
+						value={shown.cpus}
+						min={0}
+						max={Math.max(1, current.hostCpus)}
+						step={0.25}
+						aria-label={m.resources_cpu()}
+						onValueChange={(value: number) => setDraft({ cpus: value })}
+					/>
+					<div class="flex flex-wrap gap-1.5">
+						{#each [0, ...cpuPresets] as count (count)}
+							<Button
+								size="sm"
+								variant={shown.cpus === count ? 'default' : 'outline'}
+								aria-pressed={shown.cpus === count}
+								onclick={() => setDraft({ cpus: count })}
+							>
+								{cores(count)}
+							</Button>
+						{/each}
+					</div>
+				</div>
+			</fieldset>
+		{/if}
+		{#if javaTooTight && javaHeapMb && javaRoomMb}
+			<p class="text-xs text-warning">{m.resources_java_hint({ heap: size(javaHeapMb), recommended: size(javaRoomMb) })}</p>
+		{/if}
+		{#if !simple || changed}
+			<p class="text-xs text-muted-foreground">
+				{ownerNote}
+				{#if changed}{m.resources_live_hint()}{/if}
+			</p>
+
+			<div class="flex justify-end gap-2">
+				{#if changed}
+					<Button variant="ghost" onclick={() => (draft = null)} disabled={saveMutation.isPending}>{m.common_cancel()}</Button>
+				{/if}
+				<Button
+					onclick={apply}
+					disabled={!changed || saveMutation.isPending || (simple && javaTooTight && shown.memoryMb !== current.memoryMb)}
+				>
+					{#if saveMutation.isPending}<Spinner />{/if}
+					{m.apply()}
+				</Button>
 			</div>
-			<Slider
-				type="single"
-				value={shown.cpus}
-				min={0}
-				max={Math.max(1, current.hostCpus)}
-				step={0.25}
-				aria-label={m.resources_cpu()}
-				onValueChange={(value: number) => setDraft({ cpus: value })}
-			/>
-			<div class="flex flex-wrap gap-1.5">
-				{#each [0, ...cpuPresets] as count (count)}
-					<Button
-						size="sm"
-						variant={shown.cpus === count ? 'default' : 'outline'}
-						aria-pressed={shown.cpus === count}
-						onclick={() => setDraft({ cpus: count })}
-					>
-						{cores(count)}
-					</Button>
-				{/each}
-			</div>
-		</div>
-
-		<p class="text-xs text-muted-foreground">
-			{ownerNote}
-			{#if changed}{m.resources_live_hint()}{/if}
-		</p>
-
-		<div class="flex justify-end gap-2">
-			{#if changed}
-				<Button variant="ghost" onclick={() => (draft = null)} disabled={saveMutation.isPending}>{m.common_cancel()}</Button>
-			{/if}
-			<Button onclick={apply} disabled={!changed || saveMutation.isPending}>
-				{#if saveMutation.isPending}<Spinner />{/if}
-				{m.apply()}
-			</Button>
-		</div>
+		{/if}
 	{/if}
 </div>
