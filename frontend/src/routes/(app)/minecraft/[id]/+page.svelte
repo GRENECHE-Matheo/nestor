@@ -8,6 +8,7 @@
 	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
 	import SelectWithLabel from '#lib/components/form/select-with-label.svelte';
 	import MinecraftAccess from '#lib/components/minecraft/minecraft-access.svelte';
+	import MinecraftPack from '#lib/components/minecraft/minecraft-pack.svelte';
 	import {
 		MINECRAFT_STATUS,
 		minecraftAddress,
@@ -28,6 +29,7 @@
 		ArrowLeftIcon,
 		DownloadIcon,
 		GamepadIcon,
+		PaletteIcon,
 		PlayIcon,
 		RestartIcon,
 		SettingsIcon,
@@ -58,6 +60,7 @@
 	const tabItems: TabItem[] = [
 		{ value: 'players', label: m.minecraft_tab_players(), icon: UsersIcon },
 		{ value: 'console', label: m.minecraft_tab_console(), icon: TerminalIcon },
+		{ value: 'pack', label: m.minecraft_tab_pack(), icon: PaletteIcon },
 		{ value: 'settings', label: m.minecraft_tab_settings(), icon: SettingsIcon },
 		{ value: 'backup', label: m.minecraft_tab_backup(), icon: DownloadIcon }
 	];
@@ -352,6 +355,14 @@
 				</div>
 			</Tabs.Content>
 
+			<Tabs.Content value="pack">
+				<MinecraftPack
+					serverId={server.id}
+					{running}
+					onRestart={() => powerMutation.mutate({ action: 'restart', confirm: false })}
+				/>
+			</Tabs.Content>
+
 			<Tabs.Content value="settings">
 				{#if settingsQuery.isPending}
 					<Skeleton class="h-64" />
@@ -414,40 +425,6 @@
 							{@render toggle('pvp', m.minecraft_setting_pvp(), m.minecraft_setting_pvp_hint())}
 							{@render toggle('white-list', m.minecraft_setting_whitelist(), m.minecraft_setting_whitelist_hint())}
 						</section>
-
-						<section class="flex flex-col gap-4 rounded-2xl border p-4">
-							<div class="flex flex-col gap-0.5">
-								<h2 class="font-medium">{m.minecraft_resource_pack()}</h2>
-								<p class="text-sm text-muted-foreground">{m.minecraft_resource_pack_hint()}</p>
-							</div>
-							<div class="grid gap-2">
-								<Label for="mc-resource-pack">{m.minecraft_setting_resource_pack()}</Label>
-								<Input
-									id="mc-resource-pack"
-									type="url"
-									placeholder="https://example.com/pack.zip"
-									bind:value={form['resource-pack']}
-									disabled={!!locked('resource-pack')}
-								/>
-								{@render lockedHint('resource-pack')}
-							</div>
-							<div class="grid gap-2">
-								<Label for="mc-resource-pack-sha1">{m.minecraft_setting_resource_pack_sha1()}</Label>
-								<Input
-									id="mc-resource-pack-sha1"
-									maxlength={40}
-									bind:value={form['resource-pack-sha1']}
-									disabled={!!locked('resource-pack-sha1')}
-								/>
-								{@render lockedHint('resource-pack-sha1')}
-							</div>
-							{@render toggle(
-								'require-resource-pack',
-								m.minecraft_setting_require_pack(),
-								m.minecraft_setting_require_pack_hint()
-							)}
-						</section>
-
 						<div class="flex flex-wrap items-center justify-end gap-2">
 							{#if saved && running}
 								<Button

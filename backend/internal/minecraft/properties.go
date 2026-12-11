@@ -34,7 +34,7 @@ var (
 		"white-list":            {env: []string{"ENABLE_WHITELIST", "WHITELIST"}, check: oneOf("true", "false")},
 		"view-distance":         {env: []string{"VIEW_DISTANCE"}, check: number(2, 32)},
 		"resource-pack":         {env: []string{"RESOURCE_PACK"}, check: webAddress},
-		"resource-pack-sha1":    {env: []string{"RESOURCE_PACK_SHA1"}, check: sha1},
+		"resource-pack-sha1":    {env: []string{"RESOURCE_PACK_SHA1"}, check: sha1Hex},
 		"require-resource-pack": {env: []string{"RESOURCE_PACK_ENFORCE"}, check: oneOf("true", "false")},
 	}
 )
@@ -78,7 +78,7 @@ func webAddress(value string) error {
 	return nil
 }
 
-func sha1(value string) error {
+func sha1Hex(value string) error {
 	if value != "" && !sha1Pattern.MatchString(value) {
 		return errSHA1
 	}

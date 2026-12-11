@@ -33,3 +33,21 @@ export interface MinecraftSettings {
 	values: Record<string, string>;
 	locked: Record<string, string>;
 }
+
+/** A resource pack Nestor keeps for a server. */
+export interface MinecraftPack {
+	name: string;
+	sha1: string;
+	size: number;
+	uploadedAt: string;
+}
+
+/** The pack a server offers, and where the players download it from. */
+export interface MinecraftPackState {
+	pack?: MinecraftPack;
+	url?: string;
+	address: string;
+	required: boolean;
+	managedElsewhere: boolean;
+	fromInternet: boolean;
+}

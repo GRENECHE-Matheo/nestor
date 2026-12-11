@@ -21,6 +21,7 @@ export const queryKeys = {
 		server: (id: string) => ['minecraft', 'server', id] as const,
 		logs: (id: string) => ['minecraft', 'logs', id] as const,
 		settings: (id: string) => ['minecraft', 'settings', id] as const,
+		pack: (id: string) => ['minecraft', 'pack', id] as const,
 		access: (id: string) => ['minecraft', 'access', id] as const
 	},
 	swarm: {

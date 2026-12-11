@@ -165,8 +165,10 @@ func (s *MinecraftService) Command(ctx context.Context, id, command string) (str
 	return strings.TrimSpace(stripColours(colourCodes.ReplaceAllString(output, ""))), nil
 }
 
-// readFile reads a file of the server's container, running or not, with its tar header (owner, mode).
-func (s *MinecraftService) readFile(ctx context.Context, id, path string) ([]byte, *tar.Header, error) {
+// readProperties reads server.properties from the server's container, running or not, with its tar header (owner,
+// mode).
+func (s *MinecraftService) readProperties(ctx context.Context, id string) ([]byte, *tar.Header, error) {
+	path := propertiesFile
 	dockerClient, err := s.docker.GetClient(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -209,7 +211,7 @@ func (s *MinecraftService) Settings(ctx context.Context, id string) (types.Minec
 	if err != nil {
 		return types.MinecraftSettings{}, err
 	}
-	content, _, err := s.readFile(ctx, id, propertiesFile)
+	content, _, err := s.readProperties(ctx, id)
 	if err != nil && !errdefs.IsNotFound(err) {
 		return types.MinecraftSettings{}, err
 	}
@@ -245,7 +247,12 @@ func (s *MinecraftService) SaveSettings(ctx context.Context, id string, changes 
 		}
 		changes[name] = strings.TrimSpace(value)
 	}
-	content, header, err := s.readFile(ctx, id, propertiesFile)
+	return s.writeSettings(ctx, id, changes)
+}
+
+// writeSettings writes values to server.properties, keeping the rest of the file and its owner.
+func (s *MinecraftService) writeSettings(ctx context.Context, id string, changes map[string]string) (types.MinecraftSettings, error) {
+	content, header, err := s.readProperties(ctx, id)
 	if err != nil {
 		return types.MinecraftSettings{}, fmt.Errorf("read the server settings: %w", err)
 	}
@@ -292,7 +299,7 @@ func (s *MinecraftService) Backup(ctx context.Context, id string) (io.ReadCloser
 		return nil, "", errPaused
 	}
 	level := "world"
-	if content, _, readErr := s.readFile(ctx, id, propertiesFile); readErr == nil {
+	if content, _, readErr := s.readProperties(ctx, id); readErr == nil {
 		if name := strings.TrimSpace(readProperties(string(content))["level-name"]); name != "" && !strings.ContainsAny(name, "/\\") && name != ".." {
 			level = name
 		}

@@ -284,6 +284,8 @@ fn creer_fenetre(app: &AppHandle, visible: bool) -> tauri::Result<()> {
         .background_color(tauri::window::Color(11, 13, 18, 255))
         // Lancée avec le PC parce qu'il est relié à « Mes PC » : la fenêtre attend, cachée, qu'on l'ouvre.
         .visible(visible)
+        // Un fichier glissé dans la fenêtre va à la page (pack de textures…), pas à l'appli.
+        .disable_drag_drop_handler()
         // Reste sur Nestor ; tout autre site s'ouvre dans le navigateur.
         .on_navigation(move |url| {
             if est_page_locale(url) {

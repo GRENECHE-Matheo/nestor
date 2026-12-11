@@ -1,5 +1,7 @@
 package types
 
+import "time"
+
 type (
 	// MinecraftServer is a Minecraft Java server running in a container of the itzg/minecraft-server image.
 	MinecraftServer struct {
@@ -59,5 +61,23 @@ type (
 
 	MinecraftSettingsInput struct {
 		Values map[string]string `json:"values" maxProperties:"20" doc:"Settings to change: name → value"`
+	}
+
+	// MinecraftPack is a resource pack Nestor keeps for a server.
+	MinecraftPack struct {
+		UploadedAt time.Time `json:"uploadedAt" doc:"When it was added"`
+		Name       string    `json:"name" doc:"Name of the file that was added"`
+		SHA1       string    `json:"sha1" doc:"SHA-1 hash the game checks"`
+		Size       int64     `json:"size" doc:"Size in bytes"`
+	}
+
+	// MinecraftPackState is the pack a server offers its players, and where they download it from.
+	MinecraftPackState struct {
+		Pack             *MinecraftPack `json:"pack,omitempty" doc:"The pack Nestor keeps for this server, if it offers that one"`
+		URL              string         `json:"url,omitempty" doc:"Address of the pack the server offers, whoever set it"`
+		Address          string         `json:"address" doc:"Address of Nestor the players' game downloads packs from"`
+		Required         bool           `json:"required" doc:"Whether players must accept the pack to join"`
+		ManagedElsewhere bool           `json:"managedElsewhere" doc:"Whether the pack is set in the container's configuration, so Nestor leaves it"`
+		FromInternet     bool           `json:"fromInternet" doc:"Whether that address can be reached from the Internet"`
 	}
 )

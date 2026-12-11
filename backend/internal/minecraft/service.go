@@ -22,6 +22,7 @@ import (
 	"kit.getarcane.app/docker"
 
 	"getarcane.dev/arcane/v3/internal/common"
+	"getarcane.dev/arcane/v3/internal/config"
 	"getarcane.dev/arcane/v3/internal/container"
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
 	"getarcane.dev/types/v3"
@@ -30,6 +31,8 @@ import (
 type MinecraftService struct {
 	docker     *dockerInternal.DockerClientService
 	containers *container.ContainerService
+	// appURL is Nestor's address, from which the players' game downloads the resource packs.
+	appURL func() string
 }
 
 const (
@@ -51,8 +54,8 @@ var (
 	errUnknownPlayer = common.Classify(common.ErrValidation, errors.New("unknown player: no Minecraft account has this name"))
 )
 
-func NewMinecraftService(dockerService *dockerInternal.DockerClientService, containers *container.ContainerService) *MinecraftService {
-	return &MinecraftService{docker: dockerService, containers: containers}
+func NewMinecraftService(dockerService *dockerInternal.DockerClientService, containers *container.ContainerService, cfg *config.Config) *MinecraftService {
+	return &MinecraftService{docker: dockerService, containers: containers, appURL: cfg.GetAppURL}
 }
 
 // isServerImage tells whether an image reference, with or without registry and tag, is the Minecraft Java server.
