@@ -3,9 +3,9 @@
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
+	import Nestor from '#lib/components/nestor/nestor.svelte';
 	import EmptyState from '#lib/components/states/empty-state.svelte';
 	import { TabBar, type TabItem } from '#lib/components/tab-bar/index.js';
-	import Spinner from '#lib/components/ui/spinner/spinner.svelte';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { useUrlTab } from '#lib/hooks/use-url-tab.svelte.js';
 	import { ActivityIcon, ContainersIcon, ProjectsIcon } from '#lib/icons/index.js';
@@ -218,9 +218,13 @@
 </script>
 
 {#snippet loadingState()}
-	<div class="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground" role="status" aria-live="polite">
-		<Spinner tone="muted" />
-		<span>{m.common_loading()}</span>
+	<div
+		class="flex flex-col items-center justify-center gap-2 py-10 text-sm text-muted-foreground"
+		role="status"
+		aria-live="polite"
+	>
+		<Nestor pose="work" size={96} />
+		<span>{m.nestor_checking_updates()}</span>
 	</div>
 {/snippet}
 

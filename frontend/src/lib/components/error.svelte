@@ -5,9 +5,9 @@
 	import type { ResolvedPathname } from '$app/types';
 
 	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
+	import Nestor from '#lib/components/nestor/nestor.svelte';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import { useEnvironmentSettings } from '#lib/hooks/use-environment-settings.svelte.js';
-	import { ErrorNotFoundIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { environmentStore, LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 
@@ -70,7 +70,7 @@
 	<Empty.Root>
 		<Empty.Header>
 			<Empty.Media>
-				<ErrorNotFoundIcon class="size-20 text-destructive" aria-hidden="true" />
+				<Nestor pose="oops" size={128} />
 			</Empty.Media>
 			<Empty.Title role="heading" aria-level={1}>{showConnectionError ? connectionErrorTitle : title}</Empty.Title>
 			<Empty.Description>{showConnectionError ? connectionErrorMessage : message} - {status}</Empty.Description>

@@ -4,8 +4,8 @@
 	import type { ResolvedPathname } from '$app/types';
 
 	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
+	import Nestor from '#lib/components/nestor/nestor.svelte';
 	import * as Empty from '#lib/components/ui/empty/index.js';
-	import { AlertIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -24,7 +24,7 @@
 	<Empty.Root class="flex-none">
 		<Empty.Header>
 			<Empty.Media>
-				<AlertIcon class="size-16 text-destructive" aria-hidden="true" />
+				<Nestor pose="oops" size={112} />
 			</Empty.Media>
 			<Empty.Title>
 				{status === 404 ? m.error_not_found() : fallbackTitle}

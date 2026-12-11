@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import type { ResolvedPathname } from '$app/types';
-	import { mode } from 'mode-watcher';
 	import { untrack } from 'svelte';
 
+	import Nestor from '#lib/components/nestor/nestor.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as ResponsiveDialog from '#lib/components/ui/responsive-dialog/index.js';
 	import { MODULES } from '#lib/config/modules.js';
@@ -11,10 +11,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { releaseNotesView } from '#lib/stores/release-notes.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
-	import { logoBranding } from '#lib/utils/branding.js';
-	import { getApplicationLogo } from '#lib/utils/docker.js';
 	import { interfaceMode, moduleEnabled, NESTOR_MODULES, type NestorModule } from '#lib/utils/interface-mode.svelte.js';
-	import { resolveLogoColor } from '#lib/utils/theme.svelte.js';
 	import { saveUserPreferences } from '#lib/utils/user-preferences.js';
 
 	import ModuleCards from './module-cards.svelte';
@@ -25,8 +22,6 @@
 	let simple = $state(true);
 	let chosen = $state<NestorModule[]>([]);
 
-	const logoColor = $derived(resolveLogoColor(mode.current === 'dark'));
-	const logo = $derived(getApplicationLogo(false, logoColor, logoColor, { animated: true, ...logoBranding() }));
 	const added = $derived(MODULES.filter((module) => chosen.includes(module.id)));
 
 	// First visit: once signed in, and after the "what's new" window, if that one is showing.
@@ -109,7 +104,7 @@
 >
 	{#snippet title()}
 		<span class="flex items-center gap-3">
-			<img src={logo} alt="" class="size-10 shrink-0" />
+			<Nestor pose={step === 'ready' ? 'happy' : 'wave'} size={56} class="shrink-0" />
 			{step === 'ready' ? m.welcome_ready_title() : m.welcome_title()}
 		</span>
 	{/snippet}

@@ -25,6 +25,7 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
 
+	import Nestor from '#lib/components/nestor/nestor.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { RefreshIcon, RouterIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -295,19 +296,25 @@
 				{/each}
 			{/if}
 
-			<!-- The box, in the middle. -->
+			<!-- The box, in the middle; while the first search runs, Nestor stands there with his magnifying glass. -->
 			<div class="absolute top-(--y) left-(--x) z-10" style="--x: {cx}px; --y: {cy}px">
-				<div
-					class="absolute flex size-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-primary/40 bg-card text-primary shadow-lg shadow-primary/30"
-					role="img"
-					aria-label={hub ? `${hub.label}, ${hub.detail ?? ''}` : m.network_box()}
-				>
-					<RouterIcon class="size-7" />
-				</div>
-				<div class="absolute top-9 w-28 -translate-x-1/2 text-center">
-					<p class="truncate text-xs font-medium">{hub?.label ?? m.network_box()}</p>
-					{#if hub?.detail}<p class="truncate text-3xs text-muted-foreground">{hub.detail}</p>{/if}
-				</div>
+				{#if scanning && placed.length === 0}
+					<div class="absolute -translate-x-1/2 -translate-y-1/2">
+						<Nestor pose="search" size={112} />
+					</div>
+				{:else}
+					<div
+						class="absolute flex size-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-primary/40 bg-card text-primary shadow-lg shadow-primary/30"
+						role="img"
+						aria-label={hub ? `${hub.label}, ${hub.detail ?? ''}` : m.network_box()}
+					>
+						<RouterIcon class="size-7" />
+					</div>
+					<div class="absolute top-9 w-28 -translate-x-1/2 text-center">
+						<p class="truncate text-xs font-medium">{hub?.label ?? m.network_box()}</p>
+						{#if hub?.detail}<p class="truncate text-3xs text-muted-foreground">{hub.detail}</p>{/if}
+					</div>
+				{/if}
 			</div>
 
 			{#each placed as item, index (item.node.id)}

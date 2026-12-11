@@ -9,6 +9,7 @@
 		minecraftKind,
 		minecraftStatus
 	} from '#lib/components/minecraft/minecraft-status.js';
+	import Nestor from '#lib/components/nestor/nestor.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { CopyButton } from '#lib/components/ui/copy-button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
@@ -60,9 +61,7 @@
 		<p class="text-sm text-destructive">{extractApiErrorMessage(serversQuery.error)}</p>
 	{:else if servers.length === 0}
 		<div class="flex flex-col items-center gap-3 rounded-2xl border border-dashed p-8 text-center">
-			<span class="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-				<GamepadIcon class="size-7" />
-			</span>
+			<Nestor pose="idle" size={96} />
 			<p class="font-medium">{m.minecraft_empty_title()}</p>
 			<p class="max-w-md text-sm text-muted-foreground">{m.minecraft_empty_text()}</p>
 			<Button href={createHref}>
