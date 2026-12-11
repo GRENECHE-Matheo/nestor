@@ -83,4 +83,25 @@ type (
 		ManagedElsewhere bool           `json:"managedElsewhere" doc:"Whether the pack is set in the container's configuration, so Nestor leaves it"`
 		FromInternet     bool           `json:"fromInternet" doc:"Whether that address can be reached from the Internet"`
 	}
+
+	// MinecraftPackSharing is how Nestor offers the packs to players on the Internet: on a port of their own that serves
+	// the packs and nothing else.
+	MinecraftPackSharing struct {
+		Address          string `json:"address" doc:"Public address of the home network (a name or an IP address), as players on the Internet reach it"`
+		SuggestedAddress string `json:"suggestedAddress,omitempty" doc:"Public address a server's configuration already gives its pack"`
+		PortTakenBy      string `json:"portTakenBy,omitempty" doc:"Running container that already publishes the port"`
+		LocalAddress     string `json:"localAddress,omitempty" doc:"Address of this server on the home network, where the box sends the port"`
+		Port             int    `json:"port" doc:"Port of the packs"`
+		SuggestedPort    int    `json:"suggestedPort,omitempty" doc:"Port a server's configuration already gives its pack"`
+		Enabled          bool   `json:"enabled" doc:"Whether the packs are shared on the Internet"`
+		Running          bool   `json:"running" doc:"Whether they are served right now"`
+		Available        bool   `json:"available" doc:"Whether Nestor can share them: it runs in Docker"`
+	}
+
+	MinecraftPackSharingInput struct {
+		Address   string `json:"address" maxLength:"300" doc:"Public address of the home network (a name or an IP address)"`
+		Port      int    `json:"port,omitempty" minimum:"0" maximum:"65535" doc:"Port of the packs (8091 when left out)"`
+		Enabled   bool   `json:"enabled" doc:"Share the packs on the Internet"`
+		StopOther bool   `json:"stopOther,omitempty" doc:"Stop the container that already publishes the port; it is kept"`
+	}
 )

@@ -189,6 +189,25 @@ func RegisterMinecraft(api huma.API, service *MinecraftService) {
 		Security:    handlerutil.DefaultOperationSecurity(),
 	}, authz.PermContainersUpdate, h.RemovePack)
 
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "get-minecraft-pack-sharing",
+		Method:      http.MethodGet,
+		Path:        "/minecraft/pack-sharing",
+		Summary:     "How the resource packs are shared on the Internet",
+		Tags:        []string{"Minecraft"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermContainersRead, h.GetPackSharing)
+
+	// Sharing creates a container that publishes a port of the host, and may stop the one that used it.
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "set-minecraft-pack-sharing",
+		Method:      http.MethodPut,
+		Path:        "/minecraft/pack-sharing",
+		Summary:     "Share the resource packs on the Internet, on a port of their own",
+		Tags:        []string{"Minecraft"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermContainersCreate, h.SetPackSharing)
+
 	// The players' game downloads the pack without an account: only the packs Nestor keeps, by exact file name.
 	huma.Register(api, huma.Operation{
 		OperationID: "download-minecraft-pack",

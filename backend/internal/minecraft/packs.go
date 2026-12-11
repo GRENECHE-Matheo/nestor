@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha1" //nolint:gosec // Minecraft identifies resource packs by their SHA-1; it is not used for security.
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -14,11 +15,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
+	mobyContainer "github.com/moby/moby/api/types/container"
+
 	"getarcane.dev/arcane/v3/internal/common"
+	"getarcane.dev/arcane/v3/pkg/packserver"
 	"getarcane.dev/types/v3"
 )
 
@@ -43,8 +47,6 @@ const (
 )
 
 var (
-	packFile = regexp.MustCompile(`^[a-z0-9]{12}-[0-9a-f]{12}\.zip$`)
-
 	errPackTooBig     = common.Classify(common.ErrValidation, errors.New("a resource pack is at most 250 MB"))
 	errNotAPack       = common.Classify(common.ErrValidation, errors.New("not a resource pack: its .zip has no pack.mcmeta at the top"))
 	errPackElsewhere  = common.Classify(common.ErrConflict, errors.New("the pack of this server is set in its configuration (RESOURCE_PACK)"))
@@ -52,17 +54,37 @@ var (
 	errNoPackToRemove = common.Classify(common.ErrNotFound, errors.New("this server has no pack from Nestor"))
 )
 
-// packPrefix names a server's pack files: the start of its container identifier.
-func packPrefix(id string) string {
-	return strings.ToLower(id[:min(12, len(id))])
+// packPrefix names a server's pack files after its container's name, which stays when the container is made again (an
+// update, or Nestor taking the server over).
+func packPrefix(name string) string {
+	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimPrefix(name, "/"))))
+	return hex.EncodeToString(sum[:])[:12]
 }
 
-// packBase is the address of Nestor the players' game downloads the packs from.
-func (s *MinecraftService) packBase() string {
+// packPrefixes are the names a server's pack files may have: after its name, or after its container identifier as
+// Nestor 0.4.3 and 0.4.4 named them.
+func packPrefixes(inspected mobyContainer.InspectResponse) []string {
+	return []string{packPrefix(inspected.Name), strings.ToLower(inspected.ID[:min(12, len(inspected.ID))])}
+}
+
+// packOrigin is where the players' game downloads the packs from: the packs' own port when they are shared on the
+// Internet, Nestor otherwise.
+func (s *MinecraftService) packOrigin(ctx context.Context) string {
+	if sharing, err := s.loadSharing(ctx); err == nil && sharing.Enabled && sharing.Address != "" {
+		return sharing.base()
+	}
 	if s.appURL == nil {
 		return ""
 	}
 	return strings.TrimRight(s.appURL(), "/")
+}
+
+// packBase is the start of a pack's address, before its file name.
+func (s *MinecraftService) packBase(ctx context.Context) string {
+	if sharing, err := s.loadSharing(ctx); err == nil && sharing.Enabled && sharing.Address != "" {
+		return sharing.base()
+	}
+	return s.packOrigin(ctx) + strings.TrimRight(PackRoute, "/")
 }
 
 // reachableFromInternet tells whether an address can be reached outside the home network: not a private address.
@@ -79,16 +101,18 @@ func reachableFromInternet(address string) bool {
 	return ip == nil || (!ip.IsPrivate() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast())
 }
 
-func readPackInfo(id string) (packInfo, bool) {
-	raw, err := os.ReadFile(filepath.Join(packsDir, packPrefix(id)+".json"))
-	if err != nil {
-		return packInfo{}, false
+func readPackInfo(inspected mobyContainer.InspectResponse) (packInfo, bool) {
+	for _, prefix := range packPrefixes(inspected) {
+		raw, err := os.ReadFile(filepath.Join(packsDir, prefix+".json"))
+		if err != nil {
+			continue
+		}
+		var info packInfo
+		if json.Unmarshal(raw, &info) == nil && packserver.ValidName(info.File) {
+			return info, true
+		}
 	}
-	var info packInfo
-	if json.Unmarshal(raw, &info) != nil || !packFile.MatchString(info.File) {
-		return packInfo{}, false
-	}
-	return info, true
+	return packInfo{}, false
 }
 
 // Pack tells what pack a server offers, who sets it, and from where players download it.
@@ -97,7 +121,7 @@ func (s *MinecraftService) Pack(ctx context.Context, id string) (types.Minecraft
 	if err != nil {
 		return types.MinecraftPackState{}, err
 	}
-	state := types.MinecraftPackState{Address: s.packBase()}
+	state := types.MinecraftPackState{Address: s.packOrigin(ctx)}
 	state.FromInternet = reachableFromInternet(state.Address)
 	values := envMap(inspected.Config.Env)
 	if pack := strings.TrimSpace(values["RESOURCE_PACK"]); pack != "" {
@@ -123,7 +147,7 @@ func (s *MinecraftService) Pack(ctx context.Context, id string) (types.Minecraft
 		state.URL = properties["resource-pack"]
 		state.Required = properties["require-resource-pack"] == "true"
 	}
-	if info, ok := readPackInfo(id); ok && strings.HasSuffix(state.URL, PackRoute+info.File) {
+	if info, ok := readPackInfo(inspected); ok && strings.HasSuffix(state.URL, "/"+info.File) {
 		state.Pack = &types.MinecraftPack{Name: info.Name, Size: info.Size, SHA1: info.SHA1, UploadedAt: info.UploadedAt}
 	}
 	return state, nil
@@ -141,29 +165,61 @@ func (s *MinecraftService) UploadPack(ctx context.Context, id, name string, file
 	if inspected.State != nil && inspected.State.Paused {
 		return types.MinecraftPackState{}, errPaused
 	}
-	if err = os.MkdirAll(packsDir, 0o755); err != nil {
-		return types.MinecraftPackState{}, fmt.Errorf("prepare the packs folder: %w", err)
+	info, err := keepPack(inspected.Name, inspected.ID, name, file)
+	if err != nil {
+		return types.MinecraftPackState{}, err
+	}
+	if _, err = s.writeSettings(ctx, id, map[string]string{
+		"resource-pack":      s.packBase(ctx) + "/" + info.File,
+		"resource-pack-sha1": info.SHA1,
+	}); err != nil {
+		return types.MinecraftPackState{}, err
+	}
+	return s.Pack(ctx, id)
+}
+
+// AdoptPack keeps the pack a server offered from elsewhere and writes it to the server's settings, through a container
+// that sees the server's files (stopped or not): Nestor does it when it takes the server over, so the server offers the
+// same pack from Nestor at its next start. serverName is the name the server's container keeps.
+func (s *MinecraftService) AdoptPack(ctx context.Context, containerID, serverName, name string, file io.Reader, required bool) error {
+	info, err := keepPack(serverName, "", name, file)
+	if err != nil {
+		return err
+	}
+	_, err = s.writeSettings(ctx, containerID, map[string]string{
+		"resource-pack":         s.packBase(ctx) + "/" + info.File,
+		"resource-pack-sha1":    info.SHA1,
+		"require-resource-pack": strconv.FormatBool(required),
+	})
+	return err
+}
+
+// keepPack checks and stores a resource pack for a server, named after the server's container, in place of its former
+// pack.
+func keepPack(serverName, legacyID, name string, file io.Reader) (packInfo, error) {
+	if err := os.MkdirAll(packsDir, 0o755); err != nil {
+		return packInfo{}, fmt.Errorf("prepare the packs folder: %w", err)
 	}
 	upload, err := os.CreateTemp(packsDir, ".upload-*")
 	if err != nil {
-		return types.MinecraftPackState{}, fmt.Errorf("receive the pack: %w", err)
+		return packInfo{}, fmt.Errorf("receive the pack: %w", err)
 	}
 	defer func() { _ = os.Remove(upload.Name()) }()
 	hash := sha1.New() //nolint:gosec // See the import.
 	size, err := io.Copy(io.MultiWriter(upload, hash), io.LimitReader(file, maxPackBytes+1))
 	closeErr := upload.Close()
 	if err = cmp.Or(err, closeErr); err != nil {
-		return types.MinecraftPackState{}, fmt.Errorf("receive the pack: %w", err)
+		return packInfo{}, fmt.Errorf("receive the pack: %w", err)
 	}
 	if size > maxPackBytes {
-		return types.MinecraftPackState{}, errPackTooBig
+		return packInfo{}, errPackTooBig
 	}
 	if !isResourcePack(upload.Name()) {
-		return types.MinecraftPackState{}, errNotAPack
+		return packInfo{}, errNotAPack
 	}
 
 	sum := hex.EncodeToString(hash.Sum(nil))
-	prefix := packPrefix(id)
+	prefix := packPrefix(serverName)
 	info := packInfo{
 		Name:       packName(name),
 		File:       prefix + "-" + sum[:12] + ".zip",
@@ -172,43 +228,44 @@ func (s *MinecraftService) UploadPack(ctx context.Context, id, name string, file
 		UploadedAt: time.Now().UTC(),
 	}
 	if err = os.Rename(upload.Name(), filepath.Join(packsDir, info.File)); err != nil {
-		return types.MinecraftPackState{}, fmt.Errorf("keep the pack: %w", err)
+		return packInfo{}, fmt.Errorf("keep the pack: %w", err)
 	}
 	_ = os.Chmod(filepath.Join(packsDir, info.File), 0o644)
 	raw, _ := json.Marshal(info)
 	if err = os.WriteFile(filepath.Join(packsDir, prefix+".json"), raw, 0o644); err != nil {
-		return types.MinecraftPackState{}, fmt.Errorf("keep the pack: %w", err)
+		return packInfo{}, fmt.Errorf("keep the pack: %w", err)
 	}
 	removeOldPacks(prefix, info.File)
-
-	if _, err = s.writeSettings(ctx, id, map[string]string{
-		"resource-pack":      s.packBase() + PackRoute + info.File,
-		"resource-pack-sha1": sum,
-	}); err != nil {
-		return types.MinecraftPackState{}, err
+	if legacyID != "" {
+		legacy := strings.ToLower(legacyID[:min(12, len(legacyID))])
+		removeOldPacks(legacy, "")
+		_ = os.Remove(filepath.Join(packsDir, legacy+".json"))
 	}
-	return s.Pack(ctx, id)
+	return info, nil
 }
 
 // RemovePack stops offering the server's pack and deletes it.
 func (s *MinecraftService) RemovePack(ctx context.Context, id string) (types.MinecraftPackState, error) {
-	if _, err := s.server(ctx, id); err != nil {
+	inspected, err := s.server(ctx, id)
+	if err != nil {
 		return types.MinecraftPackState{}, err
 	}
-	if _, ok := readPackInfo(id); !ok {
+	if _, ok := readPackInfo(inspected); !ok {
 		return types.MinecraftPackState{}, errNoPackToRemove
 	}
-	if _, err := s.writeSettings(ctx, id, map[string]string{"resource-pack": "", "resource-pack-sha1": ""}); err != nil {
+	if _, err = s.writeSettings(ctx, id, map[string]string{"resource-pack": "", "resource-pack-sha1": ""}); err != nil {
 		return types.MinecraftPackState{}, err
 	}
-	removeOldPacks(packPrefix(id), "")
-	_ = os.Remove(filepath.Join(packsDir, packPrefix(id)+".json"))
+	for _, prefix := range packPrefixes(inspected) {
+		removeOldPacks(prefix, "")
+		_ = os.Remove(filepath.Join(packsDir, prefix+".json"))
+	}
 	return s.Pack(ctx, id)
 }
 
 // OpenPack opens a pack file for the players' game; only the packs Nestor keeps can be read.
 func OpenPack(name string) (*os.File, int64, error) {
-	if !packFile.MatchString(name) {
+	if !packserver.ValidName(name) {
 		return nil, 0, errPackNotFound
 	}
 	file, err := os.Open(filepath.Join(packsDir, name))

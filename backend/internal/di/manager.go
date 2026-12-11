@@ -24,6 +24,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/role"
 	"getarcane.dev/arcane/v3/internal/scheduler"
 	"getarcane.dev/arcane/v3/internal/settings"
+	"getarcane.dev/arcane/v3/internal/takeover"
 	"getarcane.dev/arcane/v3/internal/template"
 	"getarcane.dev/arcane/v3/internal/user"
 	"getarcane.dev/arcane/v3/internal/webhook"
@@ -34,7 +35,14 @@ var (
 	managerServiceOptions = fx.Options(
 		fx.Provide(
 			computer.NewComputerService,
-			minecraft.NewMinecraftService,
+			fx.Annotate(minecraft.NewMinecraftService,
+				// The packs container is made again from Nestor's image of the moment, in the background.
+				fx.OnStart(func(ctx context.Context, service *minecraft.MinecraftService) error {
+					go service.KeepSharing(context.WithoutCancel(ctx))
+					return nil
+				}),
+			),
+			takeover.NewTakeoverService,
 			federated.NewFederatedCredentialService,
 			group.NewGroupService,
 			appimages.NewApplicationImagesService,
