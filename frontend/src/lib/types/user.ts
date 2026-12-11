@@ -167,6 +167,12 @@ export type UserPreferences = {
 	lastSeenVersion?: string;
 	/** Show what changed after Nestor is updated (on unless turned off). */
 	showWhatsNew?: boolean;
+	/** Simple interface: only the essential menu entries. */
+	simpleMode?: boolean;
+	/** Optional parts of Nestor the user turned off. */
+	disabledModules?: string[];
+	/** The welcome assistant was completed or skipped. */
+	welcomeDone?: boolean;
 };
 
 export type HomeWidgetType = 'clock' | 'weather' | 'system' | 'containers' | 'notes';

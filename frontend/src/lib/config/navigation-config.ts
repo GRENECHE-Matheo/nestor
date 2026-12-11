@@ -51,6 +51,7 @@ import type { PodmanStatus } from '#lib/types/podman.js';
 import type { PermissionsManifest } from '#lib/types/role.js';
 import type { User } from '#lib/types/user.js';
 import { canReachShownAccessSurface, userHasAnyAccess } from '#lib/utils/auth.js';
+import { moduleEnabled, type NestorModule } from '#lib/utils/interface-mode.svelte.js';
 import type { ShortcutKey } from '#lib/utils/navigation.js';
 
 export type NavigationItem = {
@@ -61,6 +62,8 @@ export type NavigationItem = {
 	items?: NavigationItem[];
 	accessSurfaceId?: string;
 	requiredFeature?: FeatureID;
+	/** Optional part of Nestor the entry belongs to: hidden while that module is off. */
+	module?: NestorModule;
 };
 
 export type NavigationSections = {
@@ -85,7 +88,8 @@ export const navigationItems: NavigationSections = {
 			title: m.computers_title(),
 			url: resolve('/(app)/pc'),
 			icon: ComputerIcon,
-			accessSurfaceId: 'route.computers'
+			accessSurfaceId: 'route.computers',
+			module: 'computers'
 		},
 		{
 			title: m.nav_add_app(),
@@ -528,3 +532,8 @@ export const defaultMobileNavigationSettings: MobileNavigationSettings = {
 	pinnedItems: defaultMobilePinnedItems.map((item) => item.url),
 	showLabels: true
 };
+
+/** Drops the entries of modules the user turned off. */
+export function filterByModules(items: NavigationItem[], disabled: string[] | undefined): NavigationItem[] {
+	return items.filter((item) => !item.module || moduleEnabled(disabled, item.module));
+}

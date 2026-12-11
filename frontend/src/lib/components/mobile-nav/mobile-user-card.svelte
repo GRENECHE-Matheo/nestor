@@ -4,13 +4,15 @@
 	import LocalePicker from '#lib/components/locale-picker.svelte';
 	import ThemeModeSelector from '#lib/components/theme-mode/theme-mode-selector.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { ArrowDownIcon, FeedbackIcon, HistoryIcon, LogoutIcon, LanguageIcon } from '#lib/icons/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { ArrowDownIcon, FeedbackIcon, HistoryIcon, LogoutIcon, LanguageIcon, WidgetAddIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import settingsStore from '#lib/stores/config-store.svelte.js';
 	import { releaseNotesView } from '#lib/stores/release-notes.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { User } from '#lib/types/user.js';
 	import { cn } from '#lib/utils.js';
+	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 
 	type Props = {
 		user: User;
@@ -101,6 +103,13 @@
 					</div>
 				</div>
 			</div>
+			<label class="flex items-center justify-between gap-3 rounded-2xl border border-border/20 bg-background/50 p-4">
+				<span class="text-sm font-medium">{m.interface_simple_mode()}</span>
+				<Switch checked={interfaceMode.simple} onCheckedChange={(simple) => void interfaceMode.setSimple(simple)} />
+			</label>
+			<Button variant="outline" class="w-full" onclick={() => (interfaceMode.assistant = true)}>
+				<WidgetAddIcon class="size-4" />{m.interface_assistant()}
+			</Button>
 			<Button variant="outline" class="w-full" onclick={() => (releaseNotesView.history = true)}>
 				<HistoryIcon class="size-4" />{m.release_notes_title()}
 			</Button>

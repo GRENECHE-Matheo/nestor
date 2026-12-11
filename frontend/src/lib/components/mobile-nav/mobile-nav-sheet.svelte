@@ -6,7 +6,7 @@
 	import EnvironmentFilter from '#lib/components/environment-filter.svelte';
 	import UpdateAvailableBanner from '#lib/components/sidebar/update-available-banner.svelte';
 	import * as Drawer from '#lib/components/ui/drawer/index.js';
-	import { navigationItems, filterByPermissions } from '#lib/config/navigation-config.js';
+	import { navigationItems, filterByModules, filterByPermissions } from '#lib/config/navigation-config.js';
 	import type { NavigationItem } from '#lib/config/navigation-config.js';
 	import { useUpgradeCheck } from '#lib/hooks/use-upgrade-check.svelte.js';
 	import { ArrowRightIcon, LayersIcon } from '#lib/icons/index.js';
@@ -17,6 +17,7 @@
 	import type { User } from '#lib/types/user.js';
 	import type { VersionInfo } from '#lib/types/version.js';
 	import { cn } from '#lib/utils.js';
+	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 
 	import MobileUserCard from './mobile-user-card.svelte';
 
@@ -40,7 +41,12 @@
 
 	const currentPath = $derived(page.url.pathname);
 	const memoizedUser = $derived(user ?? userStore.current);
-	const mainItems = $derived(filterByPermissions(navigationItems.mainItems, memoizedUser ?? null, permissionsManifest));
+	const mainItems = $derived(
+		filterByModules(
+			filterByPermissions(navigationItems.mainItems, memoizedUser ?? null, permissionsManifest),
+			interfaceMode.disabledModules
+		)
+	);
 	// Same "Advanced" switch as the sidebar: the everyday entries first, the rest folded away.
 	const overviewItems = $derived(filterByPermissions(navigationItems.overviewItems, memoizedUser ?? null, permissionsManifest));
 	const deployItems = $derived(filterByPermissions(navigationItems.deployItems, memoizedUser ?? null, permissionsManifest));
@@ -143,8 +149,10 @@
 					</section>
 				{/if}
 
+				<!-- The simple interface keeps the everyday entries only. -->
 				<button
 					type="button"
+					hidden={interfaceMode.simple}
 					class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
 					aria-expanded={advancedOpen.current}
 					onclick={() => (advancedOpen.current = !advancedOpen.current)}
@@ -155,7 +163,7 @@
 				</button>
 			</div>
 
-			<div class="mt-8 space-y-8" hidden={!advancedOpen.current}>
+			<div class="mt-8 space-y-8" hidden={interfaceMode.simple || !advancedOpen.current}>
 				<section>
 					<h4 class="mb-4 px-3 text-2xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
 						{m.sidebar_overview()}
