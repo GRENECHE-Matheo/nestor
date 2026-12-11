@@ -78,7 +78,10 @@ type (
 		IP     string `json:"ip" doc:"IP address"`
 		MAC    string `json:"mac" doc:"Address of its network card"`
 		Name   string `json:"name,omitempty" doc:"Name it gave, or the home router gave"`
+		Vendor string `json:"vendor,omitempty" doc:"Maker of its network card, such as MSI"`
+		Kind   string `json:"kind,omitempty" enum:"router,server,computer,laptop,phone,tablet,console,tv,printer,speaker,camera,smart" doc:"What it seems to be; absent when unknown"`
 		Router bool   `json:"router,omitempty" doc:"Whether it is the home router"`
+		Self   bool   `json:"self,omitempty" doc:"Whether it is the server Nestor runs on"`
 		Known  bool   `json:"known" doc:"Whether it is already in the list"`
 	}
 
