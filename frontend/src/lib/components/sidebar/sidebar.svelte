@@ -3,9 +3,11 @@
 		navigationItems,
 		getSwarmNavigationItems,
 		getPodmanNavigationItems,
+		activeMenuUrl,
 		arrangeMainItems,
 		filterByModules,
-		filterByPermissions
+		filterByPermissions,
+		withoutShown
 	} from '#lib/config/navigation-config.js';
 </script>
 
@@ -94,12 +96,25 @@
 	]);
 	// « Mon serveur » as the user arranged it, pages from the other sections included.
 	const arrangedMainItems = $derived(arrangeMainItems(mainItems, advancedItems, interfaceMode.menuLayout));
+	// The other sections leave out what « Mon serveur » already shows: each page has one place in the menu.
+	const shownOverview = $derived(withoutShown(overviewItems, arrangedMainItems));
+	const shownDeploy = $derived(withoutShown(deployItems, arrangedMainItems));
+	const shownResources = $derived(withoutShown(resourceItems, arrangedMainItems));
+	const shownSwarm = $derived(withoutShown(swarmItems, arrangedMainItems));
+	const shownPodman = $derived(withoutShown(podmanItems, arrangedMainItems));
+	const shownAdmin = $derived(withoutShown(adminItems, arrangedMainItems));
+	const shownAdvanced = $derived([
+		...shownOverview,
+		...shownDeploy,
+		...shownResources,
+		...shownSwarm,
+		...shownPodman,
+		...shownAdmin
+	]);
+	// One entry lights up: the most precise one for the page shown.
+	const activeUrl = $derived(activeMenuUrl(page.url.pathname, [...arrangedMainItems, ...shownAdvanced]));
 	const onAdvancedPage = $derived(
-		advancedItems.some((item) =>
-			[item, ...(item.items ?? [])].some(
-				(entry) => page.url.pathname === entry.url || page.url.pathname.startsWith(`${entry.url}/`)
-			)
-		)
+		!!activeUrl && shownAdvanced.some((item) => [item, ...(item.items ?? [])].some((entry) => entry.url === activeUrl))
 	);
 	$effect(() => {
 		if (onAdvancedPage) advancedOpen.current = true;
@@ -148,6 +163,7 @@
 			<SidebarItemGroup
 				label={m.sidebar_main()}
 				items={arrangedMainItems}
+				{activeUrl}
 				edit={{ label: m.menu_customize(), onclick: () => (interfaceMode.menuEditor = true) }}
 			/>
 		{/if}
@@ -171,23 +187,23 @@
 				</Sidebar.Group>
 			{/if}
 			{#if showAdvanced && overviewItems.length > 0}
-				<SidebarItemGroup label={m.sidebar_overview()} items={overviewItems} />
+				<SidebarItemGroup label={m.sidebar_overview()} items={shownOverview} {activeUrl} />
 			{/if}
 			{#if showAdvanced}
-				{#if deployItems.length > 0}
-					<SidebarItemGroup label={m.deploy()} items={deployItems} />
+				{#if shownDeploy.length > 0}
+					<SidebarItemGroup label={m.deploy()} items={shownDeploy} {activeUrl} />
 				{/if}
-				{#if resourceItems.length > 0}
-					<SidebarItemGroup label={m.resources()} items={resourceItems} />
+				{#if shownResources.length > 0}
+					<SidebarItemGroup label={m.resources()} items={shownResources} {activeUrl} />
 				{/if}
-				{#if swarmItems.length > 0}
-					<SidebarItemGroup label={m.swarm()} items={swarmItems} />
+				{#if shownSwarm.length > 0}
+					<SidebarItemGroup label={m.swarm()} items={shownSwarm} {activeUrl} />
 				{/if}
-				{#if podmanItems.length > 0}
-					<SidebarItemGroup label={m.podman()} items={podmanItems} />
+				{#if shownPodman.length > 0}
+					<SidebarItemGroup label={m.podman()} items={shownPodman} {activeUrl} />
 				{/if}
-				{#if adminItems.length > 0}
-					<SidebarItemGroup label={m.sidebar_administration()} items={adminItems} />
+				{#if shownAdmin.length > 0}
+					<SidebarItemGroup label={m.sidebar_administration()} items={shownAdmin} {activeUrl} />
 				{/if}
 			{/if}
 		{/if}
