@@ -55,3 +55,19 @@ export interface MinecraftPackState {
 	manager?: 'portainer';
 	variables?: string[];
 }
+
+/** How Nestor shares the packs on the Internet: on a port of their own that serves the packs and nothing else. */
+export interface MinecraftPackSharing {
+	address: string;
+	port: number;
+	enabled: boolean;
+	running: boolean;
+	/** Nestor can share them: it runs in Docker. */
+	available: boolean;
+	suggestedAddress?: string;
+	suggestedPort?: number;
+	/** Running container that already publishes the port. */
+	portTakenBy?: string;
+	/** This server's address on the home network, where the box sends the port. */
+	localAddress?: string;
+}
