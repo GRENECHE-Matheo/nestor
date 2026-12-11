@@ -6,14 +6,14 @@ Dans « Demander à Nestor », les raccourcis fonctionnent sans modèle généra
 
 La discussion est désactivée par défaut. Le gestionnaire Nestor lit les variables suivantes au démarrage. Configurez un moteur ou les deux. Seuls les administrateurs globaux voient les modes configurés.
 
-| Variable du gestionnaire | Valeur |
-| --- | --- |
-| `NESTOR_CHAT_LOCAL_URL` | URL HTTP complète sur la boucle locale du gestionnaire, par exemple `http://127.0.0.1:8080/v1/chat/completions` |
-| `NESTOR_CHAT_LOCAL_MODEL` | Identifiant du modèle chargé dans ce moteur |
-| `NESTOR_CHAT_LOCAL_KEY` | Jeton facultatif du moteur local |
-| `NESTOR_CHAT_API_URL` | URL HTTPS complète du fournisseur de confiance, sans paramètres ni identifiants dans l’URL |
-| `NESTOR_CHAT_API_MODEL` | Identifiant du modèle distant |
-| `NESTOR_CHAT_API_KEY` | Jeton obligatoire, à fournir par le gestionnaire de secrets du déploiement |
+| Variable du gestionnaire  | Valeur                                                                                                          |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `NESTOR_CHAT_LOCAL_URL`   | URL HTTP complète sur la boucle locale du gestionnaire, par exemple `http://127.0.0.1:8080/v1/chat/completions` |
+| `NESTOR_CHAT_LOCAL_MODEL` | Identifiant du modèle chargé dans ce moteur                                                                     |
+| `NESTOR_CHAT_LOCAL_KEY`   | Jeton facultatif du moteur local                                                                                |
+| `NESTOR_CHAT_API_URL`     | URL HTTPS complète du fournisseur de confiance, sans paramètres ni identifiants dans l’URL                      |
+| `NESTOR_CHAT_API_MODEL`   | Identifiant du modèle distant                                                                                   |
+| `NESTOR_CHAT_API_KEY`     | Jeton obligatoire, à fournir par le gestionnaire de secrets du déploiement                                      |
 
 Les moteurs doivent accepter un POST au format Chat Completions avec `messages`, `model`, `temperature` et `max_tokens`, puis répondre en JSON avec `choices[0].message.content`. Les redirections sont refusées. Dans un conteneur, la boucle locale désigne son propre espace réseau. Le moteur local doit être joignable depuis cet espace. Le gestionnaire ne télécharge et ne démarre aucun moteur.
 
