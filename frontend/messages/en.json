@@ -5598,5 +5598,7 @@
   "nestor_api_notice": "Chat sends your message and up to two previous exchanges to {host}. Charges may apply. Leave out secrets.",
   "nestor_local_notice": "Chat runs on the Nestor host using up to two previous exchanges. Removing the browser guide leaves this engine installed.",
   "nestor_chat_failed": "Chat unavailable. Try again or turn off chat. No other provider was contacted.",
-  "nestor_thinking": "One moment, I’m drying my paws…"
+  "nestor_thinking": "One moment, I’m drying my paws…",
+  "nestor_identity": "I’m Nestor, the otter who helps you manage your servers. I spot apps in trouble and keep my paws off the power button!",
+  "nestor_identity_question": "Who are you? Introduce yourself in one sentence with your name, Nestor, and your role as an otter who helps manage servers."
 }

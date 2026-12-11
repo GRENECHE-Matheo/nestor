@@ -182,7 +182,8 @@ const filler = new Set(
 function features(text: string): Vector {
 	const vector: Vector = {};
 	for (const word of new Set(normalizeWords(text).split(' '))) {
-		if (!word || filler.has(word)) continue;
+		// A single letter left by a contraction (e.g. "t qui" or "won’t") is not a server intent.
+		if (word.length < 2 || filler.has(word)) continue;
 		vector['w:' + word] = 2;
 		const padded = '^' + word + '$';
 		for (let i = 0; i + 3 <= padded.length; i++) vector['g:' + padded.slice(i, i + 3)] = 1;
@@ -240,9 +241,22 @@ export function isSensitiveRequest(words: string): boolean {
 	);
 }
 
+export function asksAboutNestor(words: string): boolean {
+	const text = words.replace(/^(salut|bonjour|hey|hello|hi|nestor) /, '');
+	if (text === 'qui est nestor' || text === 'who is nestor' || text === 'presente toi') return true;
+	const question = text.replace(/ (toi|nestor)$/, '');
+	return (
+		/^(t|t es|tu es|tes|vous etes|c|c est) (qui|ki)$/.test(question) ||
+		/^(tqui|tki|qui es tu|qui etes vous)$/.test(question) ||
+		/^comment (tu t appelles|t appelles tu|vous appelez vous)$/.test(question) ||
+		/^(c quoi|c koi|c est quoi|quel est) (ton|votre) nom$/.test(question) ||
+		/^(who are you|who r u|what s your name|what is your name)$/.test(question)
+	);
+}
+
 export function inferTopic(model: IntentModel, text: string): Topic | null {
 	const words = normalizeWords(text);
-	if (!words || isSensitiveRequest(words)) return null;
+	if (!words || isSensitiveRequest(words) || asksAboutNestor(words)) return null;
 	if (mentionsMinecraft(words)) {
 		if (
 			/\b(install\w*|creer?|create|catalog\w*|heberg\w*|host)\b/.test(words) ||

@@ -5598,5 +5598,7 @@
   "nestor_api_notice": "Le message et jusqu’à deux échanges précédents partent vers {host}. Des frais sont possibles. Évitez les données sensibles.",
   "nestor_local_notice": "La discussion utilise le moteur de l’hôte Nestor et les deux derniers échanges. Retirer le guide laisse ce moteur installé.",
   "nestor_chat_failed": "Discussion indisponible. Réessayez ou désactivez ce mode. Aucun autre fournisseur n’a été contacté.",
-  "nestor_thinking": "Une seconde, je sèche mes pattes…"
+  "nestor_thinking": "Une seconde, je sèche mes pattes…",
+  "nestor_identity": "Je suis Nestor, la loutre qui vous aide à gérer vos serveurs. Je repère les applis en panne et je garde mes pattes loin du bouton d’arrêt !",
+  "nestor_identity_question": "Qui es-tu ? Présente-toi en une phrase avec ton nom, Nestor, et ton rôle de loutre qui aide à gérer les serveurs."
 }

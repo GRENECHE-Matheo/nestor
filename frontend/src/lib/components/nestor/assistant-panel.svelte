@@ -17,6 +17,7 @@
 	import AssistantApps from './assistant-apps.svelte';
 	import AssistantMinecraft from './assistant-minecraft.svelte';
 	import {
+		asksAboutNestor,
 		buildModel,
 		loadModel,
 		inferTopic,
@@ -138,6 +139,7 @@
 		if (!model || !question || pending) return;
 		const topic = inferTopic(model, question);
 		const words = normalizeWords(question);
+		const introduction = asksAboutNestor(words);
 		failed = false;
 		smallTalk = '';
 		answer = undefined;
@@ -151,14 +153,17 @@
 			(mode === 'api' && !options.data?.provider) ||
 			(mode === 'local' && !options.data?.local)
 		) {
-			if (/^(salut|hey|bonjour|coucou|hello|hi|ca va|comment ca va|comment vas tu|how are you)( nestor)?$/.test(words))
+			if (introduction) smallTalk = m.nestor_identity();
+			else if (/^(salut|hey|bonjour|coucou|hello|hi|ca va|comment ca va|comment vas tu|how are you)( nestor)?$/.test(words))
 				smallTalk = m.nestor_hello();
 			else answer = { topic: null, question };
 			return;
 		}
 		const controller = new AbortController();
 		pending = controller;
-		const { data, error } = await tryCatch(assistantService.reply(mode, question, turns, controller.signal));
+		// Expand short identity questions for small chat models without changing the displayed message.
+		const prompt = introduction ? m.nestor_identity_question() : question;
+		const { data, error } = await tryCatch(assistantService.reply(mode, prompt, turns, controller.signal));
 		if (controller.signal.aborted) return;
 		pending = undefined;
 		if (error || !data?.reply) {
@@ -166,7 +171,8 @@
 			return;
 		}
 		input = '';
-		turns = [...turns.slice(-1), { question, reply: data.reply }];
+		const reply = introduction && !/\bnestor\b/i.test(data.reply) ? m.nestor_identity() : data.reply;
+		turns = [...turns.slice(-1), { question, reply }];
 	}
 </script>
 
