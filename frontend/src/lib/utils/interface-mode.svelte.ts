@@ -17,6 +17,8 @@ class InterfaceMode {
 	assistant = $state(false);
 	/** Whether the menu editor is open. */
 	menuEditor = $state(false);
+	/** Single-use request to reveal a specific app on Home. Never an instruction to change it. */
+	requestedApp = $state<{ userId: string; tileId: string; containerId: string } | null>(null);
 
 	get simple(): boolean {
 		return userStore.current?.preferences?.simpleMode === true;

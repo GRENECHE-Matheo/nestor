@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
+	import { toast } from 'svelte-sonner';
 	import { flip } from 'svelte/animate';
 
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -34,6 +35,7 @@
 		type HomeGroup,
 		type HomeTile
 	} from '#lib/utils/home-board.svelte.js';
+	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 	import { matchesShortcutEvent } from '#lib/utils/navigation.js';
 	import { saveUserPreferences } from '#lib/utils/user-preferences.js';
 
@@ -179,6 +181,19 @@
 		manageId = tile.id;
 		manageOpen = true;
 	}
+
+	$effect(() => {
+		const request = interfaceMode.requestedApp;
+		if (!request || containersQuery.isLoading) return;
+		interfaceMode.requestedApp = null;
+		if (request.userId !== userStore.current?.id || !canSeeContainers) return;
+		const tile = layout.tiles.find((item) => item.id === request.tileId && !item.hidden);
+		if (containersQuery.isError || tile?.detected?.container.id !== request.containerId) {
+			toast.error(m.app_no_longer_available());
+			return;
+		}
+		manage(tile);
+	});
 
 	// --- Editing ------------------------------------------------------------------------------------
 
