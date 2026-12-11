@@ -3,6 +3,7 @@
 // affiche Nestor lui-même. Les pages du serveur n'ont accès à aucune commande de l'appli.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod liaison;
 mod maj;
 
 use std::{
@@ -32,6 +33,9 @@ struct Reglages {
     /// Mises à jour téléchargées et installées toutes seules (oui tant qu'on ne l'a pas coupé).
     #[serde(default)]
     maj_auto: Option<bool>,
+    /// Ce PC est relié à « Mes PC » : Nestor peut l'éteindre ou le mettre en veille.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    liaison: Option<liaison::Liaison>,
 }
 
 /// Adresse du serveur actuellement ouvert, partagée avec le filtre de navigation.
@@ -268,7 +272,7 @@ fn installer_mise_a_jour(app: &AppHandle) {
     montrer(app);
 }
 
-fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
+fn creer_fenetre(app: &AppHandle, visible: bool) -> tauri::Result<()> {
     let serveur = app.state::<Serveur>().inner().clone();
     let pour_navigation = serveur.clone();
     let app_nav = app.clone();
@@ -278,6 +282,8 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
         .inner_size(1360.0, 860.0)
         .min_inner_size(900.0, 600.0)
         .background_color(tauri::window::Color(11, 13, 18, 255))
+        // Lancée avec le PC parce qu'il est relié à « Mes PC » : la fenêtre attend, cachée, qu'on l'ouvre.
+        .visible(visible)
         // Reste sur Nestor ; tout autre site s'ouvre dans le navigateur.
         .on_navigation(move |url| {
             if est_page_locale(url) {
@@ -296,6 +302,7 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
         .on_page_load(|f, chargement| {
             if matches!(chargement.event(), PageLoadEvent::Finished) {
                 maj::signaler_page(f.app_handle());
+                liaison::signaler_page(f.app_handle());
             }
         })
         // Liens « nouvel onglet » (tuiles des applis…) : navigateur par défaut.
@@ -391,16 +398,41 @@ fn creer_icone_barre(app: &AppHandle) -> tauri::Result<()> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| montrer(app)))
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        // La fenêtre reste cachée au démarrage avec le PC : sa visibilité n'est pas restaurée.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(tauri_plugin_window_state::StateFlags::all() & !tauri_plugin_window_state::StateFlags::VISIBLE)
+                .build(),
+        )
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![liaison::ARRIERE_PLAN]),
+        ))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Serveur::default())
         .manage(maj::Disponible::default())
-        .invoke_handler(tauri::generate_handler![serveur_enregistre, chercher, verifier, ouvrir, mettre_a_jour])
+        .invoke_handler(tauri::generate_handler![
+            serveur_enregistre,
+            chercher,
+            verifier,
+            ouvrir,
+            mettre_a_jour,
+            liaison::relier
+        ])
         .on_window_event(|f, e| {
-            // Fermer Nestor installe la version prête : la prochaine ouverture est déjà à jour.
-            if f.label() == "main" && matches!(e, WindowEvent::CloseRequested { .. }) {
-                maj::en_quittant(f.app_handle());
+            if let WindowEvent::CloseRequested { api, .. } = e {
+                if f.label() != "main" {
+                    return;
+                }
+                // Relié à « Mes PC », Nestor reste dans la barre des tâches pour pouvoir éteindre le PC ; la version
+                // prête s'installera au prochain démarrage. Sinon, fermer installe la version prête.
+                if liaison::actuelle(f.app_handle()).is_some() {
+                    api.prevent_close();
+                    let _ = f.hide();
+                } else {
+                    maj::en_quittant(f.app_handle());
+                }
             }
         })
         .setup(|app| {
@@ -409,8 +441,10 @@ fn main() {
             if maj::au_demarrage(&handle) {
                 std::process::exit(0);
             }
-            creer_fenetre(&handle)?;
+            let arriere_plan = std::env::args().any(|a| a == liaison::ARRIERE_PLAN);
+            creer_fenetre(&handle, !arriere_plan)?;
             creer_icone_barre(&handle)?;
+            liaison::demarrer(handle.clone());
             if !cfg!(debug_assertions) {
                 tauri::async_runtime::spawn(maj::surveiller(handle.clone()));
             }

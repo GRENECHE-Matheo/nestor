@@ -11,6 +11,7 @@
     "allow-chercher",
     "allow-verifier",
     "allow-ouvrir",
-    "allow-mettre-a-jour"
+    "allow-mettre-a-jour",
+    "allow-relier"
   ]
 }

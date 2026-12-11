@@ -31,6 +31,7 @@ import (
 type ComputerService struct {
 	kv     *kv.KVService
 	docker *dockerInternal.DockerClientService
+	agents agentState
 	// writes keeps two changes from overwriting each other's list.
 	writes sync.Mutex
 }
@@ -85,10 +86,20 @@ func (s *ComputerService) List(ctx context.Context) ([]types.ComputerState, erro
 	if err != nil {
 		return nil, err
 	}
+	agents, err := s.agentStates(ctx)
+	if err != nil {
+		return nil, err
+	}
 	states := make([]types.ComputerState, len(computers))
 	var wg sync.WaitGroup
 	for i, c := range computers {
-		states[i] = types.ComputerState{Computer: c}
+		states[i] = types.ComputerState{Computer: c, Agent: agents[c.ID]}
+		// A connected app proves the PC is on.
+		if agent := agents[c.ID]; agent != nil && agent.Connected {
+			on := true
+			states[i].Online = &on
+			continue
+		}
 		if c.Address == "" {
 			continue
 		}
@@ -161,6 +172,9 @@ func (s *ComputerService) Delete(ctx context.Context, id string) error {
 	kept := slices.DeleteFunc(slices.Clone(computers), func(c types.Computer) bool { return c.ID == id })
 	if len(kept) == len(computers) {
 		return errNotFound
+	}
+	if unlinkErr := s.unlinkLocked(ctx, id); unlinkErr != nil {
+		return unlinkErr
 	}
 	return s.save(ctx, kept)
 }

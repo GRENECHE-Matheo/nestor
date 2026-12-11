@@ -17,7 +17,18 @@ export interface ComputerInput {
 export interface ComputerState extends Computer {
 	/** Whether it answers on the network; absent when it has no address. */
 	online?: boolean;
+	/** The Nestor app installed on this PC, when one is linked: it lets Nestor turn the PC off. */
+	agent?: ComputerAgent;
 }
+
+export interface ComputerAgent {
+	connected: boolean;
+	seenAt?: string;
+	os?: string;
+	version?: string;
+}
+
+export type ComputerOrder = 'shutdown' | 'sleep';
 
 /** A device found on the home network, to add as a PC. */
 export interface NetworkDevice {
