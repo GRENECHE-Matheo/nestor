@@ -6,6 +6,7 @@
 	import ArcaneTablePagination from '#lib/components/arcane-table/arcane-table-pagination.svelte';
 	import { templateTypeFilters } from '#lib/components/arcane-table/data.js';
 	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
+	import InstallDialog from '#lib/components/install/install-dialog.svelte';
 	import EmptyState from '#lib/components/states/empty-state.svelte';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
@@ -130,6 +131,10 @@
 			}
 		});
 	}
+
+	// The app being added: its window stays until closed, the install going on in the background.
+	let installing = $state<Template | null>(null);
+	let installOpen = $state(false);
 </script>
 
 <div class="space-y-4">
@@ -171,6 +176,10 @@
 					deleting={deletingId === template.id}
 					onDownload={handleDownloadTemplate}
 					onDelete={handleDeleteTemplate}
+					onInstall={(chosen) => {
+						installing = chosen;
+						installOpen = true;
+					}}
 				/>
 			{/each}
 		</div>
@@ -198,3 +207,9 @@
 		/>
 	{/if}
 </div>
+
+{#if installing}
+	{#key installing.id}
+		<InstallDialog template={installing} bind:open={installOpen} />
+	{/key}
+{/if}
