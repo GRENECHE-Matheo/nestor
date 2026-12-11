@@ -1,4 +1,4 @@
-import type { Computer, ComputerInput, ComputerState } from '#lib/types/computer.js';
+import type { Computer, ComputerInput, ComputerState, NetworkDevice } from '#lib/types/computer.js';
 
 import BaseAPIService from './api-service';
 
@@ -20,6 +20,12 @@ class ComputerService extends BaseAPIService {
 
 	async remove(id: string): Promise<void> {
 		await this.api.delete(`/computers/${encodeURIComponent(id)}`);
+	}
+
+	/** The devices of the home network, to pick a PC from; takes a few seconds. */
+	async scan(): Promise<NetworkDevice[]> {
+		const list = await this.handleResponse<{ devices?: NetworkDevice[] }>(this.api.post('/computers/scan'));
+		return list.devices ?? [];
 	}
 
 	async wake(id: string): Promise<void> {

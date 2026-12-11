@@ -18,3 +18,15 @@ export interface ComputerState extends Computer {
 	/** Whether it answers on the network; absent when it has no address. */
 	online?: boolean;
 }
+
+/** A device found on the home network, to add as a PC. */
+export interface NetworkDevice {
+	ip: string;
+	mac: string;
+	/** Name it gave, or the home router gave. */
+	name?: string;
+	/** Whether it is the home router. */
+	router?: boolean;
+	/** Whether it is already in the list. */
+	known: boolean;
+}

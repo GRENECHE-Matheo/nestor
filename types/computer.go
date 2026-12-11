@@ -23,4 +23,17 @@ type (
 	ComputerList struct {
 		Computers []ComputerState `json:"computers"`
 	}
+
+	// NetworkDevice is a device found on the home network, to add as a PC.
+	NetworkDevice struct {
+		IP     string `json:"ip" doc:"IP address"`
+		MAC    string `json:"mac" doc:"Address of its network card"`
+		Name   string `json:"name,omitempty" doc:"Name it gave, or the home router gave"`
+		Router bool   `json:"router,omitempty" doc:"Whether it is the home router"`
+		Known  bool   `json:"known" doc:"Whether it is already in the list"`
+	}
+
+	NetworkDeviceList struct {
+		Devices []NetworkDevice `json:"devices"`
+	}
 )
