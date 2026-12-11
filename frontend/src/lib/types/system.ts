@@ -231,9 +231,13 @@ export interface GPUStats {
 	index: number;
 	memoryUsed: number;
 	memoryTotal: number;
+	/** Degrees Celsius, when the driver reports it. */
+	temperature?: number;
 }
 
 export interface SystemStats {
+	/** Processor temperature in degrees Celsius, where the host has a sensor for it. */
+	cpuTemperature?: number;
 	architecture: string;
 	platform: string;
 	hostname?: string;

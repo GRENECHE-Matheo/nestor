@@ -240,7 +240,7 @@ func getNvidiaStats(ctx context.Context) ([]types.GPUStats, error) {
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, "nvidia-smi",
-		"--query-gpu=index,name,memory.used,memory.total",
+		"--query-gpu=index,name,memory.used,memory.total,temperature.gpu",
 		"--format=csv,noheader,nounits")
 
 	output, err := cmd.Output()
@@ -275,12 +275,19 @@ func getNvidiaStats(ctx context.Context) ([]types.GPUStats, error) {
 			slog.WarnContext(ctx, "Failed to parse memory total", "value", record[3])
 			continue
 		}
-		stats = append(stats, types.GPUStats{
+		gpu := types.GPUStats{
 			Name:        strings.TrimSpace(record[1]),
 			Index:       index,
 			MemoryUsed:  memUsed * 1024 * 1024,
 			MemoryTotal: memTotal * 1024 * 1024,
-		})
+		}
+		// "[N/A]" where the card has no sensor.
+		if len(record) > 4 {
+			if celsius, parseErr := strconv.ParseFloat(strings.TrimSpace(record[4]), 64); parseErr == nil {
+				gpu.Temperature = &celsius
+			}
+		}
+		stats = append(stats, gpu)
 	}
 
 	if len(stats) == 0 {
@@ -317,12 +324,16 @@ func getAMDStats(ctx context.Context) ([]types.GPUStats, error) {
 			continue
 		}
 
-		stats = append(stats, types.GPUStats{
+		gpu := types.GPUStats{
 			Name:        fmt.Sprintf("AMD GPU %d", index),
 			Index:       index,
 			MemoryUsed:  float64(memUsedBytes),
 			MemoryTotal: float64(memTotalBytes),
-		})
+		}
+		if celsius, found := amdTemperature(ctx, devicePath); found {
+			gpu.Temperature = &celsius
+		}
+		stats = append(stats, gpu)
 		index++
 	}
 

@@ -5115,6 +5115,8 @@
   "home_weather_change": "Change town",
   "home_cpu": "Processor",
   "home_memory": "Memory",
+  "home_gpu": "Graphics card",
+  "home_temperature": "Temperature",
   "home_disk": "Disk",
   "home_system_unavailable": "Server stats unavailable",
   "home_containers_running": "running",

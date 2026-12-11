@@ -19,6 +19,7 @@ import (
 	"kit.getarcane.app/sys/cgroup"
 
 	"getarcane.dev/arcane/v3/pkg/httpx"
+	systemlib "getarcane.dev/arcane/v3/pkg/system"
 	wshub "getarcane.dev/arcane/v3/pkg/ws"
 	"getarcane.dev/types/v3"
 )
@@ -212,18 +213,24 @@ func (h *WebSocketHandler) collectSystemStats(ctx context.Context) types.SystemS
 		}
 	}
 
+	var cpuTemperature *float64
+	if celsius, ok := systemlib.CPUTemperature(ctx); ok {
+		cpuTemperature = &celsius
+	}
+
 	return types.SystemStats{
-		CPUUsage:     cpuUsage,
-		MemoryUsage:  memUsed,
-		MemoryTotal:  memTotal,
-		DiskUsage:    kit.FromPtr(diskInfo).Used,
-		DiskTotal:    kit.FromPtr(diskInfo).Total,
-		CPUCount:     cpuCount,
-		Architecture: runtime.GOARCH,
-		Platform:     runtime.GOOS,
-		Hostname:     h.systemStaticInfo.hostname,
-		GPUCount:     len(gpuStats),
-		GPUs:         gpuStats,
+		CPUTemperature: cpuTemperature,
+		CPUUsage:       cpuUsage,
+		MemoryUsage:    memUsed,
+		MemoryTotal:    memTotal,
+		DiskUsage:      kit.FromPtr(diskInfo).Used,
+		DiskTotal:      kit.FromPtr(diskInfo).Total,
+		CPUCount:       cpuCount,
+		Architecture:   runtime.GOARCH,
+		Platform:       runtime.GOOS,
+		Hostname:       h.systemStaticInfo.hostname,
+		GPUCount:       len(gpuStats),
+		GPUs:           gpuStats,
 	}
 }
 
