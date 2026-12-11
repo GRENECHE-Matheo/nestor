@@ -147,6 +147,8 @@ export { default as DiskIcon } from 'virtual:icons/solar/ssd-round-bold';
 export { default as BugIcon } from 'virtual:icons/solar/bug-bold';
 export { default as LightbulbIcon } from 'virtual:icons/solar/lightbulb-bolt-bold';
 export { default as FeedbackIcon } from 'virtual:icons/solar/chat-round-like-bold';
+export { default as ComputerIcon } from 'virtual:icons/solar/monitor-bold';
+export { default as PowerIcon } from 'virtual:icons/solar/power-bold';
 export { default as StarsIcon } from 'virtual:icons/solar/stars-bold';
 export { default as RocketIcon } from 'virtual:icons/solar/rocket-2-bold';
 export { default as HistoryIcon } from 'virtual:icons/solar/history-bold';

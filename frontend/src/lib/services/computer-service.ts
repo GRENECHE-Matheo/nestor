@@ -1,0 +1,30 @@
+import type { Computer, ComputerInput, ComputerState } from '#lib/types/computer.js';
+
+import BaseAPIService from './api-service';
+
+// « Mes PC »: the PCs of the home network that Nestor can wake up. They belong to the Nestor server, not to an
+// environment, so these calls take no environment.
+class ComputerService extends BaseAPIService {
+	async list(): Promise<ComputerState[]> {
+		const list = await this.handleResponse<{ computers?: ComputerState[] }>(this.api.get('/computers'));
+		return list.computers ?? [];
+	}
+
+	async create(input: ComputerInput): Promise<Computer> {
+		return this.handleResponse(this.api.post('/computers', input));
+	}
+
+	async update(id: string, input: ComputerInput): Promise<Computer> {
+		return this.handleResponse(this.api.put(`/computers/${encodeURIComponent(id)}`, input));
+	}
+
+	async remove(id: string): Promise<void> {
+		await this.api.delete(`/computers/${encodeURIComponent(id)}`);
+	}
+
+	async wake(id: string): Promise<void> {
+		await this.api.post(`/computers/${encodeURIComponent(id)}/wake`);
+	}
+}
+
+export const computerService = new ComputerService();
