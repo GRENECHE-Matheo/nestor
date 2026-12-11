@@ -173,6 +173,8 @@ const (
 	ResourceSampleLimit = 500
 
 	bytesPerMiB = 1024 * 1024
+	// Docker counts CPU limits in billionths of a core.
+	nanoCPUsPerCore = 1_000_000_000
 	// Docker refuses memory limits under 6 MiB; anything that small would not start an app anyway.
 	minMemoryLimitMiB = 16
 )
@@ -1549,11 +1551,12 @@ func (s *ContainerService) GetContainerResources(ctx context.Context, containerI
 	if err != nil {
 		return types.ContainerResources{}, err
 	}
-	return s.containerResources(ctx, containerInfo, false)
+	return s.containerResources(ctx, containerInfo)
 }
 
-// UpdateContainerResources changes memory and CPU limits on the running container, as Docker allows, so the app keeps
-// running; a Nestor project also gets them in its Compose file. Only lifting a limit recreates the container.
+// UpdateContainerResources changes memory and CPU limits on the running container, so the app keeps running; a Nestor
+// project also gets them in its Compose file. Docker cannot remove a limit from a running container, so "no limit"
+// raises it to the whole machine: the app gets the same room without a restart, and is reported as having no limit.
 func (s *ContainerService) UpdateContainerResources(ctx context.Context, containerID string, limits types.ContainerResourceLimits, user types.Actor) (types.ContainerResources, error) {
 	if limits.MemoryMB != 0 && limits.MemoryMB < minMemoryLimitMiB {
 		return types.ContainerResources{}, common.Classify(common.ErrValidation, fmt.Errorf("memory limit must be at least %d MiB", minMemoryLimitMiB))
@@ -1575,7 +1578,11 @@ func (s *ContainerService) UpdateContainerResources(ctx context.Context, contain
 	if guardErr := s.podmanService.GuardQuadletManaged(ctx, containerLabels); guardErr != nil {
 		return types.ContainerResources{}, guardErr
 	}
-	current, err := s.containerResources(ctx, containerInfo, false)
+	current, err := s.containerResources(ctx, containerInfo)
+	if err != nil {
+		return types.ContainerResources{}, err
+	}
+	hostMemory, hostCPUs, err := s.hostResources(ctx)
 	if err != nil {
 		return types.ContainerResources{}, err
 	}
@@ -1583,36 +1590,25 @@ func (s *ContainerService) UpdateContainerResources(ctx context.Context, contain
 	hostConfig := kit.FromPtr(containerInfo.HostConfig)
 	memory := limits.MemoryMB * bytesPerMiB
 	nanoCPUs := int64(math.Round(limits.CPUs * 1e9))
-	// Docker can lower or raise a limit on a running container, but not lift one.
-	lifts := (memory == 0 && hostConfig.Memory > 0) || (nanoCPUs == 0 && hostConfig.NanoCPUs > 0)
-	if lifts && current.Owner == types.ResourceOwnerExternal {
-		return types.ContainerResources{}, common.Classify(common.ErrValidation,
-			fmt.Errorf("docker cannot lift a limit from a running container; remove it in the tool that manages compose project %s", current.ComposeProject))
+	if memory == 0 && hostConfig.Memory > 0 {
+		memory = hostMemory
+	}
+	if nanoCPUs == 0 && hostConfig.NanoCPUs > 0 {
+		nanoCPUs = int64(hostCPUs) * nanoCPUsPerCore
 	}
 	if current.Owner == types.ResourceOwnerProject {
 		if saveErr := s.projectService.SaveServiceResourceLimits(ctx, current.ProjectID, docker.ComposeServiceLabel(containerLabels), composeResourceLimits(limits)); saveErr != nil {
 			return types.ContainerResources{}, saveErr
 		}
 	}
-
-	swap := memorySwapFor(hostConfig, memory)
-	switch {
-	case lifts && current.Owner == types.ResourceOwnerProject:
-		err = s.projectService.DeployProject(ctx, current.ProjectID, user, &types.ProjectDeployOptions{PullPolicy: "missing"})
-	case lifts:
-		_, err = s.EditContainer(ctx, containerInfo.ID, types.ContainerEdit{
-			HostConfig: &types.ContainerHostConfigEdit{Memory: &memory, MemorySwap: &swap, NanoCPUs: &nanoCPUs},
-		}, user)
-	default:
-		err = s.updateRunningResources(ctx, containerInfo.ID, mobyContainer.Resources{Memory: memory, MemorySwap: swap, NanoCPUs: nanoCPUs})
-	}
-	if err != nil {
-		return types.ContainerResources{}, err
+	resources := mobyContainer.Resources{Memory: memory, MemorySwap: memorySwapFor(hostConfig, memory), NanoCPUs: nanoCPUs}
+	if updateErr := s.updateRunningResources(ctx, containerInfo.ID, resources); updateErr != nil {
+		return types.ContainerResources{}, updateErr
 	}
 
 	containerName := strings.TrimPrefix(containerInfo.Name, "/")
 	if logErr := s.eventService.LogResourceEvent(ctx, event.ResourceEvent{
-		Metadata:      database.JSON{"action": "resources", "memoryMb": limits.MemoryMB, "cpus": limits.CPUs, "recreated": lifts},
+		Metadata:      database.JSON{"action": "resources", "memoryMb": limits.MemoryMB, "cpus": limits.CPUs},
 		Type:          event.EventTypeContainerUpdate,
 		ResourceType:  "container",
 		ResourceID:    containerInfo.ID,
@@ -1623,12 +1619,11 @@ func (s *ContainerService) UpdateContainerResources(ctx context.Context, contain
 	}); logErr != nil {
 		slog.WarnContext(ctx, "could not log container resource change", "container", containerName, "error", logErr)
 	}
-	// A recreated container keeps its name but not its ID.
-	updated, err := s.GetContainerByReference(ctx, containerName)
+	updated, err := s.GetContainerByReference(ctx, containerInfo.ID)
 	if err != nil {
 		return types.ContainerResources{}, err
 	}
-	return s.containerResources(ctx, updated, lifts)
+	return s.containerResources(ctx, updated)
 }
 
 func (s *ContainerService) updateRunningResources(ctx context.Context, containerID string, resources mobyContainer.Resources) error {
@@ -1646,7 +1641,18 @@ func (s *ContainerService) updateRunningResources(ctx context.Context, container
 	return nil
 }
 
-func (s *ContainerService) containerResources(ctx context.Context, containerInfo *mobyContainer.InspectResponse, recreated bool) (types.ContainerResources, error) {
+// hostResources reads the memory, in bytes, and the processor threads of the machine Docker runs on.
+func (s *ContainerService) hostResources(ctx context.Context) (int64, int, error) {
+	host, err := s.dockerService.Call(ctx, dockerInternal.TimeoutDockerAPI, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.SystemInfoResult, error) {
+		return dockerClient.Info(ctx, mobyClient.InfoOptions{})
+	})
+	if err != nil {
+		return 0, 0, fmt.Errorf("read host resources: %w", err)
+	}
+	return host.Info.MemTotal, host.Info.NCPU, nil
+}
+
+func (s *ContainerService) containerResources(ctx context.Context, containerInfo *mobyContainer.InspectResponse) (types.ContainerResources, error) {
 	owner, projectID, composeProject := types.ResourceOwnerContainer, "", docker.ComposeProjectLabel(kit.FromPtr(containerInfo.Config).Labels)
 	if composeProject != "" {
 		proj, err := s.projectService.GetProjectByComposeName(ctx, composeProject)
@@ -1659,23 +1665,28 @@ func (s *ContainerService) containerResources(ctx context.Context, containerInfo
 			return types.ContainerResources{}, err
 		}
 	}
-	host, err := s.dockerService.Call(ctx, dockerInternal.TimeoutDockerAPI, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.SystemInfoResult, error) {
-		return dockerClient.Info(ctx, mobyClient.InfoOptions{})
-	})
+	hostMemory, hostCPUs, err := s.hostResources(ctx)
 	if err != nil {
-		return types.ContainerResources{}, fmt.Errorf("read host resources: %w", err)
+		return types.ContainerResources{}, err
 	}
 	hostConfig := kit.FromPtr(containerInfo.HostConfig)
+	memory, nanoCPUs := hostConfig.Memory, hostConfig.NanoCPUs
+	// A limit as large as the machine is how "no limit" is kept on a running container (see UpdateContainerResources).
+	if hostMemory > 0 && memory >= hostMemory {
+		memory = 0
+	}
+	if hostCPUs > 0 && nanoCPUs >= int64(hostCPUs)*nanoCPUsPerCore {
+		nanoCPUs = 0
+	}
 	return types.ContainerResources{ //exhaustruct:enforce
 		ContainerID:    containerInfo.ID,
 		Owner:          owner,
 		ProjectID:      projectID,
 		ComposeProject: composeProject,
-		MemoryMB:       hostConfig.Memory / bytesPerMiB,
-		CPUs:           float64(hostConfig.NanoCPUs) / 1e9,
-		HostMemoryMB:   host.Info.MemTotal / bytesPerMiB,
-		HostCPUs:       host.Info.NCPU,
-		Recreated:      recreated,
+		MemoryMB:       memory / bytesPerMiB,
+		CPUs:           float64(nanoCPUs) / nanoCPUsPerCore,
+		HostMemoryMB:   hostMemory / bytesPerMiB,
+		HostCPUs:       hostCPUs,
 	}, nil
 }
 

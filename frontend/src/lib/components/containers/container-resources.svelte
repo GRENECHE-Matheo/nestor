@@ -2,7 +2,6 @@
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 
-	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { Slider } from '#lib/components/ui/slider/index.js';
@@ -17,18 +16,13 @@
 	let {
 		environmentId,
 		containerId,
-		name,
 		image = '',
-		environment = [],
-		onRecreated
+		environment = []
 	}: {
 		environmentId: string;
 		containerId: string;
-		name: string;
 		image?: string;
 		environment?: string[];
-		/** Called with the new ID when lifting a limit recreated the container. */
-		onRecreated?: (containerId: string) => void;
 	} = $props();
 
 	const MEMORY_STEP_MB = 256;
@@ -46,11 +40,6 @@
 	let draft = $state<ContainerResourceLimits | null>(null);
 	const shown = $derived(draft ?? { memoryMb: current?.memoryMb ?? 0, cpus: current?.cpus ?? 0 });
 	const changed = $derived(!!current && (shown.memoryMb !== current.memoryMb || shown.cpus !== current.cpus));
-	// Docker can change a limit on a running container but not remove one.
-	const lifting = $derived(
-		!!current && ((shown.memoryMb === 0 && current.memoryMb > 0) || (shown.cpus === 0 && current.cpus > 0))
-	);
-	const blocked = $derived(lifting && current?.owner === 'external');
 
 	const memoryMax = $derived(
 		Math.max(MEMORY_STEP_MB, Math.floor((current?.hostMemoryMb ?? 0) / MEMORY_STEP_MB) * MEMORY_STEP_MB)
@@ -98,27 +87,18 @@
 		mutationFn: (limits: ContainerResourceLimits) =>
 			containerService.updateContainerResources(containerId, limits, environmentId),
 		onSuccess: async (result) => {
-			toast.success(m.resources_saved(), { description: result.recreated ? undefined : m.resources_saved_live() });
+			// Every change, removing a limit included, applies to the running app without a restart.
+			toast.success(m.resources_saved(), { description: m.resources_saved_live() });
 			draft = null;
 			queryClient.setQueryData(queryKeys.containers.resources(environmentId, result.containerId), result);
 			await queryClient.invalidateQueries({ queryKey: queryKeys.containers.all });
 			await queryClient.invalidateQueries({ queryKey: queryKeys.containers.detail(environmentId, containerId) });
-			if (result.containerId !== containerId) onRecreated?.(result.containerId);
 		},
 		onError: (error) => toast.error(m.resources_failed(), { description: extractApiErrorMessage(error) })
 	}));
 
 	function apply() {
-		const limits = { ...shown };
-		if (!lifting) {
-			saveMutation.mutate(limits);
-			return;
-		}
-		openConfirmDialog({
-			title: m.resources_restart_title(),
-			message: m.resources_restart_message({ name }),
-			confirm: { label: m.apply(), destructive: false, action: () => saveMutation.mutate(limits) }
-		});
+		saveMutation.mutate({ ...shown });
 	}
 </script>
 
@@ -195,17 +175,14 @@
 
 		<p class="text-xs text-muted-foreground">
 			{ownerNote}
-			{#if changed && !lifting}{m.resources_live_hint()}{/if}
+			{#if changed}{m.resources_live_hint()}{/if}
 		</p>
-		{#if blocked}
-			<p class="text-xs text-warning">{m.resources_external_lift()}</p>
-		{/if}
 
 		<div class="flex justify-end gap-2">
 			{#if changed}
 				<Button variant="ghost" onclick={() => (draft = null)} disabled={saveMutation.isPending}>{m.common_cancel()}</Button>
 			{/if}
-			<Button onclick={apply} disabled={!changed || blocked || saveMutation.isPending}>
+			<Button onclick={apply} disabled={!changed || saveMutation.isPending}>
 				{#if saveMutation.isPending}<Spinner />{/if}
 				{m.apply()}
 			</Button>
