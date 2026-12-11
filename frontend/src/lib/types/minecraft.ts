@@ -27,3 +27,9 @@ export interface MinecraftAccess {
 }
 
 export type MinecraftList = 'whitelist' | 'operators';
+
+/** Settings of server.properties Nestor can change; a locked one is fixed by a variable of the container. */
+export interface MinecraftSettings {
+	values: Record<string, string>;
+	locked: Record<string, string>;
+}

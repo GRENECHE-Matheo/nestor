@@ -22,12 +22,14 @@ import (
 	"kit.getarcane.app/docker"
 
 	"getarcane.dev/arcane/v3/internal/common"
+	"getarcane.dev/arcane/v3/internal/container"
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
 	"getarcane.dev/types/v3"
 )
 
 type MinecraftService struct {
-	docker *dockerInternal.DockerClientService
+	docker     *dockerInternal.DockerClientService
+	containers *container.ContainerService
 }
 
 const (
@@ -49,8 +51,8 @@ var (
 	errUnknownPlayer = common.Classify(common.ErrValidation, errors.New("unknown player: no Minecraft account has this name"))
 )
 
-func NewMinecraftService(dockerService *dockerInternal.DockerClientService) *MinecraftService {
-	return &MinecraftService{docker: dockerService}
+func NewMinecraftService(dockerService *dockerInternal.DockerClientService, containers *container.ContainerService) *MinecraftService {
+	return &MinecraftService{docker: dockerService, containers: containers}
 }
 
 // isServerImage tells whether an image reference, with or without registry and tag, is the Minecraft Java server.
@@ -101,6 +103,9 @@ func (s *MinecraftService) List(ctx context.Context) ([]types.MinecraftServer, e
 					break
 				}
 			}
+			if server.Port == 0 {
+				server.Port = proxiedPort(listed.Items, summary, private)
+			}
 		}
 		servers = append(servers, server)
 	}
@@ -124,6 +129,20 @@ func (s *MinecraftService) List(ctx context.Context) ([]types.MinecraftServer, e
 	}
 	wg.Wait()
 	return servers, nil
+}
+
+// Get returns one server, with who is online.
+func (s *MinecraftService) Get(ctx context.Context, id string) (types.MinecraftServer, error) {
+	servers, err := s.List(ctx)
+	if err != nil {
+		return types.MinecraftServer{}, err
+	}
+	for _, server := range servers {
+		if server.ID == id || strings.HasPrefix(server.ID, id) && len(id) >= 12 {
+			return server, nil
+		}
+	}
+	return types.MinecraftServer{}, errNotFound
 }
 
 // Access returns the whitelist and the operators of a running server.
@@ -252,4 +271,33 @@ func firstOf(values []string) string {
 		return ""
 	}
 	return values[0]
+}
+
+// proxiedPort finds the port players reach a server through when it publishes none: a container on one of its networks
+// (a reverse proxy) that publishes the game port.
+func proxiedPort(all []mobyContainer.Summary, server mobyContainer.Summary, gamePort int) int {
+	if server.NetworkSettings == nil {
+		return 0
+	}
+	for _, other := range all {
+		if other.ID == server.ID || other.NetworkSettings == nil || string(other.State) != string(mobyContainer.StateRunning) {
+			continue
+		}
+		shared := false
+		for network := range other.NetworkSettings.Networks {
+			if _, ok := server.NetworkSettings.Networks[network]; ok {
+				shared = true
+				break
+			}
+		}
+		if !shared {
+			continue
+		}
+		for _, port := range other.Ports {
+			if int(port.PrivatePort) == gamePort && port.PublicPort > 0 {
+				return int(port.PublicPort)
+			}
+		}
+	}
+	return 0
 }

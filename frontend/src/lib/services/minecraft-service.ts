@@ -1,4 +1,4 @@
-import type { MinecraftAccess, MinecraftList, MinecraftServer } from '#lib/types/minecraft.js';
+import type { MinecraftAccess, MinecraftList, MinecraftServer, MinecraftSettings } from '#lib/types/minecraft.js';
 
 import BaseAPIService from './api-service';
 
@@ -7,6 +7,45 @@ class MinecraftService extends BaseAPIService {
 	async list(): Promise<MinecraftServer[]> {
 		const list = await this.handleResponse<{ servers?: MinecraftServer[] }>(this.api.get('/minecraft/servers'));
 		return list.servers ?? [];
+	}
+
+	async get(id: string): Promise<MinecraftServer> {
+		return this.handleResponse(this.api.get(`/minecraft/servers/${encodeURIComponent(id)}`));
+	}
+
+	/** Starts, resumes, stops or restarts a server; stopping or restarting with players online needs confirm. */
+	async power(id: string, action: 'start' | 'resume' | 'stop' | 'restart', confirm = false): Promise<void> {
+		await this.api.post(
+			`/minecraft/servers/${encodeURIComponent(id)}/${action}`,
+			action === 'stop' || action === 'restart' ? { confirm } : undefined
+		);
+	}
+
+	async logs(id: string, lines = 300): Promise<string[]> {
+		const logs = await this.handleResponse<{ lines?: string[] }>(
+			this.api.get(`/minecraft/servers/${encodeURIComponent(id)}/logs`, { params: { lines } })
+		);
+		return logs.lines ?? [];
+	}
+
+	async command(id: string, command: string): Promise<string> {
+		const answer = await this.handleResponse<{ output: string }>(
+			this.api.post(`/minecraft/servers/${encodeURIComponent(id)}/command`, { command })
+		);
+		return answer.output;
+	}
+
+	async settings(id: string): Promise<MinecraftSettings> {
+		return this.handleResponse(this.api.get(`/minecraft/servers/${encodeURIComponent(id)}/settings`));
+	}
+
+	async saveSettings(id: string, values: Record<string, string>): Promise<MinecraftSettings> {
+		return this.handleResponse(this.api.put(`/minecraft/servers/${encodeURIComponent(id)}/settings`, { values }));
+	}
+
+	/** Address that downloads a copy of the server's world. */
+	backupUrl(id: string): string {
+		return `/api/minecraft/servers/${encodeURIComponent(id)}/backup`;
 	}
 
 	async access(id: string): Promise<MinecraftAccess> {

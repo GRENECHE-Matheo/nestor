@@ -32,4 +32,32 @@ type (
 	MinecraftPlayerInput struct {
 		Name string `json:"name" minLength:"2" maxLength:"16" pattern:"^[A-Za-z0-9_]+$" doc:"Minecraft player name"`
 	}
+
+	// MinecraftPowerInput stops or restarts a server. With players online it needs confirm: they are disconnected.
+	MinecraftPowerInput struct {
+		Confirm bool `json:"confirm,omitempty" doc:"Go ahead even with players online"`
+	}
+
+	MinecraftLogs struct {
+		Lines []string `json:"lines" doc:"Last lines of the server log, oldest first"`
+	}
+
+	MinecraftCommandInput struct {
+		Command string `json:"command" minLength:"1" maxLength:"256" doc:"Server command, without the leading slash"`
+	}
+
+	MinecraftCommandOutput struct {
+		Output string `json:"output" doc:"What the server answered"`
+	}
+
+	// MinecraftSettings are the settings of server.properties Nestor can change. A setting fixed by the container's
+	// configuration (an environment variable of the image) is locked: the server would put it back at start.
+	MinecraftSettings struct {
+		Values map[string]string `json:"values" doc:"Setting name → value"`
+		Locked map[string]string `json:"locked" doc:"Setting name → environment variable that fixes it"`
+	}
+
+	MinecraftSettingsInput struct {
+		Values map[string]string `json:"values" maxProperties:"20" doc:"Settings to change: name → value"`
+	}
 )
