@@ -17,12 +17,17 @@ export const queryKeys = {
 	releaseNotes: ['release-notes'] as const,
 	computers: ['computers'] as const,
 	networkScan: ['network-scan'] as const,
+	takeover: {
+		apps: ['takeover', 'apps'] as const,
+		plan: (containerId: string) => ['takeover', 'plan', containerId] as const
+	},
 	minecraft: {
 		servers: ['minecraft', 'servers'] as const,
 		server: (id: string) => ['minecraft', 'server', id] as const,
 		logs: (id: string) => ['minecraft', 'logs', id] as const,
 		settings: (id: string) => ['minecraft', 'settings', id] as const,
 		pack: (id: string) => ['minecraft', 'pack', id] as const,
+		packSharing: ['minecraft', 'pack-sharing'] as const,
 		access: (id: string) => ['minecraft', 'access', id] as const
 	},
 	swarm: {

@@ -16,7 +16,9 @@
 	import IconImage from '#lib/components/icon-image.svelte';
 	import { LabelsList } from '#lib/components/labels/index.js';
 	import ResourceNotFound from '#lib/components/resource-not-found.svelte';
+	import TakeoverDialog from '#lib/components/takeover/takeover-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { useUrlTab } from '#lib/hooks/use-url-tab.svelte.js';
 	import {
@@ -44,8 +46,10 @@
 	import { APIError } from '#lib/services/api-service.js';
 	import { containerService } from '#lib/services/container-service.js';
 	import { projectWorkspaceService } from '#lib/services/project-workspace-service.js';
+	import { takeoverService } from '#lib/services/takeover-service.js';
 	import { activityStore } from '#lib/stores/activity.store.svelte.js';
 	import settingsStore from '#lib/stores/config-store.svelte.js';
+	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import type { ContainerDetails, ContainerNetworkSettings, ContainerStats as ContainerStatsType } from '#lib/types/container.js';
 	import type { ProjectIncludeFile } from '#lib/types/project.js';
 	import type { DashboardWidgetConfig } from '#lib/types/user.js';
@@ -301,6 +305,20 @@
 	);
 
 	const composeInfo = $derived(container?.composeInfo ?? null);
+	// Started outside Nestor (another tool, or by hand): Nestor offers to take it over.
+	const outsideAppsQuery = createQuery(() => ({
+		queryKey: queryKeys.takeover.apps,
+		queryFn: () => takeoverService.apps(),
+		enabled: currentEnvId === LOCAL_DOCKER_ENVIRONMENT_ID && hasPermission('projects:create', currentEnvId)
+	}));
+	const outsideApp = $derived(
+		currentEnvId === LOCAL_DOCKER_ENVIRONMENT_ID
+			? (outsideAppsQuery.data ?? []).find((app) => !!container?.name && app.containers.includes(container.name))
+			: undefined
+	);
+	let takeoverOpen = $state(false);
+	// The container's name when it is handed over: the page refreshes meanwhile and sees it renamed.
+	let handedName = $state('');
 	const composeProjectName = $derived(composeInfo?.projectName ?? '');
 	const projectNameRequest = $derived({ filters: { name: composeProjectName }, pagination: { page: 1, limit: 1 } });
 	const projectSearchRequest = $derived({ search: composeProjectName, pagination: { page: 1, limit: 100 } });
@@ -586,6 +604,19 @@
 				{m.podman_managed_by_quadlet()}
 			</Badge>
 		{/if}
+		{#if outsideApp}
+			<Button
+				size="sm"
+				variant="outline"
+				class="h-7"
+				onclick={() => {
+					handedName = container.name;
+					takeoverOpen = true;
+				}}
+			>
+				{outsideApp.manager === 'portainer' ? m.takeover_outside_portainer() : m.takeover_outside()} · {m.takeover_button()}
+			</Button>
+		{/if}
 		{#if project && composeInfo}
 			<Badge
 				variant="gray"
@@ -772,6 +803,20 @@
 			onComplete={() => {
 				killDialogOpen = false;
 				return refreshContainerDetails();
+			}}
+		/>
+	{/if}
+	{#if outsideApp}
+		<TakeoverDialog
+			containerId={container.id}
+			bind:open={takeoverOpen}
+			onDone={(result) => {
+				const next = result.containers?.[handedName];
+				void goto(
+					next
+						? environmentHref(`/containers/${next}`, LOCAL_DOCKER_ENVIRONMENT_ID)
+						: environmentHref(`/projects/${result.projectId}`, LOCAL_DOCKER_ENVIRONMENT_ID)
+				);
 			}}
 		/>
 	{/if}

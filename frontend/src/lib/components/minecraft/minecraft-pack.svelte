@@ -3,6 +3,7 @@
 	import { toast } from 'svelte-sonner';
 
 	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
+	import TakeoverDialog from '#lib/components/takeover/takeover-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
@@ -14,8 +15,26 @@
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { bytes } from '#lib/utils/formatting.js';
 
+	import MinecraftPackSharing from './minecraft-pack-sharing.svelte';
+
 	// The resource pack of a server: drop or pick a .zip, Nestor keeps it, offers it to the players and sets the server.
-	let { serverId, running, onRestart }: { serverId: string; running: boolean; onRestart: () => void } = $props();
+	// When another tool sets the pack, Nestor offers to take the server over, pack included.
+	let {
+		serverId,
+		serverName,
+		running,
+		onRestart,
+		onTakenOver
+	}: {
+		serverId: string;
+		serverName: string;
+		running: boolean;
+		onRestart: () => void;
+		onTakenOver?: (id: string) => void;
+	} = $props();
+	let takeoverOpen = $state(false);
+	// The server's name when it is handed over: the page refreshes meanwhile and sees the old container renamed.
+	let handedName = $state('');
 
 	const queryClient = useQueryClient();
 	const packQuery = createQuery(() => ({
@@ -106,25 +125,27 @@
 			<p class="font-medium">{fileName(packState.url)}</p>
 			<p class="text-sm text-muted-foreground">{m.minecraft_pack_elsewhere({ where })}</p>
 		</div>
-		<div class="flex flex-col gap-2 rounded-xl bg-muted/30 p-3 text-sm">
-			<p class="font-medium">{m.minecraft_pack_handover_title()}</p>
-			<ol class="flex list-decimal flex-col gap-1 pl-5 text-muted-foreground">
-				<li>
-					{m.minecraft_pack_handover_remove({ where })}
-					{#each packState.variables ?? [] as variable (variable)}
-						<code class="mx-0.5 rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">{variable}</code>
-					{/each}
-				</li>
-				<li>{m.minecraft_pack_handover_redeploy()}</li>
-				<li>{m.minecraft_pack_handover_drop()}</li>
-			</ol>
-			{#if !packState.fromInternet}
-				<p class="flex items-start gap-2 text-xs text-warning">
-					<InfoIcon class="mt-0.5 size-3.5 shrink-0" />{m.minecraft_pack_handover_internet()}
-				</p>
-			{/if}
+		<div
+			class="flex flex-col gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 sm:flex-row sm:items-center sm:justify-between"
+		>
+			<p class="text-sm">{m.minecraft_pack_takeover()}</p>
+			<Button
+				class="shrink-0"
+				onclick={() => {
+					handedName = serverName;
+					takeoverOpen = true;
+				}}>{m.takeover_button()}</Button
+			>
 		</div>
 	</section>
+	<TakeoverDialog
+		containerId={serverId}
+		bind:open={takeoverOpen}
+		onDone={(result) => {
+			const next = result.containers?.[handedName] ?? Object.values(result.containers ?? {})[0];
+			if (next) onTakenOver?.(next);
+		}}
+	/>
 {:else}
 	<div class="flex flex-col gap-4">
 		{#if packState.pack || packState.url}
@@ -200,6 +221,8 @@
 			<InfoIcon class="mt-0.5 size-3.5 shrink-0" />
 			{packState.fromInternet ? m.minecraft_pack_internet({ address: packState.address }) : m.minecraft_pack_home_only()}
 		</p>
+
+		<MinecraftPackSharing />
 
 		{#if changed && running}
 			<Button class="w-fit" variant="outline" onclick={onRestart}>

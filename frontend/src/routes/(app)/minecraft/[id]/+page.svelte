@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
@@ -358,8 +359,10 @@
 			<Tabs.Content value="pack">
 				<MinecraftPack
 					serverId={server.id}
+					serverName={server.name}
 					{running}
 					onRestart={() => powerMutation.mutate({ action: 'restart', confirm: false })}
+					onTakenOver={(next) => goto(`${resolve('/(app)/minecraft/[id]', { id: next })}?tab=pack`, { replaceState: true })}
 				/>
 			</Tabs.Content>
 

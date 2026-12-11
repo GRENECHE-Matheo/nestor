@@ -1,6 +1,7 @@
 import type {
 	MinecraftAccess,
 	MinecraftList,
+	MinecraftPackSharing,
 	MinecraftPackState,
 	MinecraftServer,
 	MinecraftSettings
@@ -62,6 +63,20 @@ class MinecraftService extends BaseAPIService {
 
 	async removePack(id: string): Promise<MinecraftPackState> {
 		return this.handleResponse(this.api.delete(`/minecraft/servers/${encodeURIComponent(id)}/pack`));
+	}
+
+	async packSharing(): Promise<MinecraftPackSharing> {
+		return this.handleResponse(this.api.get('/minecraft/pack-sharing'));
+	}
+
+	/** Shares the packs on the Internet on their own port; stopOther stops the container that uses the port (kept). */
+	async setPackSharing(input: {
+		address: string;
+		port?: number;
+		enabled: boolean;
+		stopOther?: boolean;
+	}): Promise<MinecraftPackSharing> {
+		return this.handleResponse(this.api.put('/minecraft/pack-sharing', input));
 	}
 
 	/** Address that downloads a copy of the server's world. */
