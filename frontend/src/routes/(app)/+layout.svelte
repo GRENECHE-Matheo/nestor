@@ -9,6 +9,7 @@
 	import DesktopUpdateButton from '#lib/components/desktop-update-button.svelte';
 	import FeedbackButton from '#lib/components/feedback-button.svelte';
 	import MobileNav from '#lib/components/mobile-nav/mobile-nav.svelte';
+	import AskNestor from '#lib/components/nestor/ask-nestor.svelte';
 	import OperationWatchDialog from '#lib/components/operation-watch-dialog.svelte';
 	import ReleaseNotesWatcher from '#lib/components/release-notes/release-notes-watcher.svelte';
 	import MenuEditor from '#lib/components/sidebar/menu-editor.svelte';
@@ -144,6 +145,11 @@
 		</main>
 
 		<MobileNav {user} {versionInformation} {swarmEnabled} {podmanStatuses} {permissionsManifest} />
+		{#if user && hiddenNavigationSettings !== navigationSettings}
+			{#key user.id}
+				<AskNestor {user} {permissionsManifest} mobile />
+			{/key}
+		{/if}
 	{:else}
 		<BackdropImage />
 		<AppSidebar
@@ -166,6 +172,11 @@
 			<!-- A slim bar under every page: the desktop app's update button when one is ready, then feedback. -->
 			<footer class="relative flex h-10 shrink-0 items-center justify-end gap-2 px-3">
 				<DesktopUpdateButton />
+				{#if user}
+					{#key user.id}
+						<AskNestor {user} {permissionsManifest} />
+					{/key}
+				{/if}
 				<FeedbackButton />
 			</footer>
 		</div>

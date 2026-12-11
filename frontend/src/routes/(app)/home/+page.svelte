@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
+	import { toast } from 'svelte-sonner';
 	import { flip } from 'svelte/animate';
 
 	import Nestor from '#lib/components/nestor/nestor.svelte';
@@ -209,6 +210,19 @@
 		manageId = tile.id;
 		manageOpen = true;
 	}
+
+	$effect(() => {
+		const request = interfaceMode.requestedApp;
+		if (!request || containersQuery.isLoading) return;
+		interfaceMode.requestedApp = null;
+		if (request.userId !== userStore.current?.id || !canSeeContainers) return;
+		const tile = layout.tiles.find((item) => item.id === request.tileId && !item.hidden);
+		if (containersQuery.isError || tile?.detected?.container.id !== request.containerId) {
+			toast.error(m.app_no_longer_available());
+			return;
+		}
+		manage(tile);
+	});
 
 	// --- Editing ------------------------------------------------------------------------------------
 
