@@ -30,14 +30,35 @@ export interface ComputerAgent {
 
 export type ComputerOrder = 'shutdown' | 'sleep';
 
+/** What a device of the home network seems to be. */
+export type DeviceKind =
+	| 'router'
+	| 'server'
+	| 'computer'
+	| 'laptop'
+	| 'phone'
+	| 'tablet'
+	| 'console'
+	| 'tv'
+	| 'printer'
+	| 'speaker'
+	| 'camera'
+	| 'smart';
+
 /** A device found on the home network, to add as a PC. */
 export interface NetworkDevice {
 	ip: string;
 	mac: string;
 	/** Name it gave, or the home router gave. */
 	name?: string;
+	/** Maker of its network card, such as MSI. */
+	vendor?: string;
+	/** What it seems to be; absent when unknown. */
+	kind?: DeviceKind;
 	/** Whether it is the home router. */
 	router?: boolean;
+	/** Whether it is the server Nestor runs on. */
+	self?: boolean;
 	/** Whether it is already in the list. */
 	known: boolean;
 }

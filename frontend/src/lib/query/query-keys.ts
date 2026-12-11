@@ -16,6 +16,7 @@ function stableSerialize(value: unknown): string {
 export const queryKeys = {
 	releaseNotes: ['release-notes'] as const,
 	computers: ['computers'] as const,
+	networkScan: ['network-scan'] as const,
 	minecraft: {
 		servers: ['minecraft', 'servers'] as const,
 		server: (id: string) => ['minecraft', 'server', id] as const,
