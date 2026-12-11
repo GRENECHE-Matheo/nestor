@@ -2,6 +2,7 @@
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 
+	import Nestor from '#lib/components/nestor/nestor.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as ResponsiveDialog from '#lib/components/ui/responsive-dialog/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
@@ -42,22 +43,45 @@
 	let sharePacks = $state(true);
 	let showCompose = $state(false);
 
+	// Nestor shows how it went in the window itself: happy when the app is his, « oops » when it is not.
+	let done = $state<TakeoverResult | null>(null);
+	let closeTimer: ReturnType<typeof setTimeout> | undefined;
+	let failure = $state<string | null>(null);
+	const doneDetails = $derived(
+		done
+			? [done.backup ? m.takeover_done_backup() : '', done.packTaken ? m.takeover_done_pack() : ''].filter(Boolean).join(' ')
+			: ''
+	);
+
 	const takeMutation = createMutation(() => ({
 		mutationFn: () => takeoverService.take(containerId, { confirm: players.length > 0, sharePacks }),
-		onSuccess: async (result) => {
-			const details = [result.backup ? m.takeover_done_backup() : '', result.packTaken ? m.takeover_done_pack() : '']
-				.filter(Boolean)
-				.join(' ');
-			toast.success(m.takeover_done({ name: result.projectName }), { description: details || undefined });
-			if (result.packError) toast.warning(m.takeover_pack_failed(), { description: result.packError });
-			open = false;
-			// The old containers are gone: their plan is of no use any more.
-			queryClient.removeQueries({ queryKey: ['takeover', 'plan'] });
-			await queryClient.invalidateQueries({ queryKey: queryKeys.takeover.apps });
-			onDone?.(result);
+		onMutate: () => {
+			failure = null;
 		},
-		onError: (error) => toast.error(m.takeover_failed(), { description: extractApiErrorMessage(error) })
+		onSuccess: (result) => {
+			if (result.packError) toast.warning(m.takeover_pack_failed(), { description: result.packError });
+			done = result;
+			// Nestor shows his joy a moment, then the page goes on with the app.
+			closeTimer = setTimeout(finish, 2600);
+		},
+		onError: (error) => {
+			failure = extractApiErrorMessage(error);
+		}
 	}));
+
+	// Closing after a success: the old containers are gone, so is their plan; the page goes on with the new app. The
+	// list of apps outside Nestor is refreshed only now, as some pages show this window only while the app is in it.
+	function finish() {
+		const result = done;
+		clearTimeout(closeTimer);
+		open = false;
+		if (!result) return;
+		done = null;
+		failure = null;
+		queryClient.removeQueries({ queryKey: ['takeover', 'plan'] });
+		void queryClient.invalidateQueries({ queryKey: queryKeys.takeover.apps });
+		onDone?.(result);
+	}
 
 	const blockedText = (reason: string) =>
 		reason === 'self'
@@ -74,9 +98,30 @@
 	title={plan ? m.takeover_title({ name: plan.project || plan.containers[0] || plan.name }) : m.takeover_button()}
 	contentClass="sm:max-w-130"
 	dismissible={!takeMutation.isPending}
+	onOpenChange={(value) => {
+		if (!value) finish();
+	}}
 >
 	<div class="flex flex-col gap-4 py-2">
-		{#if planQuery.isPending}
+		{#if done}
+			<div class="flex flex-col items-center gap-2 rounded-2xl border border-primary/30 bg-primary/5 p-6 text-center">
+				<Nestor pose="happy" size={112} />
+				<p class="font-medium">{m.takeover_done({ name: done.projectName })}</p>
+				{#if doneDetails}<p class="text-xs text-muted-foreground">{doneDetails}</p>{/if}
+			</div>
+		{:else if takeMutation.isPending}
+			<div class="flex flex-col items-center gap-2 rounded-2xl border border-primary/30 bg-primary/5 p-6 text-center">
+				<Nestor pose="take" size={112} />
+				<p class="font-medium">{m.takeover_working()}</p>
+				<p class="text-xs text-muted-foreground">{m.takeover_working_hint()}</p>
+			</div>
+		{:else if failure}
+			<div class="flex flex-col items-center gap-2 rounded-2xl border border-destructive/30 bg-destructive/5 p-6 text-center">
+				<Nestor pose="oops" size={112} />
+				<p class="font-medium">{m.takeover_failed()}</p>
+				<p class="text-xs text-muted-foreground">{failure}</p>
+			</div>
+		{:else if planQuery.isPending}
 			<Skeleton class="h-40" />
 		{:else if planQuery.isError || !plan}
 			<p class="text-sm text-destructive">{planQuery.error ? extractApiErrorMessage(planQuery.error) : ''}</p>
@@ -84,12 +129,6 @@
 			<p class="flex items-start gap-2 text-sm text-muted-foreground">
 				<InfoIcon class="mt-0.5 size-4 shrink-0" />{blockedText(plan.blocked)}
 			</p>
-		{:else if takeMutation.isPending}
-			<div class="flex flex-col items-center gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-6 text-center">
-				<Spinner class="size-6" />
-				<p class="font-medium">{m.takeover_working()}</p>
-				<p class="text-xs text-muted-foreground">{m.takeover_working_hint()}</p>
-			</div>
 		{:else}
 			<p class="text-sm text-muted-foreground">
 				{plan.manager === 'portainer' ? m.takeover_lead_portainer() : m.takeover_lead()}
@@ -183,14 +222,20 @@
 
 	{#snippet footer()}
 		<div class="flex justify-end gap-2">
-			<Button variant="ghost" disabled={takeMutation.isPending} onclick={() => (open = false)}>
-				{plan?.blocked ? m.common_close() : m.common_cancel()}
-			</Button>
-			{#if plan && !plan.blocked}
-				<Button disabled={takeMutation.isPending} onclick={() => takeMutation.mutate()}>
-					{#if takeMutation.isPending}<Spinner />{/if}
-					{players.length > 0 ? m.takeover_confirm_players() : m.takeover_confirm()}
+			{#if done}
+				<Button onclick={finish}>{m.takeover_great()}</Button>
+			{:else}
+				<Button variant="ghost" disabled={takeMutation.isPending} onclick={() => (open = false)}>
+					{plan?.blocked || failure ? m.common_close() : m.common_cancel()}
 				</Button>
+				{#if failure}
+					<Button onclick={() => takeMutation.mutate()}>{m.common_retry()}</Button>
+				{:else if plan && !plan.blocked}
+					<Button disabled={takeMutation.isPending} onclick={() => takeMutation.mutate()}>
+						{#if takeMutation.isPending}<Spinner />{/if}
+						{players.length > 0 ? m.takeover_confirm_players() : m.takeover_confirm()}
+					</Button>
+				{/if}
 			{/if}
 		</div>
 	{/snippet}

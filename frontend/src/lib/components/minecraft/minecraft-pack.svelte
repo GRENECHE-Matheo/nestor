@@ -138,14 +138,6 @@
 			>
 		</div>
 	</section>
-	<TakeoverDialog
-		containerId={serverId}
-		bind:open={takeoverOpen}
-		onDone={(result) => {
-			const next = result.containers?.[handedName] ?? Object.values(result.containers ?? {})[0];
-			if (next) onTakenOver?.(next);
-		}}
-	/>
 {:else}
 	<div class="flex flex-col gap-4">
 		{#if packState.pack || packState.url}
@@ -231,3 +223,12 @@
 		{/if}
 	</div>
 {/if}
+
+<TakeoverDialog
+	containerId={serverId}
+	bind:open={takeoverOpen}
+	onDone={(result) => {
+		const next = result.containers?.[handedName] ?? Object.values(result.containers ?? {})[0];
+		if (next) onTakenOver?.(next);
+	}}
+/>

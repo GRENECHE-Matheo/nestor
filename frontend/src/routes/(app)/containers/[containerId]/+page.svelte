@@ -806,7 +806,7 @@
 			}}
 		/>
 	{/if}
-	{#if outsideApp}
+	{#if outsideApp || takeoverOpen}
 		<TakeoverDialog
 			containerId={container.id}
 			bind:open={takeoverOpen}
