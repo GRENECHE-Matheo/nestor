@@ -22,6 +22,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/group"
 	"getarcane.dev/arcane/v3/internal/ldap"
 	"getarcane.dev/arcane/v3/internal/middleware"
+	"getarcane.dev/arcane/v3/internal/minecraft"
 	"getarcane.dev/arcane/v3/internal/notification"
 	"getarcane.dev/arcane/v3/internal/oidc"
 	"getarcane.dev/arcane/v3/internal/passkey"
@@ -52,6 +53,7 @@ type ManagerHandlerDeps struct {
 	Apns         *apns.Module
 	Federated    *federated.FederatedCredentialService
 	Computers    *computer.ComputerService
+	Minecraft    *minecraft.MinecraftService
 	Webhook      *webhook.Module
 	Role         *role.Module
 	Group        *group.Module
@@ -86,6 +88,7 @@ func registerManagerRoutes(api huma.API, p SetupParams) {
 	p.ManagerDeps.ApiKey.RegisterRoutes(api)
 	federated.RegisterFederatedCredentials(api, p.ManagerDeps.Federated)
 	computer.RegisterComputers(api, p.ManagerDeps.Computers)
+	minecraft.RegisterMinecraft(api, p.ManagerDeps.Minecraft)
 	p.ManagerDeps.Role.RegisterRoutes(api)
 	p.ManagerDeps.Group.RegisterRoutes(api)
 	appimages.RegisterAppImages(api, p.ManagerDeps.AppImages)

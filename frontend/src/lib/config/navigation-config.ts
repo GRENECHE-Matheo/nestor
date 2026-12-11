@@ -6,6 +6,7 @@ import type { SVGAttributes } from 'svelte/elements';
 import {
 	ApiKeyIcon,
 	ComputerIcon,
+	GamepadIcon,
 	UsersIcon,
 	LockIcon,
 	NotificationsIcon,
@@ -90,6 +91,13 @@ export const navigationItems: NavigationSections = {
 			icon: ComputerIcon,
 			accessSurfaceId: 'route.computers',
 			module: 'computers'
+		},
+		{
+			title: m.minecraft_title(),
+			url: resolve('/(app)/minecraft'),
+			icon: GamepadIcon,
+			accessSurfaceId: 'route.minecraft',
+			module: 'minecraft'
 		},
 		{
 			title: m.nav_add_app(),

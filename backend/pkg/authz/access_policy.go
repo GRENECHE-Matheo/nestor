@@ -64,6 +64,8 @@ var (
 		routeSurface("route.environments.detail", "/agents/{id}", "Environment", AccessScopeModeGlobalOnly, []string{PermEnvironmentsList, PermEnvironmentsRead}, 0),
 		// « Mes PC »: the PCs of the manager's home network that Nestor can wake up.
 		routeSurface("route.computers", "/pc", "My computers", AccessScopeModeGlobalOnly, []string{PermSettingsRead}, 0),
+		// Minecraft: the Minecraft servers of the manager's host.
+		routeSurface("route.minecraft", "/minecraft", "Minecraft", AccessScopeModeGlobalOnly, []string{PermContainersRead}, 0),
 		routeSurface("route.gitops", "/gitops", "GitOps Syncs", AccessScopeModeEnvPlusGlobal, []string{PermGitOpsList, PermGitOpsRead}, 0),
 		routeSurface("route.containers", "/containers", "Containers", AccessScopeModeEnvPlusGlobal, []string{PermContainersList, PermContainersRead}, 20),
 		routeSurface("route.containers.new", "/containers/new", "Create container", AccessScopeModeEnvPlusGlobal, []string{PermContainersCreate}, 0),

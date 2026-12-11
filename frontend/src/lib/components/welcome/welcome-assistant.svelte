@@ -5,7 +5,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as ResponsiveDialog from '#lib/components/ui/responsive-dialog/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
-	import { ComputerIcon, HomeIcon, LayersIcon } from '#lib/icons/index.js';
+	import { ComputerIcon, GamepadIcon, HomeIcon, LayersIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { releaseNotesView } from '#lib/stores/release-notes.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
@@ -18,7 +18,8 @@
 	// Welcome assistant: how to use Nestor (simple or advanced), then which optional parts to turn on. It opens by itself
 	// on the first visit, and from the account menu later on.
 	const MODULES: { id: NestorModule; icon: typeof ComputerIcon; title: () => string; text: () => string }[] = [
-		{ id: 'computers', icon: ComputerIcon, title: m.welcome_module_computers_title, text: m.welcome_module_computers_text }
+		{ id: 'computers', icon: ComputerIcon, title: m.welcome_module_computers_title, text: m.welcome_module_computers_text },
+		{ id: 'minecraft', icon: GamepadIcon, title: m.welcome_module_minecraft_title, text: m.welcome_module_minecraft_text }
 	];
 
 	let step = $state<'mode' | 'modules'>('mode');
