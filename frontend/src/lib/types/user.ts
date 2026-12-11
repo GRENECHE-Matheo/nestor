@@ -173,6 +173,8 @@ export type UserPreferences = {
 	disabledModules?: string[];
 	/** The welcome assistant was completed or skipped. */
 	welcomeDone?: boolean;
+	/** How the user arranged the « Mon serveur » menu. */
+	menuLayout?: MenuLayout;
 };
 
 export type HomeWidgetType = 'clock' | 'weather' | 'system' | 'containers' | 'notes';
@@ -265,3 +267,9 @@ export type User = {
 	preferences: UserPreferences;
 	requiresPasswordChange: boolean;
 };
+
+/** The « Mon serveur » menu as the user arranged it: pages in their order, and usual entries removed. */
+export interface MenuLayout {
+	order?: string[];
+	hidden?: string[];
+}

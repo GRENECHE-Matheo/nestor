@@ -50,7 +50,7 @@ import { featureStore } from '#lib/stores/features.store.svelte.js';
 import type { FeatureID } from '#lib/types/features.js';
 import type { PodmanStatus } from '#lib/types/podman.js';
 import type { PermissionsManifest } from '#lib/types/role.js';
-import type { User } from '#lib/types/user.js';
+import type { MenuLayout, User } from '#lib/types/user.js';
 import { canReachShownAccessSurface, userHasAnyAccess } from '#lib/utils/auth.js';
 import { moduleEnabled, type NestorModule } from '#lib/utils/interface-mode.svelte.js';
 import type { ShortcutKey } from '#lib/utils/navigation.js';
@@ -544,4 +544,32 @@ export const defaultMobileNavigationSettings: MobileNavigationSettings = {
 /** Drops the entries of modules the user turned off. */
 export function filterByModules(items: NavigationItem[], disabled: string[] | undefined): NavigationItem[] {
 	return items.filter((item) => !item.module || moduleEnabled(disabled, item.module));
+}
+
+/** Every page of a menu section, sub-pages included, each without its own sub-pages. */
+export function flattenItems(items: NavigationItem[]): NavigationItem[] {
+	return items.flatMap((item) => [
+		{ ...item, items: undefined },
+		...(item.items ?? []).map((child) => ({ ...child, items: undefined }))
+	]);
+}
+
+/**
+ * « Mon serveur » as the user arranged it: their pages in their order, then the usual entries they neither placed nor
+ * removed (a module added later shows up by itself). Without an arrangement, the usual entries.
+ */
+export function arrangeMainItems(
+	mainItems: NavigationItem[],
+	others: NavigationItem[],
+	layout: MenuLayout | undefined
+): NavigationItem[] {
+	const order = layout?.order ?? [];
+	const hidden = new Set(layout?.hidden ?? []);
+	if (order.length === 0 && hidden.size === 0) return mainItems;
+	// Usual entries last, so that they keep their sub-pages.
+	const byUrl = new Map<string, NavigationItem>();
+	for (const item of [...flattenItems(others), ...mainItems]) byUrl.set(item.url, item);
+	const placed = [...new Set(order)].flatMap((url) => byUrl.get(url) ?? []);
+	const rest = mainItems.filter((item) => !order.includes(item.url) && !hidden.has(item.url));
+	return [...placed, ...rest];
 }

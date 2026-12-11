@@ -208,6 +208,7 @@ func mergeUserPreferences(base, patch types.UserPreferences) types.UserPreferenc
 		SimpleMode:                  cmp.Or(patch.SimpleMode, base.SimpleMode),
 		DisabledModules:             cmp.Or(patch.DisabledModules, base.DisabledModules),
 		WelcomeDone:                 cmp.Or(patch.WelcomeDone, base.WelcomeDone),
+		MenuLayout:                  cmp.Or(patch.MenuLayout, base.MenuLayout),
 	}
 }
 

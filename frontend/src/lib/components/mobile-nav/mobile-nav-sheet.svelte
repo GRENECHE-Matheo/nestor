@@ -6,7 +6,7 @@
 	import EnvironmentFilter from '#lib/components/environment-filter.svelte';
 	import UpdateAvailableBanner from '#lib/components/sidebar/update-available-banner.svelte';
 	import * as Drawer from '#lib/components/ui/drawer/index.js';
-	import { navigationItems, filterByModules, filterByPermissions } from '#lib/config/navigation-config.js';
+	import { arrangeMainItems, navigationItems, filterByModules, filterByPermissions } from '#lib/config/navigation-config.js';
 	import type { NavigationItem } from '#lib/config/navigation-config.js';
 	import { useUpgradeCheck } from '#lib/hooks/use-upgrade-check.svelte.js';
 	import { ArrowRightIcon, LayersIcon } from '#lib/icons/index.js';
@@ -53,6 +53,14 @@
 	const resourceItems = $derived(filterByPermissions(navigationItems.resourceItems, memoizedUser ?? null, permissionsManifest));
 	const permittedPodmanItems = $derived(filterByPermissions(podmanItems, memoizedUser ?? null, permissionsManifest));
 	const adminItems = $derived(filterByPermissions(navigationItems.adminItems, memoizedUser ?? null, permissionsManifest));
+	// « Mon serveur » as the user arranged it, pages from the other sections included.
+	const arrangedMainItems = $derived(
+		arrangeMainItems(
+			mainItems,
+			[...overviewItems, ...deployItems, ...resourceItems, ...swarmItems, ...permittedPodmanItems, ...adminItems],
+			interfaceMode.menuLayout
+		)
+	);
 
 	const upgradeCheck = useUpgradeCheck({
 		queryScope: 'mobile-nav',
@@ -145,7 +153,7 @@
 						<h4 class="mb-4 px-3 text-2xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
 							{m.sidebar_main()}
 						</h4>
-						{@render navItems(mainItems, true)}
+						{@render navItems(arrangedMainItems, true)}
 					</section>
 				{/if}
 

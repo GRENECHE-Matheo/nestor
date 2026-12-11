@@ -5,7 +5,15 @@
 	import ThemeModeSelector from '#lib/components/theme-mode/theme-mode-selector.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
-	import { ArrowDownIcon, FeedbackIcon, HistoryIcon, LogoutIcon, LanguageIcon, WidgetAddIcon } from '#lib/icons/index.js';
+	import {
+		ArrowDownIcon,
+		EditIcon,
+		FeedbackIcon,
+		HistoryIcon,
+		LogoutIcon,
+		LanguageIcon,
+		WidgetAddIcon
+	} from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import settingsStore from '#lib/stores/config-store.svelte.js';
 	import { releaseNotesView } from '#lib/stores/release-notes.store.svelte.js';
@@ -107,6 +115,9 @@
 				<span class="text-sm font-medium">{m.interface_simple_mode()}</span>
 				<Switch checked={interfaceMode.simple} onCheckedChange={(simple) => void interfaceMode.setSimple(simple)} />
 			</label>
+			<Button variant="outline" class="w-full" onclick={() => (interfaceMode.menuEditor = true)}>
+				<EditIcon class="size-4" />{m.menu_customize()}
+			</Button>
 			<Button variant="outline" class="w-full" onclick={() => (interfaceMode.assistant = true)}>
 				<WidgetAddIcon class="size-4" />{m.interface_assistant()}
 			</Button>

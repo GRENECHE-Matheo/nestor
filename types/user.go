@@ -52,6 +52,14 @@ type (
 		SimpleMode                  *bool                        `json:"simpleMode,omitempty" doc:"Simple interface: only the essential menu entries"`
 		DisabledModules             *[]string                    `json:"disabledModules,omitempty" maxItems:"20" doc:"Optional parts of Nestor the user turned off, such as computers"`
 		WelcomeDone                 *bool                        `json:"welcomeDone,omitempty" doc:"The welcome assistant was completed or skipped"`
+		MenuLayout                  *MenuLayout                  `json:"menuLayout,omitempty" doc:"How the user arranged the « Mon serveur » menu"`
+	}
+
+	// MenuLayout is the « Mon serveur » menu as the user arranged it: pages in their order, and usual entries removed.
+	// Usual entries that are neither ordered nor removed, such as a module added later, follow at the end.
+	MenuLayout struct {
+		Order  []string `json:"order,omitempty" maxItems:"40" doc:"Pages shown, in order"`
+		Hidden []string `json:"hidden,omitempty" maxItems:"40" doc:"Usual entries the user removed"`
 	}
 
 	// HomeBoard holds only what the user changed on the home page: apps found in Docker appear
