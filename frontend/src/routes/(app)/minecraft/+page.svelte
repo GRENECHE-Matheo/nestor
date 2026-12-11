@@ -15,15 +15,13 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { AddIcon, GamepadIcon, SettingsIcon, UsersIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { queryKeys } from '#lib/query/query-keys.js';
+	import { minecraftServersQuery } from '#lib/query/minecraft.js';
 	import { templateListQuery } from '#lib/query/templates.js';
-	import { minecraftService } from '#lib/services/minecraft-service.js';
 	import type { MinecraftServer } from '#lib/types/minecraft.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 
 	const serversQuery = createQuery(() => ({
-		queryKey: queryKeys.minecraft.servers,
-		queryFn: () => minecraftService.list(),
+		...minecraftServersQuery(),
 		refetchInterval: 15_000
 	}));
 	const servers = $derived(serversQuery.data ?? []);
@@ -31,7 +29,7 @@
 	// The Minecraft server of the app catalogue, to create one in a click; the catalogue itself otherwise.
 	const templatesQuery = createQuery(() => templateListQuery({ search: 'minecraft' }));
 	const createHref = $derived.by(() => {
-		const template = templatesQuery.data?.data.find((entry) => /(^|:)minecraft$/.test(entry.id));
+		const template = templatesQuery.data?.data?.find((entry) => /(^|:)minecraft$/.test(entry.id));
 		return template ? resolve('/(app)/projects/templates/[id]', { id: template.id }) : resolve('/(app)/projects/templates');
 	});
 

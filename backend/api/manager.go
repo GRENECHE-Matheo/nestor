@@ -14,6 +14,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/apikey"
 	"getarcane.dev/arcane/v3/internal/apns"
 	"getarcane.dev/arcane/v3/internal/appimages"
+	"getarcane.dev/arcane/v3/internal/assistant"
 	"getarcane.dev/arcane/v3/internal/auth"
 	"getarcane.dev/arcane/v3/internal/computer"
 	"getarcane.dev/arcane/v3/internal/enrollment"
@@ -93,6 +94,7 @@ func registerManagerRoutes(api huma.API, p SetupParams) {
 	federated.RegisterFederatedCredentials(api, p.ManagerDeps.Federated)
 	computer.RegisterComputers(api, p.ManagerDeps.Computers)
 	minecraft.RegisterMinecraft(api, p.ManagerDeps.Minecraft)
+	assistant.RegisterRoutes(api)
 	takeover.RegisterTakeover(api, p.ManagerDeps.Takeover)
 	installer.RegisterInstaller(api, p.ManagerDeps.Installer)
 	p.ManagerDeps.Role.RegisterRoutes(api)

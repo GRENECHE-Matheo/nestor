@@ -220,15 +220,38 @@ export function loadModel(raw: string): IntentModel {
 	return model;
 }
 
-export function inferTopic(model: IntentModel, text: string): Topic | null {
-	const words = normalizeWords(text);
-	if (
-		!words ||
+// A named game takes precedence over generic "server status" phrases, even for
+// short queries and misspellings. Keep installation requests in the catalogue.
+const minecraftVector = features('minecraft');
+function mentionsMinecraft(words: string): boolean {
+	if (/\b(mc|mine craft|joueurs?|players?|qui joue)\b/.test(words)) return true;
+	return words.split(' ').some((word) => {
+		if (!word.startsWith('mi') || word.length < 7 || word.length > 11) return false;
+		const similarity = Object.entries(features(word)).reduce((sum, [key, value]) => sum + value * (minecraftVector[key] ?? 0), 0);
+		return similarity >= 0.38;
+	});
+}
+
+export function isSensitiveRequest(words: string): boolean {
+	return (
 		/\b(supprim\w*|effac\w*|detru\w*|format\w*|desinstall\w*|nettoi\w*|vide\w*|delete|erase|wipe|purge|remove|uninstall|reset|prune|shell|terminal|sudo|execute\w*|ignore\w*|rm)\b/.test(
 			words
+		) || /\b(password|secret|token|key|cle|mot de passe)\b/.test(words)
+	);
+}
+
+export function inferTopic(model: IntentModel, text: string): Topic | null {
+	const words = normalizeWords(text);
+	if (!words || isSensitiveRequest(words)) return null;
+	if (mentionsMinecraft(words)) {
+		if (
+			/\b(install\w*|creer?|create|catalog\w*|heberg\w*|host)\b/.test(words) ||
+			(/\b(ajout\w*|add|nouveau|new)\b/.test(words) && !/\b(joueurs?|players?|whitelist|liste blanche)\b/.test(words))
 		)
-	)
-		return null;
+			return 'catalogue';
+		return 'minecraft';
+	}
+	if (/\b(comment (vont|va|sont|est)|etat|statut|bilan)\b.*\bserv(eur)?s?\b/.test(words)) return 'status';
 	const query = Object.entries(features(words));
 	const scores = new Map<Topic, number>();
 	for (const { topic, vector } of model.prototypes) {
