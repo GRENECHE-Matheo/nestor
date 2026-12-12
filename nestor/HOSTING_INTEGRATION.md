@@ -16,6 +16,8 @@ Les anciens commits d'application durable non publiés n'ont pas pu être récup
 
 La fusion `8928c119e` intègre ensuite `main` au commit `b2d1fe1e0c1bf83802ea8714ef5c1463a8a0d8bb` (Nestor 0.4.15), après l'ajout du journal `53f2c0016`. Elle conserve les correctifs de l'updater et de gestion des applications externes. Les deux conflits de fichiers de version reprennent 0.4.15 avec le formatage de la branche ; leur contenu JSON est identique à main. Il s'agit d'une intégration dans la branche Hosting, sans nouvelle version ni publication de release.
 
+La fusion `124652533` inclut main `6cfd56a272f89d14b9f3273b8622736e84d621d0` (Nestor 0.4.16) et ses améliorations de l'assistant. Les deux fichiers JSON de version conservent là encore le contenu de main avec le formatage de la branche. Les validations suivantes doivent couvrir cette intégration.
+
 ### Les 12 commits propres à main au point 0.2.9
 
 | Commit      | Changement                                             |
@@ -105,7 +107,7 @@ Avant une application effective, la coordination doit couvrir `ProjectService.Lo
 ## Préservation
 
 - Migrations 131/132 conservées depuis `4e75c8f76`, la fusion `b1eb12dbc` et la base `4e61a339a` ; migration 133 pour le journal de préparation.
-- Fonctionnalités main 0.4.14 et correctifs 0.4.15 intégrés : bureau, mode simple, ressources, catalogue, Minecraft, Mes PC, assistant, updater et prise en charge d'applications existantes.
+- Fonctionnalités main 0.4.14 et correctifs 0.4.15/0.4.16 intégrés : bureau, mode simple, ressources, catalogue, Minecraft, Mes PC, assistant, updater et prise en charge d'applications existantes.
 - Aucun changement fonctionnel du mode Sans limite ordinaire ; sa description OpenAPI indique maintenant correctement l'absence de redémarrage.
 - `budgetsEnforced=false` ; aucun quota disque ni accès public ajouté.
 
@@ -157,6 +159,8 @@ Ces scénarios ne prouvent pas les contraintes noyau Docker, les performances so
 ### Scénario du journal
 
 `scripts/hosting/journal_smoke.py` utilise le même manager, la même CLI et le même harnais isolé. Il contrôle création/liste/relecture/annulation, répétitions identiques ou contradictoires, concurrence dans un même manager, révisions et contraintes, permissions, réservations retenues et détection de dérive. Il arrête brutalement son propre manager **après une préparation confirmée**, puis le relance sur la même base pour relire/rejouer l'opération. Ce scénario prouve la persistance d'une préparation déjà commise ; il ne simule pas une coupure au milieu d'une transaction SQL ou d'une écriture Compose/Docker.
+
+Après cet arrêt brutal, Francis conserve l'enregistrement de l'ancien hôte pendant 150 secondes et accorde 180 secondes à son démarrage. Le harnais attend au maximum 210 secondes et consigne la durée de chaque démarrage dans la provenance, sans modifier ces délais de production.
 
 Le scénario exécute aussi le SQL de descente 133 dans une transaction privée systématiquement annulée : refus en présence d'une préparation active, suppression de la table après annulation des préparations. Ce contrôle porte sur le SQL SQLite/PostgreSQL et la préservation des données par rollback ; il ne qualifie pas le changement de version Goose sur PostgreSQL.
 

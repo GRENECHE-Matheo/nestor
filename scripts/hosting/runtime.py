@@ -341,15 +341,21 @@ class Runtime:
     def start(self):
         if self.process is not None and self.process.poll() is None:
             raise RuntimeError("the owned manager is already running")
+        started = time.monotonic()
         self.process = subprocess.Popen([self.manager], cwd=self.root, env=self.env, stdout=self.log, stderr=subprocess.STDOUT)
-        deadline = time.monotonic() + 90
+        # Francis retains a crashed host lease for 150 seconds and allows 180 seconds for its startup.
+        deadline = started + 210
+        startup = {"timeout_seconds": 210, "ready": False, "elapsed_seconds": None}
+        self.provenance.setdefault("manager_startups", []).append(startup)
         unauthorized = 0
         while time.monotonic() < deadline:
+            startup["elapsed_seconds"] = round(time.monotonic() - started, 3)
             if self.process.poll() is not None:
                 raise RuntimeError(f"manager exited {self.process.returncode}; see {self.log.name}")
             try:
                 status, _ = self.api("GET", "/api/agents/0/projects/hosting/capacity")
                 if status == 200:
+                    startup.update({"ready": True, "elapsed_seconds": round(time.monotonic() - started, 3)})
                     return
                 unauthorized = unauthorized + 1 if status == 401 else 0
                 if unauthorized >= 5:

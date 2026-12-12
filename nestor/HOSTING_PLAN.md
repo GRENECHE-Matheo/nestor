@@ -27,7 +27,7 @@ Les commits `8958ac12d` à `cd132d338` ajoutent le diagnostic Sans limite et le 
 
 Les tests de clients Compose, de modèles, de vérification d'images et d'état des PC utilisent des simulations locales ou en mémoire pour éviter qu'une validation contacte un registre, un moteur Docker externe ou le réseau local. Cela ne remplace pas une qualification sur un hôte Docker réel.
 
-La préparation durable est ajoutée dans `53f2c0016`. La fusion `8928c119e` conserve ensuite les correctifs de main `b2d1fe1e0` (Nestor 0.4.15) sur cette même branche. Les validations de la préparation doivent donc correspondre au code incluant cette intégration ; les preuves des tranches précédentes restent historiques.
+La préparation durable est ajoutée dans `53f2c0016`. Les fusions `8928c119e` et `124652533` conservent ensuite main jusqu'à `6cfd56a27` (Nestor 0.4.16) sur cette même branche, dont les correctifs de l'updater et de l'assistant. Les validations de la préparation doivent donc correspondre au code incluant cette intégration ; les preuves des tranches précédentes restent historiques.
 
 ## Première tranche : préparer un projet d'hébergement
 
