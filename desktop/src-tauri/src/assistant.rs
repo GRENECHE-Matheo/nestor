@@ -93,9 +93,72 @@ pub fn obtenir_cle(webview: Webview, fournisseur: String) -> Result<(), &'static
     Ok(())
 }
 
+#[cfg(windows)]
+#[path = "vault.rs"]
+mod vault;
+
+fn valid_key(key: &str) -> bool {
+    !key.is_empty() && key.len() <= 512 && key.bytes().all(|c| c.is_ascii_graphic())
+}
+
+// None means no Windows vault. An empty model means there is no saved key.
+#[tauri::command]
+pub fn coffre(
+    webview: Webview,
+    fournisseur: String,
+    action: String,
+    cle: Option<String>,
+    modele: Option<String>,
+) -> Result<Option<String>, &'static str> {
+    local(&webview)?;
+    provider(&fournisseur)?;
+    #[cfg(windows)]
+    match action.as_str() {
+        "status" => Ok(Some(
+            vault::read(&fournisseur)?
+                .map(|(m, _)| m)
+                .unwrap_or_default(),
+        )),
+        "save" => {
+            let key = cle.filter(|k| valid_key(k)).ok_or("key")?;
+            let model = modele
+                .filter(|m| valid(m) && !m.contains(&key))
+                .ok_or("model")?;
+            vault::save(&fournisseur, &key, &model)?;
+            Ok(Some(model))
+        }
+        "remove" => {
+            vault::remove(&fournisseur)?;
+            Ok(Some(String::new()))
+        }
+        _ => Err("vault"),
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (cle, modele);
+        if action == "status" {
+            Ok(None)
+        } else {
+            Err("vault")
+        }
+    }
+}
+
+fn resolve_key(name: &str, key: Option<String>) -> Result<String, &'static str> {
+    provider(name)?;
+    if let Some(key) = key {
+        return Ok(key);
+    }
+    #[cfg(windows)]
+    if let Some((_, key)) = vault::read(name)? {
+        return Ok(key);
+    }
+    Err("key")
+}
+
 fn request(name: &str, key: &str, list: bool) -> Result<RequestBuilder, &'static str> {
     let p = provider(name)?;
-    if key.is_empty() || key.len() > 512 || !key.bytes().all(|c| c.is_ascii_graphic()) {
+    if !valid_key(key) {
         return Err("key");
     }
     let client = Client::builder()
@@ -175,9 +238,10 @@ fn chat_id(value: &Value) -> Option<&str> {
 pub async fn modeles(
     webview: Webview,
     fournisseur: String,
-    cle: String,
+    cle: Option<String>,
 ) -> Result<Vec<String>, &'static str> {
     local(&webview)?;
+    let cle = resolve_key(&fournisseur, cle)?;
     let data = send(request(&fournisseur, &cle, true)?, 1048576).await?;
     let models = data["data"].as_array().ok_or("response")?;
     Ok(ordered_models(models, &cle))
@@ -222,7 +286,7 @@ fn payload(
     history: Vec<Turn>,
 ) -> Result<Value, &'static str> {
     if !valid(model)
-        || history.len() > 2
+        || history.len() > 10
         || question.trim().is_empty()
         || question.chars().count() > 240
     {
@@ -286,12 +350,13 @@ fn reply(data: &Value, key: &str) -> Result<String, &'static str> {
 pub async fn discuter(
     webview: Webview,
     fournisseur: String,
-    cle: String,
+    cle: Option<String>,
     modele: String,
     question: String,
     previous: Vec<Turn>,
 ) -> Result<String, &'static str> {
     local(&webview)?;
+    let cle = resolve_key(&fournisseur, cle)?;
     let body = payload(&fournisseur, &modele, &question, previous)?;
     let data = send(request(&fournisseur, &cle, false)?.json(&body), 65536).await?;
     reply(&data, &cle)
@@ -344,6 +409,22 @@ mod tests {
 
     #[test]
     fn protocols() {
+        let turns = |n| {
+            (0..n)
+                .map(|_| Turn {
+                    question: "q".into(),
+                    reply: "a".into(),
+                })
+                .collect()
+        };
+        assert_eq!(
+            payload("openai", "demo", "hi", turns(10)).unwrap()["input"]
+                .as_array()
+                .unwrap()
+                .len(),
+            21
+        );
+        assert!(payload("openai", "demo", "hi", turns(11)).is_err());
         let body = payload("openai", "gpt-custom", "hi", vec![]).unwrap();
         assert_eq!(body["store"], false);
         assert_eq!(body["input"][0]["role"], "user");
