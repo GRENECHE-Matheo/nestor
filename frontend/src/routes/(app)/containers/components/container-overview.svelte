@@ -285,6 +285,8 @@
 		<DetailSection title={m.resources_title()}>
 			<div class="max-w-xl">
 				<ContainerResources
+					appName={container.name}
+					containerName={container.name}
 					{environmentId}
 					containerId={container.id}
 					image={container.image}

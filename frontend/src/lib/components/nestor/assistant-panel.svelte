@@ -60,11 +60,11 @@
 	let keyForm = $state(false);
 	let personalKey = $state('');
 	let provider = $state<PersonalMode>('openai');
-	let selectedModel = $state(chatProviders.openai.model);
+	let selectedModel = $state('');
 	let models = $state.raw<string[]>([]);
 	let listing = $state.raw<AbortController>();
 	let listFailed = $state(false);
-	let manualModel = $state(true);
+	let manualModel = $state(false);
 	let mode = $state<ChatMode | null>(null);
 	const personal = $derived(mode !== null && mode !== 'api' && mode !== 'local');
 	const validModel = $derived(/^[a-zA-Z0-9._:/-]{1,128}$/.test(selectedModel.trim()));
@@ -72,7 +72,7 @@
 		listing?.abort();
 		listing = undefined;
 		models = [];
-		manualModel = true;
+		manualModel = false;
 		listFailed = false;
 	}
 	async function listModels() {
@@ -85,7 +85,8 @@
 		listing = undefined;
 		models = data?.models ?? [];
 		listFailed = !models.length;
-		manualModel = !models.includes(selectedModel);
+		manualModel = listFailed;
+		selectedModel = '';
 	}
 	const secure = typeof window !== 'undefined' && window.isSecureContext;
 	let turns = $state.raw<ConversationTurn[]>([]);
@@ -115,6 +116,7 @@
 		keyForm = false;
 		clearList();
 		personalKey = '';
+		selectedModel = '';
 		input = '';
 		answer = undefined;
 	}
@@ -179,11 +181,18 @@
 	function useKey(event: SubmitEvent) {
 		event.preventDefault();
 		const key = personalKey.trim();
+		if (listing) return;
+		if (!models.length && !manualModel) {
+			void listModels();
+			return;
+		}
 		if (!secure || !user.isGlobalAdmin || !options.data?.personal || !validModel || !key || /\s/.test(key)) return;
+		const chosen = selectedModel.trim();
 		if (!model) toggleModel();
 		if (!model) return;
 		reset();
 		personalKey = key;
+		selectedModel = chosen;
 		mode = provider;
 	}
 
@@ -322,7 +331,7 @@
 								clearList();
 								personalKey = '';
 								provider = e.currentTarget.value as PersonalMode;
-								selectedModel = chatProviders[provider].model;
+								selectedModel = '';
 							}}
 						>
 							{#each Object.entries(chatProviders) as [id, info] (id)}
@@ -341,7 +350,13 @@
 						{#if !model}<p class="text-xs text-muted-foreground">{m.nestor_personal_guide()}</p>{/if}
 						<Input
 							id="personal-key"
-							oninput={clearList}
+							oninput={() => {
+								if (models.length || listing) {
+									clearList();
+									selectedModel = '';
+								}
+								listFailed = false;
+							}}
 							type="password"
 							maxlength={512}
 							autocomplete="off"
@@ -349,13 +364,15 @@
 							bind:value={personalKey}
 						/>
 						<div class="flex flex-wrap items-center justify-between gap-1">
-							<label for={manualModel ? 'chat-model' : 'model-list'} class="text-sm font-medium"
+							<label for={manualModel ? 'chat-model' : models.length ? 'model-list' : 'load-models'} class="text-sm font-medium"
 								>{m.nestor_personal_model()}</label
 							>
 							<Button
+								id="load-models"
+								aria-label={m.nestor_personal_list()}
 								type="button"
 								size="sm"
-								variant="outline"
+								variant={models.length || manualModel ? 'outline' : 'default'}
 								disabled={!personalKey.trim() || !!listing || /\s/.test(personalKey.trim())}
 								onclick={listModels}>{listing ? m.common_loading() : m.nestor_personal_list()}</Button
 							>
@@ -365,16 +382,24 @@
 								class="w-full min-w-0 rounded-lg border bg-background p-2 text-sm"
 								id="model-list"
 								aria-label={m.nestor_personal_choose()}
-								value={manualModel ? '' : selectedModel}
+								value={manualModel ? ' ' : selectedModel}
 								onchange={(e) => {
-									manualModel = !e.currentTarget.value;
-									if (!manualModel) selectedModel = e.currentTarget.value;
+									manualModel = e.currentTarget.value === ' ';
+									selectedModel = e.currentTarget.value.trim();
 								}}
 							>
-								<option value="">{m.nestor_personal_custom()}</option>
+								<option value="" disabled>{m.nestor_personal_choose()}</option>
+								<option value=" ">{m.nestor_personal_custom()}</option>
 								{#each models as id (id)}<option value={id}>{id}</option>{/each}
 							</select>
 						{:else if listFailed}<p role="status" class="text-xs">{m.nestor_personal_error()}</p>{/if}
+						{#if !models.length && !manualModel}<Button
+								variant="ghost"
+								type="button"
+								disabled={!!listing}
+								size="sm"
+								onclick={() => (manualModel = true)}>{m.nestor_personal_custom()}</Button
+							>{/if}
 						{#if manualModel}<Input
 								id="chat-model"
 								maxlength={128}
@@ -382,12 +407,13 @@
 								spellcheck={false}
 								bind:value={selectedModel}
 							/>{/if}
-						<Button
-							size="sm"
-							type="submit"
-							disabled={!validModel || !!listing || !personalKey.trim() || /\s/.test(personalKey.trim())}
-							>{m.nestor_personal_use()}</Button
-						>
+						{#if manualModel || models.length}
+							<Button
+								size="sm"
+								type="submit"
+								disabled={!validModel || !!listing || !personalKey.trim() || /\s/.test(personalKey.trim())}
+								>{m.nestor_personal_use()}</Button
+							>{/if}
 					</form>
 				{/if}
 			{/if}

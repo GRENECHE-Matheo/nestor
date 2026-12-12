@@ -21,6 +21,8 @@
 		running = false,
 		simple = false,
 		containerId,
+		appName,
+		containerName,
 		image = '',
 		environment = []
 	}: {
@@ -29,6 +31,8 @@
 		running?: boolean;
 		simple?: boolean;
 		containerId: string;
+		appName: string;
+		containerName: string;
 		image?: string;
 		environment?: string[];
 	} = $props();
@@ -68,6 +72,14 @@
 		return count === 0 ? m.resources_no_limit() : m.resources_cores({ count: count.toLocaleString() });
 	}
 
+	type Snapshot = { env: string; id: string; before: ContainerResourceLimits; after: ContainerResourceLimits };
+	let undo = $state<Snapshot | null>(null);
+	function equal(a: ContainerResourceLimits, b: ContainerResourceLimits) {
+		return a.cpus === b.cpus && a.memoryMb === b.memoryMb;
+	}
+	const previous = $derived(
+		undo && undo.env === environmentId && undo.id === containerId && current && equal(current, undo.after) ? undo.before : null
+	);
 	function setDraft(change: Partial<ContainerResourceLimits>) {
 		draft = { ...shown, ...change };
 	}
@@ -88,7 +100,7 @@
 	const ownerNote = $derived.by(() => {
 		switch (current?.owner) {
 			case 'project':
-				return m.resources_owner_project();
+				return !simple && current.projectId ? m.resources_compose({ project: current.projectId }) : m.resources_owner_project();
 			case 'external':
 				return m.resources_owner_external({ name: current.composeProject ?? '' });
 			default:
@@ -97,23 +109,43 @@
 	});
 
 	const saveMutation = createMutation(() => ({
-		mutationFn: (limits: ContainerResourceLimits) =>
-			containerService.updateContainerResources(containerId, limits, environmentId),
-		onSuccess: async (result) => {
+		mutationFn: async ({ env, id, before, after }: Snapshot) => {
+			const latest = await containerService.getContainerResources(id, env);
+			if (
+				latest.containerId !== id ||
+				!equal(latest, before) ||
+				latest.owner !== current?.owner ||
+				latest.projectId !== current?.projectId
+			) {
+				draft = null;
+				undo = null;
+				await queryClient.invalidateQueries({ queryKey: queryKeys.containers.resources(env, id) });
+				throw new Error(m.resources_outdated());
+			}
+			return containerService.updateContainerResources(id, after, env);
+		},
+		onSuccess: async (result, { env, id, before }) => {
+			undo = { env, id, before, after: { cpus: result.cpus, memoryMb: result.memoryMb } };
 			// Every change, removing a limit included, applies to the running app without a restart.
-			toast.success(m.resources_saved(), { description: m.resources_saved_live() });
+			toast.success(m.resources_applied_to({ name: appName }), { description: m.resources_saved_live() });
 			draft = null;
-			queryClient.setQueryData(queryKeys.containers.resources(environmentId, result.containerId), result);
+			queryClient.setQueryData(queryKeys.containers.resources(env, result.containerId), result);
 			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: queryKeys.containers.listPrefix(environmentId) }),
-				queryClient.invalidateQueries({ queryKey: queryKeys.containers.detail(environmentId, containerId), exact: true })
+				queryClient.invalidateQueries({ queryKey: queryKeys.containers.listPrefix(env) }),
+				queryClient.invalidateQueries({ queryKey: queryKeys.containers.detail(env, id), exact: true })
 			]);
 		},
 		onError: (error) => toast.error(m.resources_failed(), { description: extractApiErrorMessage(error) })
 	}));
 
 	function apply() {
-		saveMutation.mutate({ ...shown });
+		if (!current || !changed || analyzing || saveMutation.isPending) return;
+		saveMutation.mutate({
+			env: environmentId,
+			id: containerId,
+			before: { memoryMb: current.memoryMb, cpus: current.cpus },
+			after: { ...shown }
+		});
 	}
 </script>
 
@@ -140,17 +172,16 @@
 					}}
 				/>
 			</fieldset>
-			<div class="rounded-xl border bg-muted/30 p-3 text-sm">
-				<h4 class="mb-2 font-medium">{changed ? m.proposed_limits() : m.current_limits()}</h4>
-				{#each [{ label: m.home_cpu(), before: cores(current.cpus), after: cores(shown.cpus) }, { label: m.home_memory(), before: size(current.memoryMb), after: size(shown.memoryMb) }] as row (row.label)}
-					<div class="flex flex-wrap items-baseline justify-between gap-x-2 py-0.5">
-						<span class="text-muted-foreground">{row.label}</span>
-						<span class="text-right font-medium tabular-nums">
-							{#if row.before !== row.after}<span class="text-muted-foreground">{row.before} →&nbsp;</span>{/if}{row.after}
-						</span>
-					</div>
-				{/each}
-			</div>
+			{#if previous && !changed}
+				<Button
+					size="sm"
+					variant="outline"
+					disabled={analyzing || saveMutation.isPending}
+					onclick={() => {
+						if (previous) draft = { ...previous };
+					}}>{m.resources_restore_preview()}</Button
+				>
+			{/if}
 			{#if simple}
 				<button
 					type="button"
@@ -232,12 +263,47 @@
 		{/if}
 		{#if javaTooTight && javaHeapMb && javaRoomMb}
 			<p class="text-xs text-warning">{m.resources_java_hint({ heap: size(javaHeapMb), recommended: size(javaRoomMb) })}</p>
+			{#if guided && javaRoomMb < current.hostMemoryMb}
+				<Button
+					size="sm"
+					variant="outline"
+					disabled={analyzing || saveMutation.isPending}
+					onclick={() => {
+						if (javaRoomMb) setDraft({ memoryMb: javaRoomMb });
+					}}>{m.resources_java_preview({ memory: size(javaRoomMb) })}</Button
+				>
+			{/if}
+		{/if}
+		{#if guided || changed}
+			<div class="rounded-xl border bg-muted/30 p-3 text-sm">
+				<h4 class="mb-1 font-semibold wrap-anywhere">{changed ? m.resources_target({ name: appName }) : m.current_limits()}</h4>
+				{#if changed}
+					<p class="mb-2 text-xs wrap-anywhere text-muted-foreground">
+						{simple ? m.resources_here() : m.resources_technical({ name: containerName, id: containerId.slice(0, 12) })}
+					</p>
+				{/if}
+				{#each [{ label: m.home_cpu(), before: cores(current.cpus), after: cores(shown.cpus) }, { label: m.home_memory(), before: size(current.memoryMb), after: size(shown.memoryMb) }] as row (row.label)}
+					<div class="flex flex-wrap items-baseline justify-between gap-x-2 py-0.5">
+						<span class="text-muted-foreground">{row.label}</span>
+						<span class="text-right font-medium tabular-nums">
+							{#if row.before !== row.after}<span class="text-muted-foreground">{row.before} →&nbsp;</span
+								>{row.after}{:else if changed}{m.resources_unchanged({ value: row.after })}{:else}{row.after}{/if}
+						</span>
+					</div>
+				{/each}
+				{#if changed}
+					<p class="mt-2 text-xs wrap-anywhere text-muted-foreground">
+						{ownerNote}
+						{#if !simple}{m.resources_live_hint()}{/if}
+					</p>
+					{#if shown.memoryMb > 0 && (!current.memoryMb || shown.memoryMb < current.memoryMb)}
+						<p class="mt-1 text-xs text-warning">{m.resources_lower()}</p>
+					{/if}
+				{/if}
+			</div>
 		{/if}
 		{#if !simple || changed}
-			<p class="text-xs text-muted-foreground">
-				{ownerNote}
-				{#if changed}{m.resources_live_hint()}{/if}
-			</p>
+			{#if !changed}<p class="text-xs text-muted-foreground">{ownerNote}</p>{/if}
 
 			<div class="flex justify-end gap-2">
 				{#if changed}
@@ -245,7 +311,10 @@
 				{/if}
 				<Button
 					onclick={apply}
-					disabled={!changed || saveMutation.isPending || (simple && javaTooTight && shown.memoryMb !== current.memoryMb)}
+					disabled={!changed ||
+						analyzing ||
+						saveMutation.isPending ||
+						(simple && javaTooTight && shown.memoryMb !== current.memoryMb)}
 				>
 					{#if saveMutation.isPending}<Spinner />{/if}
 					{m.apply()}

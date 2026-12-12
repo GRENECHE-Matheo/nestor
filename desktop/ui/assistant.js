@@ -3,22 +3,25 @@ const { invoke } = window.__TAURI__.core;
 const fr = navigator.language.startsWith('fr');
 document.documentElement.lang = fr ? 'fr' : 'en';
 const labels = {
-	title: ['Discuter avec Nestor', 'Chat with Nestor'],
-	private: ['Sur ce PC · sans passer par votre serveur', 'On this PC · bypasses your server'],
+	title: ['Choisir mon IA', 'Choose my AI'],
+	back: ['Retour à Nestor', 'Back to Nestor'],
+	protected: ['Votre clé est effacée à la fermeture.', 'Closing clears your key.'],
+	refresh: ['Actualiser la liste', 'Refresh list'],
+	private: ['Connexion directe depuis ce PC', 'Connect directly from this PC'],
 	provider: ['Fournisseur', 'Provider'],
 	keyLabel: ['Votre clé API', 'Your API key'],
 	obtain: ['Créer une clé ↗', 'Get a key ↗'],
 	modelLabel: ['Modèle', 'Model'],
 	load: ['Voir mes modèles', 'List my models'],
-	list: ['Modèles disponibles', 'Available models'],
+	list: ['Choisir un modèle…', 'Select a model…'],
 	custom: ['Saisir un autre modèle…', 'Enter another model…'],
 	manual: [
-		'Gardez le modèle proposé ou saisissez son identifiant exact.',
-		'Keep the suggested model or enter its exact ID.'
+		'Saisissez l’identifiant exact du modèle de discussion.',
+		'Enter the exact chat model ID.'
 	],
 	notice: [
-		' reçoit votre clé et, pour discuter, votre message avec deux échanges au maximum. Frais possibles. La fermeture efface la clé.',
-		' receives your key and, for chat, your message with up to two previous exchanges. Charges may apply. Closing clears your key.'
+		' reçoit votre clé et, pour discuter, votre message avec deux échanges au maximum. Frais possibles.',
+		' receives your key and, for chat, your message with up to two previous exchanges. Charges may apply.'
 	],
 	start: ['Utiliser pour cette discussion', 'Use for this chat'],
 	read: [
@@ -54,18 +57,18 @@ const labels = {
 		'Unsupported reply. Try another chat model.'
 	],
 	found: [
-		'Choisissez un modèle dans la liste ou saisissez son identifiant.',
-		'Pick a model from the list or enter its ID.'
+		'Choisissez un modèle de discussion. Son tarif dépend du fournisseur.',
+		'Choose a chat model. Prices vary by provider.'
 	]
 };
 const t = (k) => (labels[k] || labels.response)[fr ? 0 : 1];
 for (const el of document.querySelectorAll('[data-i]')) el.textContent = t(el.dataset.i);
 const el = (id) => document.getElementById(id);
 const providers = {
-	openai: ['gpt-5.4-mini', 'api.openai.com'],
-	anthropic: ['claude-haiku-4-5', 'api.anthropic.com'],
-	gemini: ['gemini-3.1-flash-lite', 'generativelanguage.googleapis.com'],
-	mistral: ['mistral-small-latest', 'api.mistral.ai']
+	openai: 'api.openai.com',
+	anthropic: 'api.anthropic.com',
+	gemini: 'generativelanguage.googleapis.com',
+	mistral: 'api.mistral.ai'
 };
 const provider = el('provider'),
 	key = el('key'),
@@ -79,14 +82,24 @@ let generation = 0,
 	previous = [];
 function clearList() {
 	generation++;
+	el('manual').disabled = false;
 	choices.hidden = true;
-	model.hidden = false;
+	model.value = '';
+	model.hidden = true;
+	model.required = false;
+	el('selection').hidden = true;
+	el('start').hidden = true;
+	el('manual').hidden = false;
+	load.className = 'principal';
+	load.type = 'submit';
+	load.textContent = t('load');
 	choices.replaceChildren();
 	load.disabled = !key.value.trim() || /\s/.test(key.value.trim());
 	statusLine.textContent = '';
 }
 function forget() {
 	session = null;
+	document.querySelector('h1').textContent = t('title');
 	previous = [];
 	key.value = '';
 	question.value = '';
@@ -95,48 +108,94 @@ function forget() {
 	el('turns').replaceChildren();
 	el('chat').hidden = true;
 	el('settings').hidden = false;
-	model.value = providers[provider.value][0];
-	el('notice').textContent = providers[provider.value][1] + t('notice');
+
+	el('notice').textContent = providers[provider.value] + t('notice');
 	clearList();
 }
 forget();
 provider.onchange = forget;
 el('forget').onclick = forget;
 window.addEventListener('pagehide', forget);
-key.oninput = clearList;
+key.oninput = () => {
+	if (!model.hidden && choices.hidden) {
+		generation++;
+		load.disabled = !key.value.trim() || /\s/.test(key.value.trim());
+		updateStart();
+		statusLine.textContent = '';
+	} else clearList();
+};
 el('obtain').onclick = () =>
 	invoke('obtenir_cle', { fournisseur: provider.value }).catch(
 		() => (statusLine.textContent = t('network'))
 	);
-choices.onchange = () => {
-	model.hidden = !!choices.value;
-	if (choices.value) model.value = choices.value;
-	else {
+function selectMode(manual) {
+	el('selection').hidden = false;
+	model.hidden = !manual;
+	model.required = manual;
+	el('selection').querySelector('label').htmlFor = manual ? 'model' : 'choices';
+	el('info').textContent = t(manual ? 'manual' : 'found');
+	el('manual').hidden = true;
+	load.className = 'lien';
+	load.textContent = t('refresh');
+	load.type = 'button';
+	el('start').hidden = false;
+	if (manual) {
+		model.value = '';
 		model.focus();
-		model.select();
+	}
+	updateStart();
+}
+function updateStart() {
+	el('start').disabled = !key.value.trim() || /\s/.test(key.value.trim()) || !model.value.trim();
+}
+el('manual').onclick = () => selectMode(true);
+choices.onchange = () => {
+	if (!choices.value.trim()) selectMode(true);
+	else {
+		selectMode(false);
+		model.value = choices.value;
+		updateStart();
 	}
 };
-model.oninput = () => {
-	choices.selectedIndex = 0;
-};
-load.onclick = async () => {
+model.oninput = updateStart;
+function leave() {
+	forget();
+	invoke('fermer_assistant').catch(() => (statusLine.textContent = t('network')));
+}
+el('back').onclick = leave;
+window.addEventListener('keydown', (e) => {
+	if (e.key === 'Escape') leave();
+});
+document.body.addEventListener('click', (e) => {
+	if (e.target === document.body) leave();
+});
+load.onclick = async (e) => {
+	e.preventDefault();
 	const token = ++generation;
+	el('manual').disabled = true;
 	load.disabled = true;
+	el('start').disabled = true;
 	statusLine.textContent = t('wait');
 	try {
 		const ids = await invoke('modeles', { fournisseur: provider.value, cle: key.value.trim() });
 		if (token !== generation) return;
-		choices.replaceChildren();
+		choices.replaceChildren(new Option(t('list'), ''));
+		choices.options[0].disabled = true;
 		for (const id of ids) choices.add(new Option(id, id));
-		choices.add(new Option(t('custom'), ''));
-		choices.value = ids.includes(model.value) ? model.value : '';
+		choices.add(new Option(t('custom'), ' '));
 		choices.hidden = !ids.length;
-		model.hidden = !!choices.value;
-		statusLine.textContent = t(ids.length ? 'found' : 'empty');
+		model.value = '';
+		selectMode(!ids.length);
+		statusLine.textContent = ids.length ? '' : t('empty');
+		if (ids.length) choices.focus();
 	} catch (e) {
 		if (token === generation) statusLine.textContent = t(e === 'response' ? 'empty' : e);
 	} finally {
-		if (token === generation) load.disabled = false;
+		if (token === generation) {
+			load.disabled = false;
+			el('manual').disabled = false;
+			updateStart();
+		}
 	}
 };
 el('settings').onsubmit = (e) => {
@@ -154,6 +213,7 @@ el('settings').onsubmit = (e) => {
 	clearList();
 	el('settings').hidden = true;
 	el('chat').hidden = false;
+	document.querySelector('h1').textContent = fr ? 'Discuter avec Nestor' : 'Chat with Nestor';
 	el('active').textContent = provider.selectedOptions[0].text + ' · ' + session.modele;
 	question.focus();
 };

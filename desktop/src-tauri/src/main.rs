@@ -197,12 +197,12 @@ async fn ouvrir(app: AppHandle, adresse: String) -> Result<(), String> {
     Ok(())
 }
 
-fn fenetre(app: &AppHandle) -> Option<WebviewWindow> {
-    app.get_webview_window("main")
+fn fenetre(app: &AppHandle) -> Option<tauri::Webview> {
+    app.get_webview("main")
 }
 
 fn montrer(app: &AppHandle) {
-    if let Some(f) = fenetre(app) {
+    if let Some(f) = app.get_window("main") {
         let _ = f.unminimize();
         let _ = f.show();
         let _ = f.set_focus();
@@ -293,6 +293,7 @@ fn creer_fenetre(app: &AppHandle, visible: bool) -> tauri::Result<()> {
                 assistant::ouvrir(&app_nav);
                 return false;
             }
+            if url.path() == "/assistant.html" && est_page_locale(url) { return false; }
             if est_page_locale(url) {
                 return true;
             }
@@ -307,6 +308,7 @@ fn creer_fenetre(app: &AppHandle, visible: bool) -> tauri::Result<()> {
         })
         // Chaque page de Nestor apprend si une nouvelle version de l'appli attend (bouton « Mettre à jour »).
         .on_page_load(|f, chargement| {
+            if matches!(chargement.event(), PageLoadEvent::Started) { assistant::fermer(f.app_handle()); }
             if matches!(chargement.event(), PageLoadEvent::Finished) {
                 maj::signaler_page(f.app_handle());
                 liaison::signaler_page(f.app_handle());
@@ -430,6 +432,7 @@ fn main() {
             assistant::discuter,
             assistant::obtenir_cle,
             assistant::modeles,
+            assistant::fermer_assistant,
             liaison::relier
         ])
         .on_window_event(|f, e| {
@@ -437,9 +440,7 @@ fn main() {
                 if f.label() != "main" {
                     return;
                 }
-                if let Some(chat) = f.app_handle().get_webview_window("assistant") {
-                    let _ = chat.close();
-                }
+                assistant::fermer(f.app_handle());
                 // Relié à « Mes PC », Nestor reste dans la barre des tâches pour pouvoir éteindre le PC ; la version
                 // prête s'installera au prochain démarrage. Sinon, fermer installe la version prête.
                 if liaison::actuelle(f.app_handle()).is_some() {
