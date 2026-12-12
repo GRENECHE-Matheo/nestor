@@ -5,7 +5,18 @@ document.documentElement.lang = fr ? 'fr' : 'en';
 const labels = {
 	title: ['Choisir mon IA', 'Choose my AI'],
 	back: ['Retour à Nestor', 'Back to Nestor'],
-	protected: ['Votre clé est effacée à la fermeture.', 'Closing clears your key.'],
+	protected: ['Discussion effacée à la fermeture', 'Closing clears this chat'],
+	remember: [
+		'Mémoriser sur ce PC (coffre Windows)',
+		'Remember on this PC (Windows Credential Manager)'
+	],
+	unknown: ['État de la clé inconnu', 'Key status unknown'],
+	saved: ['Clé mémorisée dans Windows', 'Key saved in Windows'],
+	remove: ['Oublier ma clé', 'Forget my key'],
+	vault: [
+		'Coffre Windows indisponible. Réessayez ou utilisez une clé temporaire.',
+		'Windows Credential Manager unavailable. Retry or use a temporary key.'
+	],
 	refresh: ['Actualiser la liste', 'Refresh list'],
 	private: ['Connexion directe depuis ce PC', 'Connect directly from this PC'],
 	provider: ['Fournisseur', 'Provider'],
@@ -20,15 +31,15 @@ const labels = {
 		'Enter the exact chat model ID.'
 	],
 	notice: [
-		' reçoit votre clé et, pour discuter, votre message avec deux échanges au maximum. Frais possibles.',
-		' receives your key and, for chat, your message with up to two previous exchanges. Charges may apply.'
+		' reçoit votre clé et vos messages. Pour garder le fil, Nestor joint les 10 derniers échanges à chaque question. Vous pouvez continuer au-delà. Frais possibles.',
+		' receives your key and messages. Nestor includes the last 10 exchanges with each question. You can keep chatting beyond that. Charges may apply.'
 	],
 	start: ['Utiliser pour cette discussion', 'Use for this chat'],
 	read: [
 		'Je peux vous guider. Je ne vois pas votre serveur et je ne lance aucune commande. Évitez les informations sensibles.',
 		'I can guide you, but cannot see your server or run commands. Avoid sensitive information.'
 	],
-	forget: ['Changer ou oublier la clé', 'Change or forget key'],
+	forget: ['Réglages et clé', 'Settings and key'],
 	question: ['Votre question', 'Your question'],
 	send: ['Envoyer', 'Send'],
 	wait: ['Un instant…', 'One moment…'],
@@ -80,6 +91,13 @@ const provider = el('provider'),
 let generation = 0,
 	session = null,
 	previous = [];
+let saved = false;
+function ready() {
+	return saved || (!!key.value.trim() && !/\s/.test(key.value.trim()));
+}
+function credentials() {
+	return { fournisseur: provider.value, cle: saved ? null : key.value.trim() };
+}
 function clearList() {
 	generation++;
 	el('manual').disabled = false;
@@ -94,10 +112,16 @@ function clearList() {
 	load.type = 'submit';
 	load.textContent = t('load');
 	choices.replaceChildren();
-	load.disabled = !key.value.trim() || /\s/.test(key.value.trim());
+	load.disabled = !ready();
 	statusLine.textContent = '';
 }
 function forget() {
+	saved = false;
+	el('remember').checked = false;
+	el('saved').querySelector('strong').textContent = t('saved');
+	el('opt').hidden = el('saved').hidden = true;
+	key.hidden = el('keyLabel').hidden = el('obtain').hidden = false;
+	key.required = true;
 	session = null;
 	document.querySelector('h1').textContent = t('title');
 	previous = [];
@@ -112,14 +136,49 @@ function forget() {
 	el('notice').textContent = providers[provider.value] + t('notice');
 	clearList();
 }
-forget();
-provider.onchange = forget;
-el('forget').onclick = forget;
+async function settings() {
+	forget();
+	const token = generation;
+	try {
+		const id = await invoke('coffre', { fournisseur: provider.value, action: 'status' });
+		if (token !== generation || typeof id !== 'string') return;
+		saved = !!id;
+		el('opt').hidden = saved;
+		if (saved) {
+			key.hidden = el('keyLabel').hidden = el('obtain').hidden = true;
+			key.required = false;
+			el('saved').hidden = false;
+			load.disabled = false;
+			selectMode(true);
+			model.value = id;
+			updateStart();
+			el('start').focus();
+		}
+	} catch {
+		if (token === generation) {
+			statusLine.textContent = t('vault');
+			el('saved').hidden = false;
+			el('saved').querySelector('strong').textContent = t('unknown');
+		}
+	}
+}
+el('remove').onclick = async () => {
+	const token = ++generation;
+	try {
+		await invoke('coffre', { fournisseur: provider.value, action: 'remove' });
+		if (token === generation) await settings();
+	} catch {
+		if (token === generation) statusLine.textContent = t('vault');
+	}
+};
+settings();
+provider.onchange = settings;
+el('forget').onclick = settings;
 window.addEventListener('pagehide', forget);
 key.oninput = () => {
 	if (!model.hidden && choices.hidden) {
 		generation++;
-		load.disabled = !key.value.trim() || /\s/.test(key.value.trim());
+		load.disabled = !ready();
 		updateStart();
 		statusLine.textContent = '';
 	} else clearList();
@@ -146,7 +205,7 @@ function selectMode(manual) {
 	updateStart();
 }
 function updateStart() {
-	el('start').disabled = !key.value.trim() || /\s/.test(key.value.trim()) || !model.value.trim();
+	el('start').disabled = !ready() || !model.value.trim();
 }
 el('manual').onclick = () => selectMode(true);
 choices.onchange = () => {
@@ -177,7 +236,7 @@ load.onclick = async (e) => {
 	el('start').disabled = true;
 	statusLine.textContent = t('wait');
 	try {
-		const ids = await invoke('modeles', { fournisseur: provider.value, cle: key.value.trim() });
+		const ids = await invoke('modeles', credentials());
 		if (token !== generation) return;
 		choices.replaceChildren(new Option(t('list'), ''));
 		choices.options[0].disabled = true;
@@ -198,9 +257,9 @@ load.onclick = async (e) => {
 		}
 	}
 };
-el('settings').onsubmit = (e) => {
+el('settings').onsubmit = async (e) => {
 	e.preventDefault();
-	if (!key.value.trim() || /\s/.test(key.value.trim())) {
+	if (!ready()) {
 		statusLine.textContent = t('key');
 		return;
 	}
@@ -208,7 +267,23 @@ el('settings').onsubmit = (e) => {
 		statusLine.textContent = t('model');
 		return;
 	}
-	session = { fournisseur: provider.value, cle: key.value.trim(), modele: model.value.trim() };
+	const next = { ...credentials(), modele: model.value.trim() };
+	if (!saved && !el('opt').hidden && el('remember').checked) {
+		const token = ++generation;
+		el('start').disabled = true;
+		try {
+			await invoke('coffre', { action: 'save', ...next });
+			if (token !== generation) return;
+			next.cle = null;
+		} catch {
+			if (token === generation) {
+				statusLine.textContent = t('vault');
+				updateStart();
+			}
+			return;
+		}
+	}
+	session = next;
 	key.value = '';
 	clearList();
 	el('settings').hidden = true;
@@ -222,14 +297,14 @@ el('ask').onsubmit = async (e) => {
 	const q = question.value.trim();
 	if (!session || !q || question.disabled) return;
 	const token = ++generation;
+	question.value = '';
 	question.disabled = true;
 	el('send').disabled = true;
 	statusLine.textContent = t('wait');
 	try {
 		const reply = await invoke('discuter', { ...session, question: q, previous });
 		if (token !== generation) return;
-		previous = [...previous.slice(-1), { question: q, reply }];
-		question.value = '';
+		previous = [...previous.slice(-9), { question: q, reply }];
 		statusLine.textContent = '';
 		const turns = el('turns');
 		turns.replaceChildren();
@@ -241,7 +316,10 @@ el('ask').onsubmit = async (e) => {
 			}
 		turns.scrollTop = turns.scrollHeight;
 	} catch (error) {
-		if (token === generation) statusLine.textContent = t(error);
+		if (token === generation) {
+			question.value = q;
+			statusLine.textContent = t(error);
+		}
 	} finally {
 		if (token === generation) {
 			question.disabled = false;

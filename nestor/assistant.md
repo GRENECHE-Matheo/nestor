@@ -2,11 +2,13 @@
 
 Dans « Demander à Nestor », les raccourcis fonctionnent sans modèle génératif. Le guide léger classe les demandes en français ou en anglais dans le navigateur. Les informations sur Minecraft viennent de la liste des serveurs de Nestor et décrivent leur état actuel.
 
-## Utiliser votre clé Mistral
+## Utiliser votre clé API
 
-Dans « Demander à Nestor », choisissez « Utiliser ma clé API ». Un administrateur global peut activer Mistral Small pour cette discussion sur une connexion HTTPS ou sur localhost. La clé reste en mémoire dans le panneau. Le serveur Nestor la reçoit avec chaque message libre et l’utilise uniquement auprès de `https://api.mistral.ai/v1/chat/completions`. Faites-le uniquement sur un serveur de confiance. La clé ne fait pas partie des préférences. « Oublier la clé » ou la fermeture du panneau la retire. Des frais peuvent s’appliquer.
+Dans « Demander à Nestor », choisissez « Choisir mon IA ». Sélectionnez OpenAI, Anthropic, Gemini ou Mistral puis un modèle accessible à votre compte. Des frais peuvent s’appliquer.
 
-Sur un réseau en HTTP, utilisez la configuration côté serveur ci-dessous pour éviter d’envoyer la clé en clair.
+Dans le panneau de bureau, votre clé est envoyée au fournisseur directement depuis ce PC. Sous Windows, cochez « Mémoriser sur ce PC » pour enregistrer la clé et le modèle dans le coffre de votre compte Windows au démarrage de la discussion. Sur un compte Windows partagé, laissez cette case décochée. Pour supprimer l’entrée, sélectionnez le fournisseur puis « Oublier ma clé ». La fermeture du panneau efface la discussion et les clés temporaires.
+
+Dans le navigateur, sur HTTPS ou localhost, votre serveur Nestor relaie la clé vers le fournisseur pour charger les modèles et discuter. Utilisez uniquement un serveur de confiance. La clé reste temporaire. Sur HTTP distant, utilisez l’application de bureau ou un moteur configuré sur le serveur.
 
 ## Proposer un moteur aux administrateurs
 
@@ -29,7 +31,7 @@ Les moteurs doivent accepter un POST au format Chat Completions avec `messages`,
 2. Choisissez un mode pour la conversation libre. En mode API, vérifiez le nom du fournisseur affiché avant d’écrire. Des frais peuvent s’appliquer.
 3. Un second clic sur le mode choisi ou la fermeture du panneau efface la conversation en mémoire. Le mode API doit être réactivé à chaque ouverture.
 
-Une demande reconnue par le guide ouvre un résultat intégré. En mode discussion, toute phrase que le guide ne reconnaît pas peut être transmise au moteur choisi avec les deux derniers échanges. Ne saisissez aucun secret ni donnée sensible. Le fournisseur peut conserver les messages selon ses propres règles. Nestor n’ajoute ni inventaire, ni journal, ni données de joueurs au contexte. Aucun autre moteur ne prend le relais en cas de panne. Les réponses sont affichées en texte brut et ne déclenchent aucune action.
+Une demande reconnue par le guide ouvre un résultat intégré. En mode discussion, toute phrase que le guide ne reconnaît pas peut être transmise au moteur choisi avec jusqu’à dix échanges précédents. Vous pouvez envoyer plus de dix messages. Le coût peut augmenter avec la longueur du contexte. Ne saisissez aucun secret ni donnée sensible. Le fournisseur peut conserver les messages selon ses propres règles. Nestor n’ajoute ni inventaire, ni journal, ni données de joueurs au contexte. Aucun autre moteur ne prend le relais en cas de panne. Les réponses sont affichées en texte brut et ne déclenchent aucune action.
 
 ## Retrait
 

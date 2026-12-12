@@ -17,7 +17,7 @@ type (
 		Model       string          `json:"model,omitempty" maxLength:"128"`
 		PersonalKey string          `json:"personalKey,omitempty" writeOnly:"true"`
 		MistralKey  string          `json:"mistralKey,omitempty" writeOnly:"true"`
-		Previous    []AssistantTurn `json:"previous" maxItems:"2"`
+		Previous    []AssistantTurn `json:"previous" maxItems:"10"`
 	}
 	AssistantCatalog struct {
 		Mode        string `json:"mode" enum:"mistral,openai,anthropic,gemini"`
