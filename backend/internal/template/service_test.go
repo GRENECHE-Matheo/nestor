@@ -59,6 +59,7 @@ func makePublicTestClient(t *testing.T, server *httptest.Server) (*http.Client, 
 
 	listenerAddr := server.Listener.Addr().String()
 	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
 	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 		dialer := &net.Dialer{}
 		return dialer.DialContext(ctx, network, listenerAddr)

@@ -117,10 +117,11 @@ func TestOrderReachesThePollingApp(t *testing.T) {
 	computers, err := s.load(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, "192.168.1.51", computers[0].Address, "the app keeps the address up to date")
-	states, err := s.List(t.Context())
+	states, err := s.agentStates(t.Context())
 	require.NoError(t, err)
-	require.True(t, states[0].Agent.Connected)
-	require.Equal(t, "0.4.1", states[0].Agent.Version)
+	require.Contains(t, states, link.ComputerID)
+	require.True(t, states[link.ComputerID].Connected)
+	require.Equal(t, "0.4.1", states[link.ComputerID].Version)
 }
 
 func TestOrderNeedsAConnectedApp(t *testing.T) {

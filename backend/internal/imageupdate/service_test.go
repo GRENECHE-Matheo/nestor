@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -73,10 +74,40 @@ type (
 
 	// noopActivities stands in for the activity service in tests that do not inspect activities.
 	noopActivities struct{}
+
+	imageUpdateMetadataTransport struct{}
 )
 
 // autoLabels opts a test container into tag-based update checks.
 var autoLabels = map[string]string{labels.LabelUpdateStrategy: "auto"}
+
+func (imageUpdateMetadataTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if err := req.Context().Err(); err != nil {
+		return nil, err
+	}
+	if req.Method != http.MethodGet && req.Method != http.MethodHead {
+		return nil, fmt.Errorf("unexpected registry fixture method: %s", req.Method)
+	}
+	status, body := http.StatusOK, "{}"
+	switch {
+	case req.URL.Path == "/v2/":
+	case strings.HasPrefix(req.URL.Path, "/v2/") && strings.Contains(req.URL.Path, "/manifests/"):
+		status = http.StatusNotFound
+		body = `{"errors":[{"code":"MANIFEST_UNKNOWN","message":"image metadata unavailable in test fixture"}]}`
+	default:
+		return nil, fmt.Errorf("unexpected registry metadata fixture request: %s", req.URL)
+	}
+	var responseBody io.ReadCloser = http.NoBody
+	if req.Method != http.MethodHead {
+		responseBody = io.NopCloser(strings.NewReader(body))
+	}
+	return &http.Response{
+		StatusCode: status,
+		Header:     http.Header{"Content-Type": {"application/json"}},
+		Body:       responseBody,
+		Request:    req,
+	}, nil
+}
 
 func (f *fakeRegistryDaemonClient) Info(context.Context, mobyClient.InfoOptions) (mobyClient.SystemInfoResult, error) {
 	return mobyClient.SystemInfoResult{}, nil
@@ -1353,6 +1384,7 @@ func TestImageUpdateService_CheckImages_UsesDockerHubCredentialsOnFirstAttempt(t
 		},
 		KVService:       kv.NewKVService(db),
 		SettingsService: newImageUpdateDefaultSettingsService(t),
+		HTTPClient:      &http.Client{Transport: imageUpdateMetadataTransport{}},
 	})
 
 	dockerService := newImageUpdateTestDockerService(t, server)
@@ -3438,6 +3470,7 @@ func newWorkflowCheckService(
 		},
 		KVService:       kv.NewKVService(db),
 		SettingsService: newImageUpdateDefaultSettingsService(t),
+		HTTPClient:      &http.Client{Transport: imageUpdateMetadataTransport{}},
 	})
 	dockerService := newImageUpdateTestDockerService(t, server)
 	return NewImageUpdateService(ImageUpdateServiceParams{
@@ -3526,6 +3559,7 @@ func newImageUpdateTestRegistryService(t *testing.T, db *database.DB, dockerServ
 		},
 		KVService:       kv.NewKVService(db),
 		SettingsService: newImageUpdateDefaultSettingsService(t),
+		HTTPClient:      &http.Client{Transport: imageUpdateMetadataTransport{}},
 	})
 }
 

@@ -1,6 +1,6 @@
 # Nestor Hosting — plan d'action
 
-État au 10 décembre 2026. Ce document décrit les travaux à réaliser pour héberger des applications sur une machine locale, leur attribuer des ressources et y accéder à distance. Une ligne « à faire » n'est pas une fonctionnalité disponible.
+État au 12 décembre 2026. Ce document décrit les travaux à réaliser pour héberger des applications sur une machine locale, leur attribuer des ressources et y accéder à distance. Une ligne « à faire » n'est pas une fonctionnalité disponible.
 
 ## Objectif
 
@@ -18,6 +18,12 @@ Le commit `a59b422` fournit déjà les éléments suivants ; ils ne sont pas à 
 - La création, le déploiement, les journaux et les sauvegardes des projets, ainsi que GitOps et les agents distants.
 
 Ces limites portent sur un conteneur ou un service. Elles ne constituent pas encore un budget partagé par plusieurs projets, une réservation de capacité, un quota de volume ou une publication sur Internet. Le tunnel entre un agent et le manager n'est pas une URL publique d'application.
+
+### Reprise et intégration du 12 décembre
+
+La branche `drenship/hosting-foundation` conserve les fonctionnalités publiées au commit `4e75c8f` et intègre `main` au commit `b173f2a` (Nestor 0.4.14). Les travaux d'application H03 précédemment préparés mais non publiés n'ont pas été retrouvés ; leurs anciens résultats de tests ne qualifient pas cette reprise. Les nouvelles validations sont indiquées dans la [PR de travail](https://github.com/GRENECHE-Matheo/nestor/pull/2).
+
+Les tests de clients Compose, de modèles, de vérification d'images et d'état des PC utilisent des simulations locales ou en mémoire pour éviter qu'une validation contacte un registre, un moteur Docker externe ou le réseau local. Cela ne remplace pas une qualification sur un hôte Docker réel.
 
 ## Première tranche : préparer un projet d'hébergement
 
@@ -125,6 +131,12 @@ Réserver ou redimensionner met à jour le budget demandé CPU/RAM et la réserv
 Une réservation persiste après redémarrage. La libération fonctionne même si le moteur ne répond plus, rend la capacité une seule fois et conserve le budget demandé. La lecture de la politique reste disponible hors ligne, avec une observation indisponible et `admissionReady=false`. Le retour de migration vers 131 retire le registre et la politique, préserve les espaces/projets et leurs budgets demandés ; une remontée exige une nouvelle configuration et de nouvelles réservations.
 
 **Suite H03 :** raccorder l'application des plafonds aux projets, répliques et opérations temporaires, puis vérifier leur état effectif et la reprise après échec. La qualification physique du moteur, les charges sous CPU/RAM et le fournisseur de quotas disque restent ouverts. Les preuves exécutées de cette tranche sont consignées dans la PR.
+
+L'intégration de Nestor 0.4.14 ajoute trois contraintes à cette suite :
+
+- Vérifier les valeurs brutes du moteur : l'interface peut afficher « sans limite » pour un plafond égal aux ressources totales de l'hôte.
+- Protéger les modifications ordinaires des projets, les changements de ressources et la reprise d'applications externes pendant une application de budget ; la garde doit suivre l'identifiant exact du conteneur et couvrir l'écriture Compose puis l'opération moteur.
+- Comptabiliser les conteneurs auxiliaires. Les fonctions de scan/réveil des PC et de partage de packs Minecraft ne définissent pas toutes un plafond CPU. Leur présence bloque donc l'admission actuelle ; les étiquettes internes ne donnent aucune exemption.
 
 ## Décisions de conception
 
