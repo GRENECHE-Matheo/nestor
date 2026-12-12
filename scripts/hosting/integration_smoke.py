@@ -121,6 +121,7 @@ def plan_cli(runtime, planned, space_id, project_id, space_revision, policy_revi
                   and "no runtime limits were applied or verified" in human
                   and "services:" not in human and "example.invalid/fixture:1" not in human and "\x1b[" not in human)
     help_text = runtime.cli_command(*command[:-1], "--help", json_output=False).stdout
+    help_text = " ".join(help_text.split())
     runtime.check("CLI help documents required flags and read-only observation", "plan <space-id>" in help_text
                   and "read-only plan" in help_text and "30 seconds" in help_text
                   and all(flag in help_text for flag in flags) and help_text.count("(required)") >= 3)
