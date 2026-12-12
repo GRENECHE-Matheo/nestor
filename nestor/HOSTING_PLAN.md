@@ -27,6 +27,8 @@ Les commits `8958ac12d` à `cd132d338` ajoutent le diagnostic Sans limite et le 
 
 Les tests de clients Compose, de modèles, de vérification d'images et d'état des PC utilisent des simulations locales ou en mémoire pour éviter qu'une validation contacte un registre, un moteur Docker externe ou le réseau local. Cela ne remplace pas une qualification sur un hôte Docker réel.
 
+La préparation durable est ajoutée dans `53f2c0016`. La fusion `8928c119e` conserve ensuite les correctifs de main `b2d1fe1e0` (Nestor 0.4.15) sur cette même branche. Les validations de la préparation doivent donc correspondre au code incluant cette intégration ; les preuves des tranches précédentes restent historiques.
+
 ## Première tranche : préparer un projet d'hébergement
 
 La première PR commence H01, H05 et H10 avec une préparation authentifiée accessible depuis l'API et la CLI des projets. Elle génère le Compose d'une application à service unique, avec des plafonds CPU/RAM explicites et une limite totale mémoire+swap égale à la RAM demandée. Le résultat est destiné au parcours existant de création/déploiement des projets.
@@ -170,13 +172,13 @@ arcane --agent 0 projects spaces application cancel <space-id> <uuid> --revision
 
 L'UUID, canonique, en minuscules et non nul, est choisi par le client avant l'envoi. Après une réponse perdue ou un redémarrage, renvoyer **le même UUID et la même demande** retourne l'enregistrement existant, même si le moteur ne répond plus. Si l'identifiant a été perdu, `list` permet de le retrouver dans l'historique paginé de l'espace. Une demande différente avec cet UUID est refusée ; rejouer une préparation annulée retourne son historique sans la réactiver. Cette relecture ne réactualise pas l'observation.
 
-| Action | Effet persistant | Compose et Docker |
-| --- | --- | --- |
-| `prepare` | Journal `prepared`, révision 1 ; révision de l'espace avancée ; réservation retenue | Lecture et vérification uniquement |
-| `list` | Aucun ; historique paginé, au plus 100 opérations par page | Aucun accès nécessaire au moteur |
-| `get` | Aucun ; lit aussi l'historique annulé | Aucun accès nécessaire au moteur |
-| `check` | Aucun ; compare une observation fraîche aux références préparées | Lecture uniquement ; dérive refusée |
-| `cancel` | Journal `cancelled`, révision 2 ; révision de l'espace avancée ; réservation conservée | Aucun accès nécessaire au moteur |
+| Action    | Effet persistant                                                                       | Compose et Docker                   |
+| --------- | -------------------------------------------------------------------------------------- | ----------------------------------- |
+| `prepare` | Journal `prepared`, révision 1 ; révision de l'espace avancée ; réservation retenue    | Lecture et vérification uniquement  |
+| `list`    | Aucun ; historique paginé, au plus 100 opérations par page                             | Aucun accès nécessaire au moteur    |
+| `get`     | Aucun ; lit aussi l'historique annulé                                                  | Aucun accès nécessaire au moteur    |
+| `check`   | Aucun ; compare une observation fraîche aux références préparées                       | Lecture uniquement ; dérive refusée |
+| `cancel`  | Journal `cancelled`, révision 2 ; révision de l'espace avancée ; réservation conservée | Aucun accès nécessaire au moteur    |
 
 Une préparation active est unique par espace, projet et couple moteur/conteneur. Les mutations Hosting prennent le même verrou de politique avant celui de l'espace : la préparation bloque la reconfiguration de cette politique et la modification, libération, suppression, archivage ou modification des rattachements de son espace. Elle empêche aussi de rattacher le projet préparé à un autre espace. Les réservations d'autres espaces restent possibles si la capacité suffit. L'annulation lève ce blocage ; la libération de la réservation reste une action séparée. Une préparation n'expire pas automatiquement et conserve donc sa réservation jusqu'à annulation explicite.
 
@@ -242,23 +244,23 @@ L'administration Nestor reste privée. Une exposition d'application ne publie ni
 
 Les statuts concernent la fonction complète décrite, pas la seule présence de fichiers. Les briques existantes sont mentionnées pour éviter de les compter comme nouveaux travaux.
 
-| ID  | Priorité | Travail                                                               | Dépendances                              | État                                                                                         |
-| --- | -------- | --------------------------------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------- |
-| H01 | P0       | Contrats Hosting, validation et diagnostic des capacités de l'hôte    | Services Docker et permissions existants | Implémenté : préparation et diagnostic API/CLI ; qualification sur hôte réel à faire         |
-| H02 | P0       | Création, modification, archivage et rattachement des espaces/projets | H01                                      | Implémenté : API/CLI et budgets indicatifs ; qualification dans la PR                        |
+| ID  | Priorité | Travail                                                               | Dépendances                              | État                                                                                             |
+| --- | -------- | --------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| H01 | P0       | Contrats Hosting, validation et diagnostic des capacités de l'hôte    | Services Docker et permissions existants | Implémenté : préparation et diagnostic API/CLI ; qualification sur hôte réel à faire             |
+| H02 | P0       | Création, modification, archivage et rattachement des espaces/projets | H01                                      | Implémenté : API/CLI et budgets indicatifs ; qualification dans la PR                            |
 | H03 | P0       | Admission des budgets et application des plafonds CPU/RAM/stockage    | H01, H02                                 | En cours : réservation, plan et préparation durable ; application des plafonds et quotas à faire |
-| H04 | P0       | Réseaux, volumes, secrets et permissions propres à chaque espace      | H02                                      | À faire                                                                                      |
-| H05 | P0       | Déploiement d'une application dans un espace via le moteur existant   | H03, H04                                 | Commencé : génération du Compose ; moteur existant réutilisé                                 |
-| H06 | P0       | Parcours Hosting dans l'interface et intégration à l'accueil          | H01–H05                                  | À faire ; gestion des applications déjà présente                                             |
-| H07 | P0       | Routage HTTP/HTTPS par application avec proxy inverse                 | H04, H05                                 | À faire                                                                                      |
-| H08 | P0       | Accès distant Tailscale, puis Cloudflare Tunnel/Access                | H07                                      | À faire                                                                                      |
-| H09 | P1       | Déploiement depuis GitHub et mises à jour reproductibles              | H05 ; GitOps existant                    | À faire                                                                                      |
-| H10 | P1       | Commandes Hosting dans la CLI existante                               | H02, H05, H08                            | Commencé : diagnostic, espaces, réservations, plan et journal ; orchestration complète à faire         |
-| H11 | P1       | Vue consommation/budgets/plafonds, alertes et historique              | H03, H05                                 | À faire ; mesures Docker existantes                                                          |
-| H12 | P1       | Sauvegarde/restauration d'espace et retour à une version              | H02, H05 ; sauvegardes existantes        | À faire                                                                                      |
-| H13 | P1       | Espaces de test temporaires, expiration et arrêt automatique          | H05, H12                                 | À faire                                                                                      |
-| H14 | P2       | Isolation par VM pour les usages qui la nécessitent                   | MVP Docker qualifié                      | À étudier                                                                                    |
-| H15 | P2       | Placement et gestion d'espaces sur plusieurs hôtes                    | H01–H12 ; agents existants               | À faire                                                                                      |
+| H04 | P0       | Réseaux, volumes, secrets et permissions propres à chaque espace      | H02                                      | À faire                                                                                          |
+| H05 | P0       | Déploiement d'une application dans un espace via le moteur existant   | H03, H04                                 | Commencé : génération du Compose ; moteur existant réutilisé                                     |
+| H06 | P0       | Parcours Hosting dans l'interface et intégration à l'accueil          | H01–H05                                  | À faire ; gestion des applications déjà présente                                                 |
+| H07 | P0       | Routage HTTP/HTTPS par application avec proxy inverse                 | H04, H05                                 | À faire                                                                                          |
+| H08 | P0       | Accès distant Tailscale, puis Cloudflare Tunnel/Access                | H07                                      | À faire                                                                                          |
+| H09 | P1       | Déploiement depuis GitHub et mises à jour reproductibles              | H05 ; GitOps existant                    | À faire                                                                                          |
+| H10 | P1       | Commandes Hosting dans la CLI existante                               | H02, H05, H08                            | Commencé : diagnostic, espaces, réservations, plan et journal ; orchestration complète à faire   |
+| H11 | P1       | Vue consommation/budgets/plafonds, alertes et historique              | H03, H05                                 | À faire ; mesures Docker existantes                                                              |
+| H12 | P1       | Sauvegarde/restauration d'espace et retour à une version              | H02, H05 ; sauvegardes existantes        | À faire                                                                                          |
+| H13 | P1       | Espaces de test temporaires, expiration et arrêt automatique          | H05, H12                                 | À faire                                                                                          |
+| H14 | P2       | Isolation par VM pour les usages qui la nécessitent                   | MVP Docker qualifié                      | À étudier                                                                                        |
+| H15 | P2       | Placement et gestion d'espaces sur plusieurs hôtes                    | H01–H12 ; agents existants               | À faire                                                                                          |
 
 ### H01 — Contrats et diagnostic
 

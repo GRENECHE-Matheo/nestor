@@ -14,6 +14,8 @@ Les correctifs du diagnostic Sans limite, le plan H03 en lecture seule et leurs 
 
 Les anciens commits d'application durable non publiés n'ont pas pu être récupérés. Leurs résultats d'application et d'interruption ne sont pas repris comme validation du code actuel ; cette tranche nécessite ses propres preuves.
 
+La fusion `8928c119e` intègre ensuite `main` au commit `b2d1fe1e0c1bf83802ea8714ef5c1463a8a0d8bb` (Nestor 0.4.15), après l'ajout du journal `53f2c0016`. Elle conserve les correctifs de l'updater et de gestion des applications externes. Les deux conflits de fichiers de version reprennent 0.4.15 avec le formatage de la branche ; leur contenu JSON est identique à main. Il s'agit d'une intégration dans la branche Hosting, sans nouvelle version ni publication de release.
+
 ### Les 12 commits propres à main au point 0.2.9
 
 | Commit      | Changement                                             |
@@ -84,13 +86,13 @@ Le journal utilise deux états réellement implémentés : `prepared` et `cancel
 
 Préfixe : `/api/agents/{id}/projects/hosting/spaces/{spaceId}/application`.
 
-| Méthode et suffixe | Opération |
-| --- | --- |
-| `POST /prepare` | Créer une préparation avec `operationId`, `projectId`, `revision`, `policyRevision` |
-| `GET /operations` | Retrouver les opérations de l'espace, avec pagination et historique annulé |
-| `GET /operations/{operationId}` | Lire la préparation ou son historique annulé |
-| `POST /operations/{operationId}/check` | Relire et comparer le projet, les chemins, les contenus, le moteur et le conteneur |
-| `POST /operations/{operationId}/cancel` | Annuler avec la révision initiale du journal, sans libérer la réservation |
+| Méthode et suffixe                      | Opération                                                                           |
+| --------------------------------------- | ----------------------------------------------------------------------------------- |
+| `POST /prepare`                         | Créer une préparation avec `operationId`, `projectId`, `revision`, `policyRevision` |
+| `GET /operations`                       | Retrouver les opérations de l'espace, avec pagination et historique annulé          |
+| `GET /operations/{operationId}`         | Lire la préparation ou son historique annulé                                        |
+| `POST /operations/{operationId}/check`  | Relire et comparer le projet, les chemins, les contenus, le moteur et le conteneur  |
+| `POST /operations/{operationId}/cancel` | Annuler avec la révision initiale du journal, sans libérer la réservation           |
 
 Ces routes demandent les trois permissions de lecture du plan, à portée environnement ou globale ; préparer/annuler ajoute `projects:update`. Une portée limitée au projet ne suffit pas. Le registre de commandes agent conserve des noms distincts et ne permet pas de flux sur ces routes.
 
@@ -103,7 +105,7 @@ Avant une application effective, la coordination doit couvrir `ProjectService.Lo
 ## Préservation
 
 - Migrations 131/132 conservées depuis `4e75c8f76`, la fusion `b1eb12dbc` et la base `4e61a339a` ; migration 133 pour le journal de préparation.
-- Fonctionnalités main 0.4.14 intégrées : bureau, mode simple, ressources, catalogue, Minecraft, Mes PC, assistant et prise en charge d'applications existantes.
+- Fonctionnalités main 0.4.14 et correctifs 0.4.15 intégrés : bureau, mode simple, ressources, catalogue, Minecraft, Mes PC, assistant, updater et prise en charge d'applications existantes.
 - Aucun changement fonctionnel du mode Sans limite ordinaire ; sa description OpenAPI indique maintenant correctement l'absence de redémarrage.
 - `budgetsEnforced=false` ; aucun quota disque ni accès public ajouté.
 
