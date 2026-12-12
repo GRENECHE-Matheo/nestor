@@ -39,7 +39,9 @@ func TestPersonalProviders(t *testing.T) {
 				out := tc.answer
 				if req.Method == http.MethodGet {
 					require.True(t, strings.HasSuffix(req.URL.Path, "/models"))
-					out = `{"data":[{"id":"models/demo-new"},{"id":"demo-new"},{"id":"gpt-image-2"},{"id":"unsupported","capabilities":{"completion_chat":false}},{"id":"placeholder"}]}`
+					out = `{"data":[{"id":"older","created":100},{"id":"models/demo-new","created":150},
+                    {"id":"retired","deprecated":true},{"id":"demo-new"},{"id":"gpt-image-2"},
+                    {"id":"unsupported","capabilities":{"completion_chat":false}},{"id":"placeholder"}]}`
 				} else {
 					require.Equal(t, tc.path, req.URL.Path)
 					body, err := io.ReadAll(req.Body)
@@ -59,7 +61,7 @@ func TestPersonalProviders(t *testing.T) {
 			})
 			ids, err := s.models(t.Context(), types.AssistantCatalog{Mode: tc.mode, PersonalKey: sample})
 			require.NoError(t, err)
-			require.Equal(t, []string{"demo-new"}, ids)
+			require.Equal(t, []string{"demo-new", "older"}, ids)
 			reply, err := s.reply(t.Context(), types.AssistantQuestion{Mode: tc.mode, PersonalKey: sample, Model: "demo-new", Question: "Bonjour"})
 			require.NoError(t, err)
 			require.Equal(t, "Bonjour", reply)
@@ -92,7 +94,7 @@ func TestPersonalIsolation(t *testing.T) {
 				Body: io.NopCloser(strings.NewReader(`{"choices":[{"message":{"content":"placeholder"}}]}`)),
 			}, nil
 		})
-		answer, err := s.reply(t.Context(), types.AssistantQuestion{Question: "Bonjour", Mode: "mistral", PersonalKey: "placeholder"})
+		answer, err := s.reply(t.Context(), types.AssistantQuestion{Question: "Bonjour", Mode: "mistral", Model: "demo", PersonalKey: "placeholder"})
 		require.Error(t, err)
 		require.NotContains(t, err.Error(), "placeholder")
 		require.Empty(t, answer)

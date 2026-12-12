@@ -1,22 +1,19 @@
 import BaseAPIService from './api-service';
 
 export const chatProviders = {
-	openai: { name: 'GPT · OpenAI', model: 'gpt-5.4-mini', host: 'api.openai.com', keys: 'https://platform.openai.com/api-keys' },
+	openai: { name: 'GPT · OpenAI', host: 'api.openai.com', keys: 'https://platform.openai.com/api-keys' },
 	anthropic: {
 		name: 'Claude · Anthropic',
-		model: 'claude-haiku-4-5',
 		host: 'api.anthropic.com',
 		keys: 'https://console.anthropic.com/settings/keys'
 	},
 	gemini: {
 		name: 'Gemini · Google',
-		model: 'gemini-3.1-flash-lite',
 		host: 'generativelanguage.googleapis.com',
 		keys: 'https://aistudio.google.com/apikey'
 	},
 	mistral: {
 		name: 'Mistral AI',
-		model: 'mistral-small-latest',
 		host: 'api.mistral.ai',
 		keys: 'https://console.mistral.ai/api-keys/'
 	}

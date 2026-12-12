@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json/v2"
@@ -15,9 +16,8 @@ import (
 
 type (
 	personalDestination struct {
-		Base  string `json:"base"`
-		Path  string `json:"path"`
-		Model string `json:"model"`
+		Base string `json:"base"`
+		Path string `json:"path"`
 	}
 	block struct {
 		Type string `json:"type"`
@@ -27,7 +27,10 @@ type (
 		Capabilities struct {
 			Chat *bool `json:"completion_chat"`
 		} `json:"capabilities"`
-		ID string `json:"id"`
+		ID         string `json:"id"`
+		CreatedAt  string `json:"created_at"`
+		Created    int64  `json:"created"`
+		Deprecated bool   `json:"deprecated"`
 	}
 )
 
@@ -49,10 +52,7 @@ func personalProvider(mode, key, model string, list bool) (provider, error) {
 	if !ok || key == "" || len(key) > 512 || strings.IndexFunc(key, func(r rune) bool { return r < 33 || r > 126 }) >= 0 {
 		return provider{}, errors.New("invalid personal provider")
 	}
-	if model == "" {
-		model = entry.Model
-	}
-	if !modelID.MatchString(model) {
+	if !list && !modelID.MatchString(model) {
 		return provider{}, errors.New("invalid model")
 	}
 	if list {
@@ -73,6 +73,9 @@ func (s *service) destination(in types.AssistantQuestion) (provider, error) {
 			return provider{}, errors.New("unexpected legacy key")
 		}
 		in.PersonalKey = in.MistralKey
+		if in.Model == "" {
+			in.Model = "mistral-small-latest"
+		} // Legacy 0.4.12 clients sent no model.
 	}
 	return personalProvider(in.Mode, in.PersonalKey, in.Model, false)
 }
@@ -146,19 +149,23 @@ func (s *service) models(ctx context.Context, in types.AssistantCatalog) ([]stri
 	if json.Unmarshal(data, &page) != nil {
 		return nil, errors.New("invalid model list")
 	}
+	slices.SortStableFunc(page.Data, func(a, b modelEntry) int {
+		return cmp.Or(cmp.Compare(b.Created, a.Created), cmp.Compare(b.CreatedAt, a.CreatedAt))
+	})
 	ids := make([]string, 0, len(page.Data))
+	seen := make(map[string]bool)
 	for _, entry := range page.Data {
 		id := strings.TrimPrefix(entry.ID, "models/")
 		if entry.Capabilities.Chat != nil && !*entry.Capabilities.Chat {
 			continue
 		}
-		if modelID.MatchString(id) && !otherModels.MatchString(id) && !strings.Contains(id, target.key) {
+		if !entry.Deprecated && !seen[id] && modelID.MatchString(id) && !otherModels.MatchString(id) && !strings.Contains(id, target.key) {
+			seen[id] = true
 			ids = append(ids, id)
 		}
 		if len(ids) >= 500 {
 			break
 		}
 	}
-	slices.Sort(ids)
-	return slices.Compact(ids), nil
+	return ids, nil
 }

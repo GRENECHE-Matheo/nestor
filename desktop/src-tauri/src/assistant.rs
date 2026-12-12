@@ -4,33 +4,62 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
 use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{webview::WebviewBuilder, AppHandle, Manager, PhysicalPosition, Webview, WebviewUrl};
 
 const CATALOGUE: &str = include_str!("../../../backend/internal/assistant/providers.json");
 const ROLE: &str = "Tu es Nestor, la loutre qui aide à gérer les serveurs dans l’application Nestor. Réponds dans la langue du message, en deux phrases simples. En français, vouvoie la personne. Sois curieux et un peu taquin, calme en cas de panne. Tu n’as aucun accès aux serveurs, ne prétends jamais avoir vérifié ou modifié quoi que ce soit. Aucun code, commande ou lien.";
 
+// The local sheet shares the OS window, never the server page's DOM or IPC rights.
 pub fn ouvrir(app: &AppHandle) {
+    crate::montrer(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        if let Some(window) = app.get_webview_window("assistant") {
-            let _ = window.show();
-            let _ = window.unminimize();
-            let _ = window.set_focus();
+        if let Some(view) = app.get_webview("assistant") {
+            let _ = view.set_focus();
             return;
         }
-        let _ =
-            WebviewWindowBuilder::new(&app, "assistant", WebviewUrl::App("assistant.html".into()))
-                .title("Nestor · IA")
-                .inner_size(568., 700.)
-                .min_inner_size(380., 500.)
-                .on_navigation(|u| {
-                    crate::est_page_locale(u)
-                        && u.path() == "/assistant.html"
-                        && u.query().is_none()
-                })
-                .on_new_window(|_, _| NewWindowResponse::Deny)
-                .build();
+        let Some(window) = app.get_window("main") else {
+            return;
+        };
+        let Ok(size) = window.inner_size() else {
+            return;
+        };
+        let panel = WebviewBuilder::new("assistant", WebviewUrl::App("assistant.html".into()))
+            .auto_resize()
+            .focused(true)
+            .transparent(true)
+            .on_navigation(|u| {
+                crate::est_page_locale(u) && u.path() == "/assistant.html" && u.query().is_none()
+            })
+            .on_new_window(|_, _| NewWindowResponse::Deny);
+        if let Ok(view) = window.add_child(panel, PhysicalPosition::new(0, 0), size) {
+            if let Some(main) = app.get_webview("main") {
+                #[cfg(target_os = "linux")]
+                let _ = main.hide();
+                let _ = main.eval("document.documentElement.classList.add('nestor-personal-chat')");
+            }
+            let _ = view.set_focus();
+        }
     });
+}
+
+pub fn fermer(app: &AppHandle) {
+    if let Some(panel) = app.get_webview("assistant") {
+        let _ = panel.close();
+        if let Some(main) = app.get_webview("main") {
+            let _ = main.eval("document.documentElement.classList.remove('nestor-personal-chat')");
+            #[cfg(target_os = "linux")]
+            let _ = main.show();
+            let _ = main.set_focus();
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn fermer_assistant(webview: Webview) -> Result<(), &'static str> {
+    local(&webview)?;
+    fermer(webview.app_handle());
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -46,7 +75,7 @@ fn provider(name: &str) -> Result<Provider, &'static str> {
     list.remove(name).ok_or("provider")
 }
 
-fn local(window: &WebviewWindow) -> Result<(), &'static str> {
+fn local(window: &Webview) -> Result<(), &'static str> {
     if window.label() != "assistant"
         || !window
             .url()
@@ -58,9 +87,9 @@ fn local(window: &WebviewWindow) -> Result<(), &'static str> {
 }
 
 #[tauri::command]
-pub fn obtenir_cle(window: WebviewWindow, fournisseur: String) -> Result<(), &'static str> {
-    local(&window)?;
-    crate::ouvrir_dans_le_navigateur(window.app_handle(), &provider(&fournisseur)?.keys);
+pub fn obtenir_cle(webview: Webview, fournisseur: String) -> Result<(), &'static str> {
+    local(&webview)?;
+    crate::ouvrir_dans_le_navigateur(webview.app_handle(), &provider(&fournisseur)?.keys);
     Ok(())
 }
 
@@ -144,24 +173,40 @@ fn chat_id(value: &Value) -> Option<&str> {
 
 #[tauri::command]
 pub async fn modeles(
-    window: WebviewWindow,
+    webview: Webview,
     fournisseur: String,
     cle: String,
 ) -> Result<Vec<String>, &'static str> {
-    local(&window)?;
+    local(&webview)?;
     let data = send(request(&fournisseur, &cle, true)?, 1048576).await?;
-    let mut ids: Vec<String> = data["data"]
-        .as_array()
-        .ok_or("response")?
+    let models = data["data"].as_array().ok_or("response")?;
+    Ok(ordered_models(models, &cle))
+}
+
+// Providers without timestamps retain their catalog order. The account holder always chooses.
+fn ordered_models(models: &[Value], key: &str) -> Vec<String> {
+    let mut entries: Vec<_> = models
         .iter()
-        .filter_map(chat_id)
-        .filter(|id| !id.contains(&cle))
-        .take(500)
-        .map(String::from)
+        .filter_map(|v| {
+            let id = chat_id(v)?;
+            if id.contains(key) || v["deprecated"] == true {
+                return None;
+            }
+            Some((
+                id,
+                v["created"].as_u64().unwrap_or_default(),
+                v["created_at"].as_str().unwrap_or_default(),
+            ))
+        })
         .collect();
-    ids.sort();
-    ids.dedup();
-    Ok(ids)
+    entries.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| b.2.cmp(a.2)));
+    let mut seen = std::collections::HashSet::new();
+    entries
+        .into_iter()
+        .filter(|(id, _, _)| seen.insert(*id))
+        .take(500)
+        .map(|(id, _, _)| id.to_owned())
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -239,14 +284,14 @@ fn reply(data: &Value, key: &str) -> Result<String, &'static str> {
 
 #[tauri::command]
 pub async fn discuter(
-    window: WebviewWindow,
+    webview: Webview,
     fournisseur: String,
     cle: String,
     modele: String,
     question: String,
     previous: Vec<Turn>,
 ) -> Result<String, &'static str> {
-    local(&window)?;
+    local(&webview)?;
     let body = payload(&fournisseur, &modele, &question, previous)?;
     let data = send(request(&fournisseur, &cle, false)?.json(&body), 65536).await?;
     reply(&data, &cle)
@@ -283,6 +328,20 @@ mod tests {
             Some("gemini-new")
         );
     }
+    #[test]
+    fn account_catalogue() {
+        let data = json!([{"id":"older","created":120},{"id":"new","created":150},{"id":"older","created":120},{"id":"retired","deprecated":true}]);
+        assert_eq!(
+            ordered_models(data.as_array().unwrap(), "unused"),
+            vec!["new", "older"]
+        );
+        let data = json!([{"id":"older","created_at":"2025-01-01"},{"id":"new","created_at":"2026-03-01"}]);
+        assert_eq!(
+            ordered_models(data.as_array().unwrap(), "unused"),
+            vec!["new", "older"]
+        );
+    }
+
     #[test]
     fn protocols() {
         let body = payload("openai", "gpt-custom", "hi", vec![]).unwrap();

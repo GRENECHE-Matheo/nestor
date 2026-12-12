@@ -34,6 +34,14 @@
 
 <ResponsiveDialog.Root bind:open title={m.ask_nestor()} contentClass="sm:max-w-lg">
 	{#if open}
-		<div class="flex flex-col gap-4 sm:pb-5"><AssistantPanel {user} {permissionsManifest} close={() => (open = false)} /></div>
+		<div data-nestor-guide class="flex flex-col gap-4 sm:pb-5">
+			<AssistantPanel {user} {permissionsManifest} close={() => (open = false)} />
+		</div>
 	{/if}
 </ResponsiveDialog.Root>
+
+<style>
+	:global(html.nestor-personal-chat [data-slot='dialog-content']:has([data-nestor-guide])) {
+		visibility: hidden;
+	}
+</style>

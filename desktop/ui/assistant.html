@@ -10,6 +10,23 @@
 	</head>
 	<body>
 		<main class="carte">
+			<div class="line top">
+				<h1 data-i="title"></h1>
+				<button class="lien" type="button" id="back">
+					<svg
+						width="16"
+						height="16"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.8"
+						stroke-linecap="round"
+						viewBox="0 0 24 24"
+						aria-hidden="true"
+					>
+						<path d="M6 6l12 12M6 18 18 6" /></svg
+					><span data-i="back"></span>
+				</button>
+			</div>
 			<header>
 				<svg class="logo" viewBox="0 0 100 100" aria-hidden="true">
 					<!-- Une loutre vue de face (même dessin que nestor/logo.py). -->
@@ -51,8 +68,13 @@
 					</g>
 				</svg>
 				<div>
-					<h1 data-i="title"></h1>
-					<p data-i="private"></p>
+					<strong data-i="private"></strong>
+					<p class="privacy">
+						<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+							<path d="M12 2 3 6v5q0 8 9 11 9-3 9-11V6Z" />
+							<path d="m8 12 3 3 5-6" fill="none" stroke="black" stroke-width="2" /></svg
+						><span data-i="protected"></span>
+					</p>
 				</div>
 			</header>
 			<form id="settings" autocomplete="off">
@@ -75,16 +97,19 @@
 					autocomplete="off"
 					spellcheck="false"
 				/>
-				<div class="line">
-					<label for="model" data-i="modelLabel"></label
-					><button class="lien" type="button" id="load" data-i="load" disabled></button>
+
+				<div class="actions">
+					<button type="submit" class="principal" id="load" data-i="load" disabled></button>
+					<button type="button" class="lien" id="manual" data-i="custom"></button>
 				</div>
-				<select id="choices" hidden aria-labelledby="list-label"></select>
-				<span hidden id="list-label" data-i="list"></span>
-				<input id="model" spellcheck="false" maxlength="128" required autocomplete="off" />
-				<p data-i="manual"></p>
+				<div id="selection" hidden>
+					<label for="choices" data-i="modelLabel"></label>
+					<select id="choices" hidden></select>
+					<input id="model" spellcheck="false" maxlength="128" autocomplete="off" hidden />
+					<p id="info" data-i="manual"></p>
+				</div>
+				<button class="principal" id="start" data-i="start" hidden></button>
 				<p id="notice"></p>
-				<button class="principal" data-i="start"></button>
 			</form>
 			<section hidden id="chat">
 				<div class="line">

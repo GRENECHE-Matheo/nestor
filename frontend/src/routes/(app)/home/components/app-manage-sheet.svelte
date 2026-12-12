@@ -157,6 +157,8 @@
 									running={running && status?.status === 'up' && !actionMutation.isPending}
 									{environmentId}
 									containerId={container.id}
+									appName={tile?.name ?? container.name}
+									containerName={container.name}
 									image={container.image}
 									environment={detailsQuery.data?.config?.env ?? []}
 								/>
