@@ -360,23 +360,31 @@ func planCompose(ctx context.Context, source ApplicationSource, reservation Rese
 		return nil, "", nil, fmt.Errorf("validate proposed hosting Compose: %w", err)
 	}
 	service := verified.Services[serviceName]
+	if limitsErr := validatePlannedLimits(&service, serviceNode, reservation); limitsErr != nil {
+		return nil, "", nil, limitsErr
+	}
+	return model, serviceName, proposed, nil
+}
+
+func validatePlannedLimits(service *composeTypes.ServiceConfig, source *yaml.Node, reservation Reservation) error {
+	nested := planningMapping(planningMapping(planningMapping(source, "deploy"), "resources"), "limits")
 	var deployLimits *composeTypes.Resource
 	if service.Deploy != nil {
 		deployLimits = service.Deploy.Resources.Limits
 	}
 	// Match the Compose SDK's float32-to-NanoCPU conversion, not only the YAML text.
-	if planningMapping(serviceNode, "cpus") != nil && int64(service.CPUS*1e9) != reservation.CPUNano ||
+	if planningMapping(source, "cpus") != nil && int64(service.CPUS*1e9) != reservation.CPUNano ||
 		planningMapping(nested, "cpus") != nil && (deployLimits == nil || int64(deployLimits.NanoCPUs*1e9) != reservation.CPUNano) {
-		return nil, "", nil, errors.New("the proposed hosting CPU limit cannot be represented exactly by Compose; choose a different CPU reservation")
+		return errors.New("the proposed hosting CPU limit cannot be represented exactly by Compose; choose a different CPU reservation")
 	}
-	directMemory := planningMapping(serviceNode, "mem_limit") != nil
+	directMemory := planningMapping(source, "mem_limit") != nil
 	deployMemory := planningMapping(nested, "memory") != nil
 	if !directMemory && !deployMemory || int64(service.MemSwapLimit) != reservation.MemoryBytes ||
 		directMemory && int64(service.MemLimit) != reservation.MemoryBytes ||
 		deployMemory && (deployLimits == nil || int64(deployLimits.MemoryBytes) != reservation.MemoryBytes) {
-		return nil, "", nil, errors.New("the proposed hosting memory and swap limits could not be verified")
+		return errors.New("the proposed hosting memory and swap limits could not be verified")
 	}
-	return model, serviceName, proposed, nil
+	return nil
 }
 
 func validatePlanningService(service *composeTypes.ServiceConfig, source *yaml.Node, reservation Reservation) error {
