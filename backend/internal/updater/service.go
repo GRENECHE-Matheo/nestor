@@ -173,8 +173,17 @@ var (
 		"container_start":  event.EventTypeContainerStart,
 		"container_update": event.EventTypeContainerUpdate,
 	}
-	updateLabelPolicy = updater.LabelPolicy{
+)
+
+func updateLabelPolicy(client *dockerInternal.DockerClientService) updater.LabelPolicy {
+	return updater.LabelPolicy{
 		UnmanagedReasonFunc: func(l map[string]string) string {
+			switch client.UpdateProtection(l) {
+			case dockerInternal.UpdateDockerProxy:
+				return "Docker connection proxy must be updated outside Nestor"
+			case dockerInternal.UpdateExternalStack:
+				return "update the stack in Portainer to preserve injected files"
+			}
 			switch {
 			case types.QuadletUnit(l) != "":
 				return "managed by a Podman quadlet; updates run through Podman auto-update"
@@ -186,7 +195,7 @@ var (
 			return ""
 		},
 	}
-)
+}
 
 func NewUpdaterService(p UpdaterServiceParams) (*UpdaterService, error) {
 	service := &UpdaterService{
@@ -251,7 +260,7 @@ func NewUpdaterService(p UpdaterServiceParams) (*UpdaterService, error) {
 		Notifier:               service,
 		EventRecorder:          service,
 		UsedImageCollector:     updater.UsedImageCollectorFunc(service.CollectUsedImages),
-		LabelPolicy:            updateLabelPolicy,
+		LabelPolicy:            updateLabelPolicy(p.DockerService),
 		SelfContainerID:        kit.Ternary(selfErr != nil, "", selfContainerID),
 		OperationTimeout:       timeouts.DefaultAutoUpdateOperation,
 		Logger:                 slog.Default(),
@@ -1947,6 +1956,9 @@ func (s *UpdaterService) collectUsedImagesFromContainers(ctx context.Context, ou
 	// Containers sharing an image add the same tags, so each image is inspected once.
 	inspectedImages := map[string]struct{}{}
 	for _, summary := range listResult.Items {
+		if s.deps.Docker.UpdateProtection(summary.Labels) != "" {
+			continue
+		}
 		if !ignoreOptOuts && labels.IsUpdateDisabled(summary.Labels) {
 			slog.DebugContext(ctx, "collectUsedImagesFromContainers: container opted out by labels", "containerId", summary.ID)
 			continue
@@ -2031,6 +2043,9 @@ func (s *UpdaterService) collectUsedImagesFromProjects(ctx context.Context, out 
 	ignoreOptOuts, _ := ctx.Value(ignoreSettingsExclusionsKey{}).(bool)
 	policy := s.deps.Settings.AutoUpdatePolicy(ctx)
 	for _, summary := range composeContainers {
+		if s.deps.Docker.UpdateProtection(summary.Labels) != "" {
+			continue
+		}
 		// The list has never excluded Compose services here, but include mode limits them.
 		skipped := labels.IsUpdateDisabled(summary.Labels) || (policy.Include && !policy.Allows(summary.Labels, summary.Names))
 		if _, isActive := activeProjectNames[docker.ComposeProjectLabel(summary.Labels)]; !isActive || (!ignoreOptOuts && skipped) {
@@ -2772,7 +2787,7 @@ func (s *UpdaterService) autoUpdateDeferral(ctx context.Context, now time.Time) 
 	policy := s.deps.Settings.AutoUpdatePolicy(ctx)
 	return func(record updater.ImageUpdateRecord, candidate mobyContainer.Summary) bool {
 		// The engine skips excluded containers, so planning them would only freeze their stale digests (#5177).
-		if labels.IsUpdateDisabled(candidate.Labels) || !policy.Allows(candidate.Labels, candidate.Names) {
+		if s.deps.Docker.UpdateProtection(candidate.Labels) != "" || labels.IsUpdateDisabled(candidate.Labels) || !policy.Allows(candidate.Labels, candidate.Names) {
 			return true
 		}
 		if reason, blocked := stillBlocked[record.ID]; blocked {

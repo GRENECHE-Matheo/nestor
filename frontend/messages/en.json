@@ -882,7 +882,7 @@
   "updates_apply_partial": "Applied {updated} update(s), {failed} failed",
   "updates_apply_failed": "Failed to apply {failed} update(s)",
   "updates_apply_all_failed": "Failed to apply updates",
-  "updates_update_all_confirm_message": "This applies every pending update on this host, including any not shown on the current page. If Nestor itself has an update, Nestor restarts to upgrade after the other updates finish. Do you want to continue?",
+  "updates_update_all_confirm_message": "Nestor will update eligible apps, including those on other pages. Protected connections and identified Portainer stacks are skipped. If Nestor needs an update, it will restart last. Continue?",
   "updates_bulk_update": "Update ({count})",
   "updates_bulk_update_confirm_title": "Update {count} Resource(s)",
   "updates_bulk_update_confirm_message": "This pulls the latest images and applies the pending updates for {count} selected resource(s). Do you want to continue?",
@@ -5539,7 +5539,7 @@
   "check_web_address": "Enter a valid web address without a username or password.",
   "customize_shortcut": "Icon, description and group",
   "icon_example": "e.g. jellyfin",
-  "cannot_refresh_apps": "I couldn’t refresh your apps. Their status may be out of date.",
+  "cannot_refresh_apps": "I can’t check your apps right now. The information shown may be out of date. I’ll retry automatically.",
   "app_reports_trouble": "{name} is running but reports a problem.",
   "shortcut_guide": "Already have an app? Drop its link here to keep it handy.",
   "add_or_drop_link": "Add or drop a link",
@@ -5660,5 +5660,9 @@
   "resources_compose": "Nestor also updates the service in the Compose file for project {project}.",
   "resources_lower": "A memory limit that is too low can stop this app.",
   "resources_unchanged": "{value} (unchanged)",
-  "resources_applied_to": "Settings applied to “{name}”"
+  "resources_applied_to": "Settings applied to “{name}”",
+  "nestor_update_proxy": "This service connects Nestor to your apps. Update it from its original installation to keep access.",
+  "nestor_update_stack": "Update this stack in Portainer to preserve the files it provides.",
+  "nestor_update_protected": "Protected connection",
+  "nestor_update_portainer": "Use Portainer"
 }

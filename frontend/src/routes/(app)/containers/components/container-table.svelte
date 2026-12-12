@@ -357,7 +357,7 @@
 	function filterUpdatableContainerIds() {
 		return selectedIds?.filter((id) => {
 			const container = containers.data?.find((c) => rowKey(c) === id);
-			return container?.updateInfo?.hasUpdate;
+			return !container?.updateProtection && container?.updateInfo?.hasUpdate;
 		});
 	}
 
@@ -939,7 +939,7 @@
 	{/if}
 	{#if canUpdateContainers}
 		<span class="flex size-7 shrink-0 items-center justify-center">
-			{#if !status && item.updateInfo?.hasUpdate && hasPermission('image-updates:apply', item.environmentId)}
+			{#if !status && !item.updateProtection && item.updateInfo?.hasUpdate && hasPermission('image-updates:apply', item.environmentId)}
 				<ArcaneButton
 					action="base"
 					tone="ghost"
@@ -1153,7 +1153,7 @@
 
 			<DropdownMenu.Separator />
 
-			{#if !inlineStateActions && item.updateInfo?.hasUpdate && hasPermission('image-updates:apply', envId)}
+			{#if !inlineStateActions && !item.updateProtection && item.updateInfo?.hasUpdate && hasPermission('image-updates:apply', envId)}
 				<ActionMenuItem
 					onclick={() => handleUpdateContainer(item)}
 					disabled={isBulkActionRunning || !!status}

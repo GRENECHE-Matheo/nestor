@@ -64,6 +64,7 @@
 		labelTitle?: string;
 		/** Why the auto-update toggle is unavailable, or undefined while it can be used. */
 		lockReason?: string;
+		protection?: string;
 		quadletHref?: string;
 		/** False when the agent omitted `autoUpdateEnabled`; toggling is then unavailable. */
 		statusAvailable: boolean;
@@ -125,6 +126,12 @@
 			labelTitle = m.turned_on_by_label({ label: `${AUTO_UPDATE_LABEL}=true` });
 		}
 		const quadletHref = quadletUnitHref(container.labels, container.environmentId);
+		const protection =
+			container.updateProtection === 'docker-proxy'
+				? m.nestor_update_proxy()
+				: container.updateProtection === 'external-stack'
+					? m.nestor_update_stack()
+					: undefined;
 		const statusAvailable = typeof container.autoUpdateEnabled === 'boolean';
 		const autoUpdateDisabled = container.autoUpdateEnabled === false;
 		let autoUpdateTitle: string = m.updates_disable_auto_update_description();
@@ -150,7 +157,8 @@
 			checkedAt: container.updateInfo?.checkTime ?? '',
 			autoUpdateDisabled,
 			labelTitle,
-			lockReason: statusAvailable ? labelTitle : m.auto_update_status_unavailable(),
+			protection,
+			lockReason: protection ?? (statusAvailable ? labelTitle : m.auto_update_status_unavailable()),
 			quadletHref,
 			statusAvailable,
 			autoUpdateTitle,
@@ -231,7 +239,11 @@
 		}
 	}
 
-	function handleBulkUpdate(ids: string[]) {
+	const eligibleKeys = $derived(new Set(tableItems.data.filter((item) => !item.protection).map((item) => rowKey(item))));
+	const eligibleCount = $derived(selectedIds.filter((id) => eligibleKeys.has(id)).length);
+	function handleBulkUpdate(selected: string[]) {
+		const ids = selected.filter((id) => eligibleKeys.has(id));
+		if (!ids.length) return;
 		const updateScope = scope;
 		const tracksActivities = environmentStore.shown.every((env) => hasPermission('activities:list', env.id));
 		bulkConfirmAndRun({
@@ -265,11 +277,11 @@
 		return [
 			{
 				id: 'update',
-				label: m.updates_bulk_update({ count: selectedIds.length }),
+				label: m.updates_bulk_update({ count: eligibleCount }),
 				action: 'update',
 				onclick: handleBulkUpdate,
 				loading: bulkUpdating,
-				disabled: bulkUpdating,
+				disabled: bulkUpdating || eligibleCount === 0,
 				icon: UpdateIcon
 			}
 		];
@@ -300,7 +312,11 @@
 				{m.blocked()}
 			</Badge>
 		{/if}
-		{#if item.autoUpdateDisabled}
+		{#if item.protection}
+			<Badge variant="gray" title={item.protection}
+				>{item.container.updateProtection === 'docker-proxy' ? m.nestor_update_protected() : m.nestor_update_portainer()}</Badge
+			>
+		{:else if item.autoUpdateDisabled}
 			<Badge variant="gray" title={item.labelTitle ?? m.auto_update_disabled_checks_continue()}>
 				{m.updates_auto_update_disabled()}
 			</Badge>
@@ -357,21 +373,20 @@
 				</IfPermitted>
 			{/if}
 
-			<IfPermitted perm="image-updates:apply" envId={item.environmentId}>
-				<ArcaneButton
-					action="base"
-					tone="ghost"
-					size="icon"
-					class="size-7"
-					icon={UpdateIcon}
-					customLabel={m.update_container()}
-					title={m.update_container()}
-					loading={!!updatingContainerIds[rowKey(item)]}
-					onclick={() => handleUpdateContainer(item.container)}
-				/>
-			</IfPermitted>
-
-			<IfPermitted perm="containers:autoupdate" envId={item.environmentId}>
+			{#if !item.protection}<IfPermitted perm="image-updates:apply" envId={item.environmentId}>
+					<ArcaneButton
+						action="base"
+						tone="ghost"
+						size="icon"
+						class="size-7"
+						icon={UpdateIcon}
+						customLabel={m.update_container()}
+						title={m.update_container()}
+						loading={!!updatingContainerIds[rowKey(item)]}
+						onclick={() => handleUpdateContainer(item.container)}
+					/>
+				</IfPermitted>
+			{/if}<IfPermitted perm="containers:autoupdate" envId={item.environmentId}>
 				{#if item.lockReason}
 					<!-- A disabled button takes no pointer or focus, so the focusable trigger carries the lock reason. -->
 					<ArcaneTooltip.Root>
@@ -401,11 +416,11 @@
 			variant: 'blue' as const
 		})}
 		title={(item: ContainerUpdateRow) => item.name}
-		subtitle={(item: ContainerUpdateRow) => item.imageRef}
+		subtitle={(item: ContainerUpdateRow) => item.protection ?? item.imageRef}
 		badges={[
 			(item: ContainerUpdateRow) => (item.blockedTitle ? { variant: 'amber' as const, text: m.blocked() } : null),
 			(item: ContainerUpdateRow) =>
-				item.autoUpdateDisabled ? { variant: 'gray' as const, text: m.updates_auto_update_disabled() } : null
+				item.autoUpdateDisabled && !item.protection ? { variant: 'gray' as const, text: m.updates_auto_update_disabled() } : null
 		]}
 		fields={[
 			{
