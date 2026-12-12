@@ -84,11 +84,28 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+class DockerResponseGate:
+    def __init__(self, method, path, label, timeout):
+        self.method, self.path, self.label = method, path, label
+        self.timeout = timeout
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self.completed = threading.Event()
+        self.request_sequence = None
+        self.timed_out = False
+
+
 class DockerFixture:
     def __init__(self):
         self.lock = threading.RLock()
+        self.changed = threading.Condition(self.lock)
         self.mutations = []
         self.unhandled = []
+        self.requests = []
+        self.response_gates = []
+        self.sequence = 0
+        self.active_updates = {}
+        self.maximum_active_updates = {}
         self.info = {
             "ID": "hosting-integration-engine",
             "NCPU": 8,
@@ -162,20 +179,64 @@ class DockerFixture:
                     body = json.loads(raw) if raw else None
                 except (ValueError, UnicodeDecodeError):
                     body = {"fixtureRawBodySize": len(raw)}
-                with fixture.lock:
+                with fixture.changed:
+                    fixture.sequence += 1
+                    target = re.fullmatch(r"/containers/([^/]+)/(json|update)", path)
+                    resolved = fixture._resolve_container(urllib.parse.unquote(target[1])) if target else None
+                    request = {"method": self.command, "path": path, "entered": fixture.sequence,
+                               "responding": None, "completed": None,
+                               "resolved_id": resolved["Id"] if resolved else None, "status": None}
+                    fixture.requests.append(request)
+                    update_id = request["resolved_id"] if self.command == "POST" and target and target[2] == "update" else None
+                    if update_id:
+                        fixture.active_updates[update_id] = fixture.active_updates.get(update_id, 0) + 1
+                        fixture.maximum_active_updates[update_id] = max(fixture.maximum_active_updates.get(update_id, 0),
+                                                                       fixture.active_updates[update_id])
                     status, payload = fixture.dispatch(self.command, path, body, urllib.parse.parse_qs(parsed.query))
+                    # Dispatch returns fixture-owned dictionaries. Freeze them before releasing the lock.
+                    payload = copy.deepcopy(payload)
+                    gate = next((candidate for candidate in fixture.response_gates
+                                 if candidate.method == self.command and candidate.path == path
+                                 and candidate.request_sequence is None and not candidate.release.is_set()), None)
+                    if gate is not None:
+                        gate.request_sequence = request["entered"]
+                        request["response_gate"] = gate.label
+                    fixture.changed.notify_all()
+                # The response barrier must never hold fixture.lock: another request has to reach
+                # dispatch while this one is paused, otherwise the fixture would fake serialization.
+                if gate is not None:
+                    gate.entered.set()
+                    if not gate.release.wait(gate.timeout):
+                        with fixture.lock:
+                            gate.timed_out = True
+                            fixture.unhandled.append({"method": self.command, "path": path,
+                                                      "reason": "response barrier timed out", "barrier": gate.label})
+                        status, payload = 504, {"message": "Fixture response barrier timed out"}
                 data = payload.encode() if isinstance(payload, str) else json.dumps(payload).encode()
-                self.send_response(status)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("API-Version", "1.54")
-                self.send_header("Docker-Experimental", "false")
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                if self.command != "HEAD":
-                    try:
+                with fixture.changed:
+                    fixture.sequence += 1
+                    request.update({"responding": fixture.sequence, "status": status})
+                    if update_id:
+                        fixture.active_updates[update_id] -= 1
+                    fixture.changed.notify_all()
+                try:
+                    self.send_response(status)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("API-Version", "1.54")
+                    self.send_header("Docker-Experimental", "false")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    if self.command != "HEAD":
                         self.wfile.write(data)
-                    except (BrokenPipeError, ConnectionResetError):
-                        pass
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                finally:
+                    with fixture.changed:
+                        fixture.sequence += 1
+                        request["completed"] = fixture.sequence
+                        fixture.changed.notify_all()
+                    if gate is not None:
+                        gate.completed.set()
 
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -221,18 +282,71 @@ class DockerFixture:
             match = re.fullmatch(r"/containers/([^/]+)/json", path)
             if match:
                 reference = urllib.parse.unquote(match[1])
-                found = next((item for item in self.containers.values()
-                              if item["Id"].startswith(reference) or item["Name"].lstrip("/") == reference), None)
+                found = self._resolve_container(reference)
                 return (200, found) if found else (404, {"message": "No such container"})
         match = re.fullmatch(r"/containers/([^/]+)/update", path)
-        if method == "POST" and match and match[1] in self.containers:
-            target = self.containers[match[1]]["HostConfig"]
+        if method == "POST" and match:
+            found = self._resolve_container(urllib.parse.unquote(match[1]))
+            if found is None:
+                return 404, {"message": "No such container"}
+            if not isinstance(body, dict):
+                return 400, {"message": "Expected a resource update object"}
+            target = found["HostConfig"]
             for key in ("Memory", "MemorySwap", "NanoCpus", "CpuPeriod", "CpuQuota"):
                 if key in body:
                     target[key] = body[key]
             return 200, {"Warnings": []}
         self.unhandled.append({"method": method, "path": path})
         return 404, {"message": "Unsupported fixture operation"}
+
+    def _resolve_container(self, reference):
+        # Called under fixture.lock; dispatch needs the original mutable dictionary.
+        exact = self.containers.get(reference)
+        if exact is not None:
+            return exact
+        named = next((item for item in self.containers.values() if item["Name"].lstrip("/") == reference), None)
+        if named is not None:
+            return named
+        matches = [item for item in self.containers.values() if item["Id"].startswith(reference)]
+        return matches[0] if len(matches) == 1 else None
+
+    def pause_next(self, method, path, label, timeout=20):
+        gate = DockerResponseGate(method, path, label, timeout)
+        with self.lock:
+            self.response_gates.append(gate)
+        return gate
+
+    def release_gates(self):
+        with self.lock:
+            for gate in self.response_gates:
+                gate.release.set()
+
+    def request_count(self, method, path, *, completed=False):
+        with self.lock:
+            return sum(request["method"] == method and request["path"] == path
+                       and (not completed or request["completed"] is not None) for request in self.requests)
+
+    def wait_requests(self, method, path, minimum, *, completed=False, timeout=8):
+        with self.changed:
+            if not self.changed.wait_for(lambda: self.request_count(method, path, completed=completed) >= minimum, timeout):
+                raise AssertionError(f"Docker did not {'complete' if completed else 'receive'} {minimum} {method} {path} requests")
+            return copy.deepcopy([request for request in self.requests if request["method"] == method and request["path"] == path
+                                  and (not completed or request["completed"] is not None)])
+
+    def snapshot(self):
+        with self.lock:
+            counts = {}
+            for request in self.requests:
+                count = counts.setdefault(request["method"] + " " + request["path"], {"entered": 0, "completed": 0})
+                count["entered"] += 1
+                count["completed"] += request["completed"] is not None
+            return copy.deepcopy({"mutations": self.mutations, "unhandled": self.unhandled, "requests": self.requests,
+                                  "request_counts": counts, "active_updates": self.active_updates,
+                                  "maximum_active_updates": self.maximum_active_updates,
+                                  "response_gates": [{"label": gate.label, "method": gate.method, "path": gate.path,
+                                                      "request_sequence": gate.request_sequence, "timed_out": gate.timed_out,
+                                                      "released": gate.release.is_set(), "completed": gate.completed.is_set()}
+                                                     for gate in self.response_gates]})
 
     def limits(self, cpu=CPU // 2, memory=512 * MIB, **extra):
         with self.lock:
@@ -241,9 +355,13 @@ class DockerFixture:
             }
 
     def close(self):
+        self.release_gates()
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(timeout=3)
+        with self.changed:
+            if not self.changed.wait_for(lambda: all(request["completed"] is not None for request in self.requests), timeout=3):
+                raise RuntimeError("Docker fixture handlers did not finish after releasing their response barriers")
 
 
 class Runtime:
@@ -528,6 +646,8 @@ class Runtime:
                         raise RuntimeError(f"{name} binary changed during qualification")
 
         attempt("remove temporary CLI credentials", lambda: self.config.unlink(missing_ok=True))
+        if self.fixture is not None:
+            attempt("release Docker response barriers", self.fixture.release_gates)
         attempt("stop manager", self.stop)
         if self.fixture is not None:
             attempt("stop Docker fixture", self.fixture.close)
@@ -537,12 +657,17 @@ class Runtime:
         for log in self.root.glob("*.log"):
             attempt("redact " + log.name, lambda log=log: log.write_text(self.redact(log.read_text(errors="replace"))))
         attempt("verify source and binary provenance", finish_provenance)
-        if self.fixture is not None and self.fixture.unhandled:
+        fixture_state = self.fixture.snapshot() if self.fixture else {}
+        if fixture_state.get("unhandled"):
             self.cleanup_errors.append("Docker fixture received unsupported operations or blocked outbound HTTP, including shutdown")
         manifest = {"checks": self.checks, "assertions": len(self.checks), "provenance": self.provenance,
                     "read_only_state_checks": self.state_checks, "cleanup_errors": self.cleanup_errors,
-                    "docker_mutations": copy.deepcopy(self.fixture.mutations) if self.fixture else [],
-                    "fixture_unhandled": copy.deepcopy(self.fixture.unhandled) if self.fixture else [],
+                    "docker_mutations": fixture_state.get("mutations", []),
+                    "docker_requests": fixture_state.get("requests", []),
+                    "docker_request_counts": fixture_state.get("request_counts", {}),
+                    "docker_response_gates": fixture_state.get("response_gates", []),
+                    "docker_maximum_active_updates": fixture_state.get("maximum_active_updates", {}),
+                    "fixture_unhandled": fixture_state.get("unhandled", []),
                     "database": "PostgreSQL" if self.pg_bin else "SQLite",
                     "scope": "real manager and CLI, simulated loopback Docker API; no kernel quota qualification",
                     "network_scope": "external HTTP denied through the fixture proxy; telemetry and remote background checks disabled; no network namespace isolation"}

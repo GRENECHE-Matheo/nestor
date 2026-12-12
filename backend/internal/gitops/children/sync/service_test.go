@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/libtnb/sqlite"
 	mobySwarm "github.com/moby/moby/api/types/swarm"
@@ -790,6 +791,13 @@ func TestGitOpsSyncService_UpdateDirectorySyncProject_RollsBackScopedChangesOnUp
 		if tx.Statement == nil || tx.Statement.Table != "projects" {
 			return
 		}
+		lockCtx, cancelLock := context.WithTimeout(ctx, 25*time.Millisecond)
+		unlock, lockErr := svc.projectService.LockProject(lockCtx, "check directory sync mutation scope", project.ID)
+		cancelLock()
+		if unlock != nil {
+			unlock()
+		}
+		assert.ErrorIs(t, lockErr, context.DeadlineExceeded, "the project lease must cover promotion and rollback")
 		liveCompose, readErr := os.ReadFile(filepath.Join(projectPath, "docker-compose.yaml"))
 		require.NoError(t, readErr)
 		composeAtFailure = string(liveCompose)
@@ -817,6 +825,11 @@ func TestGitOpsSyncService_UpdateDirectorySyncProject_RollsBackScopedChangesOnUp
 	require.Nil(t, updatedProject)
 	assert.Contains(t, err.Error(), "forced project update failure")
 	assert.NotContains(t, err.Error(), "rollback project directory")
+	lockCtx, cancelLock := context.WithTimeout(ctx, time.Second)
+	defer cancelLock()
+	unlock, lockErr := svc.projectService.LockProject(lockCtx, "check failed directory sync released its lease", project.ID)
+	require.NoError(t, lockErr)
+	unlock()
 
 	// Promotion had already applied the new files when the failure fired, and
 	// the backup held only the paths the sync touches, never unrelated data.

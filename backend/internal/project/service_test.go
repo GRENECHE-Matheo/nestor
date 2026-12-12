@@ -6071,7 +6071,19 @@ func TestProjectService_SyncProjectsFromFileSystem_RemovesDeletedNestedProject(t
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 
-	require.NoError(t, os.Remove(filepath.Join(projectPath, "compose.yaml")))
+	func() {
+		unlock, lockErr := svc.LockProject(ctx, "mutate project while scanning", items[0].ID)
+		require.NoError(t, lockErr)
+		defer unlock()
+		require.NoError(t, os.Remove(filepath.Join(projectPath, "compose.yaml")))
+		scanCtx, cancelScan := context.WithTimeout(ctx, 2*time.Second)
+		defer cancelScan()
+		require.NoError(t, svc.SyncProjectsFromFileSystem(scanCtx))
+		require.NoError(t, scanCtx.Err(), "scanning must skip a busy project without waiting for its lock")
+		items, err = svc.ListAllProjects(ctx)
+		require.NoError(t, err)
+		require.Len(t, items, 1, "cleanup must preserve the project while its source is being changed")
+	}()
 	require.NoError(t, svc.SyncProjectsFromFileSystem(ctx))
 
 	items, err = svc.ListAllProjects(ctx)
@@ -6548,7 +6560,18 @@ func TestProjectService_SyncProjectsFromFileSystem_RefreshesServiceCountOnCompos
 	assert.Equal(t, 1, project.ServiceCount)
 
 	updatedCompose := "services:\n  app:\n    image: nginx:alpine\n  worker:\n    image: busybox:latest\n"
-	require.NoError(t, os.WriteFile(filepath.Join(projectPath, "compose.yaml"), []byte(updatedCompose), 0o644))
+	func() {
+		unlock, lockErr := svc.LockProject(ctx, "change Compose while scanning", project.ID)
+		require.NoError(t, lockErr)
+		defer unlock()
+		require.NoError(t, os.WriteFile(filepath.Join(projectPath, "compose.yaml"), []byte(updatedCompose), 0o644))
+		scanCtx, cancelScan := context.WithTimeout(ctx, 2*time.Second)
+		defer cancelScan()
+		require.NoError(t, svc.SyncProjectsFromFileSystem(scanCtx))
+		require.NoError(t, scanCtx.Err(), "scanning must not invert the project/import lock order")
+		require.NoError(t, db.WithContext(ctx).Where("id = ?", project.ID).First(&project).Error)
+		assert.Equal(t, 1, project.ServiceCount, "a busy project's metadata must wait until its operation finishes")
+	}()
 
 	require.NoError(t, svc.SyncProjectsFromFileSystem(ctx))
 	require.NoError(t, db.WithContext(ctx).Where("id = ?", project.ID).First(&project).Error)

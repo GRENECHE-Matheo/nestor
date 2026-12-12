@@ -102,7 +102,15 @@ La révision du journal passe de 1 à 2 lors de l'annulation ; la révision de l
 
 `check` ne modifie pas le journal. Son empreinte de conteneur comprend l'ID complet, l'image, le hash de configuration et les valeurs brutes NanoCPU/RAM/swap. Elle ne représente pas une empreinte de toutes les propriétés Docker. Le contrôle réutilise la validation du plan et compare aussi le chemin Compose et ses empreintes ; son résultat reste une observation ponctuelle, sans jeton d'exécution. Les éditions ordinaires restent possibles et peuvent invalider une préparation.
 
-Avant une application effective, la coordination doit couvrir `ProjectService.LockProject` et le verrou conteneur pendant **l'ensemble** écriture Compose/mise à jour Docker. Il faut aussi couvrir les adoptions et reliaisons GitOps, la promotion des synchronisations complètes, le nettoyage des projets lors du scan des fichiers, les sauvegardes/restaurations/transferts, la reprise des redéploiements et la prise en charge d'applications existantes. Ces protections et le transfert atomique de comptabilité restent ouverts.
+### Coordination des mutations ordinaires
+
+`UpdateServiceResourceLimits` conserve `ProjectService.LockProject` pendant le callback du service conteneur. Ce callback acquiert le verrou sur l'ID exact inspecté, relit la cible et son propriétaire, persiste le Compose, appelle Docker et lit les limites résultantes avant de libérer les deux verrous. Le signal de modification de fichiers est publié après la libération du verrou projet, afin que la synchronisation GitOps déclenchée par ce signal puisse l'acquérir.
+
+Les mutations de conteneur résolvent leur référence puis réinspectent le même ID sous verrou. Le redéploiement d'un conteneur appartenant à un projet libère son verrou conteneur avant la délégation Compose ; le projet recontrôle l'ID et le service sous son propre verrou. Cela conserve l'ordre projet puis conteneur utilisé par les sauvegardes, sans ajouter de verrou projet réentrant aux opérations de démarrage et d'arrêt.
+
+Le scan détient déjà `syncMu`, tandis qu'un import peut détenir un verrou projet avant de demander `syncMu`. Ses mises à jour et suppressions prennent donc le verrou projet avec `TryLock` et reportent les projets occupés. Le nettoyage relit l'identité et le rattachement en transaction, et revérifie une source disparue avant de supprimer la ligne. Les paramètres de résolution sont lus avant la transaction, pour rester utilisables avec une seule connexion SQL. GitOps garde le verrou du projet existant pendant la préparation, la validation, la promotion et le rollback ; l'écriture des métadonnées exige encore le même rattachement.
+
+Ces verrous sont locaux au manager ; ils ne constituent pas une garde durable liée au journal. Une préparation n'interdit pas les éditions ordinaires et `check` continue de détecter leur dérive. Une erreur Docker après la persistance Compose laisse la source modifiée, comme auparavant. Les adoptions et reliaisons GitOps, les reprises de renommage/redéploiement, les transferts, la prise en charge d'applications existantes et l'ID neuf d'une recréation autonome restent à coordonner avec l'application future. Les commandes Docker externes ne prennent aucun de ces verrous. Le transfert atomique de comptabilité reste ouvert.
 
 ## Préservation
 
@@ -179,3 +187,27 @@ python scripts/hosting/journal_smoke.py \
 ```
 
 Les comparaisons portent sur les cinq tables Hosting, les fichiers de projet et les mutations Docker observées. Elles ne couvrent pas les métadonnées ordinaires d'authentification, comme la dernière utilisation d'une clé API. La fixture Docker reste une simulation HTTP ; elle ne qualifie ni les plafonds noyau ni l'application future d'un budget.
+
+### Scénario de coordination
+
+`scripts/hosting/coordination_smoke.py` utilise les mêmes binaires, le même contrôle de provenance et une base SQLite ou PostgreSQL privée. L'authentification normale reste active. Il prépare un projet, bloque explicitement la réponse Docker à une modification de ressources, puis demande une édition du projet. L'activité serveur prouve l'arrivée de cette seconde requête ; les fichiers doivent rester inchangés jusqu'à la libération de la réponse Docker et de la lecture finale des limites.
+
+Un conteneur autonome vérifie ensuite la coordination des références par nom, ID court et ID complet, sans verrou de projet susceptible de masquer une erreur. Deux variantes remplacent la cible pendant l'attente : les requêtes doivent échouer sur l'ancien ID et laisser le remplaçant inchangé. Le journal préparé reste lisible et inchangé après les éditions ordinaires, mais son `check` doit refuser la dérive.
+
+Les barrières HTTP attendent hors du verrou de la fixture. Une inspection concurrente doit obtenir sa réponse pendant qu'une mutation est suspendue ; le simulateur ne peut donc pas produire à lui seul la sérialisation recherchée. Les compteurs, séquences de requêtes, barrières atteintes et libérées et maximum de mises à jour simultanées sont enregistrés dans `evidence.json`. La fenêtre d'observation d'une requête en attente est bornée à 0,5 seconde, après preuve de son arrivée côté manager ; elle ne constitue pas un test de charge.
+
+```bash
+python scripts/hosting/coordination_smoke.py \
+  --manager /tmp/nestor-manager --cli /tmp/arcane \
+  --source-dir "$hosting_source_dir" --source-revision "$hosting_revision" \
+  --evidence-dir /tmp/nestor-hosting-coordination-sqlite
+
+python scripts/hosting/coordination_smoke.py \
+  --manager /tmp/nestor-manager --cli /tmp/arcane \
+  --source-dir "$hosting_source_dir" --source-revision "$hosting_revision" \
+  --evidence-dir /tmp/nestor-hosting-coordination-postgres \
+  --postgres-bin /usr/lib/postgresql/17/bin \
+  --postgres-share /usr/share/postgresql/17
+```
+
+Ce scénario contrôle des mutations dans un seul manager. Il ne valide ni une exclusion entre plusieurs managers, ni la reprise après interruption, ni des plafonds noyau ou des commandes Docker externes. Les tests Go existants de scan et de rollback GitOps vérifient séparément le report d'un projet occupé, sa reprise au scan suivant et la conservation du verrou pendant la promotion et la restauration des fichiers.

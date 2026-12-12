@@ -362,8 +362,15 @@ func TestCompareContainerPortsForSortDesc_KeepsContainersWithoutPortsLast(t *tes
 
 func TestContainerServiceCommitContainerCallsDockerAPI(t *testing.T) {
 	db := setupProjectTestDB(t)
+	resolvedID := strings.Repeat("a", 64)
 	var gotRequest map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := dockerTestPath(r.URL.Path)
+		if r.Method == http.MethodGet && (path == "/containers/container-1/json" || path == "/containers/"+resolvedID+"/json") {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.MarshalWrite(w, mobyContainer.InspectResponse{ID: resolvedID})
+			return
+		}
 		if r.Method != http.MethodPost || dockerTestPath(r.URL.Path) != "/commit" {
 			http.NotFound(w, r)
 			return
@@ -394,7 +401,7 @@ func TestContainerServiceCommitContainerCallsDockerAPI(t *testing.T) {
 	require.NotNil(t, out)
 	require.Equal(t, "sha256:new-image", out.ID)
 	require.Equal(t, map[string]any{
-		"container": "container-1",
+		"container": resolvedID,
 		"repo":      "registry.example.com/team/app",
 		"tag":       "snapshot",
 		"comment":   "manual snapshot",
@@ -403,13 +410,18 @@ func TestContainerServiceCommitContainerCallsDockerAPI(t *testing.T) {
 
 	var evt event.Event
 	require.NoError(t, db.WithContext(t.Context()).Where("type = ?", event.EventTypeImageCommit).First(&evt).Error)
-	require.Equal(t, "container-1", *evt.ResourceID)
+	require.Equal(t, resolvedID, *evt.ResourceID)
 }
 
 func TestContainerServiceCommitContainerOmitsReferenceWhenRepositoryEmpty(t *testing.T) {
 	db := setupProjectTestDB(t)
 	var gotRequest map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && dockerTestPath(r.URL.Path) == "/containers/container-1/json" {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.MarshalWrite(w, mobyContainer.InspectResponse{ID: "container-1"})
+			return
+		}
 		if r.Method != http.MethodPost || dockerTestPath(r.URL.Path) != "/commit" {
 			http.NotFound(w, r)
 			return
@@ -2007,13 +2019,18 @@ func newQuadletTestContainerService(t *testing.T) (*ContainerService, *quadletTe
 		mu.Lock()
 		dockerCalls = append(dockerCalls, r.Method+" "+path)
 		mu.Unlock()
-		if r.Method == http.MethodGet && path == "/containers/quadlet-id/json" {
+		if r.Method == http.MethodGet && (path == "/containers/quadlet-id/json" || path == "/containers/plain-id/json") {
+			containerID, containerName := "quadlet-id", "/web"
+			containerLabels := map[string]string{types.PodmanSystemdUnitLabel: "web.service"}
+			if path == "/containers/plain-id/json" {
+				containerID, containerName, containerLabels = "plain-id", "/plain", nil
+			}
 			w.Header().Set("Content-Type", "application/json")
 			if err := json.MarshalWrite(w, mobyContainer.InspectResponse{
-				ID:         "quadlet-id",
-				Name:       "/web",
+				ID:         containerID,
+				Name:       containerName,
 				State:      &mobyContainer.State{Running: true},
-				Config:     &mobyContainer.Config{Image: "nginx:latest", Labels: map[string]string{types.PodmanSystemdUnitLabel: "web.service"}},
+				Config:     &mobyContainer.Config{Image: "nginx:latest", Labels: containerLabels},
 				HostConfig: &mobyContainer.HostConfig{},
 			}); err != nil {
 				t.Errorf("encode inspect response: %v", err)
@@ -2074,10 +2091,20 @@ func TestContainerLifecycleRoutesQuadletContainersThroughSystemd(t *testing.T) {
 	require.NoError(t, svc.StopContainer(t.Context(), "quadlet-id", actor))
 	require.NoError(t, svc.RestartContainer(t.Context(), "quadlet-id", actor))
 	require.Equal(t, []string{"start web.service", "stop web.service", "restart web.service"}, systemd.calls)
-	require.Empty(t, dockerCalls())
+	quadletInspections := []string{
+		"GET /containers/quadlet-id/json",
+		"GET /containers/quadlet-id/json",
+		"GET /containers/quadlet-id/json",
+		"GET /containers/quadlet-id/json",
+		"GET /containers/quadlet-id/json",
+		"GET /containers/quadlet-id/json",
+	}
+	require.Equal(t, quadletInspections, dockerCalls())
 
 	require.NoError(t, svc.StartContainer(t.Context(), "plain-id", actor))
-	require.Equal(t, []string{"POST /containers/plain-id/start"}, dockerCalls())
+	require.Equal(t, append(quadletInspections,
+		"GET /containers/plain-id/json", "GET /containers/plain-id/json", "POST /containers/plain-id/start",
+	), dockerCalls())
 	require.Len(t, systemd.calls, 3)
 }
 
@@ -2095,6 +2122,9 @@ func TestContainerMutationsRefuseQuadletContainers(t *testing.T) {
 	}, actor), common.ErrContainerQuadletManaged)
 
 	require.Equal(t, []string{
+		"GET /containers/quadlet-id/json",
+		"GET /containers/quadlet-id/json",
+		"GET /containers/quadlet-id/json",
 		"GET /containers/quadlet-id/json",
 		"GET /containers/quadlet-id/json",
 		"GET /containers/quadlet-id/json",

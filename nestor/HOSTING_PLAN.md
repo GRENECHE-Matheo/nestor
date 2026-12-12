@@ -186,9 +186,17 @@ Toutes ces routes exigent `projects:read`, `containers:read` et `environment-set
 
 Les modifications ordinaires du projet ne sont pas gelées par cette préparation. `check` relit les références et refuse une source, un chemin, une identité ou des limites CPU/RAM/swap différents. Il ne prétend pas mesurer l'application physique des plafonds. Le budget reste compté dans la réservation et le conteneur dans l'inventaire externe ; aucun transfert de comptabilité n'est effectué. `budgetsEnforced`, `runtimeChanged` et `composeChanged` restent `false`.
 
+### Coordination des opérations ordinaires
+
+La modification CPU/RAM d'un service Nestor garde désormais le verrou du projet puis celui de l'ID exact du conteneur pendant la relecture, l'écriture du Compose, la mise à jour Docker et la lecture du résultat. Une édition du projet attend la fin de cette séquence. Les références par nom, ID court et ID complet convergent vers le même verrou ; une cible disparue ou remplacée pendant l'attente est refusée.
+
+Le scan des projets ignore provisoirement les projets occupés, puis les reprend au passage suivant. Il relit l'identité et la présence de la source avant un nettoyage, sans attendre un verrou de projet alors qu'il détient son verrou global de scan. La synchronisation GitOps d'un projet existant garde le verrou depuis la préparation des fichiers jusqu'à leur promotion ou leur restauration après échec, et relit le rattachement avant de commencer.
+
+Cette coordination est locale au processus. Une préparation `prepared` n'empêche toujours pas une modification ordinaire ; son contrôle détecte ensuite la dérive. Un échec Docker après l'écriture du Compose conserve le comportement existant : le fichier proposé reste en place. La protection durable d'une application Hosting, sa reprise et son transfert de comptabilité restent à implémenter. Les résultats correspondant à cette tranche figurent dans la PR ; le scénario reproductible est décrit dans le guide d'intégration.
+
 **Suite H03, dans l'ordre :**
 
-1. Coordonner les mutations de ressources, édition, redéploiement et suppression avec les écritures de projets, GitOps, transferts, sauvegardes et « Confier à Nestor » ; couvrir les identifiants complets pendant toute l'opération.
+1. Achever la coordination des adoptions et changements de rattachement GitOps, transferts, sauvegardes/restaurations, reprises de redéploiement et « Confier à Nestor ». Prévoir les opérations qui créent un nouvel ID et les modifications Docker externes ; les verrous locaux ne les couvrent pas tous.
 2. Étendre le journal à l'écriture du Compose et à la mise à jour Docker, puis vérifier les limites relues et transférer atomiquement la comptabilité. Traiter les interruptions entre ces étapes et le retrait en conservant la réservation jusqu'à confirmation.
 3. Comptabiliser avant leur lancement les opérations temporaires, notamment Mes PC et le partage de packs Minecraft, puis répartir les plafonds entre plusieurs services et répliques.
 4. Qualifier les plafonds sur un vrai moteur sous charge CPU/RAM et ajouter un fournisseur de quotas disque.
