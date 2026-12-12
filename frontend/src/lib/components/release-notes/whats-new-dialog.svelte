@@ -3,10 +3,11 @@
 
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import { HistoryIcon } from '#lib/icons/index.js';
+	import { DownloadIcon, HistoryIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ReleaseNote } from '#lib/types/version.js';
 	import { logoBranding } from '#lib/utils/branding.js';
+	import { desktopAppUpdateUrl } from '#lib/utils/desktop-app.svelte.js';
 	import { getApplicationLogo } from '#lib/utils/docker.js';
 	import { releaseDate } from '#lib/utils/release-notes.js';
 	import { resolveLogoColor } from '#lib/utils/theme.svelte.js';
@@ -30,6 +31,8 @@
 
 	const logoColor = $derived(resolveLogoColor(mode.current === 'dark'));
 	const logo = $derived(getApplicationLogo(false, logoColor, logoColor, { animated: true, ...logoBranding() }));
+	// The server is up to date once this window shows; the app of this PC may still be behind it.
+	const appUpdateUrl = $derived(desktopAppUpdateUrl(version));
 </script>
 
 <Dialog.Root bind:open>
@@ -61,7 +64,14 @@
 
 		<Dialog.Footer>
 			<Button variant="ghost" onclick={onShowHistory}><HistoryIcon class="size-4" />{m.release_notes_all()}</Button>
-			<Button onclick={() => (open = false)}>{m.whats_new_ok()}</Button>
+			{#if appUpdateUrl}
+				<Button variant="outline" onclick={() => (open = false)}>{m.whats_new_later()}</Button>
+				<Button title={m.whats_new_update_app_hint()} onclick={() => (window.location.href = appUpdateUrl)}>
+					<DownloadIcon class="size-4" />{m.whats_new_update_app()}
+				</Button>
+			{:else}
+				<Button onclick={() => (open = false)}>{m.whats_new_ok()}</Button>
+			{/if}
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

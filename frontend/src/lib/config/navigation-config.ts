@@ -5,6 +5,8 @@ import type { SVGAttributes } from 'svelte/elements';
 
 import {
 	ApiKeyIcon,
+	ComputerIcon,
+	GamepadIcon,
 	UsersIcon,
 	LockIcon,
 	NotificationsIcon,
@@ -48,8 +50,9 @@ import { featureStore } from '#lib/stores/features.store.svelte.js';
 import type { FeatureID } from '#lib/types/features.js';
 import type { PodmanStatus } from '#lib/types/podman.js';
 import type { PermissionsManifest } from '#lib/types/role.js';
-import type { User } from '#lib/types/user.js';
+import type { MenuLayout, User } from '#lib/types/user.js';
 import { canReachShownAccessSurface, userHasAnyAccess } from '#lib/utils/auth.js';
+import { moduleEnabled, type NestorModule } from '#lib/utils/interface-mode.svelte.js';
 import type { ShortcutKey } from '#lib/utils/navigation.js';
 
 export type NavigationItem = {
@@ -60,6 +63,8 @@ export type NavigationItem = {
 	items?: NavigationItem[];
 	accessSurfaceId?: string;
 	requiredFeature?: FeatureID;
+	/** Optional part of Nestor the entry belongs to: hidden while that module is off. */
+	module?: NestorModule;
 };
 
 export type NavigationSections = {
@@ -79,6 +84,20 @@ export const navigationItems: NavigationSections = {
 			title: m.home_title(),
 			url: resolve('/(app)/home'),
 			icon: HomeIcon
+		},
+		{
+			title: m.computers_title(),
+			url: resolve('/(app)/pc'),
+			icon: ComputerIcon,
+			accessSurfaceId: 'route.computers',
+			module: 'computers'
+		},
+		{
+			title: m.minecraft_title(),
+			url: resolve('/(app)/minecraft'),
+			icon: GamepadIcon,
+			accessSurfaceId: 'route.minecraft',
+			module: 'minecraft'
 		},
 		{
 			title: m.nav_add_app(),
@@ -159,7 +178,7 @@ export const navigationItems: NavigationSections = {
 			shortcut: ['mod', '1']
 		},
 		{
-			title: m.security(),
+			title: m.nav_security_scan(),
 			url: resolve('/(app)/security'),
 			requiredFeature: 'vulnerabilityManagement',
 			icon: SecurityIcon,
@@ -521,3 +540,60 @@ export const defaultMobileNavigationSettings: MobileNavigationSettings = {
 	pinnedItems: defaultMobilePinnedItems.map((item) => item.url),
 	showLabels: true
 };
+
+/** Drops the entries of modules the user turned off. */
+export function filterByModules(items: NavigationItem[], disabled: string[] | undefined): NavigationItem[] {
+	return items.filter((item) => !item.module || moduleEnabled(disabled, item.module));
+}
+
+/** Every page of a menu section, sub-pages included, each without its own sub-pages. */
+export function flattenItems(items: NavigationItem[]): NavigationItem[] {
+	return items.flatMap((item) => [
+		{ ...item, items: undefined },
+		...(item.items ?? []).map((child) => ({ ...child, items: undefined }))
+	]);
+}
+
+/**
+ * « Mon serveur » as the user arranged it: their pages in their order, then the usual entries they neither placed nor
+ * removed (a module added later shows up by itself). Without an arrangement, the usual entries.
+ */
+export function arrangeMainItems(
+	mainItems: NavigationItem[],
+	others: NavigationItem[],
+	layout: MenuLayout | undefined
+): NavigationItem[] {
+	const order = layout?.order ?? [];
+	const hidden = new Set(layout?.hidden ?? []);
+	if (order.length === 0 && hidden.size === 0) return mainItems;
+	// Usual entries last, so that they keep their sub-pages.
+	const byUrl = new Map<string, NavigationItem>();
+	for (const item of [...flattenItems(others), ...mainItems]) byUrl.set(item.url, item);
+	const placed = [...new Set(order)].flatMap((url) => byUrl.get(url) ?? []);
+	const rest = mainItems.filter((item) => !order.includes(item.url) && !hidden.has(item.url));
+	return [...placed, ...rest];
+}
+
+/**
+ * The menu entry of the page shown: the most precise address that holds it, so a page whose address sits under another
+ * entry's (Add an app under Projects) lights only its own entry.
+ */
+export function activeMenuUrl(pathname: string, items: NavigationItem[]): string | undefined {
+	let best: string | undefined;
+	for (const item of items.flatMap((entry) => [entry, ...(entry.items ?? [])])) {
+		const url: string = item.url;
+		const holds = pathname === url || (url !== '/' && pathname.startsWith(`${url}/`));
+		if (holds && (!best || url.length > best.length)) best = url;
+	}
+	return best;
+}
+
+/** Leaves out of a section the pages already in « Mon serveur »; an entry that still has sub-pages stays. */
+export function withoutShown(items: NavigationItem[], shown: NavigationItem[]): NavigationItem[] {
+	const urls = new Set<string>(shown.map((item) => item.url));
+	return items.flatMap((item) => {
+		const children = item.items?.filter((child) => !urls.has(child.url));
+		if (urls.has(item.url) && !children?.length) return [];
+		return [{ ...item, items: children?.length ? children : undefined }];
+	});
+}

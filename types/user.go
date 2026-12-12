@@ -49,6 +49,17 @@ type (
 		HomeBoard                   *HomeBoard                   `json:"homeBoard,omitempty" doc:"Home page: app tiles, their groups, and widgets"`
 		LastSeenVersion             *string                      `json:"lastSeenVersion,omitempty" maxLength:"64" doc:"Nestor version whose news the user has seen"`
 		ShowWhatsNew                *bool                        `json:"showWhatsNew,omitempty" doc:"Show what changed after Nestor is updated"`
+		SimpleMode                  *bool                        `json:"simpleMode,omitempty" doc:"Simple interface: only the essential menu entries"`
+		DisabledModules             *[]string                    `json:"disabledModules,omitempty" maxItems:"20" doc:"Optional parts of Nestor the user turned off, such as computers"`
+		WelcomeDone                 *bool                        `json:"welcomeDone,omitempty" doc:"The welcome assistant was completed or skipped"`
+		MenuLayout                  *MenuLayout                  `json:"menuLayout,omitempty" doc:"How the user arranged the « Mon serveur » menu"`
+	}
+
+	// MenuLayout is the « Mon serveur » menu as the user arranged it: pages in their order, and usual entries removed.
+	// Usual entries that are neither ordered nor removed, such as a module added later, follow at the end.
+	MenuLayout struct {
+		Order  []string `json:"order,omitempty" maxItems:"40" doc:"Pages shown, in order"`
+		Hidden []string `json:"hidden,omitempty" maxItems:"40" doc:"Usual entries the user removed"`
 	}
 
 	// HomeBoard holds only what the user changed on the home page: apps found in Docker appear
@@ -59,6 +70,7 @@ type (
 		Apps     []HomeApp     `json:"apps,omitempty" maxItems:"300" doc:"Apps added by hand, and changes to apps found in Docker"`
 		Sections []HomeSection `json:"sections,omitempty" maxItems:"30" doc:"App groups in display order"`
 		Widgets  []HomeWidget  `json:"widgets,omitempty" maxItems:"12" doc:"Widgets in display order"`
+		ShowAll  bool          `json:"showAll,omitempty" doc:"Show all detected apps, including future ones without a web or game port"`
 	}
 
 	HomeApp struct {

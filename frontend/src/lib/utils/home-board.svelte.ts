@@ -12,7 +12,7 @@ const ICON_CDN = 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons';
 const ICON_CACHE_KEY = 'nestor.dashboard-icons';
 const ICON_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-type IconNames = { svg: Set<string>; png: Set<string>; compact: Map<string, string> };
+type IconNames = { svg: Set<string>; png: Set<string>; compact: Map<string, string>; searchable: string[] };
 
 function iconNames(svg: string[], png: string[]): IconNames {
 	const compact = new Map<string, string>();
@@ -20,7 +20,8 @@ function iconNames(svg: string[], png: string[]): IconNames {
 		const key = name.replace(/-/g, '');
 		if (!compact.has(key)) compact.set(key, name);
 	}
-	return { svg: new Set(svg), png: new Set(png), compact };
+	const searchable = [...new Set([...svg, ...png])].filter((name) => !/-(light|dark)$/.test(name));
+	return { svg: new Set(svg), png: new Set(png), compact, searchable };
 }
 
 /** Names of the dashboard-icons catalogue, loaded once and kept for a week in the browser. */
@@ -88,7 +89,7 @@ class IconCatalog {
 	search(text: string, limit = 24): string[] {
 		const query = slugify(text);
 		if (!query || !this.names) return [];
-		const all = [...new Set([...this.names.svg, ...this.names.png])].filter((name) => !/-(light|dark)$/.test(name));
+		const all = this.names.searchable;
 		const starts = all.filter((name) => name.startsWith(query));
 		const contains = all.filter((name) => !name.startsWith(query) && name.includes(query));
 		return [...starts.toSorted((a, b) => a.length - b.length), ...contains.toSorted()].slice(0, limit);
@@ -232,6 +233,7 @@ export type DetectedApp = {
 	url?: string;
 	icon?: string;
 	iconCandidates: string[];
+	setupUrl?: string;
 	description?: string;
 	section?: { id: string; name: string };
 	/** A game or voice server: shown even without a web page, with the address players connect to. */
@@ -277,6 +279,12 @@ export function detectApps(
 		else if (game && !url) section = { id: GAMES_SECTION_ID, name: gamesGroupName };
 		apps.push({
 			id: `docker:${containerName}`,
+			setupUrl: /(?:^|\/)adguardhome(?:[:@]|$)/i.test(container.image)
+				? portUrl(
+						ports.filter((port) => port.privatePort === 3000),
+						host
+					)
+				: undefined,
 			name: label(labels, 'name') ?? prettyName(appName(containerName, service, project)),
 			url,
 			icon: labelIcon && /^https?:\/\//i.test(labelIcon) ? labelIcon : (container.iconDarkUrl ?? container.iconLightUrl),
@@ -319,7 +327,8 @@ function safeOrigin(url: string): string | null {
 /** Links that would run code when opened are never rendered (the server refuses to store them too). */
 export function safeLink(url: string | undefined): string | null {
 	const trimmed = url?.trim();
-	if (!trimmed) return null;
+	if (!trimmed || /[\t\r\n]/.test(trimmed)) return null;
+	if (/^[\w.-]+:\d+(?:[/?#]|$)/.test(trimmed)) return `http://${trimmed}`;
 	const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(trimmed)?.[1]?.toLowerCase();
 	if (!scheme) return `http://${trimmed}`;
 	return ['javascript', 'vbscript', 'data', 'file', 'blob'].includes(scheme) ? null : trimmed;
@@ -370,7 +379,7 @@ export function buildHome(detected: DetectedApp[], board: HomeBoard | undefined,
 			section: pickSection(change?.section ?? app.section?.id, sectionIds),
 			order: change?.order ?? Number.MAX_SAFE_INTEGER,
 			// Services with neither a web page nor a game address (databases, tunnels…) start hidden.
-			hidden: change?.hidden ?? !(url || app.game),
+			hidden: change?.hidden ?? !(board?.showAll || url || app.game),
 			manual: false,
 			address: app.address,
 			detected: app
@@ -437,15 +446,15 @@ export function forgetApp(board: HomeBoard | undefined, id: string): HomeBoard {
 
 /** Saves the order of a group after a drag, moving the dragged tile into it. */
 export function placeTiles(board: HomeBoard | undefined, sectionId: string, orderedIds: string[]): HomeBoard {
-	let next: HomeBoard = { ...board };
+	const apps = new Map(board?.apps?.map((app) => [app.id, app]));
 	orderedIds.forEach((id, index) => {
-		next = changeApp(next, id, { section: sectionId, order: index * 10 });
+		apps.set(id, { ...apps.get(id), id, section: sectionId, order: index * 10 });
 	});
-	return next;
+	return { ...board, apps: [...apps.values()] };
 }
 
 export function newId(prefix: string): string {
-	return `${prefix}${crypto.randomUUID().slice(0, 8)}`;
+	return `${prefix}${crypto.getRandomValues(new Uint32Array(1))[0]!.toString(16).padStart(8, '0')}`;
 }
 
 /** The groups as shown, in the stored form; the default group keeps its translated name unless renamed. */

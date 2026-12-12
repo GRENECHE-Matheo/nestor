@@ -10,12 +10,11 @@ const TEXTES = {
 		reessayer: 'Réessayer',
 		changer: 'Changer de serveur',
 		choix_titre: 'Connectez votre Nestor',
-		choix_texte:
-			"Choisissez votre serveur dans la liste, ou tapez son adresse. L'appli s'en souviendra.",
+		choix_texte: "Choisissez votre serveur dans la liste, ou tapez son adresse. L'appli s'en souviendra.",
 		trouves: 'Sur votre réseau',
 		rechercher: 'Chercher à nouveau',
 		recherche: 'Recherche sur votre réseau…',
-		aucun: 'Aucun Nestor trouvé automatiquement. Tapez son adresse ci-dessous.',
+		aucun: "Aucun Nestor trouvé automatiquement. Tapez son adresse ci-dessous.",
 		manuel: 'Adresse de votre Nestor',
 		connecter: 'Se connecter',
 		ouvrir: 'Ouvrir',
@@ -25,7 +24,14 @@ const TEXTES = {
 		maj_titre: 'Mise à jour de Nestor',
 		maj_telechargement: 'Téléchargement…',
 		maj_installation: 'Installation… Nestor va redémarrer tout seul.',
-		ajour_titre: 'Nestor est à jour'
+		ajour_titre: 'Nestor est à jour',
+		liaison_titre: 'Liaison de ce PC…',
+		liaison_texte: "Nestor pourra l'éteindre ou le mettre en veille depuis « Mes PC ».",
+		liaison_erreur_titre: "Ce PC n'a pas pu être relié",
+		liaison_retour: 'Revenir à Nestor',
+		err_code: 'Le code a expiré ou a déjà servi. Recommencez depuis « Mes PC ».',
+		err_carte: 'Aucune carte réseau utilisable trouvée sur ce PC.',
+		err_liaison: 'Le serveur Nestor ne répond pas ou a refusé. Réessayez depuis « Mes PC ».'
 	},
 	en: {
 		connexion_titre: 'Connecting to Nestor…',
@@ -48,7 +54,14 @@ const TEXTES = {
 		maj_titre: 'Updating Nestor',
 		maj_telechargement: 'Downloading…',
 		maj_installation: 'Installing… Nestor will restart by itself.',
-		ajour_titre: 'Nestor is up to date'
+		ajour_titre: 'Nestor is up to date',
+		liaison_titre: 'Linking this PC…',
+		liaison_texte: 'Nestor will be able to turn it off or put it to sleep from « My PCs ».',
+		liaison_erreur_titre: 'This PC could not be linked',
+		liaison_retour: 'Back to Nestor',
+		err_code: 'The code has expired or was already used. Start again from « My PCs ».',
+		err_carte: 'No usable network card found on this PC.',
+		err_liaison: 'The Nestor server did not answer or refused. Try again from « My PCs ».'
 	}
 };
 const t = TEXTES[navigator.language?.toLowerCase().startsWith('fr') ? 'fr' : 'en'];
@@ -56,7 +69,7 @@ document.documentElement.lang = t === TEXTES.fr ? 'fr' : 'en';
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
 
 const $ = (id) => document.getElementById(id);
-const ecrans = ['maj', 'ajour', 'connexion', 'injoignable', 'choix'];
+const ecrans = ['maj', 'ajour', 'connexion', 'injoignable', 'choix', 'liaison', 'liaisonErreur'];
 const montrer = (id) => ecrans.forEach((e) => ($(e).hidden = e !== id));
 const sansSchema = (url) => url.replace(/^https?:\/\//, '');
 
@@ -146,14 +159,12 @@ $('formulaire').addEventListener('submit', async (e) => {
 });
 $('rechercher').addEventListener('click', chercher);
 $('changer').addEventListener('click', async () => choisir(await invoke('serveur_enregistre')));
-$('reessayer').addEventListener('click', async () =>
-	connecterEnregistre(await invoke('serveur_enregistre'))
-);
+$('reessayer').addEventListener('click', async () => connecterEnregistre(await invoke('serveur_enregistre')));
 
-// Comme un lanceur de jeux : une nouvelle version s'installe au démarrage, avec sa progression, puis l'appli redémarre.
-async function mettreAJour(demandee) {
-	const mo = (octets) =>
-		(octets / 1048576).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 });
+// Demandée depuis le menu quand la version suivante n'est pas encore prête : son téléchargement s'affiche ici, puis
+// l'appli s'installe et redémarre. D'habitude, tout se fait sans rien montrer (voir src-tauri/src/maj.rs).
+async function mettreAJour() {
+	const mo = (octets) => (octets / 1048576).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 });
 	await listen('maj', ({ payload }) => {
 		montrer('maj');
 		$('majActuelle').textContent = payload.actuelle;
@@ -167,13 +178,32 @@ async function mettreAJour(demandee) {
 			$('majTaille').textContent = `${mo(payload.recu)} / ${mo(payload.total)} Mo`;
 		}
 	});
-	return invoke('mettre_a_jour', { demandee });
+	return invoke('mettre_a_jour');
+}
+
+$('liaisonRetour').addEventListener('click', async () => connecterEnregistre(await invoke('serveur_enregistre')));
+
+// Demandée par la page « Mes PC » ouverte dans l'appli, avec un code à usage unique : l'appli relie ce PC, puis
+// retourne d'elle-même sur « Mes PC » (voir src-tauri/src/liaison.rs).
+async function relier(code) {
+	montrer('liaison');
+	try {
+		await invoke('relier', { code });
+	} catch (raison) {
+		$('liaisonErreurTexte').textContent =
+			raison === 'code' ? t.err_code : raison === 'carte' ? t.err_carte : t.err_liaison;
+		montrer('liaisonErreur');
+	}
 }
 
 (async () => {
 	const demande = new URLSearchParams(location.search);
+	if (demande.get('relier')) {
+		relier(demande.get('relier'));
+		return;
+	}
 	montrer('connexion');
-	if (!(await mettreAJour(demande.has('maj'))) && demande.has('maj')) {
+	if (demande.has('maj') && !(await mettreAJour())) {
 		montrer('ajour');
 		await new Promise((fini) => setTimeout(fini, 1500));
 	}

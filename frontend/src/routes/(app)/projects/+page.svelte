@@ -10,6 +10,7 @@
 	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
 	import ProjectImportDialog from '#lib/components/dialogs/project-import-dialog.svelte';
 	import { EmptyState } from '#lib/components/states/index.js';
+	import OutsideApps from '#lib/components/takeover/outside-apps.svelte';
 	import { TABLE_PAGE_SIZE_ALL } from '#lib/constants/table-pagination.js';
 	import { ContainersIcon, ProjectsIcon, PlayIcon, StopIcon, UploadIcon } from '#lib/icons/index.js';
 	import { ResourcePageLayout, type ActionButton, type StatCardConfig } from '#lib/layouts/index.js';
@@ -18,7 +19,7 @@
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { imageService } from '#lib/services/image-service.js';
 	import { projectService } from '#lib/services/project-service.js';
-	import { environmentStore } from '#lib/stores/environment.store.svelte.js';
+	import { environmentStore, LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import type { ProjectStatusCounts } from '#lib/types/project.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 	import { activityToastOptions, extractActivityId } from '#lib/utils/activity-toast.js';
@@ -312,6 +313,11 @@
 
 <ResourcePageLayout title={m.projects_title()} {actionButtons} {statCards}>
 	{#snippet mainContent()}
+		{#if environmentStore.shown.some((env) => env.id === LOCAL_DOCKER_ENVIRONMENT_ID)}
+			<div class="mb-4">
+				<OutsideApps onTaken={() => Promise.all([projectsQuery.refetch(), statusCountsQuery.refetch()])} />
+			</div>
+		{/if}
 		{#if projects}
 			<ProjectsTable
 				projects={withFailedEnvironments(projects, relatedFailures)}

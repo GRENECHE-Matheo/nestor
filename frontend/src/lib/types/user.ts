@@ -167,6 +167,14 @@ export type UserPreferences = {
 	lastSeenVersion?: string;
 	/** Show what changed after Nestor is updated (on unless turned off). */
 	showWhatsNew?: boolean;
+	/** Simple interface: only the essential menu entries. */
+	simpleMode?: boolean;
+	/** Optional parts of Nestor the user turned off. */
+	disabledModules?: string[];
+	/** The welcome assistant was completed or skipped. */
+	welcomeDone?: boolean;
+	/** How the user arranged the « Mon serveur » menu. */
+	menuLayout?: MenuLayout;
 };
 
 export type HomeWidgetType = 'clock' | 'weather' | 'system' | 'containers' | 'notes';
@@ -203,6 +211,7 @@ export type HomeWeather = {
 
 /** Only what the user changed on the home page; apps found in Docker appear without being stored. */
 export type HomeBoard = {
+	showAll?: boolean;
 	apps?: HomeApp[];
 	sections?: HomeSection[];
 	widgets?: HomeWidget[];
@@ -259,3 +268,9 @@ export type User = {
 	preferences: UserPreferences;
 	requiresPasswordChange: boolean;
 };
+
+/** The « Mon serveur » menu as the user arranged it: pages in their order, and usual entries removed. */
+export interface MenuLayout {
+	order?: string[];
+	hidden?: string[];
+}

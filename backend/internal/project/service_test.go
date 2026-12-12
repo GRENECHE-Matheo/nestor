@@ -504,6 +504,10 @@ func TestProjectService_DestroyProject_RefusesRemovingSharedProjectsRoot(t *test
 	assert.Contains(t, err.Error(), "is the projects directory")
 	assert.NotContains(t, err.Error(), "restore")
 
+	// Preserving files must not quarantine a shared root either.
+	err = svc.DestroyProject(ctx, project.ID, types.ProjectDestroyOptions{}, types.Actor{})
+	require.ErrorIs(t, err, common.ErrValidation)
+
 	assert.DirExists(t, projectsDir)
 	assert.FileExists(t, siblingFile)
 

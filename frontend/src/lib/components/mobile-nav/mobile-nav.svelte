@@ -1,11 +1,14 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onDestroy } from 'svelte';
 
 	import {
+		filterByModules,
 		getAvailableMobileNavItems,
 		getPodmanNavigationItems,
-		getSwarmNavigationItems
+		getSwarmNavigationItems,
+		navigationItems
 	} from '#lib/config/navigation-config.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PodmanStatus } from '#lib/types/podman.js';
@@ -13,6 +16,7 @@
 	import type { User } from '#lib/types/user.js';
 	import type { VersionInfo } from '#lib/types/version.js';
 	import { cn } from '#lib/utils.js';
+	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 	import { getMobileNavigation } from '#lib/utils/navigation.js';
 
 	import { MobileNavGestures } from './gestures.svelte';
@@ -42,13 +46,21 @@
 	const podmanItems = $derived(getPodmanNavigationItems(podmanStatuses));
 
 	const pinnedItems = $derived.by(() => {
+		const availableItems = filterByModules(
+			getAvailableMobileNavItems({
+				swarmEnabled,
+				podmanStatuses,
+				user,
+				accessManifest: permissionsManifest
+			}),
+			interfaceMode.disabledModules
+		);
+		// The simple interface keeps its everyday entries in the bar, whatever was pinned before; settings stay in the menu.
+		if (interfaceMode.simple) {
+			const everyday = navigationItems.mainItems.map((item) => item.url).filter((url) => url !== resolve('/(app)/settings'));
+			return availableItems.filter((item) => everyday.includes(item.url)).slice(0, 4);
+		}
 		if (!navigationSettings?.pinnedItems) return [];
-		const availableItems = getAvailableMobileNavItems({
-			swarmEnabled,
-			podmanStatuses,
-			user,
-			accessManifest: permissionsManifest
-		});
 		return navigationSettings.pinnedItems
 			.map((url) => availableItems.find((item) => item.url === url))
 			.filter((item) => item !== undefined);

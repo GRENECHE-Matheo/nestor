@@ -269,24 +269,26 @@ type (
 	}
 
 	GPUStats struct {
-		Name        string  `json:"name"`
-		Index       int     `json:"index"`
-		MemoryUsed  float64 `json:"memoryUsed"`
-		MemoryTotal float64 `json:"memoryTotal"`
+		Temperature *float64 `json:"temperature,omitempty" doc:"GPU temperature in degrees Celsius, when the driver reports it"`
+		Name        string   `json:"name"`
+		Index       int      `json:"index"`
+		MemoryUsed  float64  `json:"memoryUsed"`
+		MemoryTotal float64  `json:"memoryTotal"`
 	}
 
 	SystemStats struct {
-		Architecture string     `json:"architecture"`
-		Platform     string     `json:"platform"`
-		Hostname     string     `json:"hostname,omitempty"`
-		GPUs         []GPUStats `json:"gpus,omitempty"`
-		CPUUsage     float64    `json:"cpuUsage"`
-		MemoryUsage  uint64     `json:"memoryUsage"`
-		MemoryTotal  uint64     `json:"memoryTotal"`
-		DiskUsage    uint64     `json:"diskUsage,omitempty"`
-		DiskTotal    uint64     `json:"diskTotal,omitempty"`
-		CPUCount     int        `json:"cpuCount"`
-		GPUCount     int        `json:"gpuCount"`
+		CPUTemperature *float64   `json:"cpuTemperature,omitempty" doc:"Processor temperature in degrees Celsius, where the host has a sensor for it"`
+		Architecture   string     `json:"architecture"`
+		Platform       string     `json:"platform"`
+		Hostname       string     `json:"hostname,omitempty"`
+		GPUs           []GPUStats `json:"gpus,omitempty"`
+		CPUUsage       float64    `json:"cpuUsage"`
+		MemoryUsage    uint64     `json:"memoryUsage"`
+		MemoryTotal    uint64     `json:"memoryTotal"`
+		DiskUsage      uint64     `json:"diskUsage,omitempty"`
+		DiskTotal      uint64     `json:"diskTotal,omitempty"`
+		CPUCount       int        `json:"cpuCount"`
+		GPUCount       int        `json:"gpuCount"`
 	}
 
 	UpgradeCheckResult struct {

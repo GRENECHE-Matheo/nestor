@@ -120,6 +120,9 @@ func NewTemplateService(ctx context.Context, db *database.DB, httpClient *http.C
 	if err := projects.EnsureDefaultTemplates(ctx, service.settingsService.GetStringSetting(ctx, "templatesDirectory")); err != nil {
 		slog.WarnContext(ctx, "failed to ensure default templates", "error", err)
 	}
+	if err := service.ensureCommunityRegistry(ctx); err != nil {
+		slog.WarnContext(ctx, "failed to add the community template registry", "error", err)
+	}
 
 	return service
 }

@@ -6,9 +6,18 @@
 	import IconImage from '#lib/components/icon-image.svelte';
 	import IfPermitted from '#lib/components/if-permitted.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import { InspectIcon, FolderOpenIcon, GlobeIcon, TrashIcon, DownloadIcon, MoveToFolderIcon } from '#lib/icons/index.js';
+	import {
+		AddIcon,
+		InspectIcon,
+		FolderOpenIcon,
+		GlobeIcon,
+		TrashIcon,
+		DownloadIcon,
+		MoveToFolderIcon
+	} from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Template } from '#lib/types/template.js';
 	import { hasShownPermission } from '#lib/utils/environments.js';
@@ -18,19 +27,23 @@
 		downloading = false,
 		deleting = false,
 		onDownload,
-		onDelete
+		onDelete,
+		onInstall
 	}: {
 		template: Template;
 		downloading?: boolean;
 		deleting?: boolean;
 		onDownload: (template: Template) => void;
 		onDelete: (template: Template) => void;
+		/** « Ajouter »: Nestor installs the app in one click. */
+		onInstall?: (template: Template) => void;
 	} = $props();
 
 	const MAX_TAGS = 4;
 
 	const canCreateTemplate = $derived(hasShownPermission('templates:create'));
 	const canDeleteTemplate = $derived(hasShownPermission('templates:delete'));
+	const canInstall = $derived(!!onInstall && hasShownPermission('projects:create'));
 	const registryName = $derived(
 		template.registry?.name ?? (template.isRemote ? m.templates_unknown_registry() : m.templates_local_templates())
 	);
@@ -106,13 +119,23 @@
 		<p class="text-sm text-muted-foreground italic">{m.common_no_description()}</p>
 	{/if}
 
-	{#if tags.length > 0}
-		<div class="mt-auto flex flex-wrap gap-1">
-			{#each tags.slice(0, MAX_TAGS) as tag (tag)}
-				<Badge variant="outline">{tag}</Badge>
-			{/each}
-			{#if tags.length > MAX_TAGS}
-				<Badge variant="outline">+{tags.length - MAX_TAGS}</Badge>
+	{#if tags.length > 0 || canInstall}
+		<div class="mt-auto flex items-end justify-between gap-2">
+			<div class="flex flex-wrap gap-1">
+				{#each tags.slice(0, MAX_TAGS) as tag (tag)}
+					<Badge variant="outline">{tag}</Badge>
+				{/each}
+				{#if tags.length > MAX_TAGS}
+					<Badge variant="outline">+{tags.length - MAX_TAGS}</Badge>
+				{/if}
+			</div>
+			{#if canInstall}
+				<!-- Above the link that covers the card. -->
+				<div class="relative z-10 shrink-0">
+					<Button size="sm" onclick={() => onInstall?.(template)}>
+						<AddIcon class="size-4" />{m.install_button()}
+					</Button>
+				</div>
 			{/if}
 		</div>
 	{/if}

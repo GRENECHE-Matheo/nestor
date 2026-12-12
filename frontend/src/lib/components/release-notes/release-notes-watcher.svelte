@@ -18,6 +18,11 @@
 	const current = $derived(version?.trim().replace(/^v/, ''));
 
 	let whatsNewOpen = $state(false);
+	// The notes of a new version are being fetched: the welcome assistant waits for them too.
+	let checking = $state(false);
+	$effect(() => {
+		releaseNotesView.whatsNew = checking || whatsNewOpen;
+	});
 	let news = $state<ReleaseNote[]>([]);
 	let previous = $state<string>();
 	// Checked once per version and visit; the version the user saw is saved as soon as it is known.
@@ -36,6 +41,8 @@
 		if (compareVersions(current, lastSeen) <= 0) return;
 		void saveUserPreferences({ lastSeenVersion: current });
 		if (user.preferences?.showWhatsNew === false) return;
+		checking = true;
+		releaseNotesView.whatsNew = true;
 		void queryClient
 			.fetchQuery({ queryKey: queryKeys.releaseNotes, queryFn: () => versionService.getReleaseNotes(), staleTime: 5 * 60_000 })
 			.then((releases) => {
@@ -45,6 +52,9 @@
 			})
 			.catch(() => {
 				// No notes reachable: the update simply goes unannounced.
+			})
+			.finally(() => {
+				checking = false;
 			});
 	});
 </script>

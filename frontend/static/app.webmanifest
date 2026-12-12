@@ -2,13 +2,13 @@
 	"name": "Nestor",
 	"short_name": "Nestor",
 	"description": "Ton serveur maison, simplement",
-	"theme_color": "oklch(0.141 0.005 285.823)",
-	"background_color": "oklch(0.141 0.005 285.823)",
-	"display": "fullscreen",
-	"orientation": "portrait-primary",
+	"theme_color": "#0b0d12",
+	"background_color": "#0b0d12",
+	"display": "standalone",
+	"orientation": "any",
 	"scope": "/",
 	"start_url": "/",
-	"lang": "en",
+	"lang": "fr",
 	"categories": ["productivity", "developer", "utilities"],
 	"icons": [
 		{
@@ -58,6 +58,21 @@
 			"sizes": "512x512",
 			"type": "image/png",
 			"purpose": "maskable any"
+		}
+	],
+	"shortcuts": [
+		{
+			"name": "Mes PC",
+			"short_name": "Mes PC",
+			"description": "Allumer un ordinateur de la maison",
+			"url": "/pc",
+			"icons": [
+				{
+					"src": "/api/app/images/pwa/icon-192x192.png",
+					"sizes": "192x192",
+					"type": "image/png"
+				}
+			]
 		}
 	]
 }

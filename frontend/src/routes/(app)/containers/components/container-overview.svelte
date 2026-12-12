@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 
 	import { HardenedImageBadge } from '#lib/components/badges/index.js';
@@ -287,13 +285,12 @@
 		<DetailSection title={m.resources_title()}>
 			<div class="max-w-xl">
 				<ContainerResources
+					appName={container.name}
+					containerName={container.name}
 					{environmentId}
 					containerId={container.id}
-					name={container.name.replace(/^\//, '')}
 					image={container.image}
 					environment={container.config?.env ?? []}
-					onRecreated={(id) =>
-						goto(resolve(`/(app)/containers/[containerId]?env=${encodeURIComponent(environmentId)}`, { containerId: id }))}
 				/>
 			</div>
 		</DetailSection>

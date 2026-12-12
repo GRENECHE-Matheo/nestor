@@ -6,11 +6,16 @@
 
 	import ActivityCenter from '#lib/components/activity/activity-center.svelte';
 	import BackdropImage from '#lib/components/backdrop/backdrop-image.svelte';
+	import DesktopUpdateButton from '#lib/components/desktop-update-button.svelte';
+	import FeedbackButton from '#lib/components/feedback-button.svelte';
 	import MobileNav from '#lib/components/mobile-nav/mobile-nav.svelte';
+	import AskNestor from '#lib/components/nestor/ask-nestor.svelte';
 	import OperationWatchDialog from '#lib/components/operation-watch-dialog.svelte';
 	import ReleaseNotesWatcher from '#lib/components/release-notes/release-notes-watcher.svelte';
+	import MenuEditor from '#lib/components/sidebar/menu-editor.svelte';
 	import AppSidebar from '#lib/components/sidebar/sidebar.svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
+	import WelcomeAssistant from '#lib/components/welcome/welcome-assistant.svelte';
 	import { navigationItems, filterByPermissions, type NavigationItem } from '#lib/config/navigation-config.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import { IsTablet } from '#lib/hooks/is-tablet.svelte.js';
@@ -140,6 +145,11 @@
 		</main>
 
 		<MobileNav {user} {versionInformation} {swarmEnabled} {podmanStatuses} {permissionsManifest} />
+		{#if user && hiddenNavigationSettings !== navigationSettings}
+			{#key user.id}
+				<AskNestor {user} {permissionsManifest} mobile />
+			{/key}
+		{/if}
 	{:else}
 		<BackdropImage />
 		<AppSidebar
@@ -151,14 +161,24 @@
 			onOpenSearch={() => (quickSearchOpen = true)}
 		/>
 
-		<div class="relative z-(--arcane-z-content) my-2 mr-2 h-screen-inset-1 min-w-0 flex-1">
+		<div class="relative z-(--arcane-z-content) my-2 mr-2 flex h-screen-inset-1 min-w-0 flex-1 flex-col">
 			<!-- The glass lives on its own layer so it never becomes the containing block for fixed page content. -->
 			<div aria-hidden="true" class="shell-glass pointer-events-none absolute inset-0 rounded-2xl"></div>
-			<main data-slot="shell-main" class="relative h-full overflow-y-auto rounded-2xl">
+			<main data-slot="shell-main" class="relative min-h-0 flex-1 overflow-y-auto rounded-t-2xl">
 				<section class="h-full p-3 sm:p-5">
 					{@render page()}
 				</section>
 			</main>
+			<!-- A slim bar under every page: the desktop app's update button when one is ready, then feedback. -->
+			<footer class="relative flex h-10 shrink-0 items-center justify-end gap-2 px-3">
+				<DesktopUpdateButton />
+				{#if user}
+					{#key user.id}
+						<AskNestor {user} {permissionsManifest} />
+					{/key}
+				{/if}
+				<FeedbackButton />
+			</footer>
 		</div>
 	{/if}
 </Sidebar.Provider>
@@ -170,3 +190,13 @@
 <OperationWatchDialog />
 <QuickSearch bind:open={quickSearchOpen} {user} {permissionsManifest} {swarmEnabled} {podmanStatuses} />
 <ReleaseNotesWatcher version={versionInformation?.currentVersion} />
+<WelcomeAssistant />
+<MenuEditor
+	{mainItems}
+	sections={[
+		{ label: m.sidebar_overview(), items: overviewItems },
+		{ label: m.deploy(), items: deployItems },
+		{ label: m.resources(), items: resourceItems },
+		{ label: m.sidebar_administration(), items: adminItems }
+	]}
+/>

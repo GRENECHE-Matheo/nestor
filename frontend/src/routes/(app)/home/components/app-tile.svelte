@@ -60,10 +60,7 @@
 			{tile.description || tile.address}
 		</span>
 	{/if}
-	<span
-		class="absolute right-2.5 bottom-2.5 size-2.5 rounded-full {dotClass[status]}"
-		title={statusLabel}
-		aria-label={statusLabel}
+	<span class="absolute top-2.5 left-2.5 size-2.5 rounded-full {dotClass[status]}" title={statusLabel} aria-label={statusLabel}
 	></span>
 {/snippet}
 
@@ -85,7 +82,7 @@
 			{@render content()}
 		</div>
 	{/if}
-	{#if onManage && tile.url && !editing}
+	{#if onManage && tile.url && status !== 'down' && !editing}
 		<!-- The tile opens the app's menu; this corner opens the app itself in one click. -->
 		<a
 			href={tile.url}

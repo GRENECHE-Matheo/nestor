@@ -14,18 +14,23 @@ import (
 	"getarcane.dev/arcane/v3/internal/apikey"
 	"getarcane.dev/arcane/v3/internal/apns"
 	"getarcane.dev/arcane/v3/internal/appimages"
+	"getarcane.dev/arcane/v3/internal/assistant"
 	"getarcane.dev/arcane/v3/internal/auth"
+	"getarcane.dev/arcane/v3/internal/computer"
 	"getarcane.dev/arcane/v3/internal/enrollment"
 	"getarcane.dev/arcane/v3/internal/environment"
 	"getarcane.dev/arcane/v3/internal/federated"
 	"getarcane.dev/arcane/v3/internal/group"
+	"getarcane.dev/arcane/v3/internal/installer"
 	"getarcane.dev/arcane/v3/internal/ldap"
 	"getarcane.dev/arcane/v3/internal/middleware"
+	"getarcane.dev/arcane/v3/internal/minecraft"
 	"getarcane.dev/arcane/v3/internal/notification"
 	"getarcane.dev/arcane/v3/internal/oidc"
 	"getarcane.dev/arcane/v3/internal/passkey"
 	"getarcane.dev/arcane/v3/internal/role"
 	"getarcane.dev/arcane/v3/internal/search"
+	"getarcane.dev/arcane/v3/internal/takeover"
 	"getarcane.dev/arcane/v3/internal/telemetry"
 	"getarcane.dev/arcane/v3/internal/template"
 	"getarcane.dev/arcane/v3/internal/user"
@@ -50,6 +55,10 @@ type ManagerHandlerDeps struct {
 	ApiKey       *apikey.Module
 	Apns         *apns.Module
 	Federated    *federated.FederatedCredentialService
+	Computers    *computer.ComputerService
+	Minecraft    *minecraft.MinecraftService
+	Takeover     *takeover.TakeoverService
+	Installer    *installer.InstallerService
 	Webhook      *webhook.Module
 	Role         *role.Module
 	Group        *group.Module
@@ -83,6 +92,11 @@ func registerManagerRoutes(api huma.API, p SetupParams) {
 	passkey.RegisterPasskeys(api, p.ManagerDeps.Passkey, p.Deps.AuthService, p.ManagerDeps.AuthTokens, p.ManagerDeps.User.Service())
 	p.ManagerDeps.ApiKey.RegisterRoutes(api)
 	federated.RegisterFederatedCredentials(api, p.ManagerDeps.Federated)
+	computer.RegisterComputers(api, p.ManagerDeps.Computers)
+	minecraft.RegisterMinecraft(api, p.ManagerDeps.Minecraft)
+	assistant.RegisterRoutes(api)
+	takeover.RegisterTakeover(api, p.ManagerDeps.Takeover)
+	installer.RegisterInstaller(api, p.ManagerDeps.Installer)
 	p.ManagerDeps.Role.RegisterRoutes(api)
 	p.ManagerDeps.Group.RegisterRoutes(api)
 	appimages.RegisterAppImages(api, p.ManagerDeps.AppImages)

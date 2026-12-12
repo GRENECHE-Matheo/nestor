@@ -77,6 +77,10 @@
 		}
 		return preferred;
 	});
+	// On a computer, toasts at the bottom sit above the bar that holds the feedback button.
+	const toastOffset = $derived(
+		!isMobile.current && !isTablet.current && toastPosition.startsWith('bottom') ? { bottom: '3.75rem' } : undefined
+	);
 
 	// Mirror the per-device layout onto <html> for CSS; `$effect.pre` sets it before first paint.
 	$effect.pre(() => {
@@ -152,6 +156,7 @@
 		<ModeWatcher disableTransitions={false} />
 		<Toaster
 			position={toastPosition}
+			offset={toastOffset}
 			toastOptions={{
 				classes: {
 					toast: 'border border-primary/30!',

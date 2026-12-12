@@ -3,6 +3,10 @@
 // affiche Nestor lui-même. Les pages du serveur n'ont accès à aucune commande de l'appli.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod assistant;
+mod liaison;
+mod maj;
+
 use std::{
     net::Ipv4Addr,
     path::PathBuf,
@@ -15,12 +19,10 @@ use serde::{Deserialize, Serialize};
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    webview::NewWindowResponse,
-    AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry,
+    webview::{NewWindowResponse, PageLoadEvent},
+    AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry,
 };
-use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
-use tauri_plugin_updater::UpdaterExt;
 
 /// Ports essayés pendant la recherche : 3552 (port par défaut) et 3553.
 const DEPOT_PROBLEMES: &str = "https://github.com/GRENECHE-Matheo/nestor/issues/new";
@@ -29,9 +31,12 @@ const PORTS: [u16; 2] = [3552, 3553];
 #[derive(Default, Serialize, Deserialize)]
 struct Reglages {
     serveur: Option<String>,
-    /// Mises à jour installées toutes seules au démarrage (oui tant qu'on ne l'a pas coupé).
+    /// Mises à jour téléchargées et installées toutes seules (oui tant qu'on ne l'a pas coupé).
     #[serde(default)]
     maj_auto: Option<bool>,
+    /// Ce PC est relié à « Mes PC » : Nestor peut l'éteindre ou le mettre en veille.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    liaison: Option<liaison::Liaison>,
 }
 
 /// Adresse du serveur actuellement ouvert, partagée avec le filtre de navigation.
@@ -192,12 +197,12 @@ async fn ouvrir(app: AppHandle, adresse: String) -> Result<(), String> {
     Ok(())
 }
 
-fn fenetre(app: &AppHandle) -> Option<WebviewWindow> {
-    app.get_webview_window("main")
+fn fenetre(app: &AppHandle) -> Option<tauri::Webview> {
+    app.get_webview("main")
 }
 
 fn montrer(app: &AppHandle) {
-    if let Some(f) = fenetre(app) {
+    if let Some(f) = app.get_window("main") {
         let _ = f.unminimize();
         let _ = f.show();
         let _ = f.set_focus();
@@ -233,131 +238,20 @@ fn est_page_locale(url: &Url) -> bool {
     url.scheme() == "tauri" || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost"))
 }
 
-/// Au démarrage : s'il existe une nouvelle version, elle s'installe tout de suite, sans fenêtre d'installation, puis
-/// Nestor se rouvre. Déjà téléchargée en arrière-plan, elle s'installe en un instant ; sinon la page locale montre le
-/// téléchargement. Rien ne se fait si les mises à jour automatiques sont coupées, sauf à la demande.
-/// Renvoie false quand il n'y a rien à installer.
+/// Page locale `?maj=1` (menu, ou bouton « Mettre à jour » de la page Nestor) : la version prête s'installe tout de
+/// suite et Nestor se rouvre dessus ; sinon la page montre son téléchargement. Renvoie false quand Nestor est à jour.
 #[tauri::command]
-async fn mettre_a_jour(app: AppHandle, fenetre: WebviewWindow, demandee: bool) -> bool {
-    if cfg!(debug_assertions) || (!demandee && lire_reglages(&app).maj_auto == Some(false)) {
-        return false;
-    }
-    let Ok(updater) = app.updater_builder().timeout(Duration::from_secs(6)).build() else {
-        return false;
-    };
-    let maj = match updater.check().await {
-        Ok(Some(maj)) => maj,
-        Ok(None) => {
-            // À jour : une mise à jour gardée d'avance a déjà été installée.
-            oublier_maj(&app);
-            return false;
-        }
-        Err(_) => return false,
-    };
+async fn mettre_a_jour(app: AppHandle, fenetre: WebviewWindow) -> bool {
     let actuelle = app.package_info().version.to_string();
-    let version = maj.version.clone();
-    let envoyer = |recu: u64, total: Option<u64>, installation: bool| {
-        let _ = fenetre.emit(
-            "maj",
-            Progression { actuelle: actuelle.clone(), version: version.clone(), recu, total, installation },
-        );
-    };
-    let prete = fichier_maj(&app, &maj.version)
-        .and_then(|fichier| std::fs::read(fichier).ok())
-        .filter(|octets| maj.verify(octets).is_ok());
-    let octets = match prete {
-        Some(octets) => octets,
-        None => {
-            envoyer(0, None, false);
-            // Un message par pour cent suffit à la barre de progression.
-            let (mut recu, mut dernier) = (0u64, None);
-            let telecharge = maj
-                .download(
-                    |morceau, total| {
-                        recu += morceau as u64;
-                        let pourcent = total.filter(|t| *t > 0).map(|t| recu * 100 / t);
-                        if pourcent != dernier {
-                            dernier = pourcent;
-                            envoyer(recu, total, false);
-                        }
-                    },
-                    || {},
-                )
-                .await;
-            match telecharge {
-                Ok(octets) => octets,
-                Err(_) => return false,
-            }
-        }
-    };
-    envoyer(0, None, true);
-    // Sous Windows, l'installation (sans fenêtre) ferme Nestor ici et le rouvre ensuite.
-    if maj.install(&octets).is_ok() {
-        app.restart();
+    if let Some(version) = maj::version_prete(&app) {
+        let _ = fenetre
+            .emit("maj", Progression { actuelle, version, recu: 0, total: None, installation: true });
+        return maj::maintenant(&app);
     }
-    false
-}
-
-/// Dossier où une mise à jour téléchargée d'avance attend le prochain démarrage.
-fn dossier_maj(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_cache_dir().ok().map(|d| d.join("mise-a-jour"))
-}
-
-fn fichier_maj(app: &AppHandle, version: &str) -> Option<PathBuf> {
-    dossier_maj(app).map(|d| d.join(format!("nestor-{version}.maj")))
-}
-
-fn oublier_maj(app: &AppHandle) {
-    if let Some(dossier) = dossier_maj(app) {
-        let _ = std::fs::remove_dir_all(dossier);
-    }
-}
-
-/// En arrière-plan : la nouvelle version est téléchargée (signature vérifiée) et gardée pour le prochain démarrage ; une
-/// notification et le menu de la barre des tâches proposent de l'installer tout de suite. Si les mises à jour
-/// automatiques sont coupées, le menu la signale seulement.
-async fn preparer_mise_a_jour(app: &AppHandle) {
-    let Ok(updater) = app.updater() else { return };
-    let Ok(Some(maj)) = updater.check().await else { return };
-    let auto = lire_reglages(app).maj_auto != Some(false);
-    if auto {
-        let Some(fichier) = fichier_maj(app, &maj.version) else { return };
-        // Même vérification de signature qu'au téléchargement : un fichier abîmé est téléchargé à nouveau.
-        let prete = std::fs::read(&fichier).is_ok_and(|octets| maj.verify(&octets).is_ok());
-        if !prete {
-            let Ok(octets) = maj.download(|_, _| {}, || {}).await else { return };
-            oublier_maj(app);
-            let Some(dossier) = fichier.parent() else { return };
-            // Écrit à côté puis renommé : un fichier à moitié écrit n'est jamais pris pour une mise à jour prête.
-            let partiel = fichier.with_extension("partiel");
-            if std::fs::create_dir_all(dossier).is_err()
-                || std::fs::write(&partiel, &octets).is_err()
-                || std::fs::rename(&partiel, &fichier).is_err()
-            {
-                return;
-            }
-            let _ = app
-                .notification()
-                .builder()
-                .title(format!("Nestor {} est prêt", maj.version))
-                .body("La mise à jour s'installera à la prochaine ouverture de Nestor, ou tout de suite depuis son menu près de l'horloge.")
-                .show();
-        }
-    }
-    if let Some(menu) = app.try_state::<MenuMiseAJour>() {
-        let texte = if auto { "Redémarrer pour installer Nestor" } else { "Installer Nestor" };
-        let _ = menu.0.set_text(format!("{texte} {}", maj.version));
-    }
-}
-
-/// Pendant que Nestor tourne : une minute après l'ouverture, puis toutes les 6 heures, la mise à jour suivante est
-/// préparée sans rien interrompre.
-async fn surveiller_mises_a_jour(app: AppHandle) {
-    tokio::time::sleep(Duration::from_secs(60)).await;
-    loop {
-        preparer_mise_a_jour(&app).await;
-        tokio::time::sleep(Duration::from_secs(6 * 60 * 60)).await;
-    }
+    maj::installer_devant_vous(&app, |version, recu, total, installation| {
+        let _ = fenetre.emit("maj", Progression { actuelle: actuelle.clone(), version, recu, total, installation });
+    })
+    .await
 }
 
 /// Coupe ou remet les mises à jour automatiques ; la case du menu se coche toute seule au clic.
@@ -367,8 +261,11 @@ fn basculer_maj_auto(app: &AppHandle) {
     let _ = ecrire_reglages(app, &Reglages { maj_auto: Some(maj_auto), ..reglages });
 }
 
-/// Repasse par la page locale, qui installe la mise à jour s'il y en a une (ou dit que Nestor est à jour).
+/// Passe à la version déjà prête ; sinon la page locale la télécharge devant vous (ou dit que Nestor est à jour).
 fn installer_mise_a_jour(app: &AppHandle) {
+    if maj::maintenant(app) {
+        return;
+    }
     *app.state::<Serveur>().0.lock().expect("verrou") = None;
     if let Some(f) = fenetre(app) {
         let _ = f.navigate(page_locale("maj=1"));
@@ -376,7 +273,7 @@ fn installer_mise_a_jour(app: &AppHandle) {
     montrer(app);
 }
 
-fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
+fn creer_fenetre(app: &AppHandle, visible: bool) -> tauri::Result<()> {
     let serveur = app.state::<Serveur>().inner().clone();
     let pour_navigation = serveur.clone();
     let app_nav = app.clone();
@@ -386,8 +283,17 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
         .inner_size(1360.0, 860.0)
         .min_inner_size(900.0, 600.0)
         .background_color(tauri::window::Color(11, 13, 18, 255))
+        // Lancée avec le PC parce qu'il est relié à « Mes PC » : la fenêtre attend, cachée, qu'on l'ouvre.
+        .visible(visible)
+        // Un fichier glissé dans la fenêtre va à la page (pack de textures…), pas à l'appli.
+        .disable_drag_drop_handler()
         // Reste sur Nestor ; tout autre site s'ouvre dans le navigateur.
         .on_navigation(move |url| {
+            if url == &page_locale("assistant=1") {
+                assistant::ouvrir(&app_nav);
+                return false;
+            }
+            if url.path() == "/assistant.html" && est_page_locale(url) { return false; }
             if est_page_locale(url) {
                 return true;
             }
@@ -399,6 +305,14 @@ fn creer_fenetre(app: &AppHandle) -> tauri::Result<()> {
                 ouvrir_dans_le_navigateur(&app_nav, url.as_str());
             }
             false
+        })
+        // Chaque page de Nestor apprend si une nouvelle version de l'appli attend (bouton « Mettre à jour »).
+        .on_page_load(|f, chargement| {
+            if matches!(chargement.event(), PageLoadEvent::Started) { assistant::fermer(f.app_handle()); }
+            if matches!(chargement.event(), PageLoadEvent::Finished) {
+                maj::signaler_page(f.app_handle());
+                liaison::signaler_page(f.app_handle());
+            }
         })
         // Liens « nouvel onglet » (tuiles des applis…) : navigateur par défaut.
         .on_new_window(move |url, _| {
@@ -441,6 +355,7 @@ fn ouvrir_dans_le_navigateur(app: &AppHandle, url: &str) {
 
 fn creer_icone_barre(app: &AppHandle) -> tauri::Result<()> {
     let ouvrir = MenuItem::with_id(app, "ouvrir", "Ouvrir Nestor", true, None::<&str>)?;
+    let chat = MenuItem::with_id(app, "assistant", "Nestor · GPT, Claude, Gemini, Mistral…", true, None::<&str>)?;
     let recharger = MenuItem::with_id(app, "recharger", "Recharger", true, None::<&str>)?;
     let changer = MenuItem::with_id(app, "changer", "Changer de serveur…", true, None::<&str>)?;
     let maj = MenuItem::with_id(app, "maj", "Rechercher une mise à jour", true, None::<&str>)?;
@@ -456,13 +371,14 @@ fn creer_icone_barre(app: &AppHandle) -> tauri::Result<()> {
     let signaler = MenuItem::with_id(app, "signaler", "Signaler un problème…", true, None::<&str>)?;
     let quitter = MenuItem::with_id(app, "quitter", "Quitter", true, None::<&str>)?;
     let separateur = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&ouvrir, &recharger, &changer, &maj, &maj_auto, &signaler, &separateur, &quitter])?;
+    let menu = Menu::with_items(app, &[&ouvrir, &chat, &recharger, &changer, &maj, &maj_auto, &signaler, &separateur, &quitter])?;
     let mut icone = TrayIconBuilder::with_id("nestor")
         .tooltip("Nestor")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id().as_ref() {
             "ouvrir" => montrer(app),
+            "assistant" => assistant::ouvrir(app),
             "recharger" => {
                 if let Some(f) = fenetre(app) {
                     let _ = f.reload();
@@ -472,7 +388,10 @@ fn creer_icone_barre(app: &AppHandle) -> tauri::Result<()> {
             "maj" => installer_mise_a_jour(app),
             "maj_auto" => basculer_maj_auto(app),
             "signaler" => signaler_un_probleme(app),
-            "quitter" => app.exit(0),
+            "quitter" => {
+                maj::en_quittant(app);
+                app.exit(0);
+            }
             _ => {}
         })
         .on_tray_icon_event(|icone, e| {
@@ -490,19 +409,60 @@ fn creer_icone_barre(app: &AppHandle) -> tauri::Result<()> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| montrer(app)))
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        // La fenêtre reste cachée au démarrage avec le PC : sa visibilité n'est pas restaurée.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(tauri_plugin_window_state::StateFlags::all() & !tauri_plugin_window_state::StateFlags::VISIBLE)
+                .build(),
+        )
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![liaison::ARRIERE_PLAN]),
+        ))
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Serveur::default())
-        .invoke_handler(tauri::generate_handler![serveur_enregistre, chercher, verifier, ouvrir, mettre_a_jour])
+        .manage(maj::Disponible::default())
+        .invoke_handler(tauri::generate_handler![
+            serveur_enregistre,
+            chercher,
+            verifier,
+            ouvrir,
+            mettre_a_jour,
+            assistant::discuter,
+            assistant::obtenir_cle,
+            assistant::modeles,
+            assistant::fermer_assistant,
+            liaison::relier
+        ])
+        .on_window_event(|f, e| {
+            if let WindowEvent::CloseRequested { api, .. } = e {
+                if f.label() != "main" {
+                    return;
+                }
+                assistant::fermer(f.app_handle());
+                // Relié à « Mes PC », Nestor reste dans la barre des tâches pour pouvoir éteindre le PC ; la version
+                // prête s'installera au prochain démarrage. Sinon, fermer installe la version prête.
+                if liaison::actuelle(f.app_handle()).is_some() {
+                    api.prevent_close();
+                    let _ = f.hide();
+                } else {
+                    maj::en_quittant(f.app_handle());
+                }
+            }
+        })
         .setup(|app| {
             let handle = app.handle().clone();
-            creer_fenetre(&handle)?;
+            // Une version prête s'installe avant toute fenêtre ; l'installateur rouvre Nestor dessus.
+            if maj::au_demarrage(&handle) {
+                std::process::exit(0);
+            }
+            let arriere_plan = std::env::args().any(|a| a == liaison::ARRIERE_PLAN);
+            creer_fenetre(&handle, !arriere_plan)?;
             creer_icone_barre(&handle)?;
-            // Au démarrage, la page locale installe déjà la mise à jour du moment (mettre_a_jour).
+            liaison::demarrer(handle.clone());
             if !cfg!(debug_assertions) {
-                tauri::async_runtime::spawn(surveiller_mises_a_jour(handle.clone()));
+                tauri::async_runtime::spawn(maj::surveiller(handle.clone()));
             }
             Ok(())
         })
