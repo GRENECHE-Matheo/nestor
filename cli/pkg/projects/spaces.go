@@ -39,6 +39,7 @@ func newSpacesCmd() *cobra.Command {
 		newSpaceProjectsCmd(),
 		newSpaceGetCmd(),
 		newSpaceReservationCmd(),
+		newSpaceApplicationCmd(),
 		newSpaceReserveCmd(),
 		newSpaceReleaseCmd(),
 		newSpaceCreateCmd(),

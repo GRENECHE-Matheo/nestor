@@ -3,6 +3,7 @@ package hosting
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -23,6 +24,10 @@ type (
 	hostingInventory struct {
 		ids         []string
 		cpu, memory int64
+	}
+
+	inventoryLimitError struct {
+		reason types.HostingCapabilityReason
 	}
 )
 
@@ -46,7 +51,7 @@ func (s *Spaces) observeCapacity(ctx context.Context) (types.HostingCapacityObse
 		if capabilityErr := validateAdmissionEngine(before.Info); capabilityErr != nil {
 			return types.HostingCapacityObservation{}, capabilityErr
 		}
-		inventory, inventoryErr := observeHostingInventory(ctx, cli)
+		inventory, inventoryErr := observeHostingInventory(ctx, cli, before.Info)
 		if inventoryErr != nil {
 			return types.HostingCapacityObservation{}, inventoryErr
 		}
@@ -79,7 +84,11 @@ func (s *Spaces) observeCapacity(ctx context.Context) (types.HostingCapacityObse
 	return observation, nil
 }
 
-func observeHostingInventory(ctx context.Context, cli *mobyClient.Client) (hostingInventory, error) {
+func (e *inventoryLimitError) Error() string {
+	return e.reason.Message
+}
+
+func observeHostingInventory(ctx context.Context, cli *mobyClient.Client, info mobySystem.Info) (hostingInventory, error) {
 	listed, listErr := cli.ContainerList(ctx, mobyClient.ContainerListOptions{All: true, Limit: hostingInventoryLimit + 1})
 	if listErr != nil {
 		return hostingInventory{}, listErr
@@ -104,12 +113,32 @@ func observeHostingInventory(ctx context.Context, cli *mobyClient.Client) (hosti
 			return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("the hosting container inventory could not be established"))
 		}
 		host := inspected.Container.HostConfig
-		if host.NanoCPUs <= 0 {
-			return hostingInventory{}, common.Classify(common.ErrConflict,
-				errors.New("an existing container has no announced NanoCPUs limit; quota-only CPU accounting is not supported by this admission phase"))
+		if host.NanoCPUs <= 0 && (host.CPUQuota != 0 || host.CPUPeriod != 0) {
+			return hostingInventory{}, common.Classify(common.ErrConflict, &inventoryLimitError{
+				reason: types.HostingCapabilityReason{ //exhaustruct:enforce
+					Code: "container_cpu_limit_unsupported", Resource: "cpu",
+					Message: fmt.Sprintf("Container %s uses CPU quota/period without an announced NanoCPUs limit; this admission phase cannot account for it.", container.ID),
+				},
+			})
 		}
-		if host.Memory <= 0 {
-			return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("an existing container has an unknown or unbounded memory limit"))
+		// Nestor's live "No limit" uses the host total. It cannot coexist with a strict host reserve.
+		if host.NanoCPUs <= 0 || host.NanoCPUs >= int64(info.NCPU)*nanoCPUsPerCPU {
+			return hostingInventory{}, common.Classify(common.ErrConflict, &inventoryLimitError{
+				reason: types.HostingCapabilityReason{ //exhaustruct:enforce
+					Code: "container_cpu_unbounded", Resource: "cpu",
+					Message: fmt.Sprintf("Container %s has no CPU limit below the engine total (including No limit). "+
+						"Set an explicit smaller limit before Hosting admission; this container cannot be counted as zero.", container.ID),
+				},
+			})
+		}
+		if host.Memory <= 0 || host.Memory >= info.MemTotal {
+			return hostingInventory{}, common.Classify(common.ErrConflict, &inventoryLimitError{
+				reason: types.HostingCapabilityReason{ //exhaustruct:enforce
+					Code: "container_memory_unbounded", Resource: "memory",
+					Message: fmt.Sprintf("Container %s has no memory limit below the engine total (including No limit). "+
+						"Set an explicit smaller limit before Hosting admission; this container cannot be counted as zero.", container.ID),
+				},
+			})
 		}
 		if host.NanoCPUs > math.MaxInt64-externalCPU || host.Memory > math.MaxInt64-externalMemory {
 			return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("existing container resource limits exceed the accounting range"))

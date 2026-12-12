@@ -108,6 +108,7 @@ var (
 		{Method: http.MethodPost, PathPattern: "/api/agents/{id}/projects/{projectId}/deploy", CommandName: "project.deploy"},
 		{Method: http.MethodPost, PathPattern: "/api/agents/{id}/projects", CommandName: "project.create"},
 		{Method: http.MethodPost, PathPattern: "/api/agents/{id}/projects/hosting/preview", CommandName: "project.hosting.preview"},
+		{Method: http.MethodPost, PathPattern: "/api/agents/{id}/projects/hosting/spaces/{spaceId}/application/plan", CommandName: "project.hosting.space.application.plan"},
 		{Method: http.MethodGet, PathPattern: "/api/agents/{id}/projects/hosting/capacity", CommandName: "project.hosting.capacity.get"},
 		{Method: http.MethodPut, PathPattern: "/api/agents/{id}/projects/hosting/capacity", CommandName: "project.hosting.capacity.configure"},
 		{Method: http.MethodGet, PathPattern: "/api/agents/{id}/projects/hosting/spaces/{spaceId}/reservation", CommandName: "project.hosting.space.reservation.get"},

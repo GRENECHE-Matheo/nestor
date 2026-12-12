@@ -142,4 +142,33 @@ type (
 		CPUBudget       float64 `json:"cpuBudget" minimum:"0.01" maximum:"9223372036"`
 		MemoryBudgetMiB int64   `json:"memoryBudgetMiB" minimum:"6" maximum:"8796093022207"`
 	}
+
+	PlanHostingApplication struct {
+		ProjectID      string `json:"projectId" minLength:"1" maxLength:"128" doc:"Existing project on this destination"`
+		Revision       int64  `json:"revision" minimum:"1" doc:"Current space revision"`
+		PolicyRevision int64  `json:"policyRevision" minimum:"1" doc:"Current capacity policy revision"`
+	}
+
+	HostingApplicationPlan struct {
+		PlannedAt            time.Time `json:"plannedAt"`
+		ExpiresAt            time.Time `json:"expiresAt" doc:"End of this point-in-time observation; this is not an application token"`
+		SpaceID              string    `json:"spaceId"`
+		ProjectID            string    `json:"projectId"`
+		ProjectName          string    `json:"projectName"`
+		ComposeProject       string    `json:"composeProject"`
+		ServiceName          string    `json:"serviceName"`
+		ContainerID          string    `json:"containerId" doc:"Full identity observed on the selected engine"`
+		EngineFingerprint    string    `json:"engineFingerprint"`
+		SourceSHA256         string    `json:"sourceSha256" doc:"SHA-256 of the current Compose bytes"`
+		ProposedSourceSHA256 string    `json:"proposedSourceSha256" doc:"SHA-256 of composeContent, which has not been written"`
+		ComposeContent       string    `json:"composeContent" doc:"Review-only proposal; no apply endpoint or runtime binding is created"`
+		SpaceRevision        int64     `json:"spaceRevision" minimum:"1"`
+		PolicyRevision       int64     `json:"policyRevision" minimum:"1"`
+		CPUNano              int64     `json:"cpuNano" minimum:"1"`
+		MemoryBytes          int64     `json:"memoryBytes" minimum:"1"`
+		MemorySwapBytes      int64     `json:"memorySwapBytes" minimum:"1" doc:"Proposed total RAM plus swap, equal to RAM: no swap allowance"`
+		BudgetsEnforced      bool      `json:"budgetsEnforced" doc:"Always false: this plan does not apply or verify physical limits"`
+		RuntimeChanged       bool      `json:"runtimeChanged" doc:"Always false: no Docker mutation is performed"`
+		ComposeChanged       bool      `json:"composeChanged" doc:"Always false: no project file is written"`
+	}
 )

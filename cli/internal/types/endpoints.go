@@ -298,6 +298,10 @@ func ProjectHostingSpaceReservation(envID, spaceID string) string {
 	return pathf("/api/agents/%s/projects/hosting/spaces/%s/reservation", envID, spaceID)
 }
 
+func ProjectHostingApplicationPlan(envID, spaceID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/application/plan", envID, spaceID)
+}
+
 func ProjectHostingSpaceProjects(envID, spaceID string) string {
 	return pathf("/api/agents/%s/projects/hosting/spaces/%s/projects", envID, spaceID)
 }

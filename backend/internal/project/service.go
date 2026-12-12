@@ -51,6 +51,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/middleware"
 	"getarcane.dev/arcane/v3/internal/project/children/deployment"
 	projectdetails "getarcane.dev/arcane/v3/internal/project/children/details"
+	"getarcane.dev/arcane/v3/internal/project/children/hosting"
 	"getarcane.dev/arcane/v3/internal/project/children/lifecycle"
 	"getarcane.dev/arcane/v3/internal/project/children/listing"
 	projectstatus "getarcane.dev/arcane/v3/internal/project/children/status"
@@ -97,6 +98,7 @@ type (
 		listing                  *listing.Service
 		statuses                 *projectstatus.Service
 		deployment               *deployment.Service
+		hostingSpaces            *hosting.Spaces
 		updates                  *update.Service
 		containerRegistryService *registryInternal.ContainerRegistryService
 		uploads                  *upload.UploadService
@@ -424,7 +426,8 @@ func NewProjectService(p ProjectServiceParams) *ProjectService {
 		statuses: projectstatus.New(p.DockerService, func(ctx context.Context) error {
 			return s.reconcileProjectStatuses(ctx)
 		}),
-		deployment: deployment.New(p.ImageService, p.DockerService, p.BuildService),
+		deployment:    deployment.New(p.ImageService, p.DockerService, p.BuildService),
+		hostingSpaces: hosting.NewSpaces(p.DB, p.DockerService),
 		// Rename recovery compares the stored name and path against its journal and rolls the row back.
 		updates: update.New(update.Params{
 			KVService:       p.KVService,

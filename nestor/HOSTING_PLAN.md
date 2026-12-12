@@ -21,7 +21,9 @@ Ces limites portent sur un conteneur ou un service. Elles ne constituent pas enc
 
 ### Reprise et intégration du 12 décembre
 
-La branche `drenship/hosting-foundation` conserve les fonctionnalités publiées au commit `4e75c8f` et intègre `main` au commit `b173f2a` (Nestor 0.4.14). Les travaux d'application H03 précédemment préparés mais non publiés n'ont pas été retrouvés ; leurs anciens résultats de tests ne qualifient pas cette reprise. Les nouvelles validations sont indiquées dans la [PR de travail](https://github.com/GRENECHE-Matheo/nestor/pull/2).
+Le point de départ de la reconstruction opposait Hosting `4e75c8f` à `main` `b173f2a` (Nestor 0.4.14), soit 49 commits propres à main et 12 à Hosting. La fusion `b1eb12dbc` conserve ces deux historiques. Son successeur `4e61a339a`, qui isole plusieurs tests des services externes, constitue la base de cette tranche. À cette base, `main` `b173f2a` est entièrement inclus : 0 commit propre à main et 14 à Hosting.
+
+Cette tranche ajoute le diagnostic Sans limite et le plan d'application H03 en lecture seule. Les anciens commits d'application durable non publiés n'ont pas été retrouvés ; leurs résultats ne qualifient pas cette reprise. Les résultats CI de `4e61a339a` concernent cette base, pas les ajouts H03. Les preuves de chaque révision doivent être consultées dans la [PR de travail](https://github.com/GRENECHE-Matheo/nestor/pull/2) et les manifestes des scénarios ; [HOSTING_INTEGRATION.md](HOSTING_INTEGRATION.md) décrit leur reproduction et leur périmètre sans annoncer de nouveaux résultats.
 
 Les tests de clients Compose, de modèles, de vérification d'images et d'état des PC utilisent des simulations locales ou en mémoire pour éviter qu'une validation contacte un registre, un moteur Docker externe ou le réseau local. Cela ne remplace pas une qualification sur un hôte Docker réel.
 
@@ -105,6 +107,8 @@ La politique définit une enveloppe CPU/RAM, une réserve positive pour l'hôte 
 
 Avant de configurer la politique ou de réserver, Nestor lit le moteur sélectionné et ses conteneurs. Il exige des totaux Linux positifs, le support annoncé des limites CPU/mémoire et une identité moteur. L'enveloppe ne peut pas dépasser les totaux observés. L'inventaire est borné à 256 conteneurs, arrêtés compris ; chacun doit annoncer des limites positives `NanoCPUs` et mémoire. Une limite absente, illimitée ou seulement exprimée en quota/période CPU reste non prise en charge dans cette première tranche : l'opération est refusée. La réserve extérieure doit couvrir la somme de ces limites. Les valeurs d'usage instantané ne remplacent pas ces plafonds.
 
+Le mode « Sans limite » de Nestor utilise les totaux de l'hôte comme plafonds Docker pour conserver le conteneur en cours d'exécution. Hosting traite donc aussi un plafond égal ou supérieur au total comme non borné pour son admission stricte. La lecture de capacité reste disponible avec `observation=null`, `admissionReady=false` et une raison `container_cpu_unbounded`, `container_memory_unbounded` ou `container_cpu_limit_unsupported`. Configuration et réservation sont refusées sans modifier le registre. Aucun conteneur n'est ignoré grâce à son label, y compris les assistants temporaires et ceux qui sont arrêtés.
+
 Le relevé possède une date de début, un délai borné et une durée de validité maximale de 30 secondes, attente du verrou comprise. L'identité du moteur et la liste des conteneurs sont relues pour détecter les changements pendant l'observation. Il s'agit toujours d'un relevé à un instant donné : une modification Docker extérieure peut intervenir ensuite. `admissionReady` sur la politique signifie que ce relevé permet une réservation dans le registre ; il ne valide pas les plafonds sous charge. Le diagnostic H01 ne consulte pas cette politique et conserve son propre `admissionReady=false`.
 
 Exemple pour un moteur annonçant au moins 8 CPU et 16 GiB de RAM, dont les conteneurs existants tiennent dans 1 CPU et 1 GiB :
@@ -130,7 +134,34 @@ Réserver ou redimensionner met à jour le budget demandé CPU/RAM et la réserv
 
 Une réservation persiste après redémarrage. La libération fonctionne même si le moteur ne répond plus, rend la capacité une seule fois et conserve le budget demandé. La lecture de la politique reste disponible hors ligne, avec une observation indisponible et `admissionReady=false`. Le retour de migration vers 131 retire le registre et la politique, préserve les espaces/projets et leurs budgets demandés ; une remontée exige une nouvelle configuration et de nouvelles réservations.
 
-**Suite H03 :** raccorder l'application des plafonds aux projets, répliques et opérations temporaires, puis vérifier leur état effectif et la reprise après échec. La qualification physique du moteur, les charges sous CPU/RAM et le fournisseur de quotas disque restent ouverts. Les preuves exécutées de cette tranche sont consignées dans la PR.
+### Plan d'application à un projet existant — lecture seule
+
+Cette étape prépare les plafonds d'un projet existant à partir de la réservation d'un espace actif et vide :
+
+```bash
+arcane --agent 0 projects spaces application plan <space-id> \
+  --project <project-id> --revision <space-revision> \
+  --policy-revision <policy-revision> --json
+```
+
+La route `POST /api/agents/{id}/projects/hosting/spaces/{spaceId}/application/plan` exige `projects:read`, `containers:read` et `environment-settings:read` à portée environnement ou globale. Elle retourne les identités exactes, les révisions, les empreintes du moteur et du Compose, le contenu proposé et une expiration à 30 secondes, attente du verrou comprise. La CPU et la RAM viennent de la réservation ; la limite totale mémoire+swap proposée égale la RAM, sans allocation supplémentaire de swap. La proposition est rechargée par Compose : si sa représentation CPU ne restitue pas exactement les nanoCPU réservés, le plan est refusé. Le registre n'est pas arrondi pour rendre la proposition acceptable.
+
+Cette tranche accepte un projet non archivé, non lié à GitOps, non rattaché à un espace, avec une seule source Compose littérale, un service et un conteneur existant. Les répliques, constructions, hooks/jobs, profils, sources Compose multiples, fichiers d'environnement non vides, `env_file`, `label_file`, configurations/secrets externes, interpolation et symlinks sont refusés. Les déclarations de réservations Compose ne peuvent pas dépasser les plafonds proposés. Les révisions, l'inventaire, la cible, la source et l'identité du projet sont relus avant la réponse.
+
+Le répertoire du projet doit contenir exactement un fichier parmi les six noms déjà reconnus : `compose.yaml`, `compose.yml`, `docker-compose.yaml`, `docker-compose.yml`, `podman-compose.yaml` et `podman-compose.yml`. Il doit s'agir d'un fichier régulier d'au plus 1 MiB, sans fichier Compose de surcharge. Une source absente, ambiguë, non régulière ou trop volumineuse est refusée.
+
+Les labels Compose du conteneur doivent désigner le même répertoire absolu et l'unique fichier Compose effectivement lu. Un autre répertoire, un chemin relatif, plusieurs fichiers ou des labels d'origine manquants sont refusés. Cette tranche ne déduit pas de correspondance entre des namespaces de chemins différents.
+
+Le plan ne crée aucune liaison et ne change ni fichier, ni conteneur, ni réservation. Le candidat reste compté dans l'inventaire externe et la réservation de l'espace reste occupée séparément ; le transfert de comptabilité devra être explicite et atomique lors de l'application future. `budgetsEnforced`, `runtimeChanged` et `composeChanged` restent `false`. L'expiration borne l'observation, sans garantir que l'hôte reste inchangé pendant ce délai. Le plan et son empreinte ne sont pas un jeton d'application ; aucune route d'application n'est fournie et toutes les validations devront être reprises lors de cette future opération.
+
+**Suite H03, dans l'ordre :**
+
+1. Construire l'application durable et son journal, avec reprise après interruption, vérification explicite et retrait conservant la réservation jusqu'à confirmation.
+2. Coordonner les mutations de ressources, édition, redéploiement et suppression avec les écritures de projets, GitOps, transferts, sauvegardes et « Confier à Nestor » ; couvrir les identifiants complets, même lorsque les labels ne suffisent plus.
+3. Comptabiliser avant leur lancement les opérations temporaires, notamment Mes PC et le partage de packs Minecraft, puis répartir les plafonds entre plusieurs services et répliques.
+4. Qualifier les plafonds sur un vrai moteur sous charge CPU/RAM et ajouter un fournisseur de quotas disque.
+
+Les migrations 131/132 sont conservées sans modification. Ce plan ne nécessite pas de migration 133. La méthode de vérification et les limites de qualification sont décrites dans [HOSTING_INTEGRATION.md](HOSTING_INTEGRATION.md).
 
 L'intégration de Nestor 0.4.14 ajoute trois contraintes à cette suite :
 
@@ -181,23 +212,23 @@ L'administration Nestor reste privée. Une exposition d'application ne publie ni
 
 Les statuts concernent la fonction complète décrite, pas la seule présence de fichiers. Les briques existantes sont mentionnées pour éviter de les compter comme nouveaux travaux.
 
-| ID  | Priorité | Travail                                                               | Dépendances                              | État                                                                                 |
-| --- | -------- | --------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------ |
-| H01 | P0       | Contrats Hosting, validation et diagnostic des capacités de l'hôte    | Services Docker et permissions existants | Implémenté : préparation et diagnostic API/CLI ; qualification sur hôte réel à faire |
-| H02 | P0       | Création, modification, archivage et rattachement des espaces/projets | H01                                      | Implémenté : API/CLI et budgets indicatifs ; qualification dans la PR                |
-| H03 | P0       | Admission des budgets et application des plafonds CPU/RAM/stockage    | H01, H02                                 | Commencé : registre CPU/RAM pour espaces vides ; application et quotas à faire       |
-| H04 | P0       | Réseaux, volumes, secrets et permissions propres à chaque espace      | H02                                      | À faire                                                                              |
-| H05 | P0       | Déploiement d'une application dans un espace via le moteur existant   | H03, H04                                 | Commencé : génération du Compose ; moteur existant réutilisé                         |
-| H06 | P0       | Parcours Hosting dans l'interface et intégration à l'accueil          | H01–H05                                  | À faire ; gestion des applications déjà présente                                     |
-| H07 | P0       | Routage HTTP/HTTPS par application avec proxy inverse                 | H04, H05                                 | À faire                                                                              |
-| H08 | P0       | Accès distant Tailscale, puis Cloudflare Tunnel/Access                | H07                                      | À faire                                                                              |
-| H09 | P1       | Déploiement depuis GitHub et mises à jour reproductibles              | H05 ; GitOps existant                    | À faire                                                                              |
-| H10 | P1       | Commandes Hosting dans la CLI existante                               | H02, H05, H08                            | Commencé : diagnostic, préparation et espaces ; orchestration complète à faire       |
-| H11 | P1       | Vue consommation/budgets/plafonds, alertes et historique              | H03, H05                                 | À faire ; mesures Docker existantes                                                  |
-| H12 | P1       | Sauvegarde/restauration d'espace et retour à une version              | H02, H05 ; sauvegardes existantes        | À faire                                                                              |
-| H13 | P1       | Espaces de test temporaires, expiration et arrêt automatique          | H05, H12                                 | À faire                                                                              |
-| H14 | P2       | Isolation par VM pour les usages qui la nécessitent                   | MVP Docker qualifié                      | À étudier                                                                            |
-| H15 | P2       | Placement et gestion d'espaces sur plusieurs hôtes                    | H01–H12 ; agents existants               | À faire                                                                              |
+| ID  | Priorité | Travail                                                               | Dépendances                              | État                                                                                         |
+| --- | -------- | --------------------------------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------- |
+| H01 | P0       | Contrats Hosting, validation et diagnostic des capacités de l'hôte    | Services Docker et permissions existants | Implémenté : préparation et diagnostic API/CLI ; qualification sur hôte réel à faire         |
+| H02 | P0       | Création, modification, archivage et rattachement des espaces/projets | H01                                      | Implémenté : API/CLI et budgets indicatifs ; qualification dans la PR                        |
+| H03 | P0       | Admission des budgets et application des plafonds CPU/RAM/stockage    | H01, H02                                 | En cours : registre CPU/RAM et plan en lecture seule ; application durable et quotas à faire |
+| H04 | P0       | Réseaux, volumes, secrets et permissions propres à chaque espace      | H02                                      | À faire                                                                                      |
+| H05 | P0       | Déploiement d'une application dans un espace via le moteur existant   | H03, H04                                 | Commencé : génération du Compose ; moteur existant réutilisé                                 |
+| H06 | P0       | Parcours Hosting dans l'interface et intégration à l'accueil          | H01–H05                                  | À faire ; gestion des applications déjà présente                                             |
+| H07 | P0       | Routage HTTP/HTTPS par application avec proxy inverse                 | H04, H05                                 | À faire                                                                                      |
+| H08 | P0       | Accès distant Tailscale, puis Cloudflare Tunnel/Access                | H07                                      | À faire                                                                                      |
+| H09 | P1       | Déploiement depuis GitHub et mises à jour reproductibles              | H05 ; GitOps existant                    | À faire                                                                                      |
+| H10 | P1       | Commandes Hosting dans la CLI existante                               | H02, H05, H08                            | Commencé : diagnostic, préparation, espaces et plan ; orchestration complète à faire         |
+| H11 | P1       | Vue consommation/budgets/plafonds, alertes et historique              | H03, H05                                 | À faire ; mesures Docker existantes                                                          |
+| H12 | P1       | Sauvegarde/restauration d'espace et retour à une version              | H02, H05 ; sauvegardes existantes        | À faire                                                                                      |
+| H13 | P1       | Espaces de test temporaires, expiration et arrêt automatique          | H05, H12                                 | À faire                                                                                      |
+| H14 | P2       | Isolation par VM pour les usages qui la nécessitent                   | MVP Docker qualifié                      | À étudier                                                                                    |
+| H15 | P2       | Placement et gestion d'espaces sur plusieurs hôtes                    | H01–H12 ; agents existants               | À faire                                                                                      |
 
 ### H01 — Contrats et diagnostic
 

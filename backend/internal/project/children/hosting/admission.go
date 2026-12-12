@@ -402,9 +402,14 @@ func capacityResponse(policy Capacity, observation *types.HostingCapacityObserva
 		})
 	}
 	if observationErr != nil {
-		reasons = append(reasons, types.HostingCapabilityReason{ //exhaustruct:enforce
-			Code: "observation_unavailable", Resource: "engine", Message: observationErr.Error(),
-		})
+		var limitErr *inventoryLimitError
+		if errors.As(observationErr, &limitErr) {
+			reasons = append(reasons, limitErr.reason)
+		} else {
+			reasons = append(reasons, types.HostingCapabilityReason{ //exhaustruct:enforce
+				Code: "observation_unavailable", Resource: "engine", Message: observationErr.Error(),
+			})
+		}
 	} else if observation != nil && policy.Configured {
 		if reason := capacityObservationReason(policy, *observation); reason != nil {
 			reasons = append(reasons, *reason)

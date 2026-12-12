@@ -188,6 +188,26 @@ arcane --agent 0 projects spaces release "$space_id" --revision "$space_revision
 
 Human-readable output separates the policy envelope, both reserves, hosting allocations and remaining policy capacity. The JSON responses retain exact integer CPU amounts in billionths of one CPU and memory amounts in bytes. `admissionReady` describes the policy and the point-in-time observation used for this response; it does not guarantee ongoing free resources. Changes made directly through Docker after that observation are outside the reservation transaction. A reservation is durable accounting, not an operating-system reservation, workload isolation or proof of CPU/RAM enforcement. See the [Hosting action plan](../nestor/HOSTING_PLAN.md) for the next stages.
 
+## Review a hosting resource application plan
+
+`projects spaces application plan` inspects an existing project and proposes Compose CPU, RAM and combined RAM-and-swap limits from an existing reservation. The space must be active and empty, with a CPU/RAM reservation; the project must be on the selected agent and unattached to any space. This first stage supports one literal Compose service and one existing container. GitOps projects, builds, interpolation, environment files and ambiguous sources or container identities are refused. See the [Hosting action plan](../nestor/HOSTING_PLAN.md) for the supported source constraints.
+
+The account or API key needs all three permissions at global or selected-agent scope: `projects:read`, `containers:read` and `environment-settings:read`. Permission over only the candidate project is insufficient. Read the current revisions and set `project_id` to the existing project's ID:
+
+```bash
+arcane --agent 0 projects spaces reservation "$space_id" --json
+arcane --agent 0 projects hosting-capacity get --json
+
+# Set space_revision and policy_revision to the values just reviewed.
+arcane --agent 0 projects spaces application plan "$space_id" \
+  --project "$project_id" --revision "$space_revision" \
+  --policy-revision "$policy_revision" --json
+```
+
+Both revisions must be positive; a stale revision is refused without automatically retrying. Human output shows the target, limits in CPU cores and readable memory units, source fingerprints and expiry. JSON also includes the proposed `composeContent` and exact integer limits. The combined RAM-and-swap limit equals the proposed RAM limit, allowing no additional swap.
+
+`plannedAt` and `expiresAt` bound a 30-second observation window, including any wait for the project lock. Expiry is not an application token or a guarantee that the host stays unchanged during that window. This command changes no files, containers, memberships or reservations; `budgetsEnforced`, `runtimeChanged` and `composeChanged` remain `false`. The candidate still counts as an existing container alongside the separate space reservation. There is no apply command or route in this stage; applying and verifying the limits remains later work.
+
 ## Pagination Config
 
 Set global and per-resource list limits in config:

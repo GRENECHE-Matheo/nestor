@@ -47,6 +47,12 @@ type (
 		Body          types.PrepareHostingProject
 	}
 
+	PlanHostingApplicationInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		SpaceID       string `path:"spaceId" doc:"Hosting space ID"`
+		Body          types.PlanHostingApplication
+	}
+
 	ListProjectsDirectoriesInput struct {
 		EnvironmentID string `path:"id" doc:"Environment ID"`
 		View          string `query:"view" required:"true" enum:"projects,settings" doc:"Page the directories are listed for"`
@@ -182,6 +188,17 @@ type (
 		ProjectID     string         `path:"projectId" doc:"Project ID"`
 	}
 )
+
+func (h *ProjectHandler) PlanHostingApplication(ctx context.Context, input *PlanHostingApplicationInput) (*handlerutil.Out[types.HostingApplicationPlan], error) {
+	if err := middleware.RequirePermissions(ctx, input.EnvironmentID, []string{authz.PermProjectsRead, authz.PermContainersRead, authz.PermEnvironmentSettingsRead}); err != nil {
+		return nil, err
+	}
+	plan, err := h.projectService.PlanHostingApplication(ctx, input.SpaceID, input.Body)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.HostingApplicationPlan]{Body: types.ApiResponse[types.HostingApplicationPlan]{Success: true, Data: plan}}, nil
+}
 
 func (h *ProjectHandler) PrepareHostingProject(ctx context.Context, input *PrepareHostingProjectInput) (*handlerutil.Out[types.HostingProjectPreparation], error) {
 	prepared, err := h.hosting.Prepare(ctx, input.Body)

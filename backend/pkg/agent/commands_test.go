@@ -18,6 +18,15 @@ func TestResolveCommandName(t *testing.T) {
 		stream    bool
 		shouldHit bool
 	}{
+		{
+			name:      "hosting application plan",
+			method:    "POST",
+			path:      "/api/agents/remote-agent/projects/hosting/spaces/space-a/application/plan",
+			command:   "project.hosting.space.application.plan",
+			shouldHit: true,
+		},
+		{name: "hosting application plan wrong method", method: "GET", path: "/api/agents/remote-agent/projects/hosting/spaces/space-a/application/plan", shouldHit: false},
+		{name: "hosting application plan stream rejected", method: "POST", path: "/api/agents/remote-agent/projects/hosting/spaces/space-a/application/plan", stream: true, shouldHit: false},
 		{name: "container list", method: "GET", path: "/api/agents/0/containers", command: "container.list", shouldHit: true},
 		{
 			name:      "Swarm task hostname lookup",

@@ -174,7 +174,7 @@ func New(p ModuleParams) *Module {
 		service:  p.Service,
 		activity: p.Activity,
 		bundles:  bundles,
-		spaces:   hosting.NewSpaces(p.Service.db, p.Service.dockerService),
+		spaces:   p.Service.hostingSpaces,
 		transfer: transfer.NewService(transfer.Dependencies{
 			Environment: transfer.Environments{
 				Local: localTransferEnvironment{
@@ -250,6 +250,19 @@ func (m *Module) RegisterRoutes(api huma.API, appCtx handlerutil.ActivityAppCont
 }
 
 func RegisterProjects(api huma.API, h *ProjectHandler) {
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "plan-hosting-application",
+		Method:      http.MethodPost,
+		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/application/plan",
+		Summary:     "Review a resource application plan for an existing single-service project",
+		Description: "Requires environment-wide projects:read, containers:read and environment-settings:read. " +
+			"Reads a reserved empty space, one literal Compose source and its single existing container. " +
+			"Returns an expiring proposal without writing files, changing Docker, attaching a project or changing the reservation. " +
+			"No application endpoint or physical resource enforcement is provided by this plan.",
+		Tags:     []string{"Hosting Spaces"},
+		Security: handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsRead, h.PlanHostingApplication)
+
 	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "prepare-hosting-project",
 		Method:      http.MethodPost,
