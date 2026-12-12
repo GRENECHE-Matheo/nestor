@@ -277,6 +277,9 @@ type (
 
 		ResourceSample *ContainerResourceSample `json:"resourceSample,omitempty"`
 		EnvironmentTag
+
+		UpdateProtection string `json:"updateProtection,omitempty" doc:"Reason image updates must run outside Nestor"`
+
 		ID             string              `json:"id"`
 		Image          string              `json:"image"`
 		ImageID        string              `json:"imageId"`
@@ -319,21 +322,24 @@ type (
 		NetworkSettings ContainerNetworkSettings `json:"networkSettings"`
 		Labels          map[string]string        `json:"labels,omitempty"`
 
-		ComposeInfo      *ContainerComposeInfo `json:"composeInfo,omitempty"`
-		UpdateInfo       *ImageUpdateInfo      `json:"updateInfo,omitempty"`
-		Hardened         *HardenedImageInfo    `json:"hardened,omitempty"`
-		ActivityID       *string               `json:"activityId,omitempty"`
-		ID               string                `json:"id"`
-		Name             string                `json:"name"`
-		Image            string                `json:"image"`
-		ImageID          string                `json:"imageId"`
-		Created          string                `json:"created"`
-		IconLightURL     string                `json:"iconLightUrl,omitempty"`
-		IconDarkURL      string                `json:"iconDarkUrl,omitempty"`
-		Ports            []ContainerPort       `json:"ports"`
-		Mounts           []ContainerMount      `json:"mounts"`
-		HostConfig       ContainerHostConfig   `json:"hostConfig"`
-		RedeployDisabled bool                  `json:"redeployDisabled,omitempty"`
+		ComposeInfo *ContainerComposeInfo `json:"composeInfo,omitempty"`
+		UpdateInfo  *ImageUpdateInfo      `json:"updateInfo,omitempty"`
+		Hardened    *HardenedImageInfo    `json:"hardened,omitempty"`
+		ActivityID  *string               `json:"activityId,omitempty"`
+
+		UpdateProtection string `json:"updateProtection,omitempty" doc:"Reason image updates must run outside Nestor"`
+
+		ID               string              `json:"id"`
+		Name             string              `json:"name"`
+		Image            string              `json:"image"`
+		ImageID          string              `json:"imageId"`
+		Created          string              `json:"created"`
+		IconLightURL     string              `json:"iconLightUrl,omitempty"`
+		IconDarkURL      string              `json:"iconDarkUrl,omitempty"`
+		Ports            []ContainerPort     `json:"ports"`
+		Mounts           []ContainerMount    `json:"mounts"`
+		HostConfig       ContainerHostConfig `json:"hostConfig"`
+		RedeployDisabled bool                `json:"redeployDisabled,omitempty"`
 
 		AutoUpdateEnabled bool `json:"autoUpdateEnabled"`
 		// AutoUpdateInclude reports that the environment's auto-update mode is include, so only

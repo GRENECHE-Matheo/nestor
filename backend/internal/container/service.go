@@ -728,6 +728,9 @@ func (s *ContainerService) RedeployContainer(ctx context.Context, containerID st
 	if guardErr := s.podmanService.GuardQuadletManaged(ctx, containerInfo.Config.Labels); guardErr != nil {
 		return "", guardErr
 	}
+	if s.dockerService.UpdateProtection(containerInfo.Config.Labels) != "" {
+		return "", common.Classify(common.ErrValidation, errors.New("redeploy this service with its original Compose stack to preserve its configuration"))
+	}
 	if containerInfo.Config.Labels[api.HookLabel] != "" || containerInfo.Config.Labels[projects.JobRunLabel] != "" {
 		return "", common.Classify(common.ErrValidation, errors.New("compose hook runners and job runs cannot be redeployed; redeploy their project instead"))
 	}
@@ -1823,29 +1826,31 @@ func (s *ContainerService) GetContainerDetails(ctx context.Context, id string) (
 	resolvedIcon := resolveContainerIcon(ctx, details.Labels, s.projectIconMetadata(ctx, []map[string]string{details.Labels}))
 	autoUpdatePolicy := s.settingsService.AutoUpdatePolicy(ctx)
 
+	protection := s.dockerService.UpdateProtection(details.Labels)
 	return types.ContainerDetails{ //exhaustruct:enforce
-		ID:              details.ID,
-		Name:            details.Name,
-		Image:           details.Image,
-		ImageID:         details.ImageID,
-		Created:         details.Created,
-		State:           details.State,
-		Config:          details.Config,
-		HostConfig:      details.HostConfig,
-		NetworkSettings: details.NetworkSettings,
-		Ports:           details.Ports,
-		Mounts:          details.Mounts,
-		Labels:          details.Labels,
-		ComposeInfo:     details.ComposeInfo,
-		IconLightURL:    resolvedIcon.IconLightURL,
-		IconDarkURL:     resolvedIcon.IconDarkURL,
-		RedeployDisabled: labels.ShouldDisableArcaneServerRedeploy(labels.RedeployCheck{
+		ID:               details.ID,
+		Name:             details.Name,
+		Image:            details.Image,
+		ImageID:          details.ImageID,
+		Created:          details.Created,
+		State:            details.State,
+		Config:           details.Config,
+		HostConfig:       details.HostConfig,
+		NetworkSettings:  details.NetworkSettings,
+		Ports:            details.Ports,
+		Mounts:           details.Mounts,
+		Labels:           details.Labels,
+		ComposeInfo:      details.ComposeInfo,
+		IconLightURL:     resolvedIcon.IconLightURL,
+		IconDarkURL:      resolvedIcon.IconDarkURL,
+		UpdateProtection: protection,
+		RedeployDisabled: protection != "" || labels.ShouldDisableArcaneServerRedeploy(labels.RedeployCheck{
 			CurrentErr:         currentContainerErr,
 			Labels:             details.Labels,
 			ContainerID:        details.ID,
 			CurrentContainerID: currentContainerID,
 		}),
-		AutoUpdateEnabled: !labels.IsUpdateDisabled(details.Labels) && autoUpdatePolicy.Allows(details.Labels, []string{details.Name}),
+		AutoUpdateEnabled: protection == "" && !labels.IsUpdateDisabled(details.Labels) && autoUpdatePolicy.Allows(details.Labels, []string{details.Name}),
 		AutoUpdateInclude: autoUpdatePolicy.Include,
 		UpdateInfo:        updates[details.ID],
 		Hardened:          dhi.Info(kit.FromPtr(imageInspect.Config).Labels, time.Now()),
@@ -1900,6 +1905,9 @@ func (s *ContainerService) SetAutoUpdate(ctx context.Context, opts SetAutoUpdate
 		return err
 	}
 	containerLabels := kit.FromPtr(info.Config).Labels
+	if s.dockerService.UpdateProtection(containerLabels) != "" {
+		return common.Classify(common.ErrValidation, errors.New("automatic updates unavailable for externally managed services"))
+	}
 	policy := s.settingsService.AutoUpdatePolicy(ctx)
 	if labels.IsUpdateDisabled(containerLabels) || (policy.Include && containerlabel.IsEnabled(containerLabels, labels.LabelUpdater)) {
 		return common.ErrContainerAutoUpdateLabelControlled
@@ -2331,6 +2339,7 @@ func (s *ContainerService) ListContainersPaginated(
 				IconDarkURL:       item.IconDarkURL,
 				UpdateStrategy:    item.UpdateStrategy,
 				UpdateInfo:        item.UpdateInfo,
+				UpdateProtection:  item.UpdateProtection,
 				RedeployDisabled:  item.RedeployDisabled,
 				AutoUpdateEnabled: item.AutoUpdateEnabled,
 				AutoUpdateInclude: item.AutoUpdateInclude,
@@ -2603,35 +2612,37 @@ func (s *ContainerService) BuildSummaries(
 	autoUpdatePolicy := s.settingsService.AutoUpdatePolicy(ctx)
 	for _, dc := range containers {
 		summary := types.NewContainerSummary(dc)
+		protection := s.dockerService.UpdateProtection(dc.Labels)
 		policy := s.buildService.TagPolicy(ctx, dc.Image, dc.Labels)
 		resolved, policyErr := tagpolicy.Resolve(dc.Image, policy)
 		hidden, _ := kit.ParseBool(dc.Labels[selfcontainer.HiddenResourceLabel])
 		items = append(items, types.ContainerSummary{ //exhaustruct:enforce
-			EnvironmentTag:  summary.EnvironmentTag,
-			ID:              summary.ID,
-			Names:           summary.Names,
-			Image:           summary.Image,
-			ImageID:         summary.ImageID,
-			Command:         summary.Command,
-			Created:         summary.Created,
-			Ports:           summary.Ports,
-			Labels:          summary.Labels,
-			State:           summary.State,
-			Status:          summary.Status,
-			HostConfig:      summary.HostConfig,
-			NetworkSettings: summary.NetworkSettings,
-			Mounts:          summary.Mounts,
-			IconLightURL:    summary.IconLightURL,
-			IconDarkURL:     summary.IconDarkURL,
-			UpdateStrategy:  kit.Ternary(policyErr != nil, cmp.Or(policy.Strategy, "auto"), resolved.Strategy),
-			UpdateInfo:      updateInfoMap[dc.ID],
-			RedeployDisabled: labels.ShouldDisableArcaneServerRedeploy(labels.RedeployCheck{
+			EnvironmentTag:   summary.EnvironmentTag,
+			ID:               summary.ID,
+			Names:            summary.Names,
+			Image:            summary.Image,
+			ImageID:          summary.ImageID,
+			Command:          summary.Command,
+			Created:          summary.Created,
+			Ports:            summary.Ports,
+			Labels:           summary.Labels,
+			State:            summary.State,
+			Status:           summary.Status,
+			HostConfig:       summary.HostConfig,
+			NetworkSettings:  summary.NetworkSettings,
+			Mounts:           summary.Mounts,
+			IconLightURL:     summary.IconLightURL,
+			IconDarkURL:      summary.IconDarkURL,
+			UpdateStrategy:   kit.Ternary(policyErr != nil, cmp.Or(policy.Strategy, "auto"), resolved.Strategy),
+			UpdateInfo:       updateInfoMap[dc.ID],
+			UpdateProtection: protection,
+			RedeployDisabled: protection != "" || labels.ShouldDisableArcaneServerRedeploy(labels.RedeployCheck{
 				CurrentErr:         currentContainerErr,
 				Labels:             summary.Labels,
 				ContainerID:        summary.ID,
 				CurrentContainerID: currentContainerID,
 			}),
-			AutoUpdateEnabled: !labels.IsUpdateDisabled(dc.Labels) && autoUpdatePolicy.Allows(dc.Labels, dc.Names),
+			AutoUpdateEnabled: protection == "" && !labels.IsUpdateDisabled(dc.Labels) && autoUpdatePolicy.Allows(dc.Labels, dc.Names),
 			AutoUpdateInclude: autoUpdatePolicy.Include,
 			Hidden:            hidden,
 			ResourceSample:    summary.ResourceSample,

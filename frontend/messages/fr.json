@@ -882,7 +882,7 @@
   "updates_apply_partial": "{updated} mise(s) à jour appliquée(s), échecs : {failed}",
   "updates_apply_failed": "Échec de l'application de {failed} mise(s) à jour",
   "updates_apply_all_failed": "Échec de l'application des mises à jour",
-  "updates_update_all_confirm_message": "Cette action applique toutes les mises à jour en attente sur cet hôte, y compris celles qui ne sont pas affichées sur la page actuelle. Si Nestor dispose lui-même d'une mise à jour, il redémarre pour se mettre à niveau une fois les autres mises à jour terminées. Voulez-vous continuer ?",
+  "updates_update_all_confirm_message": "Nestor mettra à jour les applis compatibles, même celles des autres pages. Les connexions protégées et les piles Portainer identifiées sont exclues. Si Nestor doit être mis à jour, il redémarrera en dernier. Continuer ?",
   "updates_bulk_update": "Mettre à jour ({count})",
   "updates_bulk_update_confirm_title": "Mettre à jour {count} ressource(s)",
   "updates_bulk_update_confirm_message": "Cette opération récupère les dernières images et applique les mises à jour en attente pour {count} ressource(s) sélectionnée(s). Voulez-vous continuer ?",
@@ -5539,7 +5539,7 @@
   "check_web_address": "Vérifiez l’adresse web et retirez tout identifiant ou mot de passe.",
   "customize_shortcut": "Icône, description et groupe",
   "icon_example": "Ex. jellyfin",
-  "cannot_refresh_apps": "Je n’ai pas pu actualiser vos applis. Leur état a peut-être changé.",
+  "cannot_refresh_apps": "Je n’arrive plus à lire l’état des applis. Les informations affichées peuvent être anciennes. Je réessaie automatiquement.",
   "app_reports_trouble": "{name} fonctionne mais signale un problème.",
   "shortcut_guide": "Vous utilisez déjà une appli ? Déposez son lien ici pour la retrouver en un clic.",
   "add_or_drop_link": "Ajouter ou déposer un lien",
@@ -5660,5 +5660,9 @@
   "resources_compose": "Nestor met aussi à jour le service dans le fichier Compose du projet {project}.",
   "resources_lower": "Une limite de mémoire trop basse peut arrêter cette appli.",
   "resources_unchanged": "{value} (inchangé)",
-  "resources_applied_to": "Réglages appliqués à « {name} »"
+  "resources_applied_to": "Réglages appliqués à « {name} »",
+  "nestor_update_proxy": "Ce service relie Nestor aux applis. Mettez-le à jour depuis son installation d’origine pour garder la main.",
+  "nestor_update_stack": "Utilisez Portainer pour conserver les fichiers fournis par cette pile.",
+  "nestor_update_protected": "Connexion protégée",
+  "nestor_update_portainer": "Via Portainer"
 }

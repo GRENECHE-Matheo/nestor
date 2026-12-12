@@ -1492,13 +1492,24 @@ func TestUpdaterService_ApplyPending_RoutesLegacyArcaneServerThroughSelfUpgrade(
 	assert.Empty(t, projectUpdater.calls, "legacy Arcane server should not be updated through project services")
 }
 
-func TestUpdateLabelPolicyMarksQuadletContainersUnmanaged(t *testing.T) {
+func TestUpdateLabelPolicyMarksProtectedContainersUnmanaged(t *testing.T) {
+	cli, err := mobyClient.New(mobyClient.WithHost("tcp://internal-relay:2375"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = cli.Close() })
+	policy := updateLabelPolicy((&dockerInternal.DockerClientService{}).WithClient(cli))
+
 	tests := []struct {
 		labels    map[string]string
 		name      string
 		unmanaged bool
 	}{
 		{name: "unlabelled", labels: map[string]string{}},
+		{name: "configured Docker endpoint", labels: map[string]string{"com.docker.compose.service": "internal-relay"}, unmanaged: true},
+		{name: "Compose proxy alias", labels: map[string]string{"com.docker.compose.service": "proxy-docker"}, unmanaged: true},
+		{name: "socket proxy", labels: map[string]string{"com.docker.compose.service": "docker-socket-proxy"}, unmanaged: true},
+		{name: "external stack", labels: map[string]string{"com.docker.compose.project.config_files": "/data/compose/42/docker-compose.yml"}, unmanaged: true},
+		{name: "external working directory", labels: map[string]string{"com.docker.compose.project.working_dir": "/data/compose/42"}, unmanaged: true},
+		{name: "ordinary compose", labels: map[string]string{"com.docker.compose.service": "web", "com.docker.compose.project.config_files": "/projects/demo/compose.yaml"}},
 		{name: "quadlet unit", labels: map[string]string{types.PodmanSystemdUnitLabel: "web.service"}, unmanaged: true},
 		{name: "empty quadlet unit", labels: map[string]string{types.PodmanSystemdUnitLabel: ""}},
 		{name: "updater opt out", labels: map[string]string{labels.LabelUpdater: "false"}},
@@ -1506,7 +1517,7 @@ func TestUpdateLabelPolicyMarksQuadletContainersUnmanaged(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.unmanaged, updateLabelPolicy.UnmanagedReason(tt.labels) != "")
+			assert.Equal(t, tt.unmanaged, policy.UnmanagedReason(tt.labels) != "")
 		})
 	}
 }
