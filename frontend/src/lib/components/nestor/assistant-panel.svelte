@@ -8,9 +8,16 @@
 	import { filterByModules, filterByPermissions, navigationItems } from '#lib/config/navigation-config.js';
 	import { ArrowRightIcon, ShieldCheckIcon, TrashIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { assistantService, type ChatMode, type ConversationTurn } from '#lib/services/assistant-service.js';
+	import {
+		assistantService,
+		chatProviders,
+		type PersonalMode,
+		type ChatMode,
+		type ConversationTurn
+	} from '#lib/services/assistant-service.js';
 	import type { PermissionsManifest } from '#lib/types/role.js';
 	import type { User } from '#lib/types/user.js';
+	import { desktopApp } from '#lib/utils/desktop-app.svelte.js';
 	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 	import { tryCatch, trySync } from '#lib/utils/try-catch.js';
 
@@ -52,8 +59,35 @@
 	}));
 	let keyForm = $state(false);
 	let personalKey = $state('');
-	const secure = typeof window !== 'undefined' && window.isSecureContext;
+	let provider = $state<PersonalMode>('openai');
+	let selectedModel = $state(chatProviders.openai.model);
+	let models = $state.raw<string[]>([]);
+	let listing = $state.raw<AbortController>();
+	let listFailed = $state(false);
+	let manualModel = $state(true);
 	let mode = $state<ChatMode | null>(null);
+	const personal = $derived(mode !== null && mode !== 'api' && mode !== 'local');
+	const validModel = $derived(/^[a-zA-Z0-9._:/-]{1,128}$/.test(selectedModel.trim()));
+	function clearList() {
+		listing?.abort();
+		listing = undefined;
+		models = [];
+		manualModel = true;
+		listFailed = false;
+	}
+	async function listModels() {
+		if (!secure || !user.isGlobalAdmin || !options.data?.personal || !personalKey.trim() || listing) return;
+		clearList();
+		const controller = new AbortController();
+		listing = controller;
+		const { data } = await tryCatch(assistantService.models(provider, personalKey.trim(), controller.signal));
+		if (controller.signal.aborted) return;
+		listing = undefined;
+		models = data?.models ?? [];
+		listFailed = !models.length;
+		manualModel = !models.includes(selectedModel);
+	}
+	const secure = typeof window !== 'undefined' && window.isSecureContext;
 	let turns = $state.raw<ConversationTurn[]>([]);
 	let pending = $state.raw<AbortController>();
 	let failed = $state(false);
@@ -66,7 +100,10 @@
 		if (answer) return 'oops';
 		return 'wave';
 	});
-	onDestroy(() => pending?.abort());
+	onDestroy(() => {
+		pending?.abort();
+		listing?.abort();
+	});
 
 	function reset() {
 		pending?.abort();
@@ -76,6 +113,7 @@
 		turns = [];
 		mode = null;
 		keyForm = false;
+		clearList();
 		personalKey = '';
 		input = '';
 		answer = undefined;
@@ -141,12 +179,12 @@
 	function useKey(event: SubmitEvent) {
 		event.preventDefault();
 		const key = personalKey.trim();
-		if (!secure || !user.isGlobalAdmin || !options.data?.mistral || !key || /\s/.test(key)) return;
+		if (!secure || !user.isGlobalAdmin || !options.data?.personal || !validModel || !key || /\s/.test(key)) return;
 		if (!model) toggleModel();
 		if (!model) return;
 		reset();
 		personalKey = key;
-		mode = 'mistral';
+		mode = provider;
 	}
 
 	async function ask(event: SubmitEvent) {
@@ -166,7 +204,7 @@
 		if (
 			!mode ||
 			!user.isGlobalAdmin ||
-			(mode === 'mistral' && (!options.data?.mistral || !secure || !personalKey)) ||
+			(personal && (!options.data?.personal || !secure || !personalKey)) ||
 			(mode === 'api' && !options.data?.provider) ||
 			(mode === 'local' && !options.data?.local)
 		) {
@@ -181,7 +219,13 @@
 		// Expand short identity questions for small chat models without changing the displayed message.
 		const prompt = introduction ? m.nestor_identity_question() : question;
 		const { data, error } = await tryCatch(
-			assistantService.reply(mode, prompt, turns, controller.signal, mode === 'mistral' ? personalKey : undefined)
+			assistantService.reply(
+				mode,
+				prompt,
+				turns,
+				controller.signal,
+				personal ? { personalKey, model: selectedModel.trim() } : undefined
+			)
 		);
 		if (controller.signal.aborted) return;
 		pending = undefined;
@@ -220,12 +264,24 @@
 
 {#if user.isGlobalAdmin}
 	<div class="grid gap-2">
-		{#if mode === 'mistral'}
+		{#if desktopApp.assistantUrl}
+			<Button
+				size="sm"
+				class="justify-self-start"
+				variant="outline"
+				onclick={() => {
+					if (desktopApp.assistantUrl) window.location.assign(desktopApp.assistantUrl);
+				}}>{m.nestor_personal_button()}<ArrowRightIcon class="size-4" /></Button
+			>
+			<p class="text-xs text-muted-foreground">{m.nestor_personal_choices()} {m.nestor_desktop_private()}</p>
+		{:else if personal}
 			<div class="flex flex-wrap items-center justify-between gap-2">
-				<span class="text-sm font-medium">{m.nestor_personal_active()}</span>
+				<span class="text-sm font-medium"
+					>{m.nestor_personal_active({ name: chatProviders[provider].name, model: selectedModel.trim() })}</span
+				>
 				<Button size="sm" variant="outline" onclick={reset}>{m.nestor_personal_remove()}</Button>
 			</div>
-			<p class="text-xs text-muted-foreground">{m.nestor_api_notice({ host: 'api.mistral.ai' })}</p>
+			<p class="text-xs text-muted-foreground">{m.nestor_api_notice({ host: chatProviders[provider].host })}</p>
 		{:else}
 			<Button
 				size="sm"
@@ -238,27 +294,98 @@
 					keyForm = next;
 				}}>{m.nestor_personal_button()}</Button
 			>
+			<p class="text-xs text-muted-foreground">{m.nestor_personal_choices()}</p>
 			{#if keyForm}
 				{#if !secure}
-					<p class="text-sm">{m.nestor_personal_secure()}</p>
+					{#if desktopApp.updateUrl}
+						<Button
+							size="sm"
+							onclick={() => {
+								if (desktopApp.updateUrl) window.location.assign(desktopApp.updateUrl);
+							}}>{m.nestor_personal_upgrade()}</Button
+						>
+					{:else}
+						<p class="text-sm">{m.nestor_personal_secure()}</p>
+					{/if}
 				{:else if options.isPending}
 					<p role="status">{m.common_loading()}</p>
-				{:else if !options.data?.mistral}
+				{:else if !options.data?.personal}
 					<p class="text-sm">{m.nestor_personal_update()}</p>
 				{:else}
 					<form class="grid gap-2 rounded-xl border p-3" onsubmit={useKey}>
-						<label for="mistral-key" class="text-sm font-medium">{m.nestor_personal_label()}</label>
-						<p class="text-xs text-muted-foreground">{m.nestor_personal_hint()}</p>
+						<label class="text-sm font-medium" for="chat-provider">{m.nestor_personal_provider()}</label>
+						<select
+							id="chat-provider"
+							class="w-full rounded-lg border bg-background p-2 text-sm"
+							value={provider}
+							onchange={(e) => {
+								clearList();
+								personalKey = '';
+								provider = e.currentTarget.value as PersonalMode;
+								selectedModel = chatProviders[provider].model;
+							}}
+						>
+							{#each Object.entries(chatProviders) as [id, info] (id)}
+								<option value={id}>{info.name}</option>
+							{/each}
+						</select>
+						<div class="flex flex-wrap justify-between gap-1 text-sm">
+							<label for="personal-key" class="font-medium"
+								>{m.nestor_personal_label({ name: chatProviders[provider].name })}</label
+							>
+							<a href={chatProviders[provider].keys} target="_blank" rel="noopener noreferrer" class="text-primary"
+								>{m.nestor_personal_obtain()}</a
+							>
+						</div>
+						<p class="text-xs text-muted-foreground">{m.nestor_personal_hint({ host: chatProviders[provider].host })}</p>
 						{#if !model}<p class="text-xs text-muted-foreground">{m.nestor_personal_guide()}</p>{/if}
 						<Input
-							id="mistral-key"
+							id="personal-key"
+							oninput={clearList}
 							type="password"
 							maxlength={512}
 							autocomplete="off"
 							spellcheck={false}
 							bind:value={personalKey}
 						/>
-						<Button size="sm" type="submit" disabled={!personalKey.trim() || /\s/.test(personalKey.trim())}
+						<div class="flex flex-wrap items-center justify-between gap-1">
+							<label for={manualModel ? 'chat-model' : 'model-list'} class="text-sm font-medium"
+								>{m.nestor_personal_model()}</label
+							>
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								disabled={!personalKey.trim() || !!listing || /\s/.test(personalKey.trim())}
+								onclick={listModels}>{listing ? m.common_loading() : m.nestor_personal_list()}</Button
+							>
+						</div>
+						{#if models.length}
+							<select
+								class="w-full min-w-0 rounded-lg border bg-background p-2 text-sm"
+								id="model-list"
+								aria-label={m.nestor_personal_choose()}
+								value={manualModel ? '' : selectedModel}
+								onchange={(e) => {
+									manualModel = !e.currentTarget.value;
+									if (!manualModel) selectedModel = e.currentTarget.value;
+								}}
+							>
+								<option value="">{m.nestor_personal_custom()}</option>
+								{#each models as id (id)}<option value={id}>{id}</option>{/each}
+							</select>
+						{:else if listFailed}<p role="status" class="text-xs">{m.nestor_personal_error()}</p>{/if}
+						{#if manualModel}<Input
+								id="chat-model"
+								maxlength={128}
+								autocomplete="off"
+								spellcheck={false}
+								bind:value={selectedModel}
+							/>{/if}
+						<Button
+							size="sm"
+							type="submit"
+							disabled={!validModel || !!listing || !personalKey.trim() || /\s/.test(personalKey.trim())}
 							>{m.nestor_personal_use()}</Button
 						>
 					</form>
@@ -271,7 +398,7 @@
 {/if}
 
 {#if model && !keyForm}
-	{#if mode !== 'mistral' && user.isGlobalAdmin && (options.data?.local || options.data?.provider)}
+	{#if !personal && user.isGlobalAdmin && (options.data?.local || options.data?.provider)}
 		<div class="grid gap-2">
 			<div class="flex flex-wrap gap-2">
 				{#if options.data.local}<Button
@@ -325,7 +452,7 @@
 
 <div aria-live="polite" class="empty:hidden">
 	{#if pending}<p class="text-sm">{m.nestor_thinking()}</p>
-	{:else if failed}<p class="text-sm" role="alert">{mode === 'mistral' ? m.nestor_personal_failed() : m.nestor_chat_failed()}</p>
+	{:else if failed}<p class="text-sm" role="alert">{personal ? m.nestor_personal_failed() : m.nestor_chat_failed()}</p>
 	{:else if smallTalk}<p class="rounded-xl bg-primary/10 p-3 text-sm">{smallTalk}</p>
 	{:else if answer}
 		{@const topic = answer.topic}

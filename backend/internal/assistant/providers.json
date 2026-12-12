@@ -1,0 +1,26 @@
+{
+  "openai": {
+    "base": "https://api.openai.com/v1",
+    "path": "/responses",
+    "model": "gpt-5.4-mini",
+    "keys": "https://platform.openai.com/api-keys"
+  },
+  "anthropic": {
+    "base": "https://api.anthropic.com/v1",
+    "path": "/messages",
+    "model": "claude-haiku-4-5",
+    "keys": "https://console.anthropic.com/settings/keys"
+  },
+  "gemini": {
+    "base": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "path": "/chat/completions",
+    "model": "gemini-3.1-flash-lite",
+    "keys": "https://aistudio.google.com/apikey"
+  },
+  "mistral": {
+    "base": "https://api.mistral.ai/v1",
+    "path": "/chat/completions",
+    "model": "mistral-small-latest",
+    "keys": "https://console.mistral.ai/api-keys/"
+  }
+}

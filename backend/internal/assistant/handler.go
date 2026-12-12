@@ -10,8 +10,9 @@ import (
 )
 
 type (
-	handler   struct{ service *service }
-	ChatInput struct{ Body types.AssistantQuestion }
+	handler     struct{ service *service }
+	ModelsInput struct{ Body types.AssistantCatalog }
+	ChatInput   struct{ Body types.AssistantQuestion }
 )
 
 func (h *handler) options(_ context.Context, _ *struct{}) (*handlerutil.Out[types.AssistantOptions], error) {
@@ -24,4 +25,12 @@ func (h *handler) chat(ctx context.Context, in *ChatInput) (*handlerutil.Out[typ
 		return nil, huma.Error503ServiceUnavailable("Chat unavailable")
 	}
 	return &handlerutil.Out[types.AssistantReply]{Body: types.ApiResponse[types.AssistantReply]{Success: true, Data: types.AssistantReply{Reply: reply}}}, nil
+}
+
+func (h *handler) models(ctx context.Context, in *ModelsInput) (*handlerutil.Out[types.AssistantModels], error) {
+	ids, err := h.service.models(ctx, in.Body)
+	if err != nil {
+		return nil, huma.Error503ServiceUnavailable("Model list unavailable")
+	}
+	return &handlerutil.Out[types.AssistantModels]{Body: types.ApiResponse[types.AssistantModels]{Success: true, Data: types.AssistantModels{Models: ids}}}, nil
 }
