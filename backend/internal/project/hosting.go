@@ -100,7 +100,9 @@ func (s *ProjectService) CheckHostingApplication(ctx context.Context, spaceID, o
 		application.EngineFingerprint != plan.EngineFingerprint || application.SourceSHA256 != plan.SourceSHA256 ||
 		application.ProposedSourceSHA256 != plan.ProposedSourceSHA256 || application.CPUNano != plan.CPUNano ||
 		application.MemoryBytes != plan.MemoryBytes || application.MemorySwapBytes != plan.MemorySwapBytes {
-		return types.HostingApplicationCheck{}, common.Classify(common.ErrConflict, errors.New("the hosting preparation no longer matches the project, source or container; cancel it and prepare a new operation"))
+		return types.HostingApplicationCheck{}, common.Classify(common.ErrConflict, errors.New(
+			"the hosting preparation no longer matches the project, source or container; cancel it and prepare a new operation",
+		))
 	}
 	current, err := s.hostingSpaces.FindApplication(ctx, spaceID, operationID)
 	if err != nil {

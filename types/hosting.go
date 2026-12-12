@@ -189,9 +189,9 @@ type (
 	}
 
 	HostingApplicationCheck struct {
-		Application     HostingApplication `json:"application"`
 		CheckedAt       time.Time          `json:"checkedAt"`
 		ExpiresAt       time.Time          `json:"expiresAt" doc:"End of the fresh observation, not an authorization to apply limits"`
+		Application     HostingApplication `json:"application"`
 		Matches         bool               `json:"matches" doc:"Whether the prepared references match this fresh observation; drift returns a conflict"`
 		BudgetsEnforced bool               `json:"budgetsEnforced" doc:"Always false; checking references does not verify physical enforcement"`
 		RuntimeChanged  bool               `json:"runtimeChanged"`

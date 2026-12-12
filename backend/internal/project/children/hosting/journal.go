@@ -151,6 +151,9 @@ func (s *Spaces) PrepareApplication(ctx context.Context, spaceID string, request
 			}
 			return fmt.Errorf("persist hosting application preparation: %w", createErr)
 		}
+		if readErr = tx.Where("id = ?", record.ID).First(&record).Error; readErr != nil {
+			return fmt.Errorf("read persisted hosting application preparation: %w", readErr)
+		}
 		result = record.DTO()
 		return nil
 	})
