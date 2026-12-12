@@ -33,7 +33,11 @@ base64 = "0.22"
 semver = "1"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_Security_Credentials", "Win32_Foundation"] }
+windows-sys = { version = "0.61", features = [
+	"Win32_UI_WindowsAndMessaging",
+	"Win32_Security_Credentials",
+	"Win32_Foundation"
+] }
 
 [profile.release]
 codegen-units = 1
