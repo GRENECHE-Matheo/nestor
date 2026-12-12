@@ -3,6 +3,7 @@
 // affiche Nestor lui-même. Les pages du serveur n'ont accès à aucune commande de l'appli.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod assistant;
 mod liaison;
 mod maj;
 
@@ -288,6 +289,10 @@ fn creer_fenetre(app: &AppHandle, visible: bool) -> tauri::Result<()> {
         .disable_drag_drop_handler()
         // Reste sur Nestor ; tout autre site s'ouvre dans le navigateur.
         .on_navigation(move |url| {
+            if url == &page_locale("assistant=1") {
+                assistant::ouvrir(&app_nav);
+                return false;
+            }
             if est_page_locale(url) {
                 return true;
             }
@@ -348,6 +353,7 @@ fn ouvrir_dans_le_navigateur(app: &AppHandle, url: &str) {
 
 fn creer_icone_barre(app: &AppHandle) -> tauri::Result<()> {
     let ouvrir = MenuItem::with_id(app, "ouvrir", "Ouvrir Nestor", true, None::<&str>)?;
+    let chat = MenuItem::with_id(app, "assistant", "Nestor · GPT, Claude, Gemini, Mistral…", true, None::<&str>)?;
     let recharger = MenuItem::with_id(app, "recharger", "Recharger", true, None::<&str>)?;
     let changer = MenuItem::with_id(app, "changer", "Changer de serveur…", true, None::<&str>)?;
     let maj = MenuItem::with_id(app, "maj", "Rechercher une mise à jour", true, None::<&str>)?;
@@ -363,13 +369,14 @@ fn creer_icone_barre(app: &AppHandle) -> tauri::Result<()> {
     let signaler = MenuItem::with_id(app, "signaler", "Signaler un problème…", true, None::<&str>)?;
     let quitter = MenuItem::with_id(app, "quitter", "Quitter", true, None::<&str>)?;
     let separateur = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&ouvrir, &recharger, &changer, &maj, &maj_auto, &signaler, &separateur, &quitter])?;
+    let menu = Menu::with_items(app, &[&ouvrir, &chat, &recharger, &changer, &maj, &maj_auto, &signaler, &separateur, &quitter])?;
     let mut icone = TrayIconBuilder::with_id("nestor")
         .tooltip("Nestor")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id().as_ref() {
             "ouvrir" => montrer(app),
+            "assistant" => assistant::ouvrir(app),
             "recharger" => {
                 if let Some(f) = fenetre(app) {
                     let _ = f.reload();
@@ -420,12 +427,18 @@ fn main() {
             verifier,
             ouvrir,
             mettre_a_jour,
+            assistant::discuter,
+            assistant::obtenir_cle,
+            assistant::modeles,
             liaison::relier
         ])
         .on_window_event(|f, e| {
             if let WindowEvent::CloseRequested { api, .. } = e {
                 if f.label() != "main" {
                     return;
+                }
+                if let Some(chat) = f.app_handle().get_webview_window("assistant") {
+                    let _ = chat.close();
                 }
                 // Relié à « Mes PC », Nestor reste dans la barre des tâches pour pouvoir éteindre le PC ; la version
                 // prête s'installera au prochain démarrage. Sinon, fermer installe la version prête.

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="fr">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Nestor</title>
+		<link rel="stylesheet" href="style.css" />
+		<link rel="stylesheet" href="assistant.css" />
+		<script defer src="assistant.js"></script>
+	</head>
+	<body>
+		<main class="carte">
+			<header>
+				<svg class="logo" viewBox="0 0 100 100" aria-hidden="true">
+					<!-- Une loutre vue de face (même dessin que nestor/logo.py). -->
+					<defs>
+						<mask id="creux" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+							<rect width="100" height="100" fill="#fff" />
+							<circle cx="11.3" cy="40.3" r="2.6" fill="#000" />
+							<circle cx="88.7" cy="40.3" r="2.6" fill="#000" />
+							<circle cx="35" cy="43" r="4.6" fill="#000" />
+							<circle cx="65" cy="43" r="4.6" fill="#000" />
+							<circle cx="33" cy="60" r="1.6" fill="#000" />
+							<circle cx="30" cy="64.5" r="1.6" fill="#000" />
+							<circle cx="35" cy="65.5" r="1.6" fill="#000" />
+							<circle cx="67" cy="60" r="1.6" fill="#000" />
+							<circle cx="70" cy="64.5" r="1.6" fill="#000" />
+							<circle cx="65" cy="65.5" r="1.6" fill="#000" />
+							<path
+								d="M39 54C39 49.5 61 49.5 61 54C61 58.5 54.5 61.5 50 61.5C45.5 61.5 39 58.5 39 54Z"
+								fill="#000"
+							/>
+							<path
+								d="M50 61L50 65.5M50 65.5C48 69.5 43 70.5 40 67.5M50 65.5C52 69.5 57 70.5 60 67.5M27 75C38 83 62 83 73 75"
+								fill="none"
+								stroke="#000"
+								stroke-width="2.6"
+								stroke-linecap="round"
+							/>
+						</mask>
+					</defs>
+					<g>
+						<g mask="url(#creux)">
+							<path class="trait" d="M12 58L1 55M13 63L1 64.5M88 58L99 55M87 63L99 64.5" />
+							<circle cx="11" cy="40" r="6.2" />
+							<circle cx="89" cy="40" r="6.2" />
+							<path
+								d="M50 20C72 20 92 31 92 49C93 61 87 69 80 73C83 82 89 91 95 100L5 100C11 91 17 82 20 73C13 69 7 61 8 49C8 31 28 20 50 20Z"
+							/>
+						</g>
+					</g>
+				</svg>
+				<div>
+					<h1 data-i="title"></h1>
+					<p data-i="private"></p>
+				</div>
+			</header>
+			<form id="settings" autocomplete="off">
+				<label for="provider" data-i="provider"></label>
+				<select id="provider">
+					<option value="openai">GPT · OpenAI</option>
+					<option value="anthropic">Claude · Anthropic</option>
+					<option value="gemini">Gemini · Google</option>
+					<option value="mistral">Mistral AI</option>
+				</select>
+				<div class="line">
+					<label for="key" data-i="keyLabel"></label
+					><button class="lien" type="button" id="obtain" data-i="obtain"></button>
+				</div>
+				<input
+					id="key"
+					type="password"
+					maxlength="512"
+					required
+					autocomplete="off"
+					spellcheck="false"
+				/>
+				<div class="line">
+					<label for="model" data-i="modelLabel"></label
+					><button class="lien" type="button" id="load" data-i="load" disabled></button>
+				</div>
+				<select id="choices" hidden aria-labelledby="list-label"></select>
+				<span hidden id="list-label" data-i="list"></span>
+				<input id="model" spellcheck="false" maxlength="128" required autocomplete="off" />
+				<p data-i="manual"></p>
+				<p id="notice"></p>
+				<button class="principal" data-i="start"></button>
+			</form>
+			<section hidden id="chat">
+				<div class="line">
+					<strong id="active"></strong><button id="forget" class="lien" data-i="forget"></button>
+				</div>
+				<p data-i="read"></p>
+				<div id="turns" aria-live="polite"></div>
+				<form autocomplete="off" id="ask">
+					<label for="question" data-i="question"></label>
+					<div class="line">
+						<input
+							id="question"
+							required
+							maxlength="240"
+							autocomplete="off"
+							spellcheck="false"
+						/><button class="principal" id="send" data-i="send"></button>
+					</div>
+				</form>
+			</section>
+			<p id="status" role="status"></p>
+		</main>
+	</body>
+</html>

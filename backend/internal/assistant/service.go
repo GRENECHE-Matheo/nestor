@@ -18,7 +18,7 @@ import (
 )
 
 type (
-	provider struct{ endpoint, model, key, host string }
+	provider struct{ endpoint, model, key, host, mode string }
 	service  struct {
 		client    *http.Client
 		providers map[string]provider
@@ -35,6 +35,11 @@ type (
 		Temperature float64   `json:"temperature"`
 	}
 	result struct {
+		Content []block `json:"content"`
+		Output  []struct {
+			Type    string  `json:"type"`
+			Content []block `json:"content"`
+		} `json:"output"`
 		Choices []struct {
 			Message message `json:"message"`
 		} `json:"choices"`
@@ -76,19 +81,13 @@ func newService() *service {
 }
 
 func (s *service) options() types.AssistantOptions {
-	return types.AssistantOptions{Mistral: true, Local: s.providers["local"].endpoint != "", Provider: s.providers["api"].host}
+	return types.AssistantOptions{Personal: true, Mistral: true, Local: s.providers["local"].endpoint != "", Provider: s.providers["api"].host}
 }
 
 func (s *service) reply(ctx context.Context, input types.AssistantQuestion) (string, error) {
-	target := s.providers[input.Mode]
-	if input.Mode == "mistral" {
-		key := strings.TrimSpace(input.MistralKey)
-		if key == "" || len(key) > 512 || strings.ContainsAny(key, " \t\r\n") {
-			return "", errors.New("invalid personal key")
-		}
-		target = provider{endpoint: "https://api.mistral.ai/v1/chat/completions", model: "mistral-small-latest", key: key}
-	} else if input.MistralKey != "" {
-		return "", errors.New("unexpected personal key")
+	target, err := s.destination(input)
+	if err != nil {
+		return "", err
 	}
 	if target.endpoint == "" || strings.TrimSpace(input.Question) == "" || len(input.Previous) > 2 {
 		return "", errors.New("chat unavailable")
@@ -104,7 +103,7 @@ func (s *service) reply(ctx context.Context, input types.AssistantQuestion) (str
 		messages = append(messages, message{Role: "user", Content: turn.Question}, message{Role: "assistant", Content: turn.Reply})
 	}
 	messages = append(messages, message{Role: "user", Content: input.Question})
-	body, err := json.Marshal(completion{Model: target.model, Messages: messages, MaxTokens: 105, Temperature: 0.85})
+	body, err := json.Marshal(target.payload(messages))
 	if err != nil {
 		return "", fmt.Errorf("encode question: %w", err)
 	}
@@ -117,25 +116,34 @@ func (s *service) send(ctx context.Context, target provider, body []byte) (strin
 		return "", errors.New("invalid provider")
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if target.key != "" {
-		req.Header.Set("Authorization", "Bearer "+target.key)
-	}
-	response, err := s.client.Do(req)
+	data, err := s.fetch(req, target, 65536)
 	if err != nil {
-		return "", errors.New("chat service unreachable")
+		return "", err
 	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode != http.StatusOK {
-		return "", errors.New("chat service unavailable")
-	}
-	data, err := io.ReadAll(io.LimitReader(response.Body, 65537))
 	var output result
-	if err != nil || len(data) > 65536 || json.Unmarshal(data, &output) != nil || len(output.Choices) == 0 {
+	if json.Unmarshal(data, &output) != nil {
 		return "", errors.New("invalid chat response")
 	}
-	reply := strings.TrimSpace(output.Choices[0].Message.Content)
+	reply := strings.TrimSpace(output.text())
 	if reply == "" || (target.key != "" && strings.Contains(reply, target.key)) || utf8.RuneCountInString(reply) > 600 || strings.Contains(reply, "<think>") {
 		return "", errors.New("invalid chat reply")
 	}
 	return reply, nil
+}
+
+func (s *service) fetch(req *http.Request, target provider, limit int64) ([]byte, error) {
+	target.authorize(req)
+	response, err := s.client.Do(req)
+	if err != nil {
+		return nil, errors.New("chat service unreachable")
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode != http.StatusOK {
+		return nil, errors.New("chat service unavailable")
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
+	if err != nil || int64(len(data)) > limit {
+		return nil, errors.New("invalid provider response")
+	}
+	return data, nil
 }

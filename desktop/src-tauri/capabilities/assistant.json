@@ -1,0 +1,7 @@
+{
+	"$schema": "../gen/schemas/desktop-schema.json",
+	"identifier": "assistant",
+	"description": "Chat personnel dans la fenêtre locale isolée, sans permission sur les pages du serveur.",
+	"windows": ["assistant"],
+	"permissions": ["allow-discuter", "allow-obtenir-cle", "allow-modeles"]
+}
