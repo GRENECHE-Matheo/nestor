@@ -200,6 +200,7 @@
 		event.preventDefault();
 		const question = input.trim();
 		if (!model || !question || pending) return;
+		input = '';
 		const topic = inferTopic(model, question);
 		const words = normalizeWords(question);
 		const introduction = asksAboutNestor(words);
@@ -239,12 +240,12 @@
 		if (controller.signal.aborted) return;
 		pending = undefined;
 		if (error || !data?.reply) {
+			input = question;
 			failed = true;
 			return;
 		}
-		input = '';
 		const reply = introduction && !/\bnestor\b/i.test(data.reply) ? m.nestor_identity() : data.reply;
-		turns = [...turns.slice(-1), { question, reply }];
+		turns = [...turns.slice(-9), { question, reply }];
 	}
 </script>
 

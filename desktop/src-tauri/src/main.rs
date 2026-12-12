@@ -429,6 +429,7 @@ fn main() {
             verifier,
             ouvrir,
             mettre_a_jour,
+            assistant::coffre,
             assistant::discuter,
             assistant::obtenir_cle,
             assistant::modeles,

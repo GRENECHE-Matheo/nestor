@@ -11,19 +11,33 @@
 		'Segoe UI',
 		sans-serif;
 	--texte: #fafafa;
-	--bord: #222;
+	--bord: rgb(255 255 255 / 10%);
+	--surface: oklch(0.205 0 0);
 	--muted: #a1a1a1;
 	--accent: #00beac;
 	background: transparent;
 }
 body {
 	padding: 16px 0;
-	background: rgb(0 0 0 / 32%);
+	background: rgb(0 0 0 / 18%);
 }
 .carte {
 	position: relative;
 	padding: 1.5rem;
-	background: #080808;
+	/* Same tinted surface as .bubble in frontend/src/routes/layout.css. */
+	background:
+		radial-gradient(
+			120% 100% at 10% 0%,
+			color-mix(in oklch, var(--accent) 9%, transparent),
+			transparent 60%
+		),
+		radial-gradient(
+			120% 100% at 100% 0%,
+			color-mix(in oklch, var(--surface) 14%, transparent),
+			transparent 60%
+		),
+		color-mix(in oklch, var(--surface) 92%, transparent);
+	backdrop-filter: blur(12px);
 	width: min(32rem, calc(100vw - 32px));
 	max-height: calc(100vh - 32px);
 	overflow: auto;
@@ -91,18 +105,40 @@ p {
 .privacy svg {
 	color: var(--accent);
 }
+option {
+	color: var(--texte);
+	background: var(--surface);
+}
 input,
 select {
 	color-scheme: dark;
 	color: var(--texte);
-	background: #262626;
-	border: 1px solid transparent;
+	background: rgb(255 255 255 / 7%);
+	border: 1px solid var(--bord);
 	border-radius: 0.625rem;
 	font: inherit;
 	width: 100%;
 	height: 2.25rem;
 	min-width: 0;
 	padding: 0 0.75rem;
+}
+.remember {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-size: 0.875rem;
+	cursor: pointer;
+}
+#remember {
+	flex: none;
+	padding: 0;
+	width: 1rem;
+	height: 1rem;
+	margin: 0;
+	accent-color: var(--accent);
+}
+#saved {
+	font-size: 0.875rem;
 }
 form,
 section,
@@ -112,11 +148,11 @@ section,
 	gap: 0.5rem;
 }
 #settings > .line {
-	margin-top: 0.25rem;
+	margin-top: 0.5rem;
 }
 .actions {
 	flex-wrap: wrap;
-	margin: 0.25rem 0;
+	margin: 0.5rem 0;
 }
 button,
 label,
@@ -136,6 +172,9 @@ button.principal {
 	height: 2.25rem;
 	padding: 0 1rem;
 	border-radius: 0.625rem;
+}
+button.principal:disabled {
+	background: var(--accent);
 }
 button.principal:hover:not(:disabled) {
 	background: #14c8b7;
@@ -168,7 +207,7 @@ button:disabled {
 #turns p {
 	padding: 0.625rem 0.75rem;
 	border-radius: 0.875rem;
-	background: #1a1a1a;
+	background: rgb(255 255 255 / 6%);
 	overflow-wrap: anywhere;
 	color: var(--texte);
 	font-size: 0.875rem;

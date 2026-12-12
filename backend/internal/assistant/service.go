@@ -89,7 +89,7 @@ func (s *service) reply(ctx context.Context, input types.AssistantQuestion) (str
 	if err != nil {
 		return "", err
 	}
-	if target.endpoint == "" || strings.TrimSpace(input.Question) == "" || len(input.Previous) > 2 {
+	if target.endpoint == "" || strings.TrimSpace(input.Question) == "" || len(input.Previous) > 10 {
 		return "", errors.New("chat unavailable")
 	}
 	select {

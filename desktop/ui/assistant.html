@@ -86,7 +86,7 @@
 					<option value="mistral">Mistral AI</option>
 				</select>
 				<div class="line">
-					<label for="key" data-i="keyLabel"></label
+					<label id="keyLabel" for="key" data-i="keyLabel"></label
 					><button class="lien" type="button" id="obtain" data-i="obtain"></button>
 				</div>
 				<input
@@ -98,6 +98,14 @@
 					spellcheck="false"
 				/>
 
+				<label class="remember" id="opt" hidden>
+					<input type="checkbox" id="remember" />
+					<span data-i="remember"></span>
+				</label>
+				<div class="line" id="saved" hidden>
+					<strong data-i="saved"></strong>
+					<button type="button" class="lien" id="remove" data-i="remove"></button>
+				</div>
 				<div class="actions">
 					<button type="submit" class="principal" id="load" data-i="load" disabled></button>
 					<button type="button" class="lien" id="manual" data-i="custom"></button>
