@@ -172,6 +172,9 @@ func (s *Spaces) Update(ctx context.Context, id string, request types.UpdateHost
 
 func (s *Spaces) Attach(ctx context.Context, id, projectID string, revision int64) (types.HostingSpace, error) {
 	return s.mutate(ctx, id, revision, func(tx *gorm.DB, _ Capacity, record Space) (bool, error) {
+		if pendingErr := rejectPreparedApplication(tx.Where("project_id = ?", projectID)); pendingErr != nil {
+			return false, pendingErr
+		}
 		if record.ArchivedAt != nil {
 			return false, errSpaceArchived
 		}
@@ -212,6 +215,9 @@ func (s *Spaces) Attach(ctx context.Context, id, projectID string, revision int6
 
 func (s *Spaces) Detach(ctx context.Context, id, projectID string, revision int64) (types.HostingSpace, error) {
 	return s.mutate(ctx, id, revision, func(tx *gorm.DB, _ Capacity, _ Space) (bool, error) {
+		if pendingErr := rejectPreparedApplication(tx.Where("project_id = ?", projectID)); pendingErr != nil {
+			return false, pendingErr
+		}
 		result := tx.Where("space_id = ? AND project_id = ?", id, projectID).Delete(&Membership{})
 		return result.RowsAffected > 0, result.Error
 	})
@@ -251,6 +257,9 @@ func (s *Spaces) Delete(ctx context.Context, id string, revision int64) error {
 		if err != nil {
 			return err
 		}
+		if pendingErr := rejectPreparedApplication(tx.Where("space_id = ?", id)); pendingErr != nil {
+			return pendingErr
+		}
 		if record.ProjectCount > 0 {
 			return errSpaceNotEmpty
 		}
@@ -277,6 +286,9 @@ func (s *Spaces) mutate(ctx context.Context, id string, revision int64, change f
 		record, err := lockSpace(tx, id, revision)
 		if err != nil {
 			return err
+		}
+		if pendingErr := rejectPreparedApplication(tx.Where("space_id = ?", id)); pendingErr != nil {
+			return pendingErr
 		}
 		changed, err := change(tx, capacity, record)
 		if err != nil {

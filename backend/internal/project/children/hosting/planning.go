@@ -68,7 +68,7 @@ func (s *Spaces) PlanApplication(ctx context.Context, spaceID string, request ty
 	if err != nil {
 		return types.HostingApplicationPlan{}, common.Classify(common.ErrConflict, err)
 	}
-	if uniqueErr := s.uniquePlanningProject(ctx, request.ProjectID, model.Name); uniqueErr != nil {
+	if uniqueErr := uniquePlanningProject(s.db.WithContext(ctx), request.ProjectID, model.Name); uniqueErr != nil {
 		return types.HostingApplicationPlan{}, uniqueErr
 	}
 	observation, err := s.observeCapacity(ctx)
@@ -107,7 +107,7 @@ func (s *Spaces) PlanApplication(ctx context.Context, spaceID string, request ty
 	if _, err = s.planningAllocation(ctx, spaceID, request); err != nil {
 		return types.HostingApplicationPlan{}, err
 	}
-	if uniqueErr := s.uniquePlanningProject(ctx, request.ProjectID, model.Name); uniqueErr != nil {
+	if uniqueErr := uniquePlanningProject(s.db.WithContext(ctx), request.ProjectID, model.Name); uniqueErr != nil {
 		return types.HostingApplicationPlan{}, uniqueErr
 	}
 	return types.HostingApplicationPlan{ //exhaustruct:enforce
@@ -117,8 +117,10 @@ func (s *Spaces) PlanApplication(ctx context.Context, spaceID string, request ty
 		ProjectID:            source.ProjectID,
 		ProjectName:          source.ProjectName,
 		ComposeProject:       model.Name,
+		ComposeFile:          source.ComposeFile,
 		ServiceName:          service,
 		ContainerID:          target.id,
+		ContainerFingerprint: kit.SHA256Hex(fmt.Sprintf("%q\n%q\n%q\n%d\n%d\n%d", target.id, target.image, target.generation, target.cpu, target.memory, target.swap)),
 		EngineFingerprint:    allocation.reservation.EngineFingerprint,
 		SourceSHA256:         kit.SHA256Hex(string(source.Content)),
 		ProposedSourceSHA256: kit.SHA256Hex(string(proposed)),
@@ -184,19 +186,26 @@ func (s *Spaces) planningAllocation(ctx context.Context, spaceID string, request
 	return result, err
 }
 
-func (s *Spaces) uniquePlanningProject(ctx context.Context, projectID, name string) error {
+func uniquePlanningProject(db *gorm.DB, projectID, name string) error {
 	var records []struct {
 		ComposeProjectName *string
 		ID                 string
 		Name               string
 	}
-	if err := s.db.WithContext(ctx).Table("projects").Select("id", "name", "compose_project_name").Find(&records).Error; err != nil {
+	if err := db.Table("projects").Select("id", "name", "compose_project_name").Find(&records).Error; err != nil {
 		return fmt.Errorf("read project identities for hosting plan: %w", err)
 	}
+	found := false
 	for _, record := range records {
+		if record.ID == projectID {
+			found = projects.NormalizeProjectName(record.Name) == name
+		}
 		if record.ID != projectID && (projects.NormalizeProjectName(record.Name) == name || kit.FromPtr(record.ComposeProjectName) == name) {
 			return common.Classify(common.ErrConflict, errors.New("the Compose identity is shared by another project"))
 		}
+	}
+	if !found {
+		return common.Classify(common.ErrConflict, errors.New("the hosting project identity changed or no longer exists"))
 	}
 	return nil
 }

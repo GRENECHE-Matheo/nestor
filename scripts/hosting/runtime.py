@@ -1,6 +1,7 @@
 """Isolated manager/API fixture for Hosting integration checks; no Docker daemon."""
 
 import copy
+from contextlib import closing, contextmanager
 import hashlib
 import http.server
 from importlib.metadata import version
@@ -24,6 +25,7 @@ import urllib.request
 MIB = 1024 * 1024
 CPU = 1_000_000_000
 CONTAINER_ID = "a" * 64
+HOSTING_TABLES = ("hosting_capacity", "hosting_spaces", "hosting_reservations", "hosting_space_projects", "hosting_applications")
 
 
 def file_sha256(path):
@@ -337,6 +339,8 @@ class Runtime:
         self.env["ARCANE_DATABASE_URL"] = self.pg_url
 
     def start(self):
+        if self.process is not None and self.process.poll() is None:
+            raise RuntimeError("the owned manager is already running")
         self.process = subprocess.Popen([self.manager], cwd=self.root, env=self.env, stdout=self.log, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + 90
         unauthorized = 0
@@ -355,14 +359,40 @@ class Runtime:
             time.sleep(0.25)
         raise RuntimeError(f"manager startup timeout; see {self.log.name}")
 
-    def api(self, method, path, body=None, api_key=None):
-        before = self.state_snapshot() if method == "POST" and path.endswith("/application/plan") else None
+    def stop(self, *, abruptly=False):
+        if self.process is not None and self.process.poll() is None:
+            if abruptly:
+                self.process.kill()
+            else:
+                self.process.terminate()
+            try:
+                self.process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait(timeout=5)
+
+    def api(self, method, path, body=None, api_key=None, bearer=None):
+        request_path = urllib.parse.urlsplit(path).path
+        read_only = (method == "POST" and (request_path.endswith("/application/plan") or
+                     re.search(r"/application/operations/[^/]+/check$", request_path))) or (
+                     method == "GET" and re.search(r"/application/operations(?:/[^/]+)?$", request_path))
+        before = self.state_snapshot() if read_only else None
         data = None if body is None else json.dumps(body).encode()
-        key = self.api_key if api_key is None else api_key
+        if bearer is not None:
+            key = bearer
+        elif api_key is None:
+            key = self.api_key
+        else:
+            key = api_key
         if key and key not in self.secrets:
             self.secrets.append(key)
+        headers = {"Content-Type": "application/json"}
+        if bearer is not None:
+            headers["Authorization"] = "Bearer " + bearer
+        else:
+            headers["X-Api-Key"] = key
         req = urllib.request.Request(self.base + path, data=data, method=method,
-                                     headers={"Content-Type": "application/json", "X-Api-Key": key})
+                                     headers=headers)
         try:
             response = self.http.open(req, timeout=40)
         except urllib.error.HTTPError as error:
@@ -371,7 +401,7 @@ class Runtime:
             raw = response.read()
             result = response.status, json.loads(raw) if raw else None
         if before is not None:
-            self.record_read_only(f"API plan HTTP {result[0]}", before)
+            self.record_read_only(f"API {method} {path.rsplit('/application/', 1)[-1]} HTTP {result[0]}", before)
         return result
 
     def request(self, method, path, body=None, expected=200):
@@ -400,12 +430,13 @@ class Runtime:
         return json.loads(self.cli_command(*args).stdout)
 
     def cli_command(self, *args, json_output=True, expected_success=True):
-        before = self.state_snapshot() if args[:4] == ("projects", "spaces", "application", "plan") else None
+        read_only = args[:3] == ("projects", "spaces", "application") and len(args) > 3 and args[3] in {"plan", "list", "get", "check"}
+        before = self.state_snapshot() if read_only else None
         flags = ["--json"] if json_output else []
         result = subprocess.run([self.cli_binary, "--config", str(self.config), "--agent", "0", "--no-color", *flags, *args],
                                 env=self.env, capture_output=True, text=True, timeout=45)
         if before is not None:
-            self.record_read_only(f"CLI plan exit {result.returncode}", before)
+            self.record_read_only(f"CLI {args[3]} exit {result.returncode}", before)
         if (result.returncode == 0) != expected_success:
             raise AssertionError(self.redact(f"CLI {' '.join(args)} exited {result.returncode}: {result.stderr}"))
         return result
@@ -429,18 +460,24 @@ class Runtime:
         if before != after:
             raise AssertionError(label + " changed the hosting ledger, project files or Docker mutations")
 
-    def ledger(self):
+    @contextmanager
+    def database(self):
         if self.pg_url:
             import psycopg
 
             with psycopg.connect(self.pg_url) as connection:
-                return {table: connection.execute(f"SELECT * FROM {table} ORDER BY id" if table != "hosting_space_projects"
-                                                  else f"SELECT * FROM {table} ORDER BY project_id").fetchall()
-                        for table in ("hosting_capacity", "hosting_spaces", "hosting_reservations", "hosting_space_projects")}
-        with sqlite3.connect(self.root / "manager.db") as connection:
+                yield connection
+            return
+        with closing(sqlite3.connect(self.root / "manager.db")) as connection:
+            connection.execute("PRAGMA foreign_keys = ON")
+            with connection:
+                yield connection
+
+    def ledger(self):
+        with self.database() as connection:
             return {table: connection.execute(f"SELECT * FROM {table} ORDER BY id" if table != "hosting_space_projects"
                                               else f"SELECT * FROM {table} ORDER BY project_id").fetchall()
-                    for table in ("hosting_capacity", "hosting_spaces", "hosting_reservations", "hosting_space_projects")}
+                    for table in HOSTING_TABLES}
 
     def check(self, name, condition):
         if not condition:
@@ -458,15 +495,6 @@ class Runtime:
                 operation()
             except Exception as error:
                 self.cleanup_errors.append(self.redact(f"{label}: {type(error).__name__}: {error}"))
-
-        def stop_manager():
-            if self.process is not None and self.process.poll() is None:
-                self.process.terminate()
-                try:
-                    self.process.wait(timeout=15)
-                except subprocess.TimeoutExpired:
-                    self.process.kill()
-                    self.process.wait(timeout=5)
 
         def stop_postgres():
             if not self.pg_bin or not (self.root / "pgdata" / "postmaster.pid").exists():
@@ -494,7 +522,7 @@ class Runtime:
                         raise RuntimeError(f"{name} binary changed during qualification")
 
         attempt("remove temporary CLI credentials", lambda: self.config.unlink(missing_ok=True))
-        attempt("stop manager", stop_manager)
+        attempt("stop manager", self.stop)
         if self.fixture is not None:
             attempt("stop Docker fixture", self.fixture.close)
         if self.log is not None:
@@ -506,7 +534,7 @@ class Runtime:
         if self.fixture is not None and self.fixture.unhandled:
             self.cleanup_errors.append("Docker fixture received unsupported operations or blocked outbound HTTP, including shutdown")
         manifest = {"checks": self.checks, "assertions": len(self.checks), "provenance": self.provenance,
-                    "planning_state_checks": self.state_checks, "cleanup_errors": self.cleanup_errors,
+                    "read_only_state_checks": self.state_checks, "cleanup_errors": self.cleanup_errors,
                     "docker_mutations": copy.deepcopy(self.fixture.mutations) if self.fixture else [],
                     "fixture_unhandled": copy.deepcopy(self.fixture.unhandled) if self.fixture else [],
                     "database": "PostgreSQL" if self.pg_bin else "SQLite",

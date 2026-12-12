@@ -23,7 +23,7 @@ Ces limites portent sur un conteneur ou un service. Elles ne constituent pas enc
 
 Le point de départ de la reconstruction opposait Hosting `4e75c8f` à `main` `b173f2a` (Nestor 0.4.14), soit 49 commits propres à main et 12 à Hosting. La fusion `b1eb12dbc` conserve ces deux historiques. Son successeur `4e61a339a`, qui isole plusieurs tests des services externes, constitue la base de cette tranche. À cette base, `main` `b173f2a` est entièrement inclus : 0 commit propre à main et 14 à Hosting.
 
-Cette tranche ajoute le diagnostic Sans limite et le plan d'application H03 en lecture seule. Les anciens commits d'application durable non publiés n'ont pas été retrouvés ; leurs résultats ne qualifient pas cette reprise. Les résultats CI de `4e61a339a` concernent cette base, pas les ajouts H03. Les preuves de chaque révision doivent être consultées dans la [PR de travail](https://github.com/GRENECHE-Matheo/nestor/pull/2) et les manifestes des scénarios ; [HOSTING_INTEGRATION.md](HOSTING_INTEGRATION.md) décrit leur reproduction et leur périmètre sans annoncer de nouveaux résultats.
+Les commits `8958ac12d` à `cd132d338` ajoutent le diagnostic Sans limite et le plan d'application H03 en lecture seule. La tranche suivante ajoute le journal de préparation persistante décrit ci-dessous. Les anciens commits d'application durable non publiés n'ont pas été retrouvés ; leurs résultats ne qualifient pas cette reprise. Les résultats CI de `4e61a339a` concernent cette base, pas les ajouts H03. Les preuves de chaque révision doivent être consultées dans la [PR de travail](https://github.com/GRENECHE-Matheo/nestor/pull/2) et les manifestes des scénarios ; [HOSTING_INTEGRATION.md](HOSTING_INTEGRATION.md) décrit leur reproduction et leur périmètre sans annoncer de nouveaux résultats.
 
 Les tests de clients Compose, de modèles, de vérification d'images et d'état des PC utilisent des simulations locales ou en mémoire pour éviter qu'une validation contacte un registre, un moteur Docker externe ou le réseau local. Cela ne remplace pas une qualification sur un hôte Docker réel.
 
@@ -154,14 +154,44 @@ Les labels Compose du conteneur doivent désigner le même répertoire absolu et
 
 Le plan ne crée aucune liaison et ne change ni fichier, ni conteneur, ni réservation. Le candidat reste compté dans l'inventaire externe et la réservation de l'espace reste occupée séparément ; le transfert de comptabilité devra être explicite et atomique lors de l'application future. `budgetsEnforced`, `runtimeChanged` et `composeChanged` restent `false`. L'expiration borne l'observation, sans garantir que l'hôte reste inchangé pendant ce délai. Le plan et son empreinte ne sont pas un jeton d'application ; aucune route d'application n'est fournie et toutes les validations devront être reprises lors de cette future opération.
 
+### Préparation durable et reprise du journal
+
+La migration 133 ajoute `hosting_applications`. Une préparation enregistre les identités du projet, de la réservation, du moteur et du conteneur, le chemin Compose, les empreintes des contenus actuel/proposé et des limites Docker observées, ainsi que les révisions et budgets. Le contenu Compose et ses éventuelles valeurs sensibles ne sont pas copiés dans ce journal.
+
+```bash
+arcane --agent 0 projects spaces application prepare <space-id> \
+  --operation <uuid> --project <project-id> \
+  --revision <space-revision> --policy-revision <policy-revision> --json
+arcane --agent 0 projects spaces application list <space-id> --json
+arcane --agent 0 projects spaces application get <space-id> <uuid> --json
+arcane --agent 0 projects spaces application check <space-id> <uuid> --json
+arcane --agent 0 projects spaces application cancel <space-id> <uuid> --revision 1 --json
+```
+
+L'UUID, canonique, en minuscules et non nul, est choisi par le client avant l'envoi. Après une réponse perdue ou un redémarrage, renvoyer **le même UUID et la même demande** retourne l'enregistrement existant, même si le moteur ne répond plus. Si l'identifiant a été perdu, `list` permet de le retrouver dans l'historique paginé de l'espace. Une demande différente avec cet UUID est refusée ; rejouer une préparation annulée retourne son historique sans la réactiver. Cette relecture ne réactualise pas l'observation.
+
+| Action | Effet persistant | Compose et Docker |
+| --- | --- | --- |
+| `prepare` | Journal `prepared`, révision 1 ; révision de l'espace avancée ; réservation retenue | Lecture et vérification uniquement |
+| `list` | Aucun ; historique paginé, au plus 100 opérations par page | Aucun accès nécessaire au moteur |
+| `get` | Aucun ; lit aussi l'historique annulé | Aucun accès nécessaire au moteur |
+| `check` | Aucun ; compare une observation fraîche aux références préparées | Lecture uniquement ; dérive refusée |
+| `cancel` | Journal `cancelled`, révision 2 ; révision de l'espace avancée ; réservation conservée | Aucun accès nécessaire au moteur |
+
+Une préparation active est unique par espace, projet et couple moteur/conteneur. Les mutations Hosting prennent le même verrou de politique avant celui de l'espace : la préparation bloque la reconfiguration de cette politique et la modification, libération, suppression, archivage ou modification des rattachements de son espace. Elle empêche aussi de rattacher le projet préparé à un autre espace. Les réservations d'autres espaces restent possibles si la capacité suffit. L'annulation lève ce blocage ; la libération de la réservation reste une action séparée. Une préparation n'expire pas automatiquement et conserve donc sa réservation jusqu'à annulation explicite.
+
+Toutes ces routes exigent `projects:read`, `containers:read` et `environment-settings:read` à portée globale ou environnement ; préparer/annuler exige aussi `projects:update`. La révision passée à `cancel` est celle du journal, pas celle de l'espace. Une nouvelle tentative d'annulation reprend la révision 1 de la demande initiale. La migration descendante refuse un journal contenant une préparation active ; après annulation, elle supprime le journal en conservant les espaces et réservations des migrations 131/132.
+
+Les modifications ordinaires du projet ne sont pas gelées par cette préparation. `check` relit les références et refuse une source, un chemin, une identité ou des limites CPU/RAM/swap différents. Il ne prétend pas mesurer l'application physique des plafonds. Le budget reste compté dans la réservation et le conteneur dans l'inventaire externe ; aucun transfert de comptabilité n'est effectué. `budgetsEnforced`, `runtimeChanged` et `composeChanged` restent `false`.
+
 **Suite H03, dans l'ordre :**
 
-1. Construire l'application durable et son journal, avec reprise après interruption, vérification explicite et retrait conservant la réservation jusqu'à confirmation.
-2. Coordonner les mutations de ressources, édition, redéploiement et suppression avec les écritures de projets, GitOps, transferts, sauvegardes et « Confier à Nestor » ; couvrir les identifiants complets, même lorsque les labels ne suffisent plus.
+1. Coordonner les mutations de ressources, édition, redéploiement et suppression avec les écritures de projets, GitOps, transferts, sauvegardes et « Confier à Nestor » ; couvrir les identifiants complets pendant toute l'opération.
+2. Étendre le journal à l'écriture du Compose et à la mise à jour Docker, puis vérifier les limites relues et transférer atomiquement la comptabilité. Traiter les interruptions entre ces étapes et le retrait en conservant la réservation jusqu'à confirmation.
 3. Comptabiliser avant leur lancement les opérations temporaires, notamment Mes PC et le partage de packs Minecraft, puis répartir les plafonds entre plusieurs services et répliques.
 4. Qualifier les plafonds sur un vrai moteur sous charge CPU/RAM et ajouter un fournisseur de quotas disque.
 
-Les migrations 131/132 sont conservées sans modification. Ce plan ne nécessite pas de migration 133. La méthode de vérification et les limites de qualification sont décrites dans [HOSTING_INTEGRATION.md](HOSTING_INTEGRATION.md).
+Les migrations 131/132 sont conservées sans modification ; la migration 133 ajoute le journal de préparation. La méthode de vérification et les limites de qualification sont décrites dans [HOSTING_INTEGRATION.md](HOSTING_INTEGRATION.md).
 
 L'intégration de Nestor 0.4.14 ajoute trois contraintes à cette suite :
 
@@ -216,14 +246,14 @@ Les statuts concernent la fonction complète décrite, pas la seule présence de
 | --- | -------- | --------------------------------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------- |
 | H01 | P0       | Contrats Hosting, validation et diagnostic des capacités de l'hôte    | Services Docker et permissions existants | Implémenté : préparation et diagnostic API/CLI ; qualification sur hôte réel à faire         |
 | H02 | P0       | Création, modification, archivage et rattachement des espaces/projets | H01                                      | Implémenté : API/CLI et budgets indicatifs ; qualification dans la PR                        |
-| H03 | P0       | Admission des budgets et application des plafonds CPU/RAM/stockage    | H01, H02                                 | En cours : registre CPU/RAM et plan en lecture seule ; application durable et quotas à faire |
+| H03 | P0       | Admission des budgets et application des plafonds CPU/RAM/stockage    | H01, H02                                 | En cours : réservation, plan et préparation durable ; application des plafonds et quotas à faire |
 | H04 | P0       | Réseaux, volumes, secrets et permissions propres à chaque espace      | H02                                      | À faire                                                                                      |
 | H05 | P0       | Déploiement d'une application dans un espace via le moteur existant   | H03, H04                                 | Commencé : génération du Compose ; moteur existant réutilisé                                 |
 | H06 | P0       | Parcours Hosting dans l'interface et intégration à l'accueil          | H01–H05                                  | À faire ; gestion des applications déjà présente                                             |
 | H07 | P0       | Routage HTTP/HTTPS par application avec proxy inverse                 | H04, H05                                 | À faire                                                                                      |
 | H08 | P0       | Accès distant Tailscale, puis Cloudflare Tunnel/Access                | H07                                      | À faire                                                                                      |
 | H09 | P1       | Déploiement depuis GitHub et mises à jour reproductibles              | H05 ; GitOps existant                    | À faire                                                                                      |
-| H10 | P1       | Commandes Hosting dans la CLI existante                               | H02, H05, H08                            | Commencé : diagnostic, préparation, espaces et plan ; orchestration complète à faire         |
+| H10 | P1       | Commandes Hosting dans la CLI existante                               | H02, H05, H08                            | Commencé : diagnostic, espaces, réservations, plan et journal ; orchestration complète à faire         |
 | H11 | P1       | Vue consommation/budgets/plafonds, alertes et historique              | H03, H05                                 | À faire ; mesures Docker existantes                                                          |
 | H12 | P1       | Sauvegarde/restauration d'espace et retour à une version              | H02, H05 ; sauvegardes existantes        | À faire                                                                                      |
 | H13 | P1       | Espaces de test temporaires, expiration et arrêt automatique          | H05, H12                                 | À faire                                                                                      |

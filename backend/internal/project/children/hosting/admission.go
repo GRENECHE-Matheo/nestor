@@ -76,6 +76,9 @@ func (s *Spaces) ConfigureCapacity(ctx context.Context, request types.ConfigureH
 		if lockErr != nil {
 			return lockErr
 		}
+		if pendingErr := rejectPreparedApplication(tx); pendingErr != nil {
+			return pendingErr
+		}
 		if current.Revision != request.Revision {
 			return errCapacityRevision
 		}
@@ -164,6 +167,9 @@ func (s *Spaces) Reserve(ctx context.Context, id string, request types.ReserveHo
 		if spaceErr != nil {
 			return spaceErr
 		}
+		if pendingErr := rejectPreparedApplication(tx.Where("space_id = ?", id)); pendingErr != nil {
+			return pendingErr
+		}
 		if policy.Revision != request.PolicyRevision {
 			return errCapacityRevision
 		}
@@ -244,6 +250,9 @@ func (s *Spaces) Release(ctx context.Context, id string, revision int64) (types.
 		space, spaceErr := lockSpace(tx, id, revision)
 		if spaceErr != nil {
 			return spaceErr
+		}
+		if pendingErr := rejectPreparedApplication(tx.Where("space_id = ?", id)); pendingErr != nil {
+			return pendingErr
 		}
 		if space.ProjectCount != 0 {
 			return errSpaceNotEmpty

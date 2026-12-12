@@ -2008,3 +2008,100 @@ func TestMigration00132_HostingAdmissionUpDown(t *testing.T) {
 	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM hosting_reservations`).Scan(&count))
 	assert.Zero(t, count)
 }
+
+func TestMigration00133_HostingApplicationsUpDown(t *testing.T) {
+	ctx := t.Context()
+	rawDB, _ := newSQLiteSQLDB(t, t.TempDir(), "nestor-hosting-applications.db")
+	rawDB.SetMaxOpenConns(1)
+	_, err := rawDB.ExecContext(ctx, `PRAGMA foreign_keys = ON`)
+	require.NoError(t, err)
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 132))
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO projects (id, name, path, status)
+        VALUES ('journal-project', 'journal-project', '/test/journal-project', 'stopped')`)
+	require.NoError(t, err)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO hosting_spaces
+        (id, name, cpu_budget, memory_budget_mib, storage_budget_mib)
+        VALUES ('journal-space', 'journal-space', 1, 512, 2048)`)
+	require.NoError(t, err)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO hosting_reservations
+        (id, space_id, engine_fingerprint, cpu_nano, memory_bytes, policy_revision)
+        VALUES ('journal-reservation', 'journal-space', ?, 1000000000, 536870912, 1)`, strings.Repeat("a", 64))
+	require.NoError(t, err)
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 133))
+
+	insert := func(id, spaceID, projectID, engineID, containerID string) error {
+		_, insertErr := rawDB.ExecContext(ctx, `INSERT INTO hosting_applications
+            (id, space_id, project_id, reservation_id, project_name, compose_project, compose_file,
+             service_name, container_id, container_fingerprint, engine_fingerprint, source_sha256,
+             proposed_source_sha256, state, revision, requested_space_revision, space_revision,
+             policy_revision, cpu_nano, memory_bytes, memory_swap_bytes)
+            VALUES (?, ?, ?, 'journal-reservation', 'journal-project', 'journal-project',
+                    '/test/journal-project/compose.yaml', 'app', ?, ?, ?, ?, ?, 'prepared',
+                    1, 1, 2, 1, 1000000000, 536870912, 536870912)`,
+			id, spaceID, projectID, containerID, strings.Repeat("b", 64), engineID, strings.Repeat("c", 64), strings.Repeat("d", 64))
+		return insertErr
+	}
+	firstID := "00000000-0000-4000-8000-000000000001"
+	secondID := "00000000-0000-4000-8000-000000000002"
+	engineID := strings.Repeat("a", 64)
+	containerID := strings.Repeat("e", 64)
+	require.NoError(t, insert(firstID, "journal-space", "journal-project", engineID, containerID))
+	require.Error(t, insert(secondID, "journal-space", "other-project", engineID, strings.Repeat("f", 64)), "prepared space is unique")
+	require.Error(t, insert(secondID, "other-space", "journal-project", engineID, strings.Repeat("f", 64)), "prepared project is unique")
+	require.Error(t, insert(secondID, "other-space", "other-project", engineID, containerID), "prepared engine/container pair is unique")
+
+	invalid := []string{
+		`UPDATE hosting_applications SET state = 'applied'`,
+		`UPDATE hosting_applications SET state = 'cancelled'`,
+		`UPDATE hosting_applications SET cancelled_at = CURRENT_TIMESTAMP`,
+		`UPDATE hosting_applications SET revision = 2`,
+		`UPDATE hosting_applications SET requested_space_revision = 0`,
+		`UPDATE hosting_applications SET requested_space_revision = 9223372036854775806, space_revision = 9223372036854775807`,
+		`UPDATE hosting_applications SET space_revision = 1`,
+		`UPDATE hosting_applications SET policy_revision = 0`,
+		`UPDATE hosting_applications SET cpu_nano = 0`,
+		`UPDATE hosting_applications SET cpu_nano = 1.5`,
+		`UPDATE hosting_applications SET memory_bytes = 1`,
+		`UPDATE hosting_applications SET memory_swap_bytes = 536870913`,
+		`UPDATE hosting_applications SET container_id = 'short'`,
+		`UPDATE hosting_applications SET container_fingerprint = 'short'`,
+		`UPDATE hosting_applications SET engine_fingerprint = ''`,
+		`UPDATE hosting_applications SET source_sha256 = ''`,
+		`UPDATE hosting_applications SET proposed_source_sha256 = ''`,
+	}
+	for _, query := range invalid {
+		_, err = rawDB.ExecContext(ctx, query)
+		require.Error(t, err, "constraint must reject: %s", query)
+	}
+	require.Error(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{AllowDowngrade: true}, 132), "prepared holds must be cancelled before downgrade")
+	var count int
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM hosting_applications WHERE state = 'prepared'`).Scan(&count))
+	assert.Equal(t, 1, count)
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'hosting_application_rollback_guard'`).Scan(&count))
+	assert.Zero(t, count, "failed downgrade must roll back its guard table")
+
+	_, err = rawDB.ExecContext(ctx, `DELETE FROM projects WHERE id = 'journal-project'`)
+	require.NoError(t, err)
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM hosting_applications`).Scan(&count))
+	assert.Equal(t, 1, count, "journal snapshots must survive project deletion")
+	_, err = rawDB.ExecContext(ctx, `UPDATE hosting_applications SET state = 'cancelled', revision = 2,
+        cancelled_at = CURRENT_TIMESTAMP, space_revision = 3 WHERE id = ?`, firstID)
+	require.NoError(t, err)
+	require.NoError(t, insert(secondID, "journal-space", "journal-project", engineID, containerID), "cancellation frees active unique keys")
+	_, err = rawDB.ExecContext(ctx, `UPDATE hosting_applications SET state = 'cancelled', revision = 2,
+        cancelled_at = CURRENT_TIMESTAMP, space_revision = 3 WHERE id = ?`, secondID)
+	require.NoError(t, err)
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{AllowDowngrade: true}, 132))
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'hosting_applications'`).Scan(&count))
+	assert.Zero(t, count)
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM hosting_reservations WHERE id = 'journal-reservation'`).Scan(&count))
+	assert.Equal(t, 1, count, "downgrade must preserve the allocation")
+	var requestedMemory, requestedStorage int64
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT memory_budget_mib, storage_budget_mib
+        FROM hosting_spaces WHERE id = 'journal-space'`).Scan(&requestedMemory, &requestedStorage))
+	assert.Equal(t, int64(512), requestedMemory)
+	assert.Equal(t, int64(2048), requestedStorage)
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 133))
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM hosting_applications`).Scan(&count))
+	assert.Zero(t, count)
+}

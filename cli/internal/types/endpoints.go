@@ -302,6 +302,26 @@ func ProjectHostingApplicationPlan(envID, spaceID string) string {
 	return pathf("/api/agents/%s/projects/hosting/spaces/%s/application/plan", envID, spaceID)
 }
 
+func ProjectHostingApplicationPrepare(envID, spaceID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/application/prepare", envID, spaceID)
+}
+
+func ProjectHostingApplications(envID, spaceID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/application/operations", envID, spaceID)
+}
+
+func ProjectHostingApplication(envID, spaceID, operationID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/application/operations/%s", envID, spaceID, operationID)
+}
+
+func ProjectHostingApplicationCheck(envID, spaceID, operationID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/application/operations/%s/check", envID, spaceID, operationID)
+}
+
+func ProjectHostingApplicationCancel(envID, spaceID, operationID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/application/operations/%s/cancel", envID, spaceID, operationID)
+}
+
 func ProjectHostingSpaceProjects(envID, spaceID string) string {
 	return pathf("/api/agents/%s/projects/hosting/spaces/%s/projects", envID, spaceID)
 }

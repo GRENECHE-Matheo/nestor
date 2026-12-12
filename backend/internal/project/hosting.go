@@ -44,6 +44,81 @@ func (s *ProjectService) PlanHostingApplication(ctx context.Context, spaceID str
 		return types.HostingApplicationPlan{}, err
 	}
 	defer unlock()
+	return s.planHostingApplication(ctx, spaceID, request, plannedAt)
+}
+
+func (s *ProjectService) PrepareHostingApplication(ctx context.Context, spaceID string, request types.PrepareHostingApplication) (types.HostingApplication, error) {
+	plannedAt := time.Now().UTC()
+	ctx, cancel := context.WithTimeout(ctx, hostingPlanLifetime)
+	defer cancel()
+	previous, err := s.hostingSpaces.MatchApplication(ctx, spaceID, request)
+	if err != nil {
+		return types.HostingApplication{}, err
+	}
+	if previous != nil {
+		return *previous, nil
+	}
+	unlock, err := s.LockProject(ctx, "prepare hosting application", request.ProjectID)
+	if err != nil {
+		return types.HostingApplication{}, err
+	}
+	defer unlock()
+	previous, err = s.hostingSpaces.MatchApplication(ctx, spaceID, request)
+	if err != nil {
+		return types.HostingApplication{}, err
+	}
+	if previous != nil {
+		return *previous, nil
+	}
+	plan, err := s.planHostingApplication(ctx, spaceID, types.PlanHostingApplication{ //exhaustruct:enforce
+		ProjectID: request.ProjectID, Revision: request.Revision, PolicyRevision: request.PolicyRevision,
+	}, plannedAt)
+	if err != nil {
+		return types.HostingApplication{}, err
+	}
+	return s.hostingSpaces.PrepareApplication(ctx, spaceID, request, plan)
+}
+
+func (s *ProjectService) CheckHostingApplication(ctx context.Context, spaceID, operationID string) (types.HostingApplicationCheck, error) {
+	ctx, cancel := context.WithTimeout(ctx, hostingPlanLifetime)
+	defer cancel()
+	application, err := s.hostingSpaces.FindApplication(ctx, spaceID, operationID)
+	if err != nil {
+		return types.HostingApplicationCheck{}, err
+	}
+	if application.State != "prepared" {
+		return types.HostingApplicationCheck{}, common.Classify(common.ErrConflict, errors.New("only a prepared hosting operation can be checked; a cancelled operation cannot be resumed"))
+	}
+	plan, err := s.PlanHostingApplication(ctx, spaceID, types.PlanHostingApplication{ //exhaustruct:enforce
+		ProjectID: application.ProjectID, Revision: application.SpaceRevision, PolicyRevision: application.PolicyRevision,
+	})
+	if err != nil {
+		return types.HostingApplicationCheck{}, err
+	}
+	if application.ProjectName != plan.ProjectName || application.ComposeProject != plan.ComposeProject || application.ServiceName != plan.ServiceName ||
+		application.ComposeFile != plan.ComposeFile || application.ContainerID != plan.ContainerID || application.ContainerFingerprint != plan.ContainerFingerprint ||
+		application.EngineFingerprint != plan.EngineFingerprint || application.SourceSHA256 != plan.SourceSHA256 ||
+		application.ProposedSourceSHA256 != plan.ProposedSourceSHA256 || application.CPUNano != plan.CPUNano ||
+		application.MemoryBytes != plan.MemoryBytes || application.MemorySwapBytes != plan.MemorySwapBytes {
+		return types.HostingApplicationCheck{}, common.Classify(common.ErrConflict, errors.New("the hosting preparation no longer matches the project, source or container; cancel it and prepare a new operation"))
+	}
+	current, err := s.hostingSpaces.FindApplication(ctx, spaceID, operationID)
+	if err != nil {
+		return types.HostingApplicationCheck{}, err
+	}
+	checkedAt := time.Now().UTC()
+	if current.Revision != application.Revision || current.State != application.State || ctx.Err() != nil || !checkedAt.Before(plan.ExpiresAt) {
+		return types.HostingApplicationCheck{}, common.Classify(common.ErrConflict, errors.New("the hosting operation changed or its observation expired while checking; refresh and retry"))
+	}
+	return types.HostingApplicationCheck{ //exhaustruct:enforce
+		Application: current, CheckedAt: checkedAt, ExpiresAt: plan.ExpiresAt,
+		Matches: true, BudgetsEnforced: false, RuntimeChanged: false, ComposeChanged: false,
+	}, nil
+}
+
+// The caller holds the project lock. The fresh source and Docker observation are
+// checked again before an optional journal write, without applying the proposal.
+func (s *ProjectService) planHostingApplication(ctx context.Context, spaceID string, request types.PlanHostingApplication, plannedAt time.Time) (types.HostingApplicationPlan, error) {
 	project, err := s.hostingPlanningProject(ctx, request.ProjectID)
 	if err != nil {
 		return types.HostingApplicationPlan{}, err

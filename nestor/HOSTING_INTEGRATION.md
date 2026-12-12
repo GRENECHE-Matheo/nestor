@@ -1,6 +1,6 @@
-# Hosting — intégration de Nestor 0.4.14
+# Hosting — intégration et préparation durable
 
-Tranche H03 en lecture seule du 12 décembre 2026, sur `drenship/hosting-foundation`. Cette note décrit son périmètre et les vérifications reproductibles ; les résultats liés à chaque révision sont consignés dans la PR et les manifestes, sans qualification de production implicite.
+Tranches H03 de planification et de préparation durable du 12 décembre 2026, sur `drenship/hosting-foundation`. Cette note décrit son périmètre et les vérifications reproductibles ; les résultats liés à chaque révision sont consignés dans la PR et les manifestes, sans qualification de production implicite.
 
 ## Historique vérifiable
 
@@ -74,30 +74,52 @@ La source doit être un fichier régulier d'au plus 1 MiB, unique parmi les six 
 
 Le conteneur candidat reste compté dans l'inventaire externe et la réservation de l'espace reste occupée séparément. Ce cumul conservateur est volontaire pendant la préparation ; le transfert de comptabilité devra être explicite et atomique lors de l'application future.
 
-L'application durable, le journal, la vérification d'un état appliqué, le retrait et la reprise après arrêt brutal restent à construire et à qualifier. Les parcours de Nestor 0.4.14 élargissent les points à coordonner : ressources ordinaires, édition/redéploiement/suppression, écritures de workspace, GitOps, sauvegardes, transferts et « Confier à Nestor ». Protéger seulement le service de conteneurs ne couvrirait pas tous ces chemins.
+Le journal de préparation décrit ci-dessous est ajouté à ce plan. L'écriture du Compose, la modification Docker, la vérification d'un état appliqué, le retrait et la reprise entre ces effets restent à construire et à qualifier. Les parcours de Nestor 0.4.14 élargissent les points à coordonner : ressources ordinaires, édition/redéploiement/suppression, écritures de workspace, GitOps, sauvegardes, transferts et « Confier à Nestor ». Protéger seulement le service de conteneurs ne couvrirait pas tous ces chemins.
 
 Le partage de packs Minecraft crée un assistant avec 128 MiB de mémoire, sans plafond CPU explicite. Cet assistant reste donc refusé par l'admission stricte ; le cacher grâce à son label fausserait le bilan. Les assistants temporaires et les répliques forment les tranches suivantes de H03.
 
+## Journal de préparation
+
+Le journal utilise deux états réellement implémentés : `prepared` et `cancelled`. Il ne contient aucun état annoncé comme « appliqué ». La création reprend le plan et ses vérifications, puis enregistre ses références et retient la réservation dans une transaction. Il n'enregistre aucun contenu Compose. Son identifiant est un UUID fourni par le client ; les répétitions identiques retournent le même enregistrement sans consulter de nouveau Docker, y compris après annulation. Une répétition avec un projet, un espace ou des révisions différents est refusée.
+
+Préfixe : `/api/agents/{id}/projects/hosting/spaces/{spaceId}/application`.
+
+| Méthode et suffixe | Opération |
+| --- | --- |
+| `POST /prepare` | Créer une préparation avec `operationId`, `projectId`, `revision`, `policyRevision` |
+| `GET /operations` | Retrouver les opérations de l'espace, avec pagination et historique annulé |
+| `GET /operations/{operationId}` | Lire la préparation ou son historique annulé |
+| `POST /operations/{operationId}/check` | Relire et comparer le projet, les chemins, les contenus, le moteur et le conteneur |
+| `POST /operations/{operationId}/cancel` | Annuler avec la révision initiale du journal, sans libérer la réservation |
+
+Ces routes demandent les trois permissions de lecture du plan, à portée environnement ou globale ; préparer/annuler ajoute `projects:update`. Une portée limitée au projet ne suffit pas. Le registre de commandes agent conserve des noms distincts et ne permet pas de flux sur ces routes.
+
+La révision du journal passe de 1 à 2 lors de l'annulation ; la révision de l'espace avance à chacune de ces deux transitions. La création réserve la marge de révision nécessaire à l'annulation. Le même verrou de capacité sérialise préparations et mutations Hosting. Les index uniques partiels empêchent plusieurs préparations actives pour un espace, un projet ou le même moteur/conteneur. Une préparation active bloque les mutations de son espace et la configuration de la politique ; elle ne bloque pas la réservation d'un autre espace. Elle n'expire pas seule. Annuler lève ces blocages, conserve la réservation et laisse un historique indépendant des suppressions ultérieures du projet/espace.
+
+`check` ne modifie pas le journal. Son empreinte de conteneur comprend l'ID complet, l'image, le hash de configuration et les valeurs brutes NanoCPU/RAM/swap. Elle ne représente pas une empreinte de toutes les propriétés Docker. Le contrôle réutilise la validation du plan et compare aussi le chemin Compose et ses empreintes ; son résultat reste une observation ponctuelle, sans jeton d'exécution. Les éditions ordinaires restent possibles et peuvent invalider une préparation.
+
+Avant une application effective, la coordination doit couvrir `ProjectService.LockProject` et le verrou conteneur pendant **l'ensemble** écriture Compose/mise à jour Docker. Il faut aussi couvrir les adoptions et reliaisons GitOps, la promotion des synchronisations complètes, le nettoyage des projets lors du scan des fichiers, les sauvegardes/restaurations/transferts, la reprise des redéploiements et la prise en charge d'applications existantes. Ces protections et le transfert atomique de comptabilité restent ouverts.
+
 ## Préservation
 
-- Migrations 131/132 conservées depuis `4e75c8f76`, la fusion `b1eb12dbc` et la base `4e61a339a` ; aucune migration 133 dans cette tranche.
+- Migrations 131/132 conservées depuis `4e75c8f76`, la fusion `b1eb12dbc` et la base `4e61a339a` ; migration 133 pour le journal de préparation.
 - Fonctionnalités main 0.4.14 intégrées : bureau, mode simple, ressources, catalogue, Minecraft, Mes PC, assistant et prise en charge d'applications existantes.
 - Aucun changement fonctionnel du mode Sans limite ordinaire ; sa description OpenAPI indique maintenant correctement l'absence de redémarrage.
 - `budgetsEnforced=false` ; aucun quota disque ni accès public ajouté.
 
 ## Vérification reproductible
 
-Les recettes de dépôt restent `just format all`, `just lint all`, `just test backend` et `just test cli`. Le test de service `TestHostingAdmissionRejectsUnlimitedContainerResources` couvre dix cas et l'intégrité des quatre tables Hosting. Les commandes et scénarios ci-dessous décrivent le périmètre à vérifier ; ils ne constituent pas un relevé de résultats. La PR doit préciser le commit, les commandes exécutées, leurs résultats et les limites restantes.
+Les recettes de dépôt restent `just format all`, `just lint all`, `just test backend` et `just test cli`. Le test de service `TestHostingAdmissionRejectsUnlimitedContainerResources` couvre dix cas et l'intégrité des cinq tables Hosting. Les commandes et scénarios ci-dessous décrivent le périmètre à vérifier ; ils ne constituent pas un relevé de résultats. La PR doit préciser le commit, les commandes exécutées, leurs résultats et les limites restantes.
 
 Les tests de migration existants se lancent depuis `backend` :
 
 ```bash
 go test ./internal/database \
-  -run '^(TestMigration00131_HostingSpacesUpDown|TestMigration00132_HostingAdmissionUpDown)$' \
+  -run '^(TestMigration00131_HostingSpacesUpDown|TestMigration00132_HostingAdmissionUpDown|TestMigration00133_HostingApplicationsUpDown)$' \
   -count=1 -v
 ```
 
-Ils utilisent SQLite : montée, descente et remontée, avec conservation des projets pour 131 et des espaces/budgets demandés pour 132. Le test `TestSQLiteMigrations_DownUpRoundTrip` couvre aussi le parcours de migration complet en SQLite. Ces tests Go ne qualifient pas le SQL PostgreSQL.
+Ils utilisent SQLite : montée, descente et remontée, avec conservation des projets pour 131 et des espaces/budgets demandés pour 132. Le test 133 vérifie les contraintes et unicités du journal, le refus de descente avant annulation, la conservation de la réservation et la remontée. Le test `TestSQLiteMigrations_DownUpRoundTrip` couvre aussi le parcours de migration complet en SQLite. Ces tests Go ne qualifient pas le SQL PostgreSQL.
 
 Le scénario `scripts/hosting/integration_smoke.py` exécute le vrai manager et la vraie CLI avec une API Docker simulée, sur une base neuve. Il vérifie les réponses HTTP, les permissions, le mode Sans limite ordinaire, les sorties CLI JSON/texte, les sources et CPU refusées, et l'absence de modifications du registre, des fichiers et de Docker lors d'un plan. PostgreSQL est démarré dans un cluster privé neuf lorsque ses chemins sont fournis.
 
@@ -129,3 +151,25 @@ python scripts/hosting/integration_smoke.py \
 Le bloc `finally` tente séparément la suppression des identifiants CLI temporaires et l'arrêt du manager, de l'API simulée et du cluster PostgreSQL privé. Les erreurs sont consignées ; ce nettoyage reste un effort de récupération, sans garantie après `SIGKILL` ou une panne du processus. Les journaux sont expurgés des secrets de test connus, mais les bases et fichiers de la fixture restent privés ; seuls les résultats et manifestes relus doivent accompagner la PR.
 
 Ces scénarios ne prouvent pas les contraintes noyau Docker, les performances sous charge, les quotas disque, un agent distant réel ou le comportement complet du bureau. La qualification sous vrai Docker reste ouverte.
+
+### Scénario du journal
+
+`scripts/hosting/journal_smoke.py` utilise le même manager, la même CLI et le même harnais isolé. Il contrôle création/liste/relecture/annulation, répétitions identiques ou contradictoires, concurrence dans un même manager, révisions et contraintes, permissions, réservations retenues et détection de dérive. Il arrête brutalement son propre manager **après une préparation confirmée**, puis le relance sur la même base pour relire/rejouer l'opération. Ce scénario prouve la persistance d'une préparation déjà commise ; il ne simule pas une coupure au milieu d'une transaction SQL ou d'une écriture Compose/Docker.
+
+Le scénario exécute aussi le SQL de descente 133 dans une transaction privée systématiquement annulée : refus en présence d'une préparation active, suppression de la table après annulation des préparations. Ce contrôle porte sur le SQL SQLite/PostgreSQL et la préservation des données par rollback ; il ne qualifie pas le changement de version Goose sur PostgreSQL.
+
+```bash
+python scripts/hosting/journal_smoke.py \
+  --manager /tmp/nestor-manager --cli /tmp/arcane \
+  --source-dir "$hosting_source_dir" --source-revision "$hosting_revision" \
+  --evidence-dir /tmp/nestor-hosting-journal-sqlite
+
+python scripts/hosting/journal_smoke.py \
+  --manager /tmp/nestor-manager --cli /tmp/arcane \
+  --source-dir "$hosting_source_dir" --source-revision "$hosting_revision" \
+  --evidence-dir /tmp/nestor-hosting-journal-postgres \
+  --postgres-bin /usr/lib/postgresql/17/bin \
+  --postgres-share /usr/share/postgresql/17
+```
+
+Les comparaisons portent sur les cinq tables Hosting, les fichiers de projet et les mutations Docker observées. Elles ne couvrent pas les métadonnées ordinaires d'authentification, comme la dernière utilisation d'une clé API. La fixture Docker reste une simulation HTTP ; elle ne qualifie ni les plafonds noyau ni l'application future d'un budget.

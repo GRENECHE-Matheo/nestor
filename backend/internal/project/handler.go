@@ -29,6 +29,7 @@ import (
 	"getarcane.dev/arcane/v3/pkg/authz"
 	"getarcane.dev/arcane/v3/pkg/handlerutil"
 	"getarcane.dev/arcane/v3/pkg/httpx"
+	"getarcane.dev/arcane/v3/pkg/pagination"
 	"getarcane.dev/arcane/v3/pkg/workspace"
 	"getarcane.dev/types/v3"
 )
@@ -51,6 +52,32 @@ type (
 		EnvironmentID string `path:"id" doc:"Environment ID"`
 		SpaceID       string `path:"spaceId" doc:"Hosting space ID"`
 		Body          types.PlanHostingApplication
+	}
+
+	PrepareHostingApplicationInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		SpaceID       string `path:"spaceId" doc:"Hosting space ID"`
+		Body          types.PrepareHostingApplication
+	}
+
+	HostingApplicationInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		SpaceID       string `path:"spaceId" doc:"Hosting space ID"`
+		OperationID   string `path:"operationId" doc:"Durable preparation UUID"`
+	}
+
+	ListHostingApplicationsInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		SpaceID       string `path:"spaceId" doc:"Hosting space ID"`
+		Start         int    `query:"start" default:"0" minimum:"0" doc:"Start index"`
+		Limit         int    `query:"limit" default:"20" minimum:"1" maximum:"100" doc:"Items per page"`
+	}
+
+	CancelHostingApplicationInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		SpaceID       string `path:"spaceId" doc:"Hosting space ID"`
+		OperationID   string `path:"operationId" doc:"Durable preparation UUID"`
+		Body          types.HostingApplicationRevision
 	}
 
 	ListProjectsDirectoriesInput struct {
@@ -198,6 +225,67 @@ func (h *ProjectHandler) PlanHostingApplication(ctx context.Context, input *Plan
 		return nil, handlerutil.APIError(err)
 	}
 	return &handlerutil.Out[types.HostingApplicationPlan]{Body: types.ApiResponse[types.HostingApplicationPlan]{Success: true, Data: plan}}, nil
+}
+
+func (h *ProjectHandler) PrepareHostingApplication(ctx context.Context, input *PrepareHostingApplicationInput) (*handlerutil.Out[types.HostingApplication], error) {
+	if err := middleware.RequirePermissions(ctx, input.EnvironmentID, []string{
+		authz.PermProjectsUpdate, authz.PermProjectsRead, authz.PermContainersRead, authz.PermEnvironmentSettingsRead,
+	}); err != nil {
+		return nil, err
+	}
+	application, err := h.projectService.PrepareHostingApplication(ctx, input.SpaceID, input.Body)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.HostingApplication]{Body: types.ApiResponse[types.HostingApplication]{Success: true, Data: application}}, nil
+}
+
+func (h *ProjectHandler) GetHostingApplication(ctx context.Context, input *HostingApplicationInput) (*handlerutil.Out[types.HostingApplication], error) {
+	if err := middleware.RequirePermissions(ctx, input.EnvironmentID, []string{authz.PermProjectsRead, authz.PermContainersRead, authz.PermEnvironmentSettingsRead}); err != nil {
+		return nil, err
+	}
+	application, err := h.projectService.hostingSpaces.FindApplication(ctx, input.SpaceID, input.OperationID)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.HostingApplication]{Body: types.ApiResponse[types.HostingApplication]{Success: true, Data: application}}, nil
+}
+
+func (h *ProjectHandler) ListHostingApplications(ctx context.Context, input *ListHostingApplicationsInput) (*handlerutil.Page[types.HostingApplication], error) {
+	if err := middleware.RequirePermissions(ctx, input.EnvironmentID, []string{authz.PermProjectsRead, authz.PermContainersRead, authz.PermEnvironmentSettingsRead}); err != nil {
+		return nil, err
+	}
+	applications, page, err := h.projectService.hostingSpaces.ListApplications(ctx, input.SpaceID, pagination.Params{Start: input.Start, Limit: input.Limit})
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Page[types.HostingApplication]{
+		Body: types.Paginated[types.HostingApplication]{Success: true, Data: applications, Pagination: handlerutil.PaginationResponse(page)},
+	}, nil
+}
+
+func (h *ProjectHandler) CheckHostingApplication(ctx context.Context, input *HostingApplicationInput) (*handlerutil.Out[types.HostingApplicationCheck], error) {
+	if err := middleware.RequirePermissions(ctx, input.EnvironmentID, []string{authz.PermProjectsRead, authz.PermContainersRead, authz.PermEnvironmentSettingsRead}); err != nil {
+		return nil, err
+	}
+	checked, err := h.projectService.CheckHostingApplication(ctx, input.SpaceID, input.OperationID)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.HostingApplicationCheck]{Body: types.ApiResponse[types.HostingApplicationCheck]{Success: true, Data: checked}}, nil
+}
+
+func (h *ProjectHandler) CancelHostingApplication(ctx context.Context, input *CancelHostingApplicationInput) (*handlerutil.Out[types.HostingApplication], error) {
+	if err := middleware.RequirePermissions(ctx, input.EnvironmentID, []string{
+		authz.PermProjectsUpdate, authz.PermProjectsRead, authz.PermContainersRead, authz.PermEnvironmentSettingsRead,
+	}); err != nil {
+		return nil, err
+	}
+	application, err := h.projectService.hostingSpaces.CancelApplication(ctx, input.SpaceID, input.OperationID, input.Body.Revision)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.HostingApplication]{Body: types.ApiResponse[types.HostingApplication]{Success: true, Data: application}}, nil
 }
 
 func (h *ProjectHandler) PrepareHostingProject(ctx context.Context, input *PrepareHostingProjectInput) (*handlerutil.Out[types.HostingProjectPreparation], error) {

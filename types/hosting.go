@@ -149,6 +149,55 @@ type (
 		PolicyRevision int64  `json:"policyRevision" minimum:"1" doc:"Current capacity policy revision"`
 	}
 
+	PrepareHostingApplication struct {
+		OperationID    string `json:"operationId" minLength:"36" maxLength:"36" doc:"Client-selected canonical lowercase nonzero UUID; reuse it with the same request after an interrupted response"`
+		ProjectID      string `json:"projectId" minLength:"1" maxLength:"128" doc:"Existing project on this destination"`
+		Revision       int64  `json:"revision" minimum:"1" doc:"Current space revision before preparation"`
+		PolicyRevision int64  `json:"policyRevision" minimum:"1" doc:"Current capacity policy revision"`
+	}
+
+	HostingApplicationRevision struct {
+		Revision int64 `json:"revision" minimum:"1" doc:"Journal revision observed before cancellation; retry the same revision after an interrupted response"`
+	}
+
+	HostingApplication struct {
+		CreatedAt              time.Time  `json:"createdAt"`
+		CancelledAt            *time.Time `json:"cancelledAt"`
+		ID                     string     `json:"id"`
+		State                  string     `json:"state" enum:"prepared,cancelled" doc:"Durable preparation only; no runtime application is implemented"`
+		SpaceID                string     `json:"spaceId"`
+		ProjectID              string     `json:"projectId"`
+		ProjectName            string     `json:"projectName"`
+		ComposeProject         string     `json:"composeProject"`
+		ServiceName            string     `json:"serviceName"`
+		ComposeFile            string     `json:"composeFile" doc:"Absolute Compose path observed at preparation"`
+		ContainerID            string     `json:"containerId"`
+		ContainerFingerprint   string     `json:"containerFingerprint" doc:"Fingerprint of the observed container identity, image, generation and raw CPU/RAM/swap limits"`
+		EngineFingerprint      string     `json:"engineFingerprint"`
+		SourceSHA256           string     `json:"sourceSha256"`
+		ProposedSourceSHA256   string     `json:"proposedSourceSha256"`
+		Revision               int64      `json:"revision" minimum:"1" doc:"Journal revision, independent of the space revision"`
+		RequestedSpaceRevision int64      `json:"requestedSpaceRevision" minimum:"1" doc:"Original request revision used to match idempotent retries"`
+		SpaceRevision          int64      `json:"spaceRevision" minimum:"1" doc:"Space revision after the latest journal transition"`
+		PolicyRevision         int64      `json:"policyRevision" minimum:"1"`
+		CPUNano                int64      `json:"cpuNano" minimum:"1"`
+		MemoryBytes            int64      `json:"memoryBytes" minimum:"1"`
+		MemorySwapBytes        int64      `json:"memorySwapBytes" minimum:"1"`
+		BudgetsEnforced        bool       `json:"budgetsEnforced" doc:"Always false; preparing an operation does not enforce limits"`
+		RuntimeChanged         bool       `json:"runtimeChanged" doc:"Always false; preparation and cancellation do not change Docker"`
+		ComposeChanged         bool       `json:"composeChanged" doc:"Always false; preparation and cancellation do not write project files"`
+	}
+
+	HostingApplicationCheck struct {
+		Application     HostingApplication `json:"application"`
+		CheckedAt       time.Time          `json:"checkedAt"`
+		ExpiresAt       time.Time          `json:"expiresAt" doc:"End of the fresh observation, not an authorization to apply limits"`
+		Matches         bool               `json:"matches" doc:"Whether the prepared references match this fresh observation; drift returns a conflict"`
+		BudgetsEnforced bool               `json:"budgetsEnforced" doc:"Always false; checking references does not verify physical enforcement"`
+		RuntimeChanged  bool               `json:"runtimeChanged"`
+		ComposeChanged  bool               `json:"composeChanged"`
+	}
+
 	HostingApplicationPlan struct {
 		PlannedAt            time.Time `json:"plannedAt"`
 		ExpiresAt            time.Time `json:"expiresAt" doc:"End of this point-in-time observation; this is not an application token"`
@@ -157,7 +206,9 @@ type (
 		ProjectName          string    `json:"projectName"`
 		ComposeProject       string    `json:"composeProject"`
 		ServiceName          string    `json:"serviceName"`
+		ComposeFile          string    `json:"composeFile" doc:"Absolute path of the observed Compose source"`
 		ContainerID          string    `json:"containerId" doc:"Full identity observed on the selected engine"`
+		ContainerFingerprint string    `json:"containerFingerprint" doc:"Fingerprint of the container identity, image, generation and raw CPU/RAM/swap limits"`
 		EngineFingerprint    string    `json:"engineFingerprint"`
 		SourceSHA256         string    `json:"sourceSha256" doc:"SHA-256 of the current Compose bytes"`
 		ProposedSourceSHA256 string    `json:"proposedSourceSha256" doc:"SHA-256 of composeContent, which has not been written"`

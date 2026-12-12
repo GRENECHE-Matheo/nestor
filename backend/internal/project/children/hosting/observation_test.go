@@ -99,7 +99,7 @@ func TestHostingAdmissionRejectsUnlimitedContainerResources(t *testing.T) {
 			require.NoError(t, err)
 			sqlDB.SetMaxOpenConns(1)
 			t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
-			require.NoError(t, gdb.AutoMigrate(&settings.SettingVariable{}, &Capacity{}, &Reservation{}, &Space{}, &Membership{}))
+			require.NoError(t, gdb.AutoMigrate(&settings.SettingVariable{}, &Capacity{}, &Reservation{}, &Space{}, &Membership{}, &Application{}))
 			db := &database.DB{DB: gdb}
 			settingsService, err := settings.NewSettingsService(settings.SettingsServiceParams{
 				Ctx: t.Context(), DB: db, Config: &config.Config{}, Env: settings.Env{},
@@ -119,7 +119,7 @@ func TestHostingAdmissionRejectsUnlimitedContainerResources(t *testing.T) {
 			require.NoError(t, err)
 			snapshot := func() map[string][]map[string]any {
 				result := make(map[string][]map[string]any)
-				for _, table := range []string{"hosting_capacity", "hosting_reservations", "hosting_spaces", "hosting_space_projects"} {
+				for _, table := range []string{"hosting_capacity", "hosting_reservations", "hosting_spaces", "hosting_space_projects", "hosting_applications"} {
 					var rows []map[string]any
 					require.NoError(t, gdb.Table(table).Order("1").Find(&rows).Error)
 					result[table] = rows

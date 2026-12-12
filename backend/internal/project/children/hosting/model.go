@@ -51,6 +51,31 @@ type (
 		MemoryBytes       int64  `gorm:"column:memory_bytes"`
 		PolicyRevision    int64  `gorm:"column:policy_revision"`
 	}
+
+	Application struct {
+		database.BaseModel
+		CancelledAt            *time.Time `gorm:"column:cancelled_at"`
+		SpaceID                string     `gorm:"column:space_id"`
+		ProjectID              string     `gorm:"column:project_id"`
+		ReservationID          string     `gorm:"column:reservation_id"`
+		ProjectName            string     `gorm:"column:project_name"`
+		ComposeProject         string     `gorm:"column:compose_project"`
+		ComposeFile            string     `gorm:"column:compose_file"`
+		ServiceName            string     `gorm:"column:service_name"`
+		ContainerID            string     `gorm:"column:container_id"`
+		ContainerFingerprint   string     `gorm:"column:container_fingerprint"`
+		EngineFingerprint      string     `gorm:"column:engine_fingerprint"`
+		SourceSHA256           string     `gorm:"column:source_sha256"`
+		ProposedSourceSHA256   string     `gorm:"column:proposed_source_sha256"`
+		State                  string     `gorm:"column:state"`
+		Revision               int64      `gorm:"column:revision"`
+		RequestedSpaceRevision int64      `gorm:"column:requested_space_revision"`
+		SpaceRevision          int64      `gorm:"column:space_revision"`
+		PolicyRevision         int64      `gorm:"column:policy_revision"`
+		CPUNano                int64      `gorm:"column:cpu_nano"`
+		MemoryBytes            int64      `gorm:"column:memory_bytes"`
+		MemorySwapBytes        int64      `gorm:"column:memory_swap_bytes"`
+	}
 )
 
 func (Space) TableName() string {
@@ -67,6 +92,24 @@ func (Capacity) TableName() string {
 
 func (Reservation) TableName() string {
 	return "hosting_reservations"
+}
+
+func (Application) TableName() string {
+	return "hosting_applications"
+}
+
+func (a Application) DTO() types.HostingApplication {
+	return types.HostingApplication{ //exhaustruct:enforce
+		CreatedAt: a.CreatedAt, CancelledAt: a.CancelledAt, ID: a.ID, SpaceID: a.SpaceID,
+		ProjectID: a.ProjectID, ProjectName: a.ProjectName, ComposeProject: a.ComposeProject,
+		ComposeFile: a.ComposeFile, ServiceName: a.ServiceName, ContainerID: a.ContainerID,
+		ContainerFingerprint: a.ContainerFingerprint, EngineFingerprint: a.EngineFingerprint,
+		SourceSHA256: a.SourceSHA256, ProposedSourceSHA256: a.ProposedSourceSHA256,
+		State: a.State, Revision: a.Revision, RequestedSpaceRevision: a.RequestedSpaceRevision,
+		SpaceRevision: a.SpaceRevision, PolicyRevision: a.PolicyRevision,
+		CPUNano: a.CPUNano, MemoryBytes: a.MemoryBytes, MemorySwapBytes: a.MemorySwapBytes,
+		BudgetsEnforced: false, RuntimeChanged: false, ComposeChanged: false,
+	}
 }
 
 func (s Space) DTO() types.HostingSpace {

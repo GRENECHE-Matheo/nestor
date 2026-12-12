@@ -208,6 +208,37 @@ Both revisions must be positive; a stale revision is refused without automatical
 
 `plannedAt` and `expiresAt` bound a 30-second observation window, including any wait for the project lock. Expiry is not an application token or a guarantee that the host stays unchanged during that window. This command changes no files, containers, memberships or reservations; `budgetsEnforced`, `runtimeChanged` and `composeChanged` remain `false`. The candidate still counts as an existing container alongside the separate space reservation. There is no apply command or route in this stage; applying and verifying the limits remains later work.
 
+## Save and check a prepared hosting application
+
+`projects spaces application prepare` persists a journal entry after a fresh validation of the project, reservation, Compose source and exact container. The entry records their identities and fingerprints, plus the proposed CPU/RAM limits. Preparation advances the space revision but keeps the reservation amounts unchanged. It does not write Compose, update Docker or attach the project.
+
+All journal commands require the same three read permissions as `plan`; `prepare` and `cancel` additionally require `projects:update`, at global or selected-agent scope. A prepared entry holds its space reservation: capacity-policy changes, space changes and membership changes for that space or project are refused until cancellation. Ordinary project edits remain available and can make the saved preparation stale; `check` detects that drift.
+
+Choose a new nonzero lowercase UUID for `operation_id` before sending the request, and keep it for retries:
+
+```bash
+arcane --agent 0 projects spaces application prepare "$space_id" \
+  --operation "$operation_id" --project "$project_id" \
+  --revision "$space_revision" --policy-revision "$policy_revision" --json
+
+arcane --agent 0 projects spaces application list "$space_id" --all --json
+arcane --agent 0 projects spaces application get "$space_id" "$operation_id" --json
+arcane --agent 0 projects spaces application check "$space_id" "$operation_id" --json
+```
+
+`list` lets you find the saved operation ID and journal revision after a restart or an interrupted response. It returns prepared and cancelled history, with `--limit` (1–100) and `--start`, or `--all` for every page. Listing does not revalidate the recorded target.
+
+Repeating `prepare` with the same operation UUID and identical original request returns the saved entry, even after cancellation; it never reopens a cancelled operation. Reusing the UUID with different inputs is refused. A retry or `get` reads history; it does not prove that the project and engine still match. `check` performs a fresh read-only comparison and refuses changed conditions. A successful response includes `matches: true`, `checkedAt` and `expiresAt`; its 30-second observation window does not authorize or perform application.
+
+To cancel the preparation, use the **journal revision** returned by `prepare` or `get`, not the space revision:
+
+```bash
+arcane --agent 0 projects spaces application cancel "$space_id" "$operation_id" \
+  --revision "$journal_revision" --json
+```
+
+Cancellation retains the journal, marks it `cancelled` and advances the space revision. It preserves the CPU/RAM reservation and makes no project or container changes. Retry an interrupted cancellation with the original journal revision (`1`); the resulting cancelled entry has journal revision `2`. Read `spaces reservation` again before any later reservation change. These commands keep `budgetsEnforced`, `runtimeChanged` and `composeChanged` false; they do not apply limits, perform accounting transfer or recover an interrupted runtime update.
+
 ## Pagination Config
 
 Set global and per-resource list limits in config:
