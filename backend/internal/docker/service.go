@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -87,6 +88,9 @@ type (
 )
 
 const (
+	UpdateDockerProxy   = "docker-proxy"
+	UpdateExternalStack = "external-stack"
+
 	dockerClientNegotiationTimeout = 5 * time.Second
 	dockerEventStreamHealthyAfter  = 30 * time.Second
 	dockerDiskUsageMaxAge          = 10 * time.Second
@@ -277,6 +281,32 @@ func (s *DockerClientService) DockerHost() (string, error) {
 		return s.boundHost, nil
 	}
 	return startup.ResolveDockerHost(s.settingsService.GetSettingsConfig().DockerHost.Value, os.Stat), nil
+}
+
+// UpdateProtection marks services that a generic image replacement cannot safely recreate.
+// Docker connects by Compose service name, while the actual container name is project-prefixed.
+// Portainer stacks can inject inline configs into the writable layer, absent from Docker inspect.
+func (s *DockerClientService) UpdateProtection(labels map[string]string) string {
+	service := strings.ToLower(docker.ComposeServiceLabel(labels))
+	switch service {
+	case "proxy-docker", "docker-socket-proxy", "docker-proxy", "socket-proxy":
+		return UpdateDockerProxy
+	}
+	if service != "" && s != nil && (s.boundHost != "" || s.settingsService != nil) {
+		host, _ := s.DockerHost()
+		if u, err := url.Parse(host); err == nil && (u.Scheme == "tcp" || u.Scheme == "http" || u.Scheme == "https") && strings.EqualFold(u.Hostname(), service) {
+			return UpdateDockerProxy
+		}
+	}
+	for _, raw := range []string{labels["com.docker.compose.project.working_dir"], labels["com.docker.compose.project.config_files"]} {
+		for dir := range strings.SplitSeq(raw, ",") {
+			path := strings.ToLower(strings.TrimSpace(dir))
+			if strings.HasPrefix(path, "/data/compose/") || strings.Contains(path, "/portainer/compose/") {
+				return UpdateExternalStack
+			}
+		}
+	}
+	return ""
 }
 
 func (s *DockerClientService) Close() {

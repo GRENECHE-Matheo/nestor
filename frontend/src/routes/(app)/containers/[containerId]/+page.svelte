@@ -99,7 +99,7 @@
 	// Auto-update: the Docker label controls the state when it decides (not toggleable via UI).
 	// The status itself comes from the container response; older agents omit it.
 	const autoUpdateLabelControlled = $derived(container ? autoUpdateLabelControl(container) : undefined);
-	const autoUpdateStatusAvailable = $derived(typeof container?.autoUpdateEnabled === 'boolean');
+	const autoUpdateStatusAvailable = $derived(!container?.updateProtection && typeof container?.autoUpdateEnabled === 'boolean');
 	const autoUpdateEnabled = $derived(container?.autoUpdateEnabled === true);
 
 	// The toggle edits the environment's container lists, so its cached settings must reload too.
@@ -502,7 +502,7 @@
 				href: `/projects/new?fromContainers=${container.id}&fromEnv=${encodeURIComponent(currentEnvId)}`
 			});
 		}
-		if (canUpdateContainer && updateInfo?.hasUpdate) {
+		if (canUpdateContainer && !container.updateProtection && updateInfo?.hasUpdate) {
 			list.push({
 				id: 'update',
 				action: 'update',
@@ -594,7 +594,13 @@
 				>{getContainerStatusLabel(container.state.status)}</Badge
 			>
 		{/if}
-		{#if blockedTitle}
+		{#if container?.updateProtection}
+			<Badge
+				variant="gray"
+				title={container.updateProtection === 'docker-proxy' ? m.nestor_update_proxy() : m.nestor_update_stack()}
+				>{container.updateProtection === 'docker-proxy' ? m.nestor_update_protected() : m.nestor_update_portainer()}</Badge
+			>
+		{:else if blockedTitle}
 			<Badge variant="amber" minWidth="20" title={blockedTitle}>{m.blocked()}</Badge>
 		{:else if updateInfo?.hasUpdate}
 			<Badge variant="amber" minWidth="20">{m.sidebar_update_available()}</Badge>

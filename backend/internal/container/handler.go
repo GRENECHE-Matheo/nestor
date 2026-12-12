@@ -681,6 +681,7 @@ func (h *ContainerHandler) recreatedContainerOutput(ctx context.Context, contain
 				ComposeInfo:       details.ComposeInfo,
 				IconLightURL:      details.IconLightURL,
 				IconDarkURL:       details.IconDarkURL,
+				UpdateProtection:  details.UpdateProtection,
 				RedeployDisabled:  details.RedeployDisabled,
 				AutoUpdateEnabled: details.AutoUpdateEnabled,
 				AutoUpdateInclude: details.AutoUpdateInclude,

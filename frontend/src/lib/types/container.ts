@@ -238,6 +238,7 @@ export interface ContainerSummary {
 	mounts: ContainerMount[];
 	updateInfo?: ImageUpdateInfo;
 	redeployDisabled?: boolean;
+	updateProtection?: 'docker-proxy' | 'external-stack';
 	/** Eligibility under the updater label and exclusion setting; absent on older agents. */
 	autoUpdateEnabled?: boolean;
 	/** The environment only auto-updates listed or labelled containers (include mode); absent on older agents. */
@@ -275,6 +276,7 @@ export interface ContainerDetails {
 	iconLightUrl?: string;
 	iconDarkUrl?: string;
 	redeployDisabled?: boolean;
+	updateProtection?: 'docker-proxy' | 'external-stack';
 	/** Eligibility under the updater label and exclusion setting; absent on older agents. */
 	autoUpdateEnabled?: boolean;
 	/** The environment only auto-updates listed or labelled containers (include mode); absent on older agents. */
