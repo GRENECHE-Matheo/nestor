@@ -30,6 +30,7 @@ import (
 	"kit.getarcane.app/docker"
 	"kit.getarcane.app/docker/compat"
 	"kit.getarcane.app/docker/streams/bus"
+	updaterlabels "kit.getarcane.app/updater/labels"
 
 	"getarcane.dev/arcane/v3/internal/common"
 	"getarcane.dev/arcane/v3/internal/database"
@@ -88,8 +89,9 @@ type (
 )
 
 const (
-	UpdateDockerProxy   = "docker-proxy"
-	UpdateExternalStack = "external-stack"
+	UpdateDockerProxy    = "docker-proxy"
+	UpdatePortainerStack = "portainer-stack"
+	UpdateExternalStack  = "external-stack"
 
 	dockerClientNegotiationTimeout = 5 * time.Second
 	dockerEventStreamHealthyAfter  = 30 * time.Second
@@ -285,8 +287,9 @@ func (s *DockerClientService) DockerHost() (string, error) {
 
 // UpdateProtection marks services that a generic image replacement cannot safely recreate.
 // Docker connects by Compose service name, while the actual container name is project-prefixed.
-// Portainer stacks can inject inline configs into the writable layer, absent from Docker inspect.
-func (s *DockerClientService) UpdateProtection(labels map[string]string) string {
+// Compose copies inline configs and secrets into the container's own layer, absent from Docker inspect, so
+// only Compose can recreate a service: outside a project Nestor runs (managed), the updater must leave it.
+func (s *DockerClientService) UpdateProtection(labels map[string]string, managed func(project string) bool) string {
 	service := strings.ToLower(docker.ComposeServiceLabel(labels))
 	switch service {
 	case "proxy-docker", "docker-socket-proxy", "docker-proxy", "socket-proxy":
@@ -302,9 +305,13 @@ func (s *DockerClientService) UpdateProtection(labels map[string]string) string 
 		for dir := range strings.SplitSeq(raw, ",") {
 			path := strings.ToLower(strings.TrimSpace(dir))
 			if strings.HasPrefix(path, "/data/compose/") || strings.Contains(path, "/portainer/compose/") {
-				return UpdateExternalStack
+				return UpdatePortainerStack
 			}
 		}
+	}
+	// Nestor's own container goes through its self-upgrade, which knows how to recreate it.
+	if project := docker.ComposeProjectLabel(labels); project != "" && service != "" && !updaterlabels.IsArcaneContainer(labels) && !managed(project) {
+		return UpdateExternalStack
 	}
 	return ""
 }

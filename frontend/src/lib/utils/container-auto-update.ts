@@ -1,3 +1,6 @@
+import { m } from '#lib/paraglide/messages.js';
+import type { UpdateProtection } from '#lib/types/container.js';
+
 import { isContainerLabelDisabled, isContainerLabelEnabled } from './container-labels.js';
 
 export const AUTO_UPDATE_LABEL = 'com.getarcaneapp.arcane.updater';
@@ -19,6 +22,19 @@ export function autoUpdateLabelControl(container: {
 }): AutoUpdateLabelControl | undefined {
 	if (isContainerLabelDisabled(container.labels, AUTO_UPDATE_LABEL)) return 'disabled';
 	if (container.autoUpdateInclude && isContainerLabelEnabled(container.labels, AUTO_UPDATE_LABEL)) return 'enabled';
+	return undefined;
+}
+
+/** The badge and explanation for a container whose updates Nestor leaves to another tool. */
+export function updateProtectionText(protection: UpdateProtection | undefined): { badge: string; hint: string } | undefined {
+	switch (protection) {
+		case 'docker-proxy':
+			return { badge: m.nestor_update_protected(), hint: m.nestor_update_proxy() };
+		case 'portainer-stack':
+			return { badge: m.nestor_update_portainer(), hint: m.nestor_update_stack() };
+		case 'external-stack':
+			return { badge: m.update_with_its_tool(), hint: m.update_stack_outside_nestor() };
+	}
 	return undefined;
 }
 
