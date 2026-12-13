@@ -3,7 +3,9 @@ package takeover
 import (
 	"cmp"
 	"fmt"
+	"io/fs"
 	"maps"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -23,11 +25,35 @@ import (
 
 type (
 	// composeFile is the compose file Nestor writes; the fields are in the order of the file.
-	composeFile struct { //nolint:govet // The order of the fields is the order of the file.
-		Name     string                     `yaml:"name"`
-		Services map[string]*composeService `yaml:"services"`
-		Networks map[string]composeExternal `yaml:"networks,omitempty"`
-		Volumes  map[string]composeExternal `yaml:"volumes,omitempty"`
+	composeFile struct {
+		Name     string                       `yaml:"name"`
+		Services map[string]*composeService   `yaml:"services"`
+		Networks map[string]composeExternal   `yaml:"networks,omitempty"`
+		Volumes  map[string]composeExternal   `yaml:"volumes,omitempty"`
+		Configs  map[string]composeConfigFile `yaml:"configs,omitempty"`
+		// Files are written in the project folder, beside the compose file: the configs read them.
+		Files []stackFile `yaml:"-"`
+	}
+
+	// composeConfigFile is a file of the project folder that compose mounts in the containers that name it.
+	composeConfigFile struct {
+		File string `yaml:"file"`
+	}
+
+	composeConfigRef struct {
+		Source string `yaml:"source"`
+		Target string `yaml:"target"`
+	}
+
+	// stackFile is a file a compose stack copied into a container's own layer: a config or secret given by content.
+	// Docker inspect does not show it, and recreating the container loses it, so Nestor keeps it in the project folder.
+	stackFile struct {
+		// Target is where the container reads it.
+		Target string
+		// Path is where Nestor keeps it, in the project folder.
+		Path    string
+		Content []byte
+		Mode    fs.FileMode
 	}
 
 	// composeExternal is a network or a volume that exists already, used under its own name.
@@ -52,6 +78,7 @@ type (
 		Volumes         []composeVolume              `yaml:"volumes,omitempty"`
 		VolumesFrom     []string                     `yaml:"volumes_from,omitempty"`
 		Tmpfs           []string                     `yaml:"tmpfs,omitempty"`
+		Configs         []composeConfigRef           `yaml:"configs,omitempty"`
 		NetworkMode     string                       `yaml:"network_mode,omitempty"`
 		Networks        map[string]composeEndpoint   `yaml:"networks,omitempty"`
 		DNS             []string                     `yaml:"dns,omitempty"`
@@ -185,6 +212,8 @@ const (
 	composeLabelPrefix = "com.docker.compose."
 	// defaultShmSize is the /dev/shm Docker gives a container unless told otherwise.
 	defaultShmSize = 64 << 20
+	// stackFilesDir is the folder of the project that keeps the files stacks copied into their containers.
+	stackFilesDir = "fichiers-de-la-pile"
 )
 
 var serviceNameCharacters = regexp.MustCompile(`[^a-zA-Z0-9._-]+`)
@@ -234,8 +263,14 @@ func containerName(inspected mobyContainer.InspectResponse) string {
 }
 
 // buildCompose describes containers as one compose project. leaveOut names, per container identifier, variables not to
-// keep. It returns the file and what could not be kept as it was.
-func buildCompose(project string, containers []mobyContainer.InspectResponse, images map[string]imageDefaults, leaveOut map[string][]string) (composeFile, []string) {
+// keep, and copied the files their stack copied into them. It returns the file and what could not be kept as it was.
+func buildCompose(
+	project string,
+	containers []mobyContainer.InspectResponse,
+	images map[string]imageDefaults,
+	leaveOut map[string][]string,
+	copied map[string][]stackFile,
+) (composeFile, []string) {
 	file := composeFile{Name: project, Services: map[string]*composeService{}}
 	var notes []string
 	serviceOf := map[string]string{}
@@ -256,8 +291,38 @@ func buildCompose(project string, containers []mobyContainer.InspectResponse, im
 		}
 		file.Services[service] = built
 		notes = append(notes, serviceNotes...)
+		notes = append(notes, keepStackFiles(service, built, copied[members[0].ID], &file)...)
 	}
 	return file, notes
+}
+
+// keepStackFiles mounts the files a stack copied into the service's container where they were, from the project folder,
+// so the container gets them back each time compose creates it.
+func keepStackFiles(service string, built *composeService, files []stackFile, file *composeFile) []string {
+	if len(files) == 0 {
+		return nil
+	}
+	if file.Configs == nil {
+		file.Configs = map[string]composeConfigFile{}
+	}
+	folder := path.Join(stackFilesDir, service)
+	targets := make([]string, 0, len(files))
+	for _, kept := range files {
+		kept.Path = path.Join(folder, strings.TrimPrefix(path.Clean(kept.Target), "/"))
+		key := strings.Trim(serviceNameCharacters.ReplaceAllString(service+kept.Target, "-"), "-")
+		for base, n := key, 2; ; n++ {
+			if _, taken := file.Configs[key]; !taken {
+				break
+			}
+			key = base + "-" + strconv.Itoa(n)
+		}
+		file.Configs[key] = composeConfigFile{File: "./" + kept.Path}
+		built.Configs = append(built.Configs, composeConfigRef{Source: key, Target: kept.Target})
+		file.Files = append(file.Files, kept)
+		targets = append(targets, kept.Target)
+	}
+	return []string{service + ": " + strings.Join(targets, ", ") + " came from its stack, not from its storage: Nestor keeps a copy in " + folder +
+		" and mounts it at the same place, read-only"}
 }
 
 // describe writes one container as a compose service, adding the networks and volumes it uses to the file.
