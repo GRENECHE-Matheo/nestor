@@ -286,82 +286,141 @@ func (s *ContainerService) RecoverInterruptedRedeploys(ctx context.Context) erro
 	if err != nil {
 		return fmt.Errorf("list redeploy journals: %w", err)
 	}
-	if len(entries) == 0 {
+
+	var recoverErr error
+	for _, entry := range entries {
+		if journalErr := s.recoverRedeployJournal(ctx, entry.Key); journalErr != nil {
+			slog.WarnContext(ctx, "failed to recover interrupted container redeploy", "key", entry.Key, "error", journalErr)
+			recoverErr = errors.Join(recoverErr, journalErr)
+		}
+	}
+	return recoverErr
+}
+
+func (s *ContainerService) loadRedeployJournal(ctx context.Context, key string) (*RedeployJournal, error) {
+	raw, found, err := s.kvService.Get(ctx, key)
+	if err != nil || !found {
+		return nil, err
+	}
+	var journal RedeployJournal
+	if decodeErr := json.Unmarshal([]byte(raw), &journal); decodeErr != nil {
+		return nil, fmt.Errorf("decode redeploy journal %s: %w", key, decodeErr)
+	}
+	replacementName := cmp.Or(journal.NewName, journal.OriginalName)
+	if journal.OriginalID == "" || key != redeployJournalKeyPrefix+journal.OriginalID ||
+		journal.OriginalName == "" || journal.BackupName == "" || journal.BackupName == journal.OriginalName || journal.BackupName == replacementName {
+		return nil, fmt.Errorf("invalid redeploy journal identity for %s", key)
+	}
+	return &journal, nil
+}
+
+func (s *ContainerService) lockRedeployRecovery(ctx context.Context, journal *RedeployJournal) (*mobyContainer.InspectResponse, func(), error) {
+	replacementName := cmp.Or(journal.NewName, journal.OriginalName)
+	readReplacement := func() (*mobyContainer.InspectResponse, error) {
+		current, readErr := s.GetContainerByReference(ctx, replacementName)
+		if errdefs.IsNotFound(readErr) {
+			return nil, nil
+		}
+		if readErr != nil {
+			return nil, readErr
+		}
+		if current.ID == "" || strings.TrimPrefix(current.Name, "/") != replacementName {
+			return nil, fmt.Errorf("redeploy replacement identity changed for %s", replacementName)
+		}
+		return current, nil
+	}
+	replacement, err := readReplacement()
+	if err != nil {
+		return nil, nil, err
+	}
+	containerIDs := []string{journal.OriginalID}
+	if replacement != nil && replacement.ID != journal.OriginalID {
+		containerIDs = append(containerIDs, replacement.ID)
+	}
+	slices.Sort(containerIDs)
+	waitCtx, cancel := context.WithTimeout(ctx, leaseWaitTimeout)
+	defer cancel()
+	var unlocks []func()
+	unlockAll := func() {
+		for i := len(unlocks) - 1; i >= 0; i-- {
+			unlocks[i]()
+		}
+	}
+	for _, containerID := range containerIDs {
+		unlock, lockErr := s.opLock.LockContext(waitCtx, "0:container:"+containerID)
+		if lockErr != nil {
+			unlockAll()
+			return nil, nil, fmt.Errorf("recover container redeploy %s: waiting for in-progress operation: %w", containerID, lockErr)
+		}
+		unlocks = append(unlocks, unlock)
+	}
+	current, err := readReplacement()
+	if err != nil {
+		unlockAll()
+		return nil, nil, err
+	}
+	if (replacement == nil) != (current == nil) || (replacement != nil && current.ID != replacement.ID) {
+		unlockAll()
+		return nil, nil, fmt.Errorf("redeploy replacement changed while waiting for %s", replacementName)
+	}
+	return current, unlockAll, nil
+}
+
+func (s *ContainerService) recoverRedeployJournal(ctx context.Context, key string) error {
+	journal, err := s.loadRedeployJournal(ctx, key)
+	if err != nil || journal == nil {
+		return err
+	}
+	replacement, unlock, err := s.lockRedeployRecovery(ctx, journal)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	current, err := s.loadRedeployJournal(ctx, key)
+	if err != nil || current == nil {
+		return err
+	}
+	if *current != *journal {
+		return fmt.Errorf("redeploy journal changed while waiting for %s", journal.OriginalID)
+	}
+	backup, err := s.GetContainerByReference(ctx, journal.OriginalID)
+	if errdefs.IsNotFound(err) {
+		s.clearRedeployJournal(ctx, journal.OriginalID)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if backup.ID != journal.OriginalID {
+		return fmt.Errorf("redeploy backup identity changed for %s", journal.OriginalID)
+	}
+	if strings.TrimPrefix(backup.Name, "/") != journal.BackupName {
+		slog.WarnContext(ctx, "skipping redeploy backup recovery because its name changed", "containerId", backup.ID, "containerName", backup.Name)
+		s.clearRedeployJournal(ctx, journal.OriginalID)
 		return nil
 	}
 
-	list, err := s.dockerService.Call(ctx, dockerInternal.TimeoutContainer, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.ContainerListResult, error) {
-		return dockerClient.ContainerList(ctx, mobyClient.ContainerListOptions{All: true})
-	})
-	if err != nil {
-		return fmt.Errorf("list containers for redeploy recovery: %w", err)
+	switch {
+	case replacement != nil && replacement.State != nil && replacement.State.Running:
+		if _, removeErr := s.dockerService.Call(ctx, dockerInternal.TimeoutContainer, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.ContainerRemoveResult, error) {
+			return dockerClient.ContainerRemove(ctx, backup.ID, mobyClient.ContainerRemoveOptions{Force: true})
+		}); removeErr != nil {
+			return fmt.Errorf("remove redeploy backup %s: %w", journal.BackupName, removeErr)
+		}
+		s.clearRedeployJournal(ctx, journal.OriginalID)
+		slog.InfoContext(ctx, "removed interrupted redeploy backup after confirming its running replacement", "containerId", backup.ID, "replacementId", replacement.ID)
+	case replacement != nil:
+		slog.WarnContext(ctx, "leaving redeploy backup in place because its replacement is not running", "containerId", backup.ID, "replacementId", replacement.ID)
+	default:
+		if _, renameErr := s.dockerService.Call(ctx, dockerInternal.TimeoutContainer, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.ContainerRenameResult, error) {
+			return dockerClient.ContainerRename(ctx, backup.ID, mobyClient.ContainerRenameOptions{NewName: journal.OriginalName})
+		}); renameErr != nil {
+			return fmt.Errorf("restore redeploy backup %s: %w", journal.BackupName, renameErr)
+		}
+		s.clearRedeployJournal(ctx, journal.OriginalID)
+		slog.WarnContext(ctx, "restored original container from interrupted redeploy; start it manually if it should be running", "container", journal.OriginalName)
 	}
-
-	byName := make(map[string]mobyContainer.Summary, len(list.Items))
-	for _, c := range list.Items {
-		for _, name := range c.Names {
-			byName[strings.TrimPrefix(name, "/")] = c
-		}
-	}
-
-	var firstErr error
-	var removed, restored, skipped int
-	for _, entry := range entries {
-		var journal RedeployJournal
-		if unmarshalErr := json.Unmarshal([]byte(entry.Value), &journal); unmarshalErr != nil {
-			slog.WarnContext(ctx, "Failed to decode redeploy journal", "key", entry.Key, "error", unmarshalErr)
-			continue
-		}
-
-		backup, backupExists := byName[journal.BackupName]
-		if !backupExists {
-			s.clearRedeployJournal(ctx, journal.OriginalID)
-			continue
-		}
-		if backup.ID != journal.OriginalID {
-			slog.WarnContext(ctx, "Skipping redeploy backup recovery: container is not the one Arcane renamed", "container", journal.BackupName, "id", backup.ID, "journaledId", journal.OriginalID)
-			s.clearRedeployJournal(ctx, journal.OriginalID)
-			skipped++
-			continue
-		}
-
-		replacement, exists := byName[cmp.Or(journal.NewName, journal.OriginalName)]
-		switch {
-		case exists && replacement.State == mobyContainer.StateRunning:
-			if _, removeErr := s.dockerService.Call(ctx, dockerInternal.TimeoutContainer, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.ContainerRemoveResult, error) {
-				return dockerClient.ContainerRemove(ctx, backup.ID, mobyClient.ContainerRemoveOptions{Force: true})
-			}); removeErr != nil {
-				slog.WarnContext(ctx, "Failed to remove leftover redeploy backup", "container", journal.BackupName, "error", removeErr)
-				firstErr = cmp.Or(firstErr, fmt.Errorf("remove redeploy backup %s: %w", journal.BackupName, removeErr))
-				continue
-			}
-			s.clearRedeployJournal(ctx, journal.OriginalID)
-			removed++
-		case exists:
-			slog.WarnContext(ctx, "Leaving redeploy backup in place: replacement exists but is not running",
-				"container", journal.BackupName,
-				"replacement", cmp.Or(journal.NewName, journal.OriginalName),
-				"state", replacement.State)
-			skipped++
-		default:
-			if _, renameErr := s.dockerService.Call(ctx, dockerInternal.TimeoutContainer, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.ContainerRenameResult, error) {
-				return dockerClient.ContainerRename(ctx, backup.ID, mobyClient.ContainerRenameOptions{NewName: journal.OriginalName})
-			}); renameErr != nil {
-				slog.WarnContext(ctx, "Failed to restore leftover redeploy backup", "container", journal.BackupName, "error", renameErr)
-				firstErr = cmp.Or(firstErr, fmt.Errorf("restore redeploy backup %s: %w", journal.BackupName, renameErr))
-				continue
-			}
-			s.clearRedeployJournal(ctx, journal.OriginalID)
-			byName[journal.OriginalName] = backup
-			restored++
-			slog.WarnContext(ctx, "Restored original container from interrupted redeploy; start it manually if it should be running", "container", journal.OriginalName, "state", backup.State)
-		}
-	}
-
-	if removed+restored+skipped > 0 {
-		slog.InfoContext(ctx, "Recovered interrupted container redeploys", "removed", removed, "restored", restored, "skipped", skipped)
-	}
-	return firstErr
+	return nil
 }
 
 func (s *ContainerService) clearRedeployJournal(ctx context.Context, originalID string) {

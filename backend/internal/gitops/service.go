@@ -672,17 +672,10 @@ func (s *GitOpsSyncService) CreateSync(ctx context.Context, environmentID string
 		}
 	}
 
-	adoptedProject, err := s.insertSyncRecord(ctx, &syncRecord, change.Request, change.Submitted, mode)
-	if err != nil {
-		return nil, err
+	if insertErr := s.insertSyncRecord(ctx, &syncRecord, change.Request, change.Submitted, mode); insertErr != nil {
+		return nil, insertErr
 	}
 	slog.InfoContext(ctx, "GitOps sync created successfully", "syncId", syncRecord.ID, "name", syncRecord.Name)
-	if adoptedProject != nil {
-		adoptedProject.GitOpsManagedBy = &syncRecord.ID
-		if linkErr := s.projectService.EnsureGitOpsProjectLinked(ctx, &syncRecord, adoptedProject); linkErr != nil {
-			return nil, fmt.Errorf("failed to link existing project: %w", linkErr)
-		}
-	}
 
 	_, _ = s.eventService.CreateEvent(ctx, event.CreateEventRequest{
 		Type:          event.EventTypeGitSyncCreate,
@@ -712,9 +705,16 @@ func (s *GitOpsSyncService) CreateSync(ctx context.Context, environmentID string
 	return s.GetSyncByID(ctx, "", syncRecord.ID)
 }
 
-func (s *GitOpsSyncService) insertSyncRecord(ctx context.Context, syncRecord *projectpkg.GitOpsSync, req types.GitOpsSync, submitted map[string]bool, mode string) (*projectpkg.Project, error) {
+func (s *GitOpsSyncService) insertSyncRecord(ctx context.Context, syncRecord *projectpkg.GitOpsSync, req types.GitOpsSync, submitted map[string]bool, mode string) error {
+	if projectID := strings.TrimSpace(kit.FromPtr(req.ProjectID)); projectID != "" {
+		unlock, lockErr := s.projectService.LockProject(ctx, "link project to git sync", projectID)
+		if lockErr != nil {
+			return lockErr
+		}
+		defer unlock()
+	}
 	var adoptedProject *projectpkg.Project
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if mode != types.GitOpsSyncModeBackup && strings.TrimSpace(kit.FromPtr(req.ProjectID)) != "" {
 			if strings.TrimSpace(req.TargetType) == "swarm_stack" {
 				return common.Classify(common.ErrValidation, &types.FieldError{Field: "projectId", Err: errors.New("an existing project cannot be linked to a swarm stack sync")})
@@ -722,6 +722,9 @@ func (s *GitOpsSyncService) insertSyncRecord(ctx context.Context, syncRecord *pr
 			project, err := projectpkg.LockProjectForSync(tx, kit.FromPtr(req.ProjectID))
 			if err != nil {
 				return err
+			}
+			if project.IsArchived {
+				return common.ErrProjectArchived
 			}
 			if strings.TrimSpace(kit.FromPtr(project.GitOpsManagedBy)) != "" {
 				return common.Classify(common.ErrConflict, errors.New("project is already deployed from Git"))
@@ -769,32 +772,121 @@ func (s *GitOpsSyncService) insertSyncRecord(ctx context.Context, syncRecord *pr
 		}
 		return nil
 	})
-	return adoptedProject, err
 }
 
-// A push-mode destination change waits for the running sync and holds its lease, so the baseline checked against the new branch cannot move before the save.
-func (s *GitOpsSyncService) leaseDestinationChange(ctx context.Context, syncRecord *projectpkg.GitOpsSync, change SyncUpdate) (*projectpkg.GitOpsSync, *runs.Lease, error) {
-	repositoryChanged := change.Submitted["repositoryId"] && change.Request.RepositoryID != syncRecord.RepositoryID
-	branchChanged := change.Submitted["branch"] && change.Request.Branch != syncRecord.Branch
-	if !slices.Contains(projectpkg.GitOpsPushModes, syncRecord.Mode) || (!repositoryChanged && !branchChanged) {
-		return syncRecord, nil, nil
-	}
-	lease, err := s.jobs.Acquire(ctx, syncRecord.ID)
+func syncProjectIDs(db *gorm.DB, syncID string) ([]string, error) {
+	var ids []string
+	err := db.Model(&projectpkg.Project{}).
+		Where("gitops_managed_by = ? OR id IN (?)", syncID,
+			db.Model(&projectpkg.GitOpsSync{}).Select("project_id").Where("id = ?", syncID)).
+		Order("id ASC").Pluck("id", &ids).Error
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to wait for the running GitOps sync: %w", err)
+		return nil, fmt.Errorf("failed to list projects linked to GitOps sync: %w", err)
 	}
-	reloaded, err := s.GetSyncByID(ctx, syncRecord.EnvironmentID, syncRecord.ID)
-	return reloaded, lease, err
+	return ids, nil
+}
+
+func (s *GitOpsSyncService) lockSyncProjects(ctx context.Context, syncID string) ([]string, func(), error) {
+	ids, err := syncProjectIDs(s.db.WithContext(ctx), syncID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var unlocks []func()
+	unlock := func() {
+		for i := len(unlocks) - 1; i >= 0; i-- {
+			unlocks[i]()
+		}
+	}
+	for _, id := range ids {
+		release, lockErr := s.projectService.LockProject(ctx, "change project git sync", id)
+		if lockErr != nil {
+			unlock()
+			return nil, nil, lockErr
+		}
+		unlocks = append(unlocks, release)
+	}
+	currentIDs, err := syncProjectIDs(s.db.WithContext(ctx), syncID)
+	if err != nil || !slices.Equal(ids, currentIDs) {
+		unlock()
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, nil, common.Classify(common.ErrConflict, errors.New("GitOps project bindings changed while waiting"))
+	}
+	return ids, unlock, nil
+}
+
+func (s *GitOpsSyncService) deleteSyncRecord(ctx context.Context, id string, orphanOnly bool) (bool, error) {
+	projectIDs, unlock, err := s.lockSyncProjects(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	deleted := false
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Keep the row-lock order used by project adoption and recovery.
+		for _, projectID := range projectIDs {
+			if _, projectErr := projectpkg.LockProjectForSync(tx, projectID); projectErr != nil && !errors.Is(projectErr, common.ErrProjectNotFound) {
+				return projectErr
+			}
+		}
+		var current projectpkg.GitOpsSync
+		loadErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", id).First(&current).Error
+		if loadErr != nil && !errors.Is(loadErr, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("failed to reload GitOps sync before deletion: %w", loadErr)
+		}
+		if orphanOnly {
+			var orphaned int64
+			if countErr := tx.Model(&projectpkg.GitOpsSync{}).
+				Where("id = ? AND environment_id NOT IN (SELECT id FROM environments)", id).
+				Count(&orphaned).Error; countErr != nil {
+				return fmt.Errorf("failed to recheck orphaned GitOps sync: %w", countErr)
+			}
+			if orphaned == 0 {
+				return nil
+			}
+		}
+		currentIDs, readErr := syncProjectIDs(tx, id)
+		if readErr != nil {
+			return readErr
+		}
+		for _, projectID := range currentIDs {
+			if !slices.Contains(projectIDs, projectID) {
+				return common.Classify(common.ErrConflict, errors.New("GitOps project bindings changed before deletion"))
+			}
+		}
+		// A missing sync may still have orphaned managed flags to clear.
+		if clearErr := tx.Model(&projectpkg.Project{}).
+			Where("gitops_managed_by = ?", id).Update("gitops_managed_by", nil).Error; clearErr != nil {
+			return fmt.Errorf("failed to clear gitops_managed_by: %w", clearErr)
+		}
+		removed := tx.Where("id = ?", id).Delete(&projectpkg.GitOpsSync{})
+		if removed.Error != nil {
+			return fmt.Errorf("failed to delete sync: %w", removed.Error)
+		}
+		deleted = removed.RowsAffected > 0
+		return nil
+	})
+	return deleted, err
 }
 
 func (s *GitOpsSyncService) UpdateSync(ctx context.Context, environmentID, id string, change SyncUpdate) (*projectpkg.GitOpsSync, error) {
-	syncRecord, err := s.GetSyncByID(ctx, environmentID, id)
-	if err != nil {
+	if _, err := s.GetSyncByID(ctx, environmentID, id); err != nil {
 		return nil, err
 	}
 
-	syncRecord, destinationLease, err := s.leaseDestinationChange(ctx, syncRecord, change)
-	defer destinationLease.Release(ctx)
+	lease, err := s.jobs.Acquire(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to wait for the running GitOps sync: %w", err)
+	}
+	defer lease.Release(ctx)
+
+	_, unlock, err := s.lockSyncProjects(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	syncRecord, err := s.GetSyncByID(ctx, environmentID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -909,20 +1001,6 @@ func (s *GitOpsSyncService) UpdateSync(ctx context.Context, environmentID, id st
 		updates["pre_deploy_network_mode"] = cmp.Or(strings.TrimSpace(*lifecycleCfg.networkMode), "none")
 		changed = append(changed, updates["pre_deploy_network_mode"] != syncRecord.PreDeployNetworkMode)
 	}
-	policySubmitting := change.Submitted["redeployPolicy"] || change.Submitted["redeployAfterSync"]
-	if destinationLease == nil && ((slices.Contains(changed, true) && !slices.Contains(projectpkg.GitOpsPushModes, syncRecord.Mode)) ||
-		(syncRecord.Mode != types.GitOpsSyncModeBackup && policySubmitting)) {
-		lease, leaseErr := s.jobs.Acquire(ctx, syncRecord.ID)
-		if leaseErr != nil {
-			return nil, fmt.Errorf("failed to wait for the running GitOps sync: %w", leaseErr)
-		}
-		defer lease.Release(ctx)
-		reloaded, reloadErr := s.GetSyncByID(ctx, environmentID, id)
-		if reloadErr != nil {
-			return nil, reloadErr
-		}
-		syncRecord = reloaded
-	}
 	policyChanged, policyErr := applyRedeployPolicyUpdate(syncRecord, change.Request, change.Submitted, updates)
 	if policyErr != nil {
 		return nil, policyErr
@@ -934,8 +1012,13 @@ func (s *GitOpsSyncService) UpdateSync(ctx context.Context, environmentID, id st
 
 	if len(updates) > 0 {
 		// Loaded associations must not overwrite explicitly updated foreign keys.
-		if updateErr := s.db.WithContext(ctx).Model(syncRecord).Omit(clause.Associations).Updates(updates).Error; updateErr != nil {
-			return nil, fmt.Errorf("failed to update sync: %w", updateErr)
+		updated := s.db.WithContext(ctx).Model(syncRecord).Omit(clause.Associations).
+			Where("COALESCE(project_id, '') = ?", kit.FromPtr(syncRecord.ProjectID)).Updates(updates)
+		if updated.Error != nil {
+			return nil, fmt.Errorf("failed to update sync: %w", updated.Error)
+		}
+		if updated.RowsAffected != 1 {
+			return nil, common.Classify(common.ErrConflict, errors.New("GitOps sync binding changed while updating"))
 		}
 		_, _ = s.eventService.CreateEvent(ctx, event.CreateEventRequest{
 			Type:          event.EventTypeGitSyncUpdate,
@@ -976,32 +1059,23 @@ func (s *GitOpsSyncService) DeleteSync(ctx context.Context, environmentID, id st
 		}
 	}()
 
+	admitCtx, cancelAdmit := context.WithTimeout(ctx, timeouts.GetDuration(s.settingsService.GetSettingsConfig().GitSyncTimeout.AsInt(), timeouts.DefaultGitSync))
+	lease, leaseErr := s.jobs.Acquire(admitCtx, id)
+	cancelAdmit()
+	if leaseErr != nil {
+		return fmt.Errorf("failed to wait for active GitOps sync: %w", leaseErr)
+	}
+	defer lease.Release(ctx)
+
+	syncRecord, loadErr = s.getSyncByID(ctx, environmentID, id, false)
+
 	if opts.RemoveStack && loadErr == nil && syncRecord.TargetType == "swarm_stack" {
-		admitCtx, cancelAdmit := context.WithTimeout(ctx, timeouts.GetDuration(s.settingsService.GetSettingsConfig().GitSyncTimeout.AsInt(), timeouts.DefaultGitSync))
-		lease, leaseErr := s.jobs.Acquire(admitCtx, id)
-		cancelAdmit()
-		if leaseErr != nil {
-			return fmt.Errorf("failed to wait for active GitOps sync: %w", leaseErr)
-		}
-		defer lease.Release(ctx)
 		if stackErr := s.swarmService.RemoveStack(ctx, syncRecord.EnvironmentID, syncRecord.ProjectName); stackErr != nil && !errdefs.IsNotFound(stackErr) {
 			return fmt.Errorf("failed to remove swarm stack %s: %w", syncRecord.ProjectName, stackErr)
 		}
 	}
 
-	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// Keyed on the sync ID, so orphaned managed flags clear even when the row could not be loaded.
-		if err := tx.Model(&projectpkg.Project{}).
-			Where("gitops_managed_by = ?", id).
-			Update("gitops_managed_by", nil).Error; err != nil {
-			return fmt.Errorf("failed to clear gitops_managed_by: %w", err)
-		}
-		// The handler enforced the delete permission, so the delete is not environment-scoped, and deleting nothing succeeds.
-		if err := tx.Where("id = ?", id).Delete(&projectpkg.GitOpsSync{}).Error; err != nil {
-			return fmt.Errorf("failed to delete sync: %w", err)
-		}
-		return nil
-	}); err != nil {
+	if _, err := s.deleteSyncRecord(ctx, id, false); err != nil {
 		return err
 	}
 
@@ -1247,21 +1321,18 @@ func (s *GitOpsSyncService) CleanupOrphanedSyncsOnStartup(ctx context.Context) e
 		return nil
 	}
 
-	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&projectpkg.Project{}).
-			Where("gitops_managed_by IN ?", syncIDs).
-			Update("gitops_managed_by", nil).Error; err != nil {
-			return fmt.Errorf("failed to clear orphaned gitops project references: %w", err)
+	var removed []string
+	for _, syncID := range syncIDs {
+		deleted, err := s.deleteSyncRecord(ctx, syncID, true)
+		if err != nil {
+			return err
 		}
-		if err := tx.Where("id IN ?", syncIDs).Delete(&projectpkg.GitOpsSync{}).Error; err != nil {
-			return fmt.Errorf("failed to delete orphaned gitops syncs: %w", err)
+		if deleted {
+			removed = append(removed, syncID)
 		}
-		return nil
-	}); err != nil {
-		return err
 	}
 
-	slog.InfoContext(ctx, "Cleaned up orphaned GitOps syncs on startup", "syncIds", syncIDs)
+	slog.InfoContext(ctx, "Cleaned up orphaned GitOps syncs on startup", "syncIds", removed)
 	return nil
 }
 
@@ -1274,12 +1345,17 @@ func (s *GitOpsSyncService) ReconcileDirectorySyncProjectsOnStartup(ctx context.
 	}
 
 	for i := range syncs {
-		originalProjectID := ""
-		if syncs[i].ProjectID != nil {
-			originalProjectID = *syncs[i].ProjectID
+		current, loadErr := s.getSyncByID(ctx, "", syncs[i].ID, false)
+		if loadErr != nil {
+			slog.WarnContext(ctx, "Failed to reload directory GitOps sync on startup", "syncId", syncs[i].ID, "error", loadErr)
+			continue
 		}
+		if !current.SyncDirectory {
+			continue
+		}
+		originalProjectID := kit.FromPtr(current.ProjectID)
 
-		project, err := s.sync.DirectoryProject(ctx, &syncs[i])
+		project, err := s.sync.DirectoryProject(ctx, current)
 		if err != nil {
 			slog.WarnContext(ctx, "Failed to reconcile directory GitOps sync on startup", "syncId", syncs[i].ID, "error", err)
 			continue

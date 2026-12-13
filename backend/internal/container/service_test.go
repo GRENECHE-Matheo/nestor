@@ -74,6 +74,15 @@ type (
 		calls []string
 		mu    sync.Mutex
 	}
+
+	redeployRecoveryServer struct {
+		t          *testing.T
+		inspected  chan struct{}
+		containers []mobyContainer.Summary
+		mutations  []string
+		mu         sync.Mutex
+		observed   sync.Once
+	}
 )
 
 var dockerAPIVersionPrefix = regexp.MustCompile(`^/v\d+\.\d+`)
@@ -994,6 +1003,58 @@ func TestRecreateContainerRollsBackAfterRequestCancellation(t *testing.T) {
 	require.Empty(t, journals)
 }
 
+func newRedeployRecoveryServer(t *testing.T, containers []mobyContainer.Summary) (*httptest.Server, *redeployRecoveryServer) {
+	t.Helper()
+	state := &redeployRecoveryServer{
+		t:          t,
+		inspected:  make(chan struct{}),
+		containers: slices.Clone(containers),
+	}
+	server := httptest.NewServer(state)
+	t.Cleanup(server.Close)
+	return server, state
+}
+
+func (s *redeployRecoveryServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	path := dockerTestPath(r.URL.Path)
+	if r.Method == http.MethodGet && strings.HasPrefix(path, "/containers/") && strings.HasSuffix(path, "/json") {
+		reference := strings.TrimSuffix(strings.TrimPrefix(path, "/containers/"), "/json")
+		s.mu.Lock()
+		var selected *mobyContainer.Summary
+		for _, current := range s.containers {
+			if current.ID == reference || slices.Contains(current.Names, "/"+reference) {
+				selected = &current
+				break
+			}
+		}
+		s.mu.Unlock()
+		if reference == "web" {
+			s.observed.Do(func() { close(s.inspected) })
+		}
+		if selected == nil {
+			http.Error(w, `{"message":"container not found"}`, http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.MarshalWrite(w, mobyContainer.InspectResponse{
+			ID:   selected.ID,
+			Name: selected.Names[0],
+			State: &mobyContainer.State{
+				Status: selected.State, Running: selected.State == mobyContainer.StateRunning,
+			},
+			Config:     &mobyContainer.Config{},
+			HostConfig: &mobyContainer.HostConfig{},
+		}); err != nil {
+			s.t.Errorf("encode container inspect: %v", err)
+		}
+		return
+	}
+	s.mu.Lock()
+	s.mutations = append(s.mutations, r.Method+" "+path+kit.Ternary(r.URL.RawQuery != "", "?"+r.URL.RawQuery, ""))
+	s.mu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func TestRecoverInterruptedRedeploys(t *testing.T) {
 	backupName := "web" + redeployBackupInfix + "1700000000"
 	backup := mobyContainer.Summary{
@@ -1008,11 +1069,15 @@ func TestRecoverInterruptedRedeploys(t *testing.T) {
 		NewName:      "web",
 	}
 	tests := []struct {
-		name         string
-		journals     []RedeployJournal
-		containers   []mobyContainer.Summary
-		want         []string
-		wantJournals int
+		name               string
+		lockID             string
+		wantError          string
+		journals           []RedeployJournal
+		containers         []mobyContainer.Summary
+		want               []string
+		changeWhileWaiting []mobyContainer.Summary
+		wantJournals       int
+		clearWhileWaiting  bool
 	}{
 		{
 			name:     "replacement running removes backup",
@@ -1049,6 +1114,49 @@ func TestRecoverInterruptedRedeploys(t *testing.T) {
 			name:       "name-matching container without a journal is left alone",
 			containers: []mobyContainer.Summary{backup},
 		},
+		{
+			name:     "already restored original only clears the journal",
+			journals: []RedeployJournal{journal},
+			containers: []mobyContainer.Summary{
+				{ID: "backup-id", Names: []string{"/web"}, State: mobyContainer.StateExited},
+			},
+		},
+		{
+			name:     "replacement stopped while waiting preserves backup",
+			journals: []RedeployJournal{journal},
+			containers: []mobyContainer.Summary{
+				backup,
+				{ID: "new-id", Names: []string{"/web"}, State: mobyContainer.StateRunning},
+			},
+			lockID: "new-id",
+			changeWhileWaiting: []mobyContainer.Summary{
+				backup,
+				{ID: "new-id", Names: []string{"/web"}, State: mobyContainer.StateExited},
+			},
+			wantJournals: 1,
+		},
+		{
+			name:     "replacement ID changed while waiting refuses recovery",
+			journals: []RedeployJournal{journal},
+			containers: []mobyContainer.Summary{
+				backup,
+				{ID: "new-id", Names: []string{"/web"}, State: mobyContainer.StateRunning},
+			},
+			lockID: "backup-id",
+			changeWhileWaiting: []mobyContainer.Summary{
+				backup,
+				{ID: "other-id", Names: []string{"/web"}, State: mobyContainer.StateRunning},
+			},
+			wantJournals: 1,
+			wantError:    "replacement changed while waiting",
+		},
+		{
+			name:              "journal removed while waiting prevents restoration",
+			journals:          []RedeployJournal{journal},
+			containers:        []mobyContainer.Summary{backup},
+			lockID:            "backup-id",
+			clearWhileWaiting: true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -1059,33 +1167,59 @@ func TestRecoverInterruptedRedeploys(t *testing.T) {
 				require.NoError(t, err)
 				require.NoError(t, kvService.Set(t.Context(), redeployJournalKeyPrefix+j.OriginalID, string(payload)))
 			}
-			var mu sync.Mutex
-			var mutations []string
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				path := dockerTestPath(r.URL.Path)
-				if path == "/containers/json" {
-					w.Header().Set("Content-Type", "application/json")
-					if err := json.MarshalWrite(w, tt.containers); err != nil {
-						t.Errorf("encode container list: %v", err)
-					}
-					return
-				}
-				mu.Lock()
-				mutations = append(mutations, r.Method+" "+path+kit.Ternary(r.URL.RawQuery != "", "?"+r.URL.RawQuery, ""))
-				mu.Unlock()
-				w.WriteHeader(http.StatusNoContent)
-			}))
-			t.Cleanup(server.Close)
+			server, state := newRedeployRecoveryServer(t, tt.containers)
+
 			svc := NewContainerService(ContainerServiceParams{
 				DockerService: newSettingsDockerService(t, newTestDockerClient(t, server)),
 				KVService:     kvService,
 			})
 
-			require.NoError(t, svc.RecoverInterruptedRedeploys(t.Context()))
+			var recoverErr error
+			if tt.lockID == "" {
+				recoverErr = svc.RecoverInterruptedRedeploys(t.Context())
+			} else {
+				unlock, lockErr := svc.opLock.LockContext(t.Context(), "0:container:"+tt.lockID)
+				require.NoError(t, lockErr)
+				release := sync.OnceFunc(unlock)
+				t.Cleanup(release)
+				done := make(chan error, 1)
+				go func() { done <- svc.RecoverInterruptedRedeploys(t.Context()) }()
+				select {
+				case <-state.inspected:
+				case <-time.After(5 * time.Second):
+					t.Fatal("redeploy recovery did not inspect its replacement")
+				}
+				select {
+				case earlyErr := <-done:
+					t.Fatalf("redeploy recovery finished while its container was locked: %v", earlyErr)
+				case <-time.After(100 * time.Millisecond):
+				}
+				state.mu.Lock()
+				beforeRelease := slices.Clone(state.mutations)
+				if tt.changeWhileWaiting != nil {
+					state.containers = slices.Clone(tt.changeWhileWaiting)
+				}
+				state.mu.Unlock()
+				require.Empty(t, beforeRelease)
+				if tt.clearWhileWaiting {
+					require.NoError(t, kvService.Delete(t.Context(), redeployJournalKeyPrefix+journal.OriginalID))
+				}
+				release()
+				select {
+				case recoverErr = <-done:
+				case <-time.After(5 * time.Second):
+					t.Fatal("redeploy recovery did not finish after releasing the container")
+				}
+			}
+			if tt.wantError == "" {
+				require.NoError(t, recoverErr)
+			} else {
+				require.ErrorContains(t, recoverErr, tt.wantError)
+			}
 
-			mu.Lock()
-			defer mu.Unlock()
-			require.Equal(t, tt.want, mutations)
+			state.mu.Lock()
+			defer state.mu.Unlock()
+			require.Equal(t, tt.want, state.mutations)
 			journals, err := kvService.ListByPrefix(t.Context(), redeployJournalKeyPrefix)
 			require.NoError(t, err)
 			require.Len(t, journals, tt.wantJournals)

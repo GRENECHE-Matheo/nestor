@@ -630,7 +630,7 @@ func TestGitOpsSyncService_RegisterAutoSyncJobsOnStartup_SkipsOrphans(t *testing
 
 func TestGitOpsSyncService_DeleteSync_DeletesStaleProjectReference(t *testing.T) {
 	ctx := t.Context()
-	svc, db, _ := setupGitOpsSyncDirectoryTestService(t, &gitOpsSyncTestScheduler{}, nil)
+	svc, db, _ := setupGitOpsSyncDirectoryTestService(t, &gitOpsSyncTestScheduler{}, newGitOpsAdmissionGateForTest(t))
 	missingProjectID := "missing-project"
 
 	syncRecord := &projectpkg.GitOpsSync{
@@ -676,7 +676,7 @@ func TestGitOpsSyncService_DeleteSync_SucceedsWhenEnvironmentMismatched(t *testi
 
 func TestGitOpsSyncService_DeleteSync_ClearsOrphanedManagedFlag(t *testing.T) {
 	ctx := t.Context()
-	svc, db, _ := setupGitOpsSyncDirectoryTestService(t, &gitOpsSyncTestScheduler{}, nil)
+	svc, db, _ := setupGitOpsSyncDirectoryTestService(t, &gitOpsSyncTestScheduler{}, newGitOpsAdmissionGateForTest(t))
 
 	syncID := "sync-orphan-flag"
 	syncRecord := &projectpkg.GitOpsSync{
@@ -696,11 +696,32 @@ func TestGitOpsSyncService_DeleteSync_ClearsOrphanedManagedFlag(t *testing.T) {
 	}
 	require.NoError(t, db.Create(managed).Error)
 
+	unlock, err := svc.projectService.LockProject(ctx, "hold project edit", managed.ID)
+	require.NoError(t, err)
+	blockedCtx, cancelBlocked := context.WithTimeout(ctx, 150*time.Millisecond)
+	blockedErr := svc.DeleteSync(blockedCtx, "0", syncID, SyncDelete{})
+	cancelBlocked()
+	unlock()
+	require.ErrorIs(t, blockedErr, context.DeadlineExceeded)
+	var blockedProject projectpkg.Project
+	require.NoError(t, db.Where("id = ?", managed.ID).First(&blockedProject).Error)
+	assert.Equal(t, syncID, kit.FromPtr(blockedProject.GitOpsManagedBy))
+	var blockedCount int64
+	require.NoError(t, db.Model(&projectpkg.GitOpsSync{}).Where("id = ?", syncID).Count(&blockedCount).Error)
+	require.EqualValues(t, 1, blockedCount)
+
 	require.NoError(t, svc.DeleteSync(ctx, "0", syncID, SyncDelete{}))
 
 	var got projectpkg.Project
 	require.NoError(t, db.Where("id = ?", managed.ID).First(&got).Error)
 	assert.Nil(t, got.GitOpsManagedBy)
+
+	// Missing sync rows still allow clearing the now-orphaned project flag.
+	require.NoError(t, db.Model(&projectpkg.Project{}).Where("id = ?", managed.ID).Update("gitops_managed_by", syncID).Error)
+	require.NoError(t, svc.DeleteSync(ctx, "0", syncID, SyncDelete{}))
+	var orphan projectpkg.Project
+	require.NoError(t, db.Where("id = ?", managed.ID).First(&orphan).Error)
+	assert.Nil(t, orphan.GitOpsManagedBy)
 }
 
 func TestGitOpsSyncWorkflow_UnregistersMissingSync(t *testing.T) {
@@ -1509,13 +1530,23 @@ func TestGitOpsBackup_AddsAndRemovesFilesAndKeepsUnrelatedRemoteFiles(t *testing
 	require.NoError(t, os.Remove(filepath.Join(env.projectPath, "config", "extra.conf")))
 	writeBackupProjectFile(t, env.projectPath, "scripts/run.sh", "#!/bin/sh\necho hi\n")
 
-	_, err := env.service.UpdateSync(t.Context(), "0", syncRecord.ID, SyncUpdate{
+	change := SyncUpdate{
 		Request: types.GitOpsSync{
 			BackupPaths: []string{"compose.yaml", "config", "scripts"},
 		},
 		Submitted: map[string]bool{"backupPaths": true},
 		Actor:     types.SystemUser,
-	})
+	}
+	unlock, err := env.service.projectService.LockProject(t.Context(), "hold project edit", env.project.ID)
+	require.NoError(t, err)
+	blockedCtx, cancelBlocked := context.WithTimeout(t.Context(), 150*time.Millisecond)
+	_, blockedErr := env.service.UpdateSync(blockedCtx, "0", syncRecord.ID, change)
+	cancelBlocked()
+	unlock()
+	require.ErrorIs(t, blockedErr, context.DeadlineExceeded)
+	assert.Equal(t, syncRecord.BackupPaths, env.reload(t, syncRecord.ID).BackupPaths)
+
+	_, err = env.service.UpdateSync(t.Context(), "0", syncRecord.ID, change)
 	require.NoError(t, err)
 
 	result, err := env.service.PerformSync(t.Context(), SyncRequest{
@@ -2875,7 +2906,7 @@ func TestGitOpsCreateSync_LinksExistingProjectInEveryMode(t *testing.T) {
 			pushRemoteCommit(t, env.remote, env.repoURL, "seed", map[string]string{"apps/demo/compose.yaml": remoteCompose})
 			writeBackupProjectFile(t, env.projectPath, "notes/local.txt", "local only\n")
 
-			created, err := env.service.CreateSync(t.Context(), "0", SyncUpdate{
+			change := SyncUpdate{
 				Request: types.GitOpsSync{
 					Name:            "existing-" + test.request.Mode,
 					RepositoryID:    "repo-backup",
@@ -2887,8 +2918,31 @@ func TestGitOpsCreateSync_LinksExistingProjectInEveryMode(t *testing.T) {
 					ProjectID:       &env.project.ID,
 				},
 				Actor: types.SystemUser,
-			})
+			}
+			unlock, err := env.service.projectService.LockProject(t.Context(), "hold project edit", env.project.ID)
 			require.NoError(t, err)
+			blockedCtx, cancelBlocked := context.WithTimeout(t.Context(), 150*time.Millisecond)
+			_, blockedErr := env.service.CreateSync(blockedCtx, "0", change)
+			cancelBlocked()
+			unlock()
+			require.ErrorIs(t, blockedErr, context.DeadlineExceeded)
+			var blockedCount int64
+			require.NoError(t, env.db.Model(&projectpkg.GitOpsSync{}).Count(&blockedCount).Error)
+			require.Zero(t, blockedCount)
+			require.NoError(t, env.db.Model(&projectpkg.Project{}).Where("id = ?", env.project.ID).Update("is_archived", true).Error)
+			created, archivedErr := env.service.CreateSync(t.Context(), "0", change)
+			if test.request.Mode == types.GitOpsSyncModeBackup {
+				require.NoError(t, archivedErr, "a pure backup only reads the archived project")
+			} else {
+				require.ErrorIs(t, archivedErr, common.ErrProjectArchived)
+				require.NoError(t, env.db.Model(&projectpkg.GitOpsSync{}).Count(&blockedCount).Error)
+				require.Zero(t, blockedCount)
+			}
+			require.NoError(t, env.db.Model(&projectpkg.Project{}).Where("id = ?", env.project.ID).Update("is_archived", false).Error)
+			if created == nil {
+				created, err = env.service.CreateSync(t.Context(), "0", change)
+				require.NoError(t, err)
+			}
 			assert.Equal(t, env.project.ID, kit.FromPtr(created.ProjectID))
 			assert.Equal(t, env.project.Name, created.ProjectName)
 			assert.Equal(t, "success", kit.FromPtr(env.reload(t, created.ID).LastSyncStatus))

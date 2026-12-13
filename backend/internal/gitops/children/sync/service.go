@@ -616,11 +616,8 @@ func (s *Service) syncComposeFile(ctx context.Context, sync *projectpkg.GitOpsSy
 	if err != nil {
 		return nil, false, s.failSync(ctx, result, sync, actor, "Failed to create project", err)
 	}
-	if err = s.db.WithContext(ctx).Model(&projectpkg.GitOpsSync{}).Where("id = ?", sync.ID).Update("project_id", project.ID).Error; err != nil {
-		return nil, false, s.failSync(ctx, result, sync, actor, "Failed to update sync with project ID", err)
-	}
-	if err = s.db.WithContext(ctx).Model(&projectpkg.Project{}).Where("id = ?", project.ID).Update("gitops_managed_by", sync.ID).Error; err != nil {
-		return nil, false, s.failSync(ctx, result, sync, actor, "Failed to mark project as GitOps-managed", err)
+	if err = s.projectService.EnsureGitOpsProjectLinked(ctx, sync, project); err != nil {
+		return nil, false, s.failSync(ctx, result, sync, actor, "Failed to link created project to GitOps sync", err)
 	}
 	if _, _, err = s.projectService.ApplyGitSyncProjectFiles(ctx, project.ID, source.composeContent, source.envContent, source.overrideContent, source.overrideFileName, actor); err != nil {
 		return nil, false, s.failSync(ctx, result, sync, actor, "Failed to sync project env files", err)
@@ -1128,59 +1125,50 @@ func (s *Service) createDirectorySyncProject(ctx context.Context, sync *projectp
 		return nil, fmt.Errorf("failed to get projects directory: %w", err)
 	}
 
-	basePath := filepath.Join(projectsDir, projects.SanitizeProjectName(sync.ProjectName))
-	projectPath, folderName, err := projects.CreateExactDir(ctx, projectsDir, basePath, sync.ProjectName, kitfs.DirPerm)
-	if err != nil {
-		if errors.Is(err, projects.ErrProjectDirExists) {
-			return nil, common.Classify(
-				common.ErrGitOpsSyncProjectBindingBroken,
-				fmt.Errorf(
-					"GitOps sync project binding broken: sync %s cannot create project %q: a directory with that name "+
-						"already exists; refusing to create a duplicate",
-					sync.ID,
-					projects.SanitizeProjectName(
-						sync.ProjectName,
-					),
-				),
-			)
-		}
-		return nil, fmt.Errorf("failed to create project directory: %w", err)
-	}
-
+	folderName := projects.SanitizeProjectName(sync.ProjectName)
+	projectPath := filepath.Join(projectsDir, folderName)
 	projectLogical, err := acfs.Root{Path: projectsDir}.LogicalPath(projectPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to resolve created project directory: %w", err)
+		return nil, fmt.Errorf("failed to resolve project directory: %w", err)
 	}
-	if removeErr := (acfs.Root{Path: projectsDir}).Remove(ctx, projectLogical); removeErr != nil {
-		return nil, fmt.Errorf("failed to prepare project directory: %w", removeErr)
-	}
-
-	if renameErr := (acfs.Root{Path: projectsDir}).Rename(ctx, stage.stageLogical, projectLogical); renameErr != nil {
-		return nil, fmt.Errorf("failed to promote staged project directory: %w", renameErr)
-	}
-	stage.stagePath = ""
-
-	if chmodErr := (acfs.Root{Path: projectsDir}).Chmod(ctx, projectLogical, kitfs.DirPerm); chmodErr != nil {
-		_ = acfs.Root{Path: projectsDir}.RemoveAll(ctx, projectLogical)
-		return nil, fmt.Errorf("failed to set project directory permissions: %w", chmodErr)
-	}
-
 	project := &projectpkg.Project{
 		Name:         sync.ProjectName,
-		DirName:      new(folderName),
+		DirName:      &folderName,
 		Path:         projectPath,
 		Status:       projectpkg.ProjectStatusStopped,
 		ServiceCount: stage.serviceCount,
 		RunningCount: 0,
 	}
 
-	if createGitOpsManagedProjectErr := s.projectService.CreateGitOpsManagedProject(ctx, projectpkg.GitOpsProjectRequest{
+	if createErr := s.projectService.CreateGitOpsManagedProject(ctx, projectpkg.GitOpsProjectRequest{
 		Sync:    sync,
 		Project: project,
 		Actor:   actor,
-	}); createGitOpsManagedProjectErr != nil {
-		_ = acfs.Root{Path: projectsDir}.RemoveAll(ctx, projectLogical)
-		return nil, createGitOpsManagedProjectErr
+		PromoteFiles: func(promoteCtx context.Context) (func(context.Context) error, error) {
+			if _, _, mkdirErr := projects.CreateExactDir(promoteCtx, projectsDir, projectPath, sync.ProjectName, kitfs.DirPerm); mkdirErr != nil {
+				if errors.Is(mkdirErr, projects.ErrProjectDirExists) {
+					return nil, common.Classify(common.ErrGitOpsSyncProjectBindingBroken,
+						fmt.Errorf("GitOps sync project binding broken: sync %s cannot create project %q: a directory with that name already exists; refusing to create a duplicate", sync.ID, folderName))
+				}
+				return nil, fmt.Errorf("failed to create project directory: %w", mkdirErr)
+			}
+			rollback := func(cleanupCtx context.Context) error {
+				return acfs.Root{Path: projectsDir}.RemoveAll(cleanupCtx, projectLogical)
+			}
+			if removeErr := (acfs.Root{Path: projectsDir}).Remove(promoteCtx, projectLogical); removeErr != nil {
+				return rollback, fmt.Errorf("failed to prepare project directory: %w", removeErr)
+			}
+			if renameErr := (acfs.Root{Path: projectsDir}).Rename(promoteCtx, stage.stageLogical, projectLogical); renameErr != nil {
+				return rollback, fmt.Errorf("failed to promote staged project directory: %w", renameErr)
+			}
+			stage.stagePath = ""
+			if chmodErr := (acfs.Root{Path: projectsDir}).Chmod(promoteCtx, projectLogical, kitfs.DirPerm); chmodErr != nil {
+				return rollback, fmt.Errorf("failed to set project directory permissions: %w", chmodErr)
+			}
+			return rollback, nil
+		},
+	}); createErr != nil {
+		return nil, createErr
 	}
 
 	return project, nil

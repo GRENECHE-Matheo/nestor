@@ -85,9 +85,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class DockerResponseGate:
-    def __init__(self, method, path, label, timeout):
+    def __init__(self, method, path, label, timeout, labels):
         self.method, self.path, self.label = method, path, label
         self.timeout = timeout
+        self.labels = frozenset(labels)
         self.entered = threading.Event()
         self.release = threading.Event()
         self.completed = threading.Event()
@@ -173,6 +174,8 @@ class DockerFixture:
                     self.send_error(502, "External HTTP is disabled in this fixture")
                     return
                 path = re.sub(r"^/v\d+\.\d+", "", parsed.path)
+                query = urllib.parse.parse_qs(parsed.query)
+                requested_labels = set(json.loads(query.get("filters", ["{}"])[0]).get("label", []))
                 length = int(self.headers.get("Content-Length", 0))
                 raw = self.rfile.read(length) if length else b""
                 try:
@@ -185,18 +188,20 @@ class DockerFixture:
                     resolved = fixture._resolve_container(urllib.parse.unquote(target[1])) if target else None
                     request = {"method": self.command, "path": path, "entered": fixture.sequence,
                                "responding": None, "completed": None,
-                               "resolved_id": resolved["Id"] if resolved else None, "status": None}
+                               "resolved_id": resolved["Id"] if resolved else None, "status": None,
+                               "query": query}
                     fixture.requests.append(request)
                     update_id = request["resolved_id"] if self.command == "POST" and target and target[2] == "update" else None
                     if update_id:
                         fixture.active_updates[update_id] = fixture.active_updates.get(update_id, 0) + 1
                         fixture.maximum_active_updates[update_id] = max(fixture.maximum_active_updates.get(update_id, 0),
                                                                        fixture.active_updates[update_id])
-                    status, payload = fixture.dispatch(self.command, path, body, urllib.parse.parse_qs(parsed.query))
+                    status, payload = fixture.dispatch(self.command, path, body, query)
                     # Dispatch returns fixture-owned dictionaries. Freeze them before releasing the lock.
                     payload = copy.deepcopy(payload)
                     gate = next((candidate for candidate in fixture.response_gates
                                  if candidate.method == self.command and candidate.path == path
+                                 and candidate.labels.issubset(requested_labels)
                                  and candidate.request_sequence is None and not candidate.release.is_set()), None)
                     if gate is not None:
                         gate.request_sequence = request["entered"]
@@ -310,8 +315,8 @@ class DockerFixture:
         matches = [item for item in self.containers.values() if item["Id"].startswith(reference)]
         return matches[0] if len(matches) == 1 else None
 
-    def pause_next(self, method, path, label, timeout=20):
-        gate = DockerResponseGate(method, path, label, timeout)
+    def pause_next(self, method, path, label, timeout=20, *, labels=()):
+        gate = DockerResponseGate(method, path, label, timeout, labels)
         with self.lock:
             self.response_gates.append(gate)
         return gate
@@ -344,6 +349,7 @@ class DockerFixture:
                                   "request_counts": counts, "active_updates": self.active_updates,
                                   "maximum_active_updates": self.maximum_active_updates,
                                   "response_gates": [{"label": gate.label, "method": gate.method, "path": gate.path,
+                                                      "required_labels": sorted(gate.labels),
                                                       "request_sequence": gate.request_sequence, "timed_out": gate.timed_out,
                                                       "released": gate.release.is_set(), "completed": gate.completed.is_set()}
                                                      for gate in self.response_gates]})
@@ -421,6 +427,7 @@ class Runtime:
             "ARCANE_ENVIRONMENT": "test", "ARCANE_LISTEN": "127.0.0.1", "ARCANE_PORT": str(self.port),
             "ARCANE_ACTOR_PORT": str(free_port()), "ARCANE_APP_URL": self.base,
             "ARCANE_PROJECTS_DIRECTORY": str(self.projects), "ARCANE_TEMPLATES_DIRECTORY": str(self.root / "templates"),
+            "ARCANE_GIT_WORK_DIR": str(self.root / "git-work"),
             "ARCANE_SWARM_STACK_SOURCES_DIRECTORY": str(self.root / "swarm"),
             "ARCANE_BUILDS_DIRECTORY": str(self.root / "builds"), "ARCANE_DISK_USAGE_PATH": str(self.projects),
             "ARCANE_DATABASE_URL": f"file:{self.root / 'manager.db'}?_pragma=journal_mode(WAL)&_pragma=busy_timeout(10000)&_txlock=immediate",

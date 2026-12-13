@@ -144,10 +144,11 @@ type (
 	}
 
 	GitOpsProjectRequest struct {
-		Sync      *GitOpsSync
-		Project   *Project
-		Actor     types.Actor
-		SkipEvent bool
+		Sync         *GitOpsSync
+		Project      *Project
+		PromoteFiles func(context.Context) (func(context.Context) error, error)
+		Actor        types.Actor
+		SkipEvent    bool
 	}
 
 	ProjectServiceParams struct {
@@ -216,102 +217,6 @@ var (
 	composeUpProjectServices   = projects.ComposeUp
 )
 
-func (s *ProjectService) EnsureGitOpsProjectLinked(ctx context.Context, gitOpsSync *GitOpsSync, project *Project) error {
-	if gitOpsSync == nil || project == nil {
-		return nil
-	}
-	if kit.FromPtr(project.GitOpsManagedBy) != "" && kit.FromPtr(project.GitOpsManagedBy) != gitOpsSync.ID {
-		return fmt.Errorf("project %s is already managed by a different GitOps sync", project.ID)
-	}
-
-	if kit.FromPtr(gitOpsSync.ProjectID) != project.ID || kit.FromPtr(project.GitOpsManagedBy) != gitOpsSync.ID {
-		if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			if kit.FromPtr(gitOpsSync.ProjectID) != project.ID {
-				if err := tx.Model(&GitOpsSync{}).Where("id = ?", gitOpsSync.ID).Update("project_id", project.ID).Error; err != nil {
-					return fmt.Errorf("failed to relink GitOps sync %s: %w", gitOpsSync.ID, err)
-				}
-			}
-			if kit.FromPtr(project.GitOpsManagedBy) != gitOpsSync.ID {
-				if err := tx.Model(&Project{}).Where("id = ?", project.ID).Update("gitops_managed_by", gitOpsSync.ID).Error; err != nil {
-					return fmt.Errorf("failed to relink project %s to GitOps sync %s: %w", project.ID, gitOpsSync.ID, err)
-				}
-			}
-			return nil
-		}); err != nil {
-			return err
-		}
-	}
-
-	*gitOpsSync = GitOpsSync{ //exhaustruct:enforce
-		BaseModel:              gitOpsSync.BaseModel,
-		Environment:            gitOpsSync.Environment,
-		Repository:             gitOpsSync.Repository,
-		ProjectID:              &project.ID,
-		Project:                gitOpsSync.Project,
-		SyncedFiles:            gitOpsSync.SyncedFiles,
-		LastSyncAt:             gitOpsSync.LastSyncAt,
-		LastSyncStatus:         gitOpsSync.LastSyncStatus,
-		LastSyncError:          gitOpsSync.LastSyncError,
-		LastSyncCommit:         gitOpsSync.LastSyncCommit,
-		PendingRedeploy:        gitOpsSync.PendingRedeploy,
-		PreDeployScriptPath:    gitOpsSync.PreDeployScriptPath,
-		PreDeployRunnerImage:   gitOpsSync.PreDeployRunnerImage,
-		PreDeployEnv:           gitOpsSync.PreDeployEnv,
-		PreDeployExtraMounts:   gitOpsSync.PreDeployExtraMounts,
-		EnvContent:             gitOpsSync.EnvContent,
-		PreDeployLastRunAt:     gitOpsSync.PreDeployLastRunAt,
-		PreDeployLastRunStatus: gitOpsSync.PreDeployLastRunStatus,
-		PreDeployLastRunOutput: gitOpsSync.PreDeployLastRunOutput,
-		Name:                   gitOpsSync.Name,
-		EnvironmentID:          gitOpsSync.EnvironmentID,
-		RepositoryID:           gitOpsSync.RepositoryID,
-		Branch:                 gitOpsSync.Branch,
-		ComposePath:            gitOpsSync.ComposePath,
-		ComposeOverridePath:    gitOpsSync.ComposeOverridePath,
-		TargetType:             gitOpsSync.TargetType,
-		ProjectName:            gitOpsSync.ProjectName,
-		PreDeployNetworkMode:   gitOpsSync.PreDeployNetworkMode,
-		SyncInterval:           gitOpsSync.SyncInterval,
-		MaxSyncFiles:           gitOpsSync.MaxSyncFiles,
-		MaxSyncTotalSize:       gitOpsSync.MaxSyncTotalSize,
-		MaxSyncBinarySize:      gitOpsSync.MaxSyncBinarySize,
-		PreDeployTimeoutSec:    gitOpsSync.PreDeployTimeoutSec,
-		AutoSync:               gitOpsSync.AutoSync,
-		SyncDirectory:          gitOpsSync.SyncDirectory,
-		PullImageAfterSync:     gitOpsSync.PullImageAfterSync,
-		RedeployAfterSync:      gitOpsSync.RedeployAfterSync,
-		RedeployPolicy:         gitOpsSync.RedeployPolicy,
-		Mode:                   gitOpsSync.Mode,
-		BackupDirectory:        gitOpsSync.BackupDirectory,
-		BackupPaths:            gitOpsSync.BackupPaths,
-		BackupOnSave:           gitOpsSync.BackupOnSave,
-		BackupPending:          gitOpsSync.BackupPending,
-		BackupPendingSince:     gitOpsSync.BackupPendingSince,
-		BackupConflict:         gitOpsSync.BackupConflict,
-		BackupFailureReason:    gitOpsSync.BackupFailureReason,
-		LastBackupAt:           gitOpsSync.LastBackupAt,
-		LastBackupSnapshot:     gitOpsSync.LastBackupSnapshot,
-	}
-	*project = Project{ //exhaustruct:enforce
-		BaseModel:          project.BaseModel,
-		Name:               project.Name,
-		DirName:            project.DirName,
-		Path:               project.Path,
-		Status:             project.Status,
-		StatusReason:       project.StatusReason,
-		ServiceCount:       project.ServiceCount,
-		RunningCount:       project.RunningCount,
-		GitOpsManagedBy:    &gitOpsSync.ID,
-		ComposeProjectName: project.ComposeProjectName,
-		ImageRefsJSON:      project.ImageRefsJSON,
-		BuildImageRefsJSON: project.BuildImageRefsJSON,
-		IsArchived:         project.IsArchived,
-		ArchivedAt:         project.ArchivedAt,
-	}
-	s.composeNames.put(projects.NormalizeProjectName(project.Name), project.ID)
-	return nil
-}
-
 func (s *ProjectService) ValidateComposeDirectory(ctx context.Context, projectName, projectPath, composeFileName string) (int, error) {
 	env := s.newProjectMetadataEnv(ctx, nil)
 	if env.projectsDirectoryErr != nil {
@@ -329,41 +234,6 @@ func (s *ProjectService) ValidateComposeDirectory(ctx context.Context, projectNa
 		return 0, err
 	}
 	return len(composeProject.Services), nil
-}
-
-func (s *ProjectService) CreateGitOpsManagedProject(ctx context.Context, req GitOpsProjectRequest) error {
-	if req.Sync == nil || req.Project == nil {
-		return errors.New("GitOps sync and project are required")
-	}
-	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(req.Project).Error; err != nil {
-			return fmt.Errorf("failed to create project: %w", err)
-		}
-		if err := tx.Model(&GitOpsSync{}).Where("id = ?", req.Sync.ID).Update("project_id", req.Project.ID).Error; err != nil {
-			return fmt.Errorf("failed to update sync with project ID: %w", err)
-		}
-		if err := tx.Model(&Project{}).Where("id = ?", req.Project.ID).Update("gitops_managed_by", req.Sync.ID).Error; err != nil {
-			return fmt.Errorf("failed to mark project as GitOps-managed: %w", err)
-		}
-		return nil
-	}); err != nil {
-		return err
-	}
-
-	if err := s.EnsureGitOpsProjectLinked(ctx, req.Sync, req.Project); err != nil {
-		return err
-	}
-	if err := s.reconcileComposeTagsForProject(ctx, req.Project, types.ComposeIdentity{}, nil); err != nil {
-		slog.WarnContext(ctx, "failed to reconcile Compose project tags during GitOps project creation", "projectId", req.Project.ID, "error", err)
-	}
-	if !req.SkipEvent {
-		s.logProjectEvent(
-			ctx, event.EventTypeProjectCreate, req.Project.ID, req.Project.Name, req.Actor,
-			database.JSON{"action": "create", "projectID": req.Project.ID, "projectName": req.Project.Name, "path": req.Project.Path},
-			"could not log project creation",
-		)
-	}
-	return nil
 }
 
 func (s *ProjectService) newProjectMetadataEnv(ctx context.Context, projectsList []Project) *projectMetadataEnv {
@@ -443,6 +313,9 @@ func NewProjectService(p ProjectServiceParams) *ProjectService {
 			KVService:       p.KVService,
 			DockerService:   p.DockerService,
 			RegistryService: p.ContainerRegistryService,
+			LockProject: func(ctx context.Context, projectID string) (func(), error) {
+				return s.LockProject(ctx, "recover project rename", projectID)
+			},
 			ProjectState: func(ctx context.Context, projectID string) (string, string, bool, error) {
 				proj, found, err := s.FindProjectByID(ctx, projectID)
 				if err != nil || !found {
@@ -515,19 +388,32 @@ func (s *ProjectService) RecoverStuckProjectStatuses(ctx context.Context) error 
 			}
 			defer unlock()
 
+			current, found, readErr := s.FindProjectByID(ctx, proj.ID)
+			if readErr != nil {
+				return fmt.Errorf("reload project for status recovery: %w", readErr)
+			}
+			if !found || current.IsArchived || (current.Status != ProjectStatusDeploying && current.Status != ProjectStatusRestarting) {
+				return nil
+			}
 			services, err := s.projectServices(ctx, proj.ID)
 			if err != nil {
 				return fmt.Errorf("load services for project %s: %w", proj.ID, err)
 			}
 			status := ProjectStatus(listing.ProjectStatus(services))
 			if status == ProjectStatusUnknown {
-				slog.WarnContext(ctx, "Leaving interrupted project status unchanged: runtime status unknown", "projectId", proj.ID, "status", proj.Status)
+				slog.WarnContext(ctx, "Leaving interrupted project status unchanged: runtime status unknown", "projectId", proj.ID, "status", current.Status)
 				return nil
 			}
-			if updateErr := s.updateProjectStatusAndCounts(ctx, proj.ID, mo.Some(status)); updateErr != nil {
-				return updateErr
+			serviceCount, runningCount := listing.ServiceCounts(services)
+			result := s.db.WithContext(ctx).Model(&Project{}).
+				Where("id = ? AND status = ? AND is_archived = ?", current.ID, current.Status, false).
+				Updates(map[string]any{
+					"status": status, "service_count": serviceCount, "running_count": runningCount, "updated_at": time.Now(),
+				})
+			if result.Error != nil {
+				return fmt.Errorf("recover project status and counts: %w", result.Error)
 			}
-			recovered++
+			recovered += int(result.RowsAffected)
 			return nil
 		}()
 		if err != nil {

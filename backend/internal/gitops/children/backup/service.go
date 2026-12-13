@@ -208,6 +208,9 @@ func (s *Service) prepareBackupCreate(ctx context.Context, tx *gorm.DB, req type
 	if err != nil {
 		return nil, err
 	}
+	if project.IsArchived && req.Mode != types.GitOpsSyncModeBackup {
+		return nil, common.ErrProjectArchived
+	}
 	if strings.TrimSpace(kit.FromPtr(project.GitOpsManagedBy)) != "" {
 		return nil, common.Classify(common.ErrConflict, errors.New("project is deployed from Git; disconnect that sync before backing it up"))
 	}

@@ -704,10 +704,10 @@ func TestGitOpsSyncService_CreateDirectorySyncProject_RollsBackProjectOnUpdateFa
 		serviceCount:    1,
 	}
 
-	callbackName := "test:fail_project_gitops_update"
+	callbackName := "test:fail_project_gitops_binding"
 	require.NoError(t, db.Callback().Update().Before("gorm:update").Register(callbackName, func(tx *gorm.DB) {
-		if tx.Statement != nil && tx.Statement.Table == "projects" {
-			_ = tx.AddError(errors.New("forced project update failure"))
+		if tx.Statement != nil && tx.Statement.Table == "gitops_syncs" {
+			_ = tx.AddError(errors.New("forced project binding failure"))
 		}
 	}))
 	defer func() {
@@ -717,7 +717,7 @@ func TestGitOpsSyncService_CreateDirectorySyncProject_RollsBackProjectOnUpdateFa
 	project, err := svc.createDirectorySyncProject(ctx, sync, stage, types.Actor{})
 	require.Error(t, err)
 	require.Nil(t, project)
-	assert.Contains(t, err.Error(), "failed to mark project as GitOps-managed")
+	assert.Contains(t, err.Error(), "link GitOps sync to created project")
 
 	var projectCount int64
 	require.NoError(t, db.Model(&projectpkg.Project{}).Count(&projectCount).Error)
@@ -905,8 +905,76 @@ func TestGitOpsSyncService_GetDirectorySyncProject_RelinksManagedProjectWhenProj
 	}
 	require.NoError(t, db.Create(project).Error)
 
+	// A deleted or rebound sync must not be reconstructed from a stale observation.
+	require.NoError(t, db.Delete(&projectpkg.GitOpsSync{}, "id = ?", sync.ID).Error)
+	_, deletedErr := svc.DirectoryProject(ctx, sync)
+	require.ErrorIs(t, deletedErr, common.ErrConflict)
+	var deletedCount int64
+	require.NoError(t, db.Model(&projectpkg.GitOpsSync{}).Where("id = ?", sync.ID).Count(&deletedCount).Error)
+	require.Zero(t, deletedCount)
+	require.NoError(t, db.Create(sync).Error)
+
+	other := &projectpkg.Project{ID: "another-project", Name: "other", Path: filepath.Join(projectsDir, "other")}
+	require.NoError(t, db.Create(other).Error)
+	require.NoError(t, db.Model(&projectpkg.GitOpsSync{}).Where("id = ?", sync.ID).Update("project_id", other.ID).Error)
+	_, reboundErr := svc.DirectoryProject(ctx, sync)
+	require.ErrorIs(t, reboundErr, common.ErrConflict)
+	var rebound projectpkg.GitOpsSync
+	require.NoError(t, db.First(&rebound, "id = ?", sync.ID).Error)
+	require.Equal(t, other.ID, *rebound.ProjectID)
+	require.NoError(t, db.Model(&projectpkg.GitOpsSync{}).Where("id = ?", sync.ID).Update("project_id", missingProjectID).Error)
+
+	observed := make(chan struct{}, 1)
+	finished := make(chan error, 1)
+	waitingCtx, cancelWaiting := context.WithTimeout(ctx, 3*time.Second)
+	defer cancelWaiting()
+	callbackName := "test:directory_recovery_observed_project"
+	require.NoError(t, db.Callback().Query().After("gorm:query").Register(callbackName, func(tx *gorm.DB) {
+		if _, ok := tx.Statement.Dest.(*[]projectpkg.Project); ok && tx.Statement.Table == "projects" {
+			select {
+			case observed <- struct{}{}:
+			default:
+			}
+		}
+	}))
+	defer func() { _ = db.Callback().Query().Remove(callbackName) }()
+	func() {
+		unlock, lockErr := svc.projectService.LockProject(ctx, "rename project during recovery", project.ID)
+		require.NoError(t, lockErr)
+		defer unlock()
+		go func() {
+			_, recoveryErr := svc.DirectoryProject(waitingCtx, sync)
+			finished <- recoveryErr
+		}()
+		select {
+		case <-observed:
+		case <-waitingCtx.Done():
+			t.Fatal("recovery did not observe the project before waiting")
+		}
+		require.NoError(t, db.Model(&projectpkg.Project{}).Where("id = ?", project.ID).Update("name", "renamed").Error)
+	}()
+	select {
+	case recoveryErr := <-finished:
+		require.ErrorIs(t, recoveryErr, common.ErrConflict)
+	case <-waitingCtx.Done():
+		t.Fatal("recovery did not finish after the project lock was released")
+	}
+	var renamed projectpkg.Project
+	require.NoError(t, db.First(&renamed, "id = ?", project.ID).Error)
+	require.Equal(t, "renamed", renamed.Name)
+	require.NoError(t, db.Model(&projectpkg.Project{}).Where("id = ?", project.ID).Update("name", project.Name).Error)
+
+	former := &projectpkg.Project{ID: missingProjectID, Name: "former", Path: filepath.Join(projectsDir, "former")}
+	require.NoError(t, db.Create(former).Error)
+	require.NoError(t, db.Preload("Project").First(sync, "id = ?", sync.ID).Error)
+	require.NotNil(t, sync.Project)
+	require.NoError(t, db.Delete(former).Error)
+
 	recovered, err := svc.DirectoryProject(ctx, sync)
 	require.NoError(t, err)
+	var resurrected int64
+	require.NoError(t, db.Model(&projectpkg.Project{}).Where("id = ?", missingProjectID).Count(&resurrected).Error)
+	require.Zero(t, resurrected, "a stale preloaded project must not be recreated by relinking")
 	require.NotNil(t, recovered)
 	assert.Equal(t, project.ID, recovered.ID)
 
@@ -937,8 +1005,26 @@ func TestGitOpsSyncService_GetDirectorySyncProject_RecoversUniqueDirectoryCandid
 	}
 	require.NoError(t, db.Create(sync).Error)
 
+	require.NoError(t, db.Delete(&projectpkg.GitOpsSync{}, "id = ?", sync.ID).Error)
+	_, deletedErr := svc.DirectoryProject(ctx, sync)
+	require.ErrorIs(t, deletedErr, common.ErrConflict)
+	var projectCount int64
+	require.NoError(t, db.Model(&projectpkg.Project{}).Count(&projectCount).Error)
+	require.Zero(t, projectCount)
+	require.FileExists(t, filepath.Join(projectPath, "radarr.yaml"))
+	require.NoError(t, db.Create(sync).Error)
+
+	former := &projectpkg.Project{ID: missingProjectID, Name: "former", Path: filepath.Join(projectsDir, "former")}
+	require.NoError(t, db.Create(former).Error)
+	require.NoError(t, db.Preload("Project").First(sync, "id = ?", sync.ID).Error)
+	require.NotNil(t, sync.Project)
+	require.NoError(t, db.Delete(former).Error)
+
 	recovered, err := svc.DirectoryProject(ctx, sync)
 	require.NoError(t, err)
+	var resurrected int64
+	require.NoError(t, db.Model(&projectpkg.Project{}).Where("id = ?", missingProjectID).Count(&resurrected).Error)
+	require.Zero(t, resurrected, "a stale preloaded project must not be recreated by relinking")
 	require.NotNil(t, recovered)
 	assert.Equal(t, projectPath, recovered.Path)
 	require.NotNil(t, recovered.GitOpsManagedBy)
