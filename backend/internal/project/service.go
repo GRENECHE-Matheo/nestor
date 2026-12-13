@@ -844,6 +844,21 @@ func (s *ProjectService) GetProjectByComposeName(ctx context.Context, name strin
 	return nil, common.Classify(common.ErrNotFound, fmt.Errorf("project not found: %s", name))
 }
 
+// ManagedComposeProjects reports whether Nestor runs a Compose project, as the updater resolves it, looking each
+// name up once. A failed lookup counts as not managed. Use the returned func from one goroutine.
+func (s *ProjectService) ManagedComposeProjects(ctx context.Context) func(name string) bool {
+	known := map[string]bool{}
+	return func(name string) bool {
+		managed, seen := known[name]
+		if !seen {
+			found, err := s.GetProjectByComposeName(ctx, name)
+			managed = err == nil && found != nil
+			known[name] = managed
+		}
+		return managed
+	}
+}
+
 func (s *ProjectService) ComposeServiceImage(ctx context.Context, composeName, serviceName string) (projectID, imageRef string, err error) {
 	proj, err := s.GetProjectByComposeName(ctx, composeName)
 	if err != nil {

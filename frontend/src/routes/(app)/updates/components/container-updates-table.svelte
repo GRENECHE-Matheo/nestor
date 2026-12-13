@@ -37,7 +37,12 @@
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { bulkConfirmAndRun } from '#lib/utils/bulk-actions.js';
 	import { confirmAndUpdateContainer } from '#lib/utils/container-actions.js';
-	import { AUTO_UPDATE_LABEL, UPDATE_CHECK_LABEL, autoUpdateLabelControl } from '#lib/utils/container-auto-update.js';
+	import {
+		AUTO_UPDATE_LABEL,
+		UPDATE_CHECK_LABEL,
+		autoUpdateLabelControl,
+		updateProtectionText
+	} from '#lib/utils/container-auto-update.js';
 	import { createContainerUpdateActivityTracker } from '#lib/utils/container-update-activities.js';
 	import { hasShownPermission, listScopes, rowKey, type EnvironmentPage, type EnvironmentRow } from '#lib/utils/environments.js';
 	import { blockedUpdateTitle, formatImageUpdateCheckedAt, formatImageUpdateValue } from '#lib/utils/image-updates.js';
@@ -64,7 +69,7 @@
 		labelTitle?: string;
 		/** Why the auto-update toggle is unavailable, or undefined while it can be used. */
 		lockReason?: string;
-		protection?: string;
+		protection?: { badge: string; hint: string };
 		quadletHref?: string;
 		/** False when the agent omitted `autoUpdateEnabled`; toggling is then unavailable. */
 		statusAvailable: boolean;
@@ -126,12 +131,7 @@
 			labelTitle = m.turned_on_by_label({ label: `${AUTO_UPDATE_LABEL}=true` });
 		}
 		const quadletHref = quadletUnitHref(container.labels, container.environmentId);
-		const protection =
-			container.updateProtection === 'docker-proxy'
-				? m.nestor_update_proxy()
-				: container.updateProtection === 'external-stack'
-					? m.nestor_update_stack()
-					: undefined;
+		const protection = updateProtectionText(container.updateProtection);
 		const statusAvailable = typeof container.autoUpdateEnabled === 'boolean';
 		const autoUpdateDisabled = container.autoUpdateEnabled === false;
 		let autoUpdateTitle: string = m.updates_disable_auto_update_description();
@@ -158,7 +158,7 @@
 			autoUpdateDisabled,
 			labelTitle,
 			protection,
-			lockReason: protection ?? (statusAvailable ? labelTitle : m.auto_update_status_unavailable()),
+			lockReason: protection?.hint ?? (statusAvailable ? labelTitle : m.auto_update_status_unavailable()),
 			quadletHref,
 			statusAvailable,
 			autoUpdateTitle,
@@ -313,9 +313,7 @@
 			</Badge>
 		{/if}
 		{#if item.protection}
-			<Badge variant="gray" title={item.protection}
-				>{item.container.updateProtection === 'docker-proxy' ? m.nestor_update_protected() : m.nestor_update_portainer()}</Badge
-			>
+			<Badge variant="gray" title={item.protection.hint}>{item.protection.badge}</Badge>
 		{:else if item.autoUpdateDisabled}
 			<Badge variant="gray" title={item.labelTitle ?? m.auto_update_disabled_checks_continue()}>
 				{m.updates_auto_update_disabled()}
@@ -416,7 +414,7 @@
 			variant: 'blue' as const
 		})}
 		title={(item: ContainerUpdateRow) => item.name}
-		subtitle={(item: ContainerUpdateRow) => item.protection ?? item.imageRef}
+		subtitle={(item: ContainerUpdateRow) => item.protection?.hint ?? item.imageRef}
 		badges={[
 			(item: ContainerUpdateRow) => (item.blockedTitle ? { variant: 'amber' as const, text: m.blocked() } : null),
 			(item: ContainerUpdateRow) =>

@@ -728,7 +728,7 @@ func (s *ContainerService) RedeployContainer(ctx context.Context, containerID st
 	if guardErr := s.podmanService.GuardQuadletManaged(ctx, containerInfo.Config.Labels); guardErr != nil {
 		return "", guardErr
 	}
-	if s.dockerService.UpdateProtection(containerInfo.Config.Labels) != "" {
+	if s.dockerService.UpdateProtection(containerInfo.Config.Labels, s.projectService.ManagedComposeProjects(ctx)) != "" {
 		return "", common.Classify(common.ErrValidation, errors.New("redeploy this service with its original Compose stack to preserve its configuration"))
 	}
 	if containerInfo.Config.Labels[api.HookLabel] != "" || containerInfo.Config.Labels[projects.JobRunLabel] != "" {
@@ -1826,7 +1826,7 @@ func (s *ContainerService) GetContainerDetails(ctx context.Context, id string) (
 	resolvedIcon := resolveContainerIcon(ctx, details.Labels, s.projectIconMetadata(ctx, []map[string]string{details.Labels}))
 	autoUpdatePolicy := s.settingsService.AutoUpdatePolicy(ctx)
 
-	protection := s.dockerService.UpdateProtection(details.Labels)
+	protection := s.dockerService.UpdateProtection(details.Labels, s.projectService.ManagedComposeProjects(ctx))
 	return types.ContainerDetails{ //exhaustruct:enforce
 		ID:               details.ID,
 		Name:             details.Name,
@@ -1905,7 +1905,7 @@ func (s *ContainerService) SetAutoUpdate(ctx context.Context, opts SetAutoUpdate
 		return err
 	}
 	containerLabels := kit.FromPtr(info.Config).Labels
-	if s.dockerService.UpdateProtection(containerLabels) != "" {
+	if s.dockerService.UpdateProtection(containerLabels, s.projectService.ManagedComposeProjects(ctx)) != "" {
 		return common.Classify(common.ErrValidation, errors.New("automatic updates unavailable for externally managed services"))
 	}
 	policy := s.settingsService.AutoUpdatePolicy(ctx)
@@ -2610,9 +2610,10 @@ func (s *ContainerService) BuildSummaries(
 ) []types.ContainerSummary {
 	items := make([]types.ContainerSummary, 0, len(containers))
 	autoUpdatePolicy := s.settingsService.AutoUpdatePolicy(ctx)
+	managed := s.projectService.ManagedComposeProjects(ctx)
 	for _, dc := range containers {
 		summary := types.NewContainerSummary(dc)
-		protection := s.dockerService.UpdateProtection(dc.Labels)
+		protection := s.dockerService.UpdateProtection(dc.Labels, managed)
 		policy := s.buildService.TagPolicy(ctx, dc.Image, dc.Labels)
 		resolved, policyErr := tagpolicy.Resolve(dc.Image, policy)
 		hidden, _ := kit.ParseBool(dc.Labels[selfcontainer.HiddenResourceLabel])

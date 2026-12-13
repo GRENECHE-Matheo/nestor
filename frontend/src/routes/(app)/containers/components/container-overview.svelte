@@ -13,7 +13,7 @@
 	import type { ContainerDetails } from '#lib/types/container.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
-	import { AUTO_UPDATE_LABEL, type AutoUpdateLabelControl } from '#lib/utils/container-auto-update.js';
+	import { AUTO_UPDATE_LABEL, type AutoUpdateLabelControl, updateProtectionText } from '#lib/utils/container-auto-update.js';
 	import { formatDateTimeShort, formatElapsedTime, formatRelativeTime, parseInstant } from '#lib/utils/formatting.js';
 	import { hardenedSupportSummary } from '#lib/utils/hardened-images.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
@@ -46,6 +46,7 @@
 	}: Props = $props();
 
 	let autoUpdateToggling = $state(false);
+	const protection = $derived(updateProtectionText(container.updateProtection));
 
 	async function handleAutoUpdateToggle(checked: boolean) {
 		autoUpdateToggling = true;
@@ -180,7 +181,9 @@
 						onCheckedChange={handleAutoUpdateToggle}
 					/>
 					<span class="text-sm font-medium text-foreground">
-						{#if !autoUpdateStatusAvailable}
+						{#if protection}
+							{m.common_disabled()}
+						{:else if !autoUpdateStatusAvailable}
 							{m.common_na()}
 						{:else if autoUpdateEnabled}
 							{m.common_enabled()}
@@ -189,7 +192,9 @@
 						{/if}
 					</span>
 				</div>
-				{#if !autoUpdateStatusAvailable}
+				{#if protection}
+					<span class="text-xs text-muted-foreground">{protection.hint}</span>
+				{:else if !autoUpdateStatusAvailable}
 					<span class="text-xs text-muted-foreground">{m.auto_update_status_unavailable()}</span>
 				{:else}
 					{#if autoUpdateLabelControlled === 'enabled'}
