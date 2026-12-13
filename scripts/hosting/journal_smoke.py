@@ -54,6 +54,7 @@ def setup(runtime):
         item["Name"] = "/journal-candidate-app-1"
         item["Config"]["Labels"] = {"com.docker.compose.project": "journal-candidate", "com.docker.compose.service": "app",
                                    "com.docker.compose.container-number": "1", "com.docker.compose.oneoff": "False",
+                                   "com.docker.compose.config-hash": "initial-fixture-config",
                                    "com.docker.compose.project.working_dir": str(source.parent),
                                    "com.docker.compose.project.config_files": str(source)}
     request = {"operationId": str(uuid.uuid4()), "projectId": project["id"],

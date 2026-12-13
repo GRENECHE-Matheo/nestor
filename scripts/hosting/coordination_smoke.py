@@ -353,8 +353,16 @@ def gitops_links(runtime, source, project_id):
                               links_snapshot(runtime, project_id) == original_binding)
                 runtime.record_read_only("queued GitOps " + action + " preserves project files, ledger and Docker", protected)
                 archive_gate.release.set()
-                archive_status, _ = archive.result(timeout=ARRIVAL_TIMEOUT)
-                runtime.check("the live running project refuses archive before GitOps " + action + " resumes", archive_status == 400)
+                archive_status, archive_response = archive.result(timeout=ARRIVAL_TIMEOUT)
+                archive_detail = archive_response.get("detail") if isinstance(archive_response, dict) else None
+                project_after_archive = links_snapshot(runtime, project_id)["project"]
+                archived = bool(project_after_archive[3]) if project_after_archive is not None else None
+                runtime.provenance.setdefault("archive_refusals", []).append({"during": action, "http_status": archive_status,
+                    "detail": runtime.redact(archive_detail) if isinstance(archive_detail, str) else None,
+                    "project_archived": archived})
+                runtime.check("the live running project refuses archive before GitOps " + action + " resumes",
+                              archive_status == 400 and archive_detail == "project must be stopped before archiving"
+                              and archived is False)
                 result = successful(runtime, mutation, "queued GitOps " + action)
                 binding = links_snapshot(runtime, project_id)
                 if method == "PATCH":
