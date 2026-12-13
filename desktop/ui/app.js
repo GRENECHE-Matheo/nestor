@@ -10,11 +10,12 @@ const TEXTES = {
 		reessayer: 'Réessayer',
 		changer: 'Changer de serveur',
 		choix_titre: 'Connectez votre Nestor',
-		choix_texte: "Choisissez votre serveur dans la liste, ou tapez son adresse. L'appli s'en souviendra.",
+		choix_texte:
+			"Choisissez votre serveur dans la liste, ou tapez son adresse. L'appli s'en souviendra.",
 		trouves: 'Sur votre réseau',
 		rechercher: 'Chercher à nouveau',
 		recherche: 'Recherche sur votre réseau…',
-		aucun: "Aucun Nestor trouvé automatiquement. Tapez son adresse ci-dessous.",
+		aucun: 'Aucun Nestor trouvé automatiquement. Tapez son adresse ci-dessous.',
 		manuel: 'Adresse de votre Nestor',
 		connecter: 'Se connecter',
 		ouvrir: 'Ouvrir',
@@ -159,12 +160,15 @@ $('formulaire').addEventListener('submit', async (e) => {
 });
 $('rechercher').addEventListener('click', chercher);
 $('changer').addEventListener('click', async () => choisir(await invoke('serveur_enregistre')));
-$('reessayer').addEventListener('click', async () => connecterEnregistre(await invoke('serveur_enregistre')));
+$('reessayer').addEventListener('click', async () =>
+	connecterEnregistre(await invoke('serveur_enregistre'))
+);
 
 // Demandée depuis le menu quand la version suivante n'est pas encore prête : son téléchargement s'affiche ici, puis
 // l'appli s'installe et redémarre. D'habitude, tout se fait sans rien montrer (voir src-tauri/src/maj.rs).
 async function mettreAJour() {
-	const mo = (octets) => (octets / 1048576).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 });
+	const mo = (octets) =>
+		(octets / 1048576).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 });
 	await listen('maj', ({ payload }) => {
 		montrer('maj');
 		$('majActuelle').textContent = payload.actuelle;
@@ -181,7 +185,9 @@ async function mettreAJour() {
 	return invoke('mettre_a_jour');
 }
 
-$('liaisonRetour').addEventListener('click', async () => connecterEnregistre(await invoke('serveur_enregistre')));
+$('liaisonRetour').addEventListener('click', async () =>
+	connecterEnregistre(await invoke('serveur_enregistre'))
+);
 
 // Demandée par la page « Mes PC » ouverte dans l'appli, avec un code à usage unique : l'appli relie ce PC, puis
 // retourne d'elle-même sur « Mes PC » (voir src-tauri/src/liaison.rs).

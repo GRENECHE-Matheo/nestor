@@ -202,7 +202,7 @@ func RegisterContainers(
 		Method:      http.MethodPut,
 		Path:        "/agents/{id}/containers/{containerId}/resources",
 		Summary:     "Update container resource limits",
-		Description: "Change memory and CPU limits on the running container and save them in its Nestor project. Lifting a limit recreates the container.",
+		Description: "Change memory and CPU limits on the running container and save them in its Nestor project. No limit uses the host totals without restarting the container.",
 		Tags:        []string{"Containers"},
 		Security:    handlerutil.DefaultOperationSecurity(),
 	}, authz.PermContainersUpdate, h.UpdateContainerResources)

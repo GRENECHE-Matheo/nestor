@@ -1,17 +1,15 @@
 {
-  "$schema": "../gen/schemas/desktop-schema.json",
-  "identifier": "default",
-  "description": "Page locale de choix du serveur. Les pages du serveur Nestor (distantes) n'ont aucune permission.",
-  "webviews": [
-    "main"
-  ],
-  "permissions": [
-    "core:default",
-    "allow-serveur-enregistre",
-    "allow-chercher",
-    "allow-verifier",
-    "allow-ouvrir",
-    "allow-mettre-a-jour",
-    "allow-relier"
-  ]
+	"$schema": "../gen/schemas/desktop-schema.json",
+	"identifier": "default",
+	"description": "Page locale de choix du serveur. Les pages du serveur Nestor (distantes) n'ont aucune permission.",
+	"webviews": ["main"],
+	"permissions": [
+		"core:default",
+		"allow-serveur-enregistre",
+		"allow-chercher",
+		"allow-verifier",
+		"allow-ouvrir",
+		"allow-mettre-a-jour",
+		"allow-relier"
+	]
 }

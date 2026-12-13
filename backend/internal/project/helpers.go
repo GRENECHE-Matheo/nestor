@@ -46,8 +46,9 @@ type (
 	}
 
 	projectCleanupDecision struct {
-		reason  string
-		project Project
+		reason      string
+		project     Project
+		checkSource bool
 	}
 
 	tagStore struct {

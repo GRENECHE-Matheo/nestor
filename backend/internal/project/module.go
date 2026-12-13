@@ -14,6 +14,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/middleware"
 	projectbackup "getarcane.dev/arcane/v3/internal/project/children/backup"
 	"getarcane.dev/arcane/v3/internal/project/children/bundle"
+	"getarcane.dev/arcane/v3/internal/project/children/hosting"
 	"getarcane.dev/arcane/v3/internal/project/children/listing"
 	"getarcane.dev/arcane/v3/internal/project/children/transfer"
 	"getarcane.dev/arcane/v3/internal/s3"
@@ -27,11 +28,13 @@ import (
 
 type (
 	Module struct {
+		hosting  hosting.Service
 		service  *ProjectService
 		activity *activity.ActivityService
 		transfer *transfer.Service
 		backups  *projectbackup.Service
 		bundles  *bundle.Service
+		spaces   *hosting.Spaces
 	}
 
 	ModuleParams struct {
@@ -171,6 +174,7 @@ func New(p ModuleParams) *Module {
 		service:  p.Service,
 		activity: p.Activity,
 		bundles:  bundles,
+		spaces:   p.Service.hostingSpaces,
 		transfer: transfer.NewService(transfer.Dependencies{
 			Environment: transfer.Environments{
 				Local: localTransferEnvironment{
@@ -228,6 +232,7 @@ func (m *Module) PruneUnmanagedBackups(ctx context.Context) error {
 func (m *Module) RegisterRoutes(api huma.API, appCtx handlerutil.ActivityAppContext) {
 	if m == nil {
 		RegisterProjects(api, &ProjectHandler{appCtx: appCtx.Context()})
+		hosting.RegisterRoutes(api, hosting.NewHandler(nil))
 		transfer.RegisterRoutes(api, transfer.NewHandler(nil))
 		projectbackup.RegisterRoutes(api, projectbackup.NewHandler(nil, appCtx.Context()))
 		return
@@ -237,12 +242,96 @@ func (m *Module) RegisterRoutes(api huma.API, appCtx handlerutil.ActivityAppCont
 		activityService: m.activity,
 		appCtx:          appCtx.Context(),
 		bundles:         m.bundles,
+		hosting:         &m.hosting,
 	})
+	hosting.RegisterRoutes(api, hosting.NewHandler(m.spaces))
 	transfer.RegisterRoutes(api, transfer.NewHandler(m.transfer))
 	projectbackup.RegisterRoutes(api, projectbackup.NewHandler(m.backups, appCtx.Context()))
 }
 
 func RegisterProjects(api huma.API, h *ProjectHandler) {
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "prepare-hosting-application",
+		Method:      http.MethodPost,
+		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/application/prepare",
+		Summary:     "Record a durable resource application preparation",
+		Description: "Requires environment-wide projects:update, projects:read, containers:read and environment-settings:read. " +
+			"Revalidates the project and records immutable references under a client operation UUID. " +
+			"Holds the existing reservation until cancellation without writing Compose, changing Docker or attaching the project. " +
+			"An identical request returns the recorded operation, including after cancellation; it does not refresh its observation or apply limits.",
+		Tags:     []string{"Hosting Spaces"},
+		Security: handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsUpdate, h.PrepareHostingApplication)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "list-hosting-applications",
+		Method:      http.MethodGet,
+		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/application/operations",
+		Summary:     "List prepared and cancelled operations for a hosting space",
+		Description: "Requires environment-wide projects:read, containers:read and environment-settings:read. " +
+			"Use this paginated history to find an operation after losing its client UUID. Reads at most 100 records per page without contacting Docker.",
+		Tags:     []string{"Hosting Spaces"},
+		Security: handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsRead, h.ListHostingApplications)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "get-hosting-application",
+		Method:      http.MethodGet,
+		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/application/operations/{operationId}",
+		Summary:     "Read a recorded hosting preparation",
+		Description: "Requires environment-wide projects:read, containers:read and environment-settings:read. " +
+			"Returns the durable snapshot without contacting Docker. Cancelled history remains readable after deleting the space or project.",
+		Tags:     []string{"Hosting Spaces"},
+		Security: handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsRead, h.GetHostingApplication)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "check-hosting-application",
+		Method:      http.MethodPost,
+		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/application/operations/{operationId}/check",
+		Summary:     "Compare a prepared hosting operation with a fresh observation",
+		Description: "Requires environment-wide projects:read, containers:read and environment-settings:read. " +
+			"Rechecks the reservation, project, source and exact container. Drift or cancellation returns a conflict. " +
+			"Does not update the journal, write files, change Docker or authorize applying limits.",
+		Tags:     []string{"Hosting Spaces"},
+		Security: handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsRead, h.CheckHostingApplication)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "cancel-hosting-application",
+		Method:      http.MethodPost,
+		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/application/operations/{operationId}/cancel",
+		Summary:     "Cancel a prepared hosting operation and retain its reservation",
+		Description: "Requires environment-wide projects:update, projects:read, containers:read and environment-settings:read. " +
+			"Uses the journal revision and can be retried with the same request after an interrupted response. " +
+			"Requires no engine observation. Retains the reservation and history; the space can then be changed or released explicitly.",
+		Tags:     []string{"Hosting Spaces"},
+		Security: handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsUpdate, h.CancelHostingApplication)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "plan-hosting-application",
+		Method:      http.MethodPost,
+		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/application/plan",
+		Summary:     "Review a resource application plan for an existing single-service project",
+		Description: "Requires environment-wide projects:read, containers:read and environment-settings:read. " +
+			"Reads a reserved empty space, one literal Compose source and its single existing container. " +
+			"Returns an expiring proposal without writing files, changing Docker, attaching a project or changing the reservation. " +
+			"No application endpoint or physical resource enforcement is provided by this plan.",
+		Tags:     []string{"Hosting Spaces"},
+		Security: handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsRead, h.PlanHostingApplication)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "prepare-hosting-project",
+		Method:      http.MethodPost,
+		Path:        "/agents/{id}/projects/hosting/preview",
+		Summary:     "Prepare a local hosting project",
+		Description: "Generate Compose configuration with CPU and memory limits without creating or deploying a project. Storage budgets are indicative and remote access is not configured.",
+		Tags:        []string{"Projects"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsCreate, h.PrepareHostingProject)
+
 	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "get-project-workspace",
 		Method:      http.MethodGet,

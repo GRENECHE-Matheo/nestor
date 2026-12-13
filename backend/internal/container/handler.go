@@ -451,9 +451,11 @@ func (h *ContainerHandler) RunContainerAction(ctx context.Context, input *Contai
 		"unpause": authz.PermContainersPause,
 	}[input.Action]
 	if actionPerm != "" {
-		if err := h.containerService.CheckContainerAccess(ctx, input.EnvironmentID, actionPerm, input.ContainerID); err != nil {
+		containerID, err := h.containerService.resolveContainerAccess(ctx, input.EnvironmentID, actionPerm, input.ContainerID)
+		if err != nil {
 			return nil, err
 		}
+		input.ContainerID = containerID
 	}
 	cfg := map[string]containerActionConfig{
 		"start": {
@@ -560,12 +562,14 @@ func (h *ContainerHandler) CommitContainer(ctx context.Context, input *CommitCon
 	if strings.TrimSpace(input.ContainerID) == "" {
 		return nil, huma.Error400BadRequest("container ID is required")
 	}
-	if err := h.containerService.CheckContainerAccess(ctx, input.EnvironmentID, authz.PermContainersRead, input.ContainerID); err != nil {
+	containerID, err := h.containerService.resolveContainerAccess(ctx, input.EnvironmentID, authz.PermContainersRead, input.ContainerID)
+	if err != nil {
 		return nil, err
 	}
+	input.ContainerID = containerID
 	if ps, ok := middleware.PermissionsFromContext(ctx); ok && !ps.Allows(authz.PermImagesCommit, input.EnvironmentID) {
-		details, err := h.containerService.GetContainerDetails(ctx, input.ContainerID)
-		if err != nil || (!ps.AllowsResource(authz.PermImagesCommit, input.EnvironmentID, authz.ResourceTypeImage, details.ImageID) &&
+		details, detailsErr := h.containerService.GetContainerDetails(ctx, input.ContainerID)
+		if detailsErr != nil || (!ps.AllowsResource(authz.PermImagesCommit, input.EnvironmentID, authz.ResourceTypeImage, details.ImageID) &&
 			!ps.AllowsResource(authz.PermImagesCommit, input.EnvironmentID, authz.ResourceTypeImage, details.Image)) {
 			return nil, huma.Error403Forbidden("permission denied: " + authz.PermImagesCommit)
 		}
@@ -598,9 +602,11 @@ func (h *ContainerHandler) CommitContainer(ctx context.Context, input *CommitCon
 }
 
 func (h *ContainerHandler) RedeployContainer(ctx context.Context, input *GetContainerInput) (*handlerutil.Out[types.ContainerDetails], error) {
-	if err := h.containerService.CheckContainerAccess(ctx, input.EnvironmentID, authz.PermContainersRedeploy, input.ContainerID); err != nil {
+	containerID, err := h.containerService.resolveContainerAccess(ctx, input.EnvironmentID, authz.PermContainersRedeploy, input.ContainerID)
+	if err != nil {
 		return nil, err
 	}
+	input.ContainerID = containerID
 	user, err := handlerutil.RequireUser(ctx)
 	if err != nil {
 		return nil, err
@@ -712,9 +718,11 @@ func (h *ContainerHandler) GetContainerEditConfig(ctx context.Context, input *Ge
 }
 
 func (h *ContainerHandler) EditContainer(ctx context.Context, input *EditContainerInput) (*handlerutil.Out[types.ContainerDetails], error) {
-	if err := h.containerService.CheckContainerAccess(ctx, input.EnvironmentID, authz.PermContainersUpdate, input.ContainerID); err != nil {
+	containerID, err := h.containerService.resolveContainerAccess(ctx, input.EnvironmentID, authz.PermContainersUpdate, input.ContainerID)
+	if err != nil {
 		return nil, err
 	}
+	input.ContainerID = containerID
 	user, err := handlerutil.RequireUser(ctx)
 	if err != nil {
 		return nil, err
@@ -772,9 +780,11 @@ func (h *ContainerHandler) GetContainerResources(ctx context.Context, input *Get
 }
 
 func (h *ContainerHandler) UpdateContainerResources(ctx context.Context, input *UpdateContainerResourcesInput) (*handlerutil.Out[types.ContainerResources], error) {
-	if err := h.containerService.CheckContainerAccess(ctx, input.EnvironmentID, authz.PermContainersUpdate, input.ContainerID); err != nil {
+	containerID, err := h.containerService.resolveContainerAccess(ctx, input.EnvironmentID, authz.PermContainersUpdate, input.ContainerID)
+	if err != nil {
 		return nil, err
 	}
+	input.ContainerID = containerID
 	user, err := handlerutil.RequireUser(ctx)
 	if err != nil {
 		return nil, err
@@ -789,9 +799,11 @@ func (h *ContainerHandler) UpdateContainerResources(ctx context.Context, input *
 }
 
 func (h *ContainerHandler) DeleteContainer(ctx context.Context, input *DeleteContainerInput) (*handlerutil.Out[types.MessageResponse], error) {
-	if err := h.containerService.CheckContainerAccess(ctx, input.EnvironmentID, authz.PermContainersDelete, input.ContainerID); err != nil {
+	containerID, err := h.containerService.resolveContainerAccess(ctx, input.EnvironmentID, authz.PermContainersDelete, input.ContainerID)
+	if err != nil {
 		return nil, err
 	}
+	input.ContainerID = containerID
 	user, err := handlerutil.RequireUser(ctx)
 	if err != nil {
 		return nil, err
@@ -830,11 +842,13 @@ func (h *ContainerHandler) DeleteContainer(ctx context.Context, input *DeleteCon
 }
 
 func (h *ContainerHandler) SetAutoUpdate(ctx context.Context, input *SetAutoUpdateInput) (*handlerutil.Out[types.MessageResponse], error) {
-	if err := h.containerService.CheckContainerAccess(ctx, input.EnvironmentID, authz.PermContainersAutoUpdate, input.ContainerID); err != nil {
+	containerID, err := h.containerService.resolveContainerAccess(ctx, input.EnvironmentID, authz.PermContainersAutoUpdate, input.ContainerID)
+	if err != nil {
 		return nil, err
 	}
-	if err := h.containerService.SetAutoUpdate(ctx, SetAutoUpdateOptions{Reference: input.ContainerID, Enabled: input.Body.Enabled}); err != nil {
-		apiErr := common.ToAPIError(common.ClassifyDockerError(err))
+	input.ContainerID = containerID
+	if updateErr := h.containerService.SetAutoUpdate(ctx, SetAutoUpdateOptions{Reference: input.ContainerID, Enabled: input.Body.Enabled}); updateErr != nil {
+		apiErr := common.ToAPIError(common.ClassifyDockerError(updateErr))
 		return nil, huma.NewError(apiErr.HTTPStatus(), "Failed to update auto-update setting: "+apiErr.Message)
 	}
 

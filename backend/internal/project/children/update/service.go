@@ -44,6 +44,7 @@ type (
 		kv              *kv.KVService
 		dockerService   *dockerInternal.DockerClientService
 		registryService *registryInternal.ContainerRegistryService
+		lockProject     func(ctx context.Context, projectID string) (func(), error)
 		projectState    func(ctx context.Context, projectID string) (name, path string, found bool, err error)
 		restoreState    func(ctx context.Context, journal *types.ProjectRenameJournal) error
 		resolveEnv      func(ctx context.Context, projectPath string, effective *composeTypes.Project, values map[string]string) (*composeTypes.Project, string, error)
@@ -54,6 +55,7 @@ type (
 		KVService       *kv.KVService
 		DockerService   *dockerInternal.DockerClientService
 		RegistryService *registryInternal.ContainerRegistryService
+		LockProject     func(ctx context.Context, projectID string) (func(), error)
 		ProjectState    func(ctx context.Context, projectID string) (name, path string, found bool, err error)
 		RestoreState    func(ctx context.Context, journal *types.ProjectRenameJournal) error
 		ResolveEnv      func(ctx context.Context, projectPath string, effective *composeTypes.Project, values map[string]string) (*composeTypes.Project, string, error)
@@ -90,6 +92,7 @@ func New(p Params) *Service {
 		kv:              p.KVService,
 		dockerService:   p.DockerService,
 		registryService: p.RegistryService,
+		lockProject:     p.LockProject,
 		projectState:    p.ProjectState,
 		restoreState:    p.RestoreState,
 		resolveEnv:      p.ResolveEnv,
@@ -193,73 +196,41 @@ func (s *Service) clearRollbackCleanup(ctx context.Context, projectID string) er
 }
 
 func (s *Service) RecoverAll(ctx context.Context) error {
-	entries, err := s.kv.ListByPrefix(ctx, types.ProjectRenameJournalKeyPrefix)
-	if err != nil {
-		return err
-	}
-
 	var recoverErr error
-	for _, entry := range entries {
-		var journal types.ProjectRenameJournal
-		if unmarshalErr := json.Unmarshal([]byte(entry.Value), &journal); unmarshalErr != nil {
-			recoverErr = errors.Join(recoverErr, fmt.Errorf("decode project rename journal %s: %w", entry.Key, unmarshalErr))
+	for _, recovery := range []struct {
+		run    func(context.Context, string) error
+		prefix string
+	}{
+		{prefix: types.ProjectRenameJournalKeyPrefix, run: s.RecoverProject},
+		{prefix: types.ProjectRenameRollbackCleanupKeyPrefix, run: s.recoverRollbackCleanup},
+	} {
+		entries, listErr := s.kv.ListByPrefix(ctx, recovery.prefix)
+		if listErr != nil {
+			recoverErr = errors.Join(recoverErr, listErr)
 			continue
 		}
-		if strings.TrimSpace(journal.ProjectID) == "" {
-			continue
-		}
-		name, path, found, stateErr := s.projectState(ctx, journal.ProjectID)
-		if stateErr != nil {
-			recoverErr = errors.Join(recoverErr, fmt.Errorf("recover project rename journal %s: load project for rename recovery: %w", entry.Key, stateErr))
-			continue
-		}
-		if journalErr := projects.RecoverRenameJournal(
-			ctx,
-			&journal,
-			found && (name == journal.NewName || filepath.Clean(path) == filepath.Clean(journal.NewPath)),
-			s.Operations(),
-		); journalErr != nil {
-			recoverErr = errors.Join(recoverErr, fmt.Errorf("recover project rename journal %s: %w", entry.Key, journalErr))
-		}
-	}
-
-	cleanups, err := s.kv.ListByPrefix(ctx, types.ProjectRenameRollbackCleanupKeyPrefix)
-	if err != nil {
-		return errors.Join(recoverErr, err)
-	}
-	for _, entry := range cleanups {
-		var cleanup types.ProjectRenameRollbackCleanup
-		if unmarshalErr := json.Unmarshal([]byte(entry.Value), &cleanup); unmarshalErr != nil {
-			recoverErr = errors.Join(recoverErr, fmt.Errorf("decode project rename rollback cleanup %s: %w", entry.Key, unmarshalErr))
-			continue
-		}
-		if cleanupErr := func() error {
-			if strings.TrimSpace(cleanup.ProjectID) == "" {
-				return nil
+		for _, entry := range entries {
+			projectID := strings.TrimPrefix(entry.Key, recovery.prefix)
+			if strings.TrimSpace(projectID) == "" {
+				recoverErr = errors.Join(recoverErr, fmt.Errorf("invalid project rename recovery key %q", entry.Key))
+				continue
 			}
-			if len(cleanup.Volumes) == 0 {
-				return s.clearRollbackCleanup(ctx, cleanup.ProjectID)
+			if entryErr := func() error {
+				unlock, lockErr := s.lockProject(ctx, projectID)
+				if lockErr != nil {
+					return lockErr
+				}
+				defer unlock()
+				return recovery.run(ctx, projectID)
+			}(); entryErr != nil {
+				recoverErr = errors.Join(recoverErr, fmt.Errorf("recover project rename entry %s: %w", entry.Key, entryErr))
 			}
-			name, path, found, stateErr := s.projectState(ctx, cleanup.ProjectID)
-			if stateErr != nil {
-				return fmt.Errorf("load project for rename rollback cleanup: %w", stateErr)
-			}
-			if !found {
-				slog.WarnContext(ctx, "clearing project rename rollback cleanup because project no longer exists", "projectId", cleanup.ProjectID)
-				return s.clearRollbackCleanup(ctx, cleanup.ProjectID)
-			}
-			if name != cleanup.OldName || filepath.Clean(path) != filepath.Clean(cleanup.OldPath) {
-				slog.WarnContext(ctx, "clearing project rename rollback cleanup because project state changed", "projectId", cleanup.ProjectID, "projectName", name, "projectPath", path)
-				return s.clearRollbackCleanup(ctx, cleanup.ProjectID)
-			}
-			return projects.CleanupRenameRollbackTargets(ctx, &cleanup, s.Operations())
-		}(); cleanupErr != nil {
-			recoverErr = errors.Join(recoverErr, fmt.Errorf("recover project rename rollback cleanup %s: %w", entry.Key, cleanupErr))
 		}
 	}
 	return recoverErr
 }
 
+// RecoverProject runs while its caller holds the project's operation lock.
 func (s *Service) RecoverProject(ctx context.Context, projectID string) error {
 	if strings.TrimSpace(projectID) == "" {
 		return nil
@@ -274,14 +245,49 @@ func (s *Service) RecoverProject(ctx context.Context, projectID string) error {
 	if unmarshalErr := json.Unmarshal([]byte(raw), &journal); unmarshalErr != nil {
 		return fmt.Errorf("decode project rename journal: %w", unmarshalErr)
 	}
-	if strings.TrimSpace(journal.ProjectID) == "" {
-		return nil
+	if journal.ProjectID != projectID {
+		return fmt.Errorf("project rename journal identity does not match project %s", projectID)
 	}
 	name, path, found, stateErr := s.projectState(ctx, journal.ProjectID)
 	if stateErr != nil {
 		return fmt.Errorf("load project for rename recovery: %w", stateErr)
 	}
-	return projects.RecoverRenameJournal(ctx, &journal, found && (name == journal.NewName || filepath.Clean(path) == filepath.Clean(journal.NewPath)), s.Operations())
+	committed := name == journal.NewName && filepath.Clean(path) == filepath.Clean(journal.NewPath)
+	original := name == journal.OldName && filepath.Clean(path) == filepath.Clean(journal.OldPath)
+	if !found || (!committed && !original) {
+		return fmt.Errorf("project %s no longer matches its rename journal", projectID)
+	}
+	return projects.RecoverRenameJournal(ctx, &journal, committed, s.Operations())
+}
+
+func (s *Service) recoverRollbackCleanup(ctx context.Context, projectID string) error {
+	raw, ok, err := s.kv.Get(ctx, types.ProjectRenameRollbackCleanupKeyPrefix+projectID)
+	if err != nil || !ok {
+		return err
+	}
+	var cleanup types.ProjectRenameRollbackCleanup
+	if unmarshalErr := json.Unmarshal([]byte(raw), &cleanup); unmarshalErr != nil {
+		return fmt.Errorf("decode project rename rollback cleanup: %w", unmarshalErr)
+	}
+	if cleanup.ProjectID != projectID {
+		return fmt.Errorf("project rename rollback cleanup identity does not match project %s", projectID)
+	}
+	if len(cleanup.Volumes) == 0 {
+		return s.clearRollbackCleanup(ctx, projectID)
+	}
+	name, path, found, stateErr := s.projectState(ctx, projectID)
+	if stateErr != nil {
+		return fmt.Errorf("load project for rename rollback cleanup: %w", stateErr)
+	}
+	if !found {
+		slog.WarnContext(ctx, "clearing project rename rollback cleanup because project no longer exists", "projectId", projectID)
+		return s.clearRollbackCleanup(ctx, projectID)
+	}
+	if name != cleanup.OldName || filepath.Clean(path) != filepath.Clean(cleanup.OldPath) {
+		slog.WarnContext(ctx, "clearing project rename rollback cleanup because project state changed", "projectId", projectID, "projectName", name, "projectPath", path)
+		return s.clearRollbackCleanup(ctx, projectID)
+	}
+	return projects.CleanupRenameRollbackTargets(ctx, &cleanup, s.Operations())
 }
 
 func (s *Service) RollbackFailedUpdate(
