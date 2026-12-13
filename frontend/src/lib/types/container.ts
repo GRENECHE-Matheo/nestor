@@ -219,6 +219,9 @@ export interface ContainerResourceSampleBatch {
 	timestamp: string;
 }
 
+/** Why Nestor leaves a container's image updates to another tool; absent when Nestor may update it. */
+export type UpdateProtection = 'docker-proxy' | 'portainer-stack' | 'external-stack';
+
 export interface ContainerSummary {
 	id: string;
 	names: string[];
@@ -238,7 +241,7 @@ export interface ContainerSummary {
 	mounts: ContainerMount[];
 	updateInfo?: ImageUpdateInfo;
 	redeployDisabled?: boolean;
-	updateProtection?: 'docker-proxy' | 'external-stack';
+	updateProtection?: UpdateProtection;
 	/** Eligibility under the updater label and exclusion setting; absent on older agents. */
 	autoUpdateEnabled?: boolean;
 	/** The environment only auto-updates listed or labelled containers (include mode); absent on older agents. */
@@ -276,7 +279,7 @@ export interface ContainerDetails {
 	iconLightUrl?: string;
 	iconDarkUrl?: string;
 	redeployDisabled?: boolean;
-	updateProtection?: 'docker-proxy' | 'external-stack';
+	updateProtection?: UpdateProtection;
 	/** Eligibility under the updater label and exclusion setting; absent on older agents. */
 	autoUpdateEnabled?: boolean;
 	/** The environment only auto-updates listed or labelled containers (include mode); absent on older agents. */

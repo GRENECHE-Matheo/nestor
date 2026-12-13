@@ -19,7 +19,7 @@ Le commit `a59b422` fournit déjà les éléments suivants ; ils ne sont pas à 
 
 Ces limites portent sur un conteneur ou un service. Elles ne constituent pas encore un budget partagé par plusieurs projets, une réservation de capacité, un quota de volume ou une publication sur Internet. Le tunnel entre un agent et le manager n'est pas une URL publique d'application.
 
-### Reprise et intégration du 12 décembre
+### Reprise et intégrations des 12 et 13 décembre
 
 Le point de départ de la reconstruction opposait Hosting `4e75c8f` à `main` `b173f2a` (Nestor 0.4.14), soit 49 commits propres à main et 12 à Hosting. La fusion `b1eb12dbc` conserve ces deux historiques. Son successeur `4e61a339a`, qui isole plusieurs tests des services externes, constitue la base de cette tranche. À cette base, `main` `b173f2a` est entièrement inclus : 0 commit propre à main et 14 à Hosting.
 
@@ -28,6 +28,8 @@ Les commits `8958ac12d` à `cd132d338` ajoutent le diagnostic Sans limite et le 
 Les tests de clients Compose, de modèles, de vérification d'images et d'état des PC utilisent des simulations locales ou en mémoire pour éviter qu'une validation contacte un registre, un moteur Docker externe ou le réseau local. Cela ne remplace pas une qualification sur un hôte Docker réel.
 
 La préparation durable est ajoutée dans `53f2c0016`. Les fusions `8928c119e` et `124652533` conservent ensuite main jusqu'à `6cfd56a27` (Nestor 0.4.16) sur cette même branche, dont les correctifs de l'updater et de l'assistant. Les validations de la préparation doivent donc correspondre au code incluant cette intégration ; les preuves des tranches précédentes restent historiques.
+
+La reprise du 13 décembre intègre ensuite main `5694e4f44` (Nestor 0.4.18), avec la protection des stacks Compose externes lors des mises à jour et la conservation des configurations et secrets copiés par « Confier à Nestor ». Les nouveaux verrous Hosting et GitOps sont conservés dans cette fusion. Le job `Hosting API` qualifie séparément les trois scénarios API/CLI sur SQLite et sur le PostgreSQL du runner, avec des binaires à authentification normale ; ses résultats restent à lire par révision dans la PR. Les validations antérieures à cette intégration ne qualifient pas automatiquement cet arbre.
 
 ## Première tranche : préparer un projet d'hébergement
 

@@ -74,7 +74,7 @@ func minecraftServer() (mobyContainer.InspectResponse, imageDefaults) {
 
 func TestBuildComposeKeepsTheServerAsItRuns(t *testing.T) {
 	server, image := minecraftServer()
-	file, notes := buildCompose("minecraft-server", []mobyContainer.InspectResponse{server}, map[string]imageDefaults{server.Image: image}, map[string][]string{server.ID: minecraft.PackVariables})
+	file, notes := buildCompose("minecraft-server", []mobyContainer.InspectResponse{server}, map[string]imageDefaults{server.Image: image}, map[string][]string{server.ID: minecraft.PackVariables}, nil)
 	assert.Empty(t, notes)
 
 	service := file.Services["mc"]
@@ -159,7 +159,7 @@ func TestBuildComposeKeepsVolumesPortsAndSettings(t *testing.T) {
 		NetworkSettings: &mobyContainer.NetworkSettings{Networks: map[string]*mobyNetwork.EndpointSettings{"bridge": {}}},
 	}
 	image := imageDefaults{Cmd: []string{"serve"}, ExposedPorts: map[string]struct{}{"8080/tcp": {}}}
-	file, _ := buildCompose("photos", []mobyContainer.InspectResponse{app}, map[string]imageDefaults{app.Image: image}, nil)
+	file, _ := buildCompose("photos", []mobyContainer.InspectResponse{app}, map[string]imageDefaults{app.Image: image}, nil, nil)
 
 	service := file.Services["photos"]
 	require.NotNil(t, service)
@@ -228,7 +228,7 @@ func TestBuildComposeKeepsAProjectTogether(t *testing.T) {
 		}},
 		HostConfig: &mobyContainer.HostConfig{NetworkMode: "container:web00000000000"},
 	}
-	file, _ := buildCompose("notes-nestor", []mobyContainer.InspectResponse{web, database, sidecar}, map[string]imageDefaults{}, nil)
+	file, _ := buildCompose("notes-nestor", []mobyContainer.InspectResponse{web, database, sidecar}, map[string]imageDefaults{}, nil, nil)
 
 	assert.Equal(t, map[string]composeDependency{"db": {Condition: "service_healthy", Required: true}}, file.Services["web"].DependsOn)
 	assert.Equal(t, map[string]composeEndpoint{"notes_default": {Aliases: []string{"database"}}}, file.Services["db"].Networks)

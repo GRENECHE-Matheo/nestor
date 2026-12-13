@@ -882,7 +882,7 @@
   "updates_apply_partial": "Applied {updated} update(s), {failed} failed",
   "updates_apply_failed": "Failed to apply {failed} update(s)",
   "updates_apply_all_failed": "Failed to apply updates",
-  "updates_update_all_confirm_message": "Nestor will update eligible apps, including those on other pages. Protected connections and identified Portainer stacks are skipped. If Nestor needs an update, it will restart last. Continue?",
+  "updates_update_all_confirm_message": "Nestor will update eligible apps, including those on other pages. Protected connections and apps started by another tool are skipped. If Nestor needs an update, it will restart last. Continue?",
   "updates_bulk_update": "Update ({count})",
   "updates_bulk_update_confirm_title": "Update {count} Resource(s)",
   "updates_bulk_update_confirm_message": "This pulls the latest images and applies the pending updates for {count} selected resource(s). Do you want to continue?",
@@ -5664,5 +5664,7 @@
   "nestor_update_proxy": "This service connects Nestor to your apps. Update it from its original installation to keep access.",
   "nestor_update_stack": "Update this stack in Portainer to preserve the files it provides.",
   "nestor_update_protected": "Protected connection",
-  "nestor_update_portainer": "Use Portainer"
+  "nestor_update_portainer": "Use Portainer",
+  "update_with_its_tool": "Use its own tool",
+  "update_stack_outside_nestor": "This app belongs to a stack started outside Nestor. Update it with the tool that started it: only that tool puts back the files it copied into the app."
 }

@@ -56,7 +56,7 @@
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { runContainerLifecycleAction, confirmAndUpdateContainer } from '#lib/utils/container-actions.js';
-	import { autoUpdateLabelControl } from '#lib/utils/container-auto-update.js';
+	import { autoUpdateLabelControl, updateProtectionText } from '#lib/utils/container-auto-update.js';
 	import { createContainerUpdateActivityTracker } from '#lib/utils/container-update-activities.js';
 	import { createDashboardWidget, pinDashboardAction } from '#lib/utils/dashboard-layout.js';
 	import { calculateMemoryUsage, getCustomHostname, getThemedIconUrl } from '#lib/utils/docker.js';
@@ -100,6 +100,7 @@
 	// The status itself comes from the container response; older agents omit it.
 	const autoUpdateLabelControlled = $derived(container ? autoUpdateLabelControl(container) : undefined);
 	const autoUpdateStatusAvailable = $derived(!container?.updateProtection && typeof container?.autoUpdateEnabled === 'boolean');
+	const protection = $derived(updateProtectionText(container?.updateProtection));
 	const autoUpdateEnabled = $derived(container?.autoUpdateEnabled === true);
 
 	// The toggle edits the environment's container lists, so its cached settings must reload too.
@@ -594,12 +595,8 @@
 				>{getContainerStatusLabel(container.state.status)}</Badge
 			>
 		{/if}
-		{#if container?.updateProtection}
-			<Badge
-				variant="gray"
-				title={container.updateProtection === 'docker-proxy' ? m.nestor_update_proxy() : m.nestor_update_stack()}
-				>{container.updateProtection === 'docker-proxy' ? m.nestor_update_protected() : m.nestor_update_portainer()}</Badge
-			>
+		{#if protection}
+			<Badge variant="gray" title={protection.hint}>{protection.badge}</Badge>
 		{:else if blockedTitle}
 			<Badge variant="amber" minWidth="20" title={blockedTitle}>{m.blocked()}</Badge>
 		{:else if updateInfo?.hasUpdate}

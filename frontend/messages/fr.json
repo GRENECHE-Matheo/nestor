@@ -882,7 +882,7 @@
   "updates_apply_partial": "{updated} mise(s) à jour appliquée(s), échecs : {failed}",
   "updates_apply_failed": "Échec de l'application de {failed} mise(s) à jour",
   "updates_apply_all_failed": "Échec de l'application des mises à jour",
-  "updates_update_all_confirm_message": "Nestor mettra à jour les applis compatibles, même celles des autres pages. Les connexions protégées et les piles Portainer identifiées sont exclues. Si Nestor doit être mis à jour, il redémarrera en dernier. Continuer ?",
+  "updates_update_all_confirm_message": "Nestor mettra à jour les applis compatibles, même celles des autres pages. Les connexions protégées et les applis lancées par un autre outil sont laissées de côté. Si Nestor doit être mis à jour, il redémarrera en dernier. Continuer ?",
   "updates_bulk_update": "Mettre à jour ({count})",
   "updates_bulk_update_confirm_title": "Mettre à jour {count} ressource(s)",
   "updates_bulk_update_confirm_message": "Cette opération récupère les dernières images et applique les mises à jour en attente pour {count} ressource(s) sélectionnée(s). Voulez-vous continuer ?",
@@ -5664,5 +5664,7 @@
   "nestor_update_proxy": "Ce service relie Nestor aux applis. Mettez-le à jour depuis son installation d’origine pour garder la main.",
   "nestor_update_stack": "Utilisez Portainer pour conserver les fichiers fournis par cette pile.",
   "nestor_update_protected": "Connexion protégée",
-  "nestor_update_portainer": "Via Portainer"
+  "nestor_update_portainer": "Via Portainer",
+  "update_with_its_tool": "Via son outil",
+  "update_stack_outside_nestor": "Cette appli fait partie d’une pile lancée en dehors de Nestor. Mettez-la à jour avec l’outil qui l’a lancée : lui seul sait lui redonner les fichiers qu’il y a copiés."
 }

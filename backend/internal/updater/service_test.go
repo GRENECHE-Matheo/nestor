@@ -1496,7 +1496,10 @@ func TestUpdateLabelPolicyMarksProtectedContainersUnmanaged(t *testing.T) {
 	cli, err := mobyClient.New(mobyClient.WithHost("tcp://internal-relay:2375"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cli.Close() })
-	policy := updateLabelPolicy((&dockerInternal.DockerClientService{}).WithClient(cli))
+	db := setupProjectTestDB(t)
+	require.NoError(t, db.Create(&project.Project{BaseModel: database.BaseModel{ID: "demo"}, Name: "demo", Path: "/projects/demo"}).Error)
+	projectService := project.NewProjectService(project.ProjectServiceParams{DB: db, DockerService: newUnreachableDockerService(t)})
+	policy := updateLabelPolicy((&dockerInternal.DockerClientService{}).WithClient(cli), projectService)
 
 	tests := []struct {
 		labels    map[string]string
@@ -1509,7 +1512,9 @@ func TestUpdateLabelPolicyMarksProtectedContainersUnmanaged(t *testing.T) {
 		{name: "socket proxy", labels: map[string]string{"com.docker.compose.service": "docker-socket-proxy"}, unmanaged: true},
 		{name: "external stack", labels: map[string]string{"com.docker.compose.project.config_files": "/data/compose/42/docker-compose.yml"}, unmanaged: true},
 		{name: "external working directory", labels: map[string]string{"com.docker.compose.project.working_dir": "/data/compose/42"}, unmanaged: true},
-		{name: "ordinary compose", labels: map[string]string{"com.docker.compose.service": "web", "com.docker.compose.project.config_files": "/projects/demo/compose.yaml"}},
+		{name: "Nestor project", labels: map[string]string{"com.docker.compose.project": "demo", "com.docker.compose.service": "web"}},
+		{name: "stack outside Nestor", labels: map[string]string{"com.docker.compose.project": "shop", "com.docker.compose.service": "web"}, unmanaged: true},
+		{name: "Nestor in its own stack", labels: map[string]string{"com.docker.compose.project": "nestor", "com.docker.compose.service": "nestor", labels.LabelArcane: "true"}},
 		{name: "quadlet unit", labels: map[string]string{types.PodmanSystemdUnitLabel: "web.service"}, unmanaged: true},
 		{name: "empty quadlet unit", labels: map[string]string{types.PodmanSystemdUnitLabel: ""}},
 		{name: "updater opt out", labels: map[string]string{labels.LabelUpdater: "false"}},
@@ -1520,6 +1525,70 @@ func TestUpdateLabelPolicyMarksProtectedContainersUnmanaged(t *testing.T) {
 			assert.Equal(t, tt.unmanaged, policy.UnmanagedReason(tt.labels) != "")
 		})
 	}
+}
+
+// A stack started outside Nestor copied files into its container through Compose configs: recreating the container
+// from Docker inspect would start it without them, so updating it must leave it untouched and say why.
+func TestUpdaterService_UpdateContainerLeavesStacksOutsideNestor(t *testing.T) {
+	const imageRef = "registry.example.com/shop/web:latest"
+	stackLabels := map[string]string{
+		"com.docker.compose.project":              "shop",
+		"com.docker.compose.service":              "web",
+		"com.docker.compose.project.config_files": "/srv/shop/compose.yaml",
+		"com.docker.compose.project.working_dir":  "/srv/shop",
+	}
+	var (
+		changes []string
+		mu      sync.Mutex
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method != http.MethodGet && r.Method != http.MethodHead:
+			mu.Lock()
+			changes = append(changes, r.Method+" "+r.URL.Path)
+			mu.Unlock()
+			http.Error(w, "unexpected change", http.StatusInternalServerError)
+		case strings.HasSuffix(r.URL.Path, "/_ping"):
+			_, _ = io.WriteString(w, "OK")
+		case strings.HasSuffix(r.URL.Path, "/containers/shop-web-1/json"):
+			_ = json.MarshalWrite(w, mobyContainer.InspectResponse{
+				ID:     "shop-web-1",
+				Name:   "/shop-web-1",
+				Image:  "sha256:old-web",
+				Config: &mobyContainer.Config{Image: imageRef, Labels: stackLabels},
+			})
+		case strings.HasSuffix(r.URL.Path, "/images/"+imageRef+"/json"):
+			_ = json.MarshalWrite(w, mobyImage.InspectResponse{ID: "sha256:new-web", RepoTags: []string{imageRef}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	db := setupProjectTestDB(t)
+	dockerService := newSettingsDockerService(t, newTestDockerClient(t, server))
+	projectService := project.NewProjectService(project.ProjectServiceParams{DB: db, DockerService: dockerService})
+	puller := &fakeImagePuller{}
+	engine, err := updater.New(updater.Config{
+		DockerClientProvider: fakeDockerClientProvider{client: newTestDockerClient(t, server)},
+		ImagePuller:          puller,
+		Settings:             fakeSettingsProvider{},
+		ProjectUpdater:       &fakeProjectUpdater{},
+		LabelPolicy:          updateLabelPolicy(dockerService, projectService),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, engine.Close()) })
+
+	result, err := engine.UpdateContainer(t.Context(), "shop-web-1", updater.Options{IgnoreSettingsExclusions: true})
+	require.NoError(t, err)
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Empty(t, changes, "the container must not be stopped, renamed, recreated or removed")
+	assert.Empty(t, puller.pulled)
+	require.Len(t, result.Items, 1)
+	assert.Equal(t, updater.StatusSkipped, result.Items[0].Status)
+	assert.Contains(t, result.Items[0].Error, "outside Nestor")
 }
 
 func createTestPullRegistry(t *testing.T, db *database.DB, localUrl, username, token string) {
