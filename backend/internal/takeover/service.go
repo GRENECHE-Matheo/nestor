@@ -4,12 +4,14 @@
 package takeover
 
 import (
+	"archive/tar"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -49,6 +51,7 @@ type (
 		server  *mobyContainer.InspectResponse
 		compose string
 		members []mobyContainer.InspectResponse
+		files   []stackFile
 	}
 )
 
@@ -70,6 +73,8 @@ const (
 	defaultStopTimeout = 10
 	// keptBackups is how many copies of one server's world Nestor keeps from take-overs.
 	keptBackups = 2
+	// maxStackFiles bounds what Nestor reads of the files stacks copied into their containers.
+	maxStackFiles = 64 << 20
 )
 
 var (
@@ -172,6 +177,7 @@ func (s *TakeoverService) plan(ctx context.Context, containerID string) (types.T
 	}
 	images := map[string]imageDefaults{}
 	leaveOut := map[string][]string{}
+	copied := map[string][]stackFile{}
 	var work draft
 	work.members = members
 	for i := range members {
@@ -189,6 +195,9 @@ func (s *TakeoverService) plan(ctx context.Context, containerID string) (types.T
 			}
 			images[member.Image] = defaultsOf(inspected.InspectResponse)
 		}
+		if copied[member.ID], err = s.stackFiles(ctx, member); err != nil {
+			return types.TakeoverPlan{}, draft{}, fmt.Errorf("read the files the stack copied into %s: %w", containerName(member), err)
+		}
 		if minecraft.IsServer(member) && work.server == nil {
 			work.server = &members[i]
 			plan.Minecraft = true
@@ -203,10 +212,11 @@ func (s *TakeoverService) plan(ctx context.Context, containerID string) (types.T
 	if plan.Name, err = s.projectName(ctx, oldProject, members); err != nil {
 		return types.TakeoverPlan{}, draft{}, err
 	}
-	file, notes := buildCompose(plan.Name, members, images, leaveOut)
+	file, notes := buildCompose(plan.Name, members, images, leaveOut, copied)
 	if work.compose, err = file.render(); err != nil {
 		return types.TakeoverPlan{}, draft{}, err
 	}
+	work.files = file.Files
 	plan.Compose = work.compose
 	plan.Notes = notes
 	return plan, work, nil
@@ -232,7 +242,14 @@ func (s *TakeoverService) Take(ctx context.Context, actor types.Actor, container
 	result := types.TakeoverResult{ProjectName: plan.Name, Notes: plan.Notes}
 
 	// Nothing has changed yet: the project is written first, so a mistake in it stops everything here.
-	created, err := s.projects.CreateProject(ctx, project.CreateProjectOptions{Name: plan.Name, ComposeContent: work.compose, Actor: actor})
+	files, uploads := projectFiles(work.files)
+	created, err := s.projects.CreateProject(ctx, project.CreateProjectOptions{
+		Name:           plan.Name,
+		ComposeContent: work.compose,
+		Manifest:       files,
+		Uploads:        uploads,
+		Actor:          actor,
+	})
 	if err != nil {
 		return types.TakeoverResult{}, fmt.Errorf("write the project: %w", err)
 	}
@@ -241,6 +258,10 @@ func (s *TakeoverService) Take(ctx context.Context, actor types.Actor, container
 		if destroyErr := s.projects.DestroyProject(ctx, created.ID, types.ProjectDestroyOptions{RemoveFiles: true}, actor); destroyErr != nil {
 			slog.WarnContext(ctx, "Could not remove the project of a failed take-over", "project", plan.Name, "error", destroyErr)
 		}
+	}
+	if err = keepRunnable(created.Path, work.files); err != nil {
+		dropProject()
+		return types.TakeoverResult{}, err
 	}
 
 	var packFile *os.File
@@ -638,6 +659,94 @@ func (s *TakeoverService) self(ctx context.Context) (string, string) {
 		return current.Config.Labels[projectLabel], current.ID
 	}
 	return "", current.ID
+}
+
+// stackFiles reads the files a compose stack copied into the container's own layer: its configs and secrets given by
+// content, which compose writes read-only (0444 unless told otherwise) and docker inspect does not show. Files the app
+// writes for itself can be written to by their owner, and what is in the container's storage stays where it is.
+func (s *TakeoverService) stackFiles(ctx context.Context, inspected mobyContainer.InspectResponse) ([]stackFile, error) {
+	cli, err := s.docker.GetClient(ctx)
+	if err != nil {
+		return nil, err
+	}
+	changed, err := cli.ContainerDiff(ctx, inspected.ID, mobyClient.ContainerDiffOptions{})
+	if err != nil {
+		return nil, err
+	}
+	var mounted []string
+	for _, point := range inspected.Mounts {
+		mounted = append(mounted, point.Destination)
+	}
+	if inspected.HostConfig != nil {
+		mounted = slices.AppendSeq(mounted, maps.Keys(inspected.HostConfig.Tmpfs))
+	}
+	var files []stackFile
+	read := int64(0)
+	for _, change := range changed.Changes {
+		if change.Kind == mobyContainer.ChangeDelete || slices.ContainsFunc(mounted, func(target string) bool {
+			return change.Path == target || strings.HasPrefix(change.Path, strings.TrimSuffix(target, "/")+"/")
+		}) {
+			continue
+		}
+		stat, statErr := cli.ContainerStatPath(ctx, inspected.ID, mobyClient.ContainerStatPathOptions{Path: change.Path})
+		if statErr != nil {
+			return nil, statErr
+		}
+		if !stat.Stat.Mode.IsRegular() || stat.Stat.Mode.Perm()&0o200 != 0 {
+			continue
+		}
+		if read += stat.Stat.Size; read > maxStackFiles {
+			return nil, fmt.Errorf("more than %d MB to keep", maxStackFiles>>20)
+		}
+		content, readErr := readFile(ctx, cli, inspected.ID, change.Path)
+		if readErr != nil {
+			return nil, readErr
+		}
+		files = append(files, stackFile{Target: change.Path, Content: content, Mode: stat.Stat.Mode.Perm()})
+	}
+	return files, nil
+}
+
+// projectFiles lists the files a stack copied in as files of the new project.
+func projectFiles(files []stackFile) (types.CreateProjectWorkspaceManifest, map[int][]byte) {
+	var manifest types.CreateProjectWorkspaceManifest
+	uploads := make(map[int][]byte, len(files))
+	for i, kept := range files {
+		manifest.FileChanges = append(manifest.FileChanges, types.WorkspaceFileChange{Operation: types.FileOpCreateFile, RelativePath: kept.Path, UploadIndex: new(i)})
+		uploads[i] = kept.Content
+	}
+	return manifest, uploads
+}
+
+// keepRunnable gives back the execute bit the project does not write: a script the stack copied in must still run.
+func keepRunnable(projectPath string, files []stackFile) error {
+	for _, kept := range files {
+		if kept.Mode&0o111 == 0 {
+			continue
+		}
+		if err := os.Chmod(filepath.Join(projectPath, filepath.FromSlash(kept.Path)), 0o755); err != nil {
+			return fmt.Errorf("keep %s runnable: %w", kept.Target, err)
+		}
+	}
+	return nil
+}
+
+// readFile reads one file of a container, running or not.
+func readFile(ctx context.Context, cli *mobyClient.Client, id, name string) ([]byte, error) {
+	copied, err := cli.CopyFromContainer(ctx, id, mobyClient.CopyFromContainerOptions{SourcePath: name})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = copied.Content.Close() }()
+	archive := tar.NewReader(copied.Content)
+	if _, err = archive.Next(); err != nil {
+		return nil, fmt.Errorf("read %s: %w", name, err)
+	}
+	content, err := io.ReadAll(io.LimitReader(archive, maxStackFiles))
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", name, err)
+	}
+	return content, nil
 }
 
 func (s *TakeoverService) inspect(ctx context.Context, id string) (mobyContainer.InspectResponse, error) {
