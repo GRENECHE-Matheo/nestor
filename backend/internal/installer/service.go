@@ -21,6 +21,7 @@ import (
 
 	"getarcane.dev/arcane/v3/internal/common"
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
+	"getarcane.dev/arcane/v3/internal/installer/children/forge"
 	"getarcane.dev/arcane/v3/internal/project"
 	"getarcane.dev/arcane/v3/internal/template"
 	"getarcane.dev/types/v3"
@@ -32,6 +33,7 @@ type (
 		projects  *project.ProjectService
 		templates *template.TemplateService
 		jobs      map[string]*job
+		forgeJob  string
 		mu        sync.Mutex
 	}
 
@@ -329,4 +331,86 @@ func orEmpty[T any](items []T) []T {
 		return []T{}
 	}
 	return items
+}
+
+// InstallForge reserves one project on the manager. A previous installation is never adopted or overwritten.
+func (s *InstallerService) InstallForge(ctx context.Context, actor types.Actor, in types.ForgeSetup) (types.InstallJob, error) {
+	used, err := s.inUse(ctx)
+	if err != nil {
+		return types.InstallJob{}, err
+	}
+	if used.projects[forge.Project] || (in.HTTPS && (used.ports[80] || used.ports[443])) {
+		return types.InstallJob{}, common.Classify(common.ErrConflict, errors.New("nestor-git already exists or web ports are in use"))
+	}
+	port := newFillerFor(forge.Project, types.InstallContext{}, nil, used).freePort(3030)
+	compose, address, err := forge.Compose(in, port)
+	if err != nil {
+		return types.InstallJob{}, err
+	}
+	started := types.InstallJob{
+		ID: uuid.New().String(), ProjectName: forge.Project, State: statePreparing, UpdatedAt: time.Now(),
+		URL: address, Ports: []types.InstallPort{{Host: port, Container: 3000, Service: "forgejo"}},
+	}
+	installing := &job{actor: actor.ID, InstallJob: started}
+	s.mu.Lock()
+	s.forgetOldJobs()
+	if prev := s.jobs[s.forgeJob]; prev != nil && (prev.State == statePreparing || prev.State == stateStarting) {
+		s.mu.Unlock()
+		return types.InstallJob{}, common.Classify(common.ErrConflict, errors.New("installation in progress"))
+	}
+	s.jobs[started.ID] = installing
+	s.forgeJob = started.ID
+	s.mu.Unlock()
+	go s.deployForge(context.WithoutCancel(ctx), actor, installing, compose)
+	return started, nil
+}
+
+func (s *InstallerService) deployForge(ctx context.Context, actor types.Actor, installing *job, compose string) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	defer cancel()
+	created, err := s.projects.CreateProject(ctx, project.CreateProjectOptions{Name: forge.Project, ComposeContent: compose, Actor: actor})
+	if err != nil {
+		s.fail(ctx, installing, err)
+		return
+	}
+	s.update(installing, func() { installing.State, installing.ProjectID = stateStarting, created.ID })
+	if err = s.projects.DeployProject(ctx, created.ID, actor, &types.ProjectDeployOptions{PullPolicy: "missing"}); err != nil {
+		s.fail(ctx, installing, err)
+		return
+	}
+	cli, err := s.docker.GetClient(ctx)
+	if err != nil {
+		s.fail(ctx, installing, err)
+		return
+	}
+	creds, err := forge.Bootstrap(ctx, cli, installing.URL)
+	if err != nil {
+		s.fail(ctx, installing, err)
+		return
+	}
+	s.update(installing, func() { installing.State, installing.Credentials = stateDone, creds })
+}
+
+func (s *InstallerService) ForgeStatus(ctx context.Context, actor types.Actor, page int) (types.ForgeStatus, error) {
+	s.mu.Lock()
+	current := s.jobs[s.forgeJob]
+	if current != nil && current.actor == actor.ID && (current.State == statePreparing || current.State == stateStarting || (current.Credentials != nil && !current.shown)) {
+		id := current.ID
+		s.mu.Unlock()
+		return types.ForgeStatus{Job: id}, nil
+	}
+	s.mu.Unlock()
+	cli, err := s.docker.GetClient(ctx)
+	if err != nil {
+		return types.ForgeStatus{}, err
+	}
+	return forge.List(ctx, cli, page)
+}
+
+func (s *InstallerService) CreateHostedRepo(ctx context.Context, in types.ForgeCreate) (types.ForgeRepo, error) {
+	cli, err := s.docker.GetClient(ctx)
+	if err != nil {
+		return types.ForgeRepo{}, err
+	}
+	return forge.Create(ctx, cli, in)
 }

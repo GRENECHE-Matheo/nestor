@@ -13,7 +13,12 @@ import (
 )
 
 type (
-	InstallerHandler struct {
+	ForgeSetupInput struct{ Body types.ForgeSetup }
+	ForgeListInput  struct {
+		Page int `query:"page" default:"1" minimum:"1" maximum:"100000"`
+	}
+	ForgeRepositoryInput struct{ Body types.ForgeCreate }
+	InstallerHandler     struct {
 		service *InstallerService
 	}
 
@@ -36,6 +41,19 @@ type (
 // it needs the right to create projects.
 func RegisterInstaller(api huma.API, service *InstallerService) {
 	h := &InstallerHandler{service: service}
+
+	middleware.RegisterWithPermission(api, middleware.RequireGlobalAdmin(api, huma.Operation{
+		OperationID: "install-git-host", Method: http.MethodPost, Path: "/install/forge",
+		Summary: "Install a private Forgejo service on the manager", Tags: []string{"Install"}, Security: handlerutil.DefaultOperationSecurity(),
+	}), authz.PermProjectsCreate, h.installForge)
+	middleware.RegisterWithPermission(api, middleware.RequireGlobalAdmin(api, huma.Operation{
+		OperationID: "list-hosted-repositories", Method: http.MethodGet, Path: "/install/forge",
+		Summary: "List repositories on the manager's Forgejo instance", Tags: []string{"Install"}, Security: handlerutil.DefaultOperationSecurity(),
+	}), authz.PermGitReposList, h.listForge)
+	middleware.RegisterWithPermission(api, middleware.RequireGlobalAdmin(api, huma.Operation{
+		OperationID: "create-hosted-repository", Method: http.MethodPost, Path: "/install/forge/repositories",
+		Summary: "Create a repository on the manager's Forgejo instance", Tags: []string{"Install"}, Security: handlerutil.DefaultOperationSecurity(),
+	}), authz.PermGitReposCreate, h.createHostedRepo)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "prepare-app-install",
@@ -90,4 +108,28 @@ func (h *InstallerHandler) Job(ctx context.Context, input *JobInput) (*handlerut
 		return nil, handlerutil.APIError(err)
 	}
 	return &handlerutil.Out[types.InstallJob]{Body: types.ApiResponse[types.InstallJob]{Success: true, Data: installing}}, nil
+}
+
+func (h *InstallerHandler) installForge(ctx context.Context, in *ForgeSetupInput) (*handlerutil.Out[types.InstallJob], error) {
+	started, err := h.service.InstallForge(ctx, handlerutil.CurrentActor(ctx), in.Body)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.InstallJob]{Body: types.ApiResponse[types.InstallJob]{Success: true, Data: started}}, nil
+}
+
+func (h *InstallerHandler) listForge(ctx context.Context, in *ForgeListInput) (*handlerutil.Out[types.ForgeStatus], error) {
+	status, err := h.service.ForgeStatus(ctx, handlerutil.CurrentActor(ctx), in.Page)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.ForgeStatus]{Body: types.ApiResponse[types.ForgeStatus]{Success: true, Data: status}}, nil
+}
+
+func (h *InstallerHandler) createHostedRepo(ctx context.Context, in *ForgeRepositoryInput) (*handlerutil.Out[types.ForgeRepo], error) {
+	created, err := h.service.CreateHostedRepo(ctx, in.Body)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.ForgeRepo]{Body: types.ApiResponse[types.ForgeRepo]{Success: true, Data: created}}, nil
 }

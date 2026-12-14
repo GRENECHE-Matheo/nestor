@@ -1,9 +1,18 @@
-import type { InstallContext, InstallJob, InstallPlan } from '#lib/types/install.js';
+import type { ForgeRepo, ForgeSetup, ForgeStatus, InstallContext, InstallJob, InstallPlan } from '#lib/types/install.js';
 
 import BaseAPIService from './api-service';
 
 // One-click install of a catalogue app: Nestor fills its settings, asks the rest, then makes and starts its project.
 class InstallService extends BaseAPIService {
+	async forge(page: number): Promise<ForgeStatus> {
+		return this.handleResponse(this.api.get('/install/forge', { params: { page } }));
+	}
+	async installForge(input: ForgeSetup): Promise<InstallJob> {
+		return this.handleResponse(this.api.post('/install/forge', input));
+	}
+	async createHostedRepo(name: string, visible: boolean): Promise<ForgeRepo> {
+		return this.handleResponse(this.api.post('/install/forge/repositories', { name, public: visible }));
+	}
 	async plan(templateId: string, context: InstallContext): Promise<InstallPlan> {
 		return this.handleResponse(this.api.post(`/install/templates/${encodeURIComponent(templateId)}/plan`, context));
 	}

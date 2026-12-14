@@ -184,8 +184,8 @@
 	bind:open
 	onOpenChange={handleOpenChange}
 	variant="sheet"
-	title={isEditMode ? m.git_repository_edit_title() : m.git_repository_add_title()}
-	description={isEditMode ? m.common_edit_description() : m.common_add_description()}
+	title={isEditMode ? m.git_repository_edit_title() : m.link_existing_repo()}
+	description={isEditMode ? m.common_edit_description() : m.full_git_address()}
 	contentClass="sm:max-w-md"
 >
 	<form id="git-repository-form" onsubmit={preventDefault(handleSubmit)} class="grid gap-4 py-6">
@@ -320,17 +320,23 @@
 			</div>
 		{/if}
 
-		<div class="space-y-3 border-t border-border/50 pt-4">
+		<details class="space-y-3 border-t border-border/50 pt-4" open={hasSigningKey}>
+			<summary class="cursor-pointer text-sm font-medium">{m.common_advanced()} · {m.commit_identity()}</summary>
 			<div>
 				<p class="text-sm font-medium">{m.commit_identity()}</p>
 				<p class="text-xs text-muted-foreground">{m.commit_identity_description()}</p>
 			</div>
 			<div class="grid gap-3 sm:grid-cols-2">
-				<FormInput label={m.commit_author_name()} type="text" placeholder="Arcane" bind:input={inputs.commitAuthorName} />
+				<FormInput
+					label={m.commit_author_name()}
+					type="text"
+					placeholder={m.common_name_placeholder()}
+					bind:input={inputs.commitAuthorName}
+				/>
 				<FormInput
 					label={m.commit_author_email()}
 					type="text"
-					placeholder="arcane@localhost"
+					placeholder="you@example.com"
 					bind:input={inputs.commitAuthorEmail}
 				/>
 			</div>
@@ -357,7 +363,7 @@
 					bind:input={inputs.signingKeyPassphrase}
 				/>
 			{/if}
-		</div>
+		</details>
 
 		<FormInput
 			label={m.common_description()}
