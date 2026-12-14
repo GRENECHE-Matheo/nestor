@@ -263,6 +263,6 @@
 	mobileCard={RepositoryMobileCardSnippet}
 >
 	{#snippet emptyState()}
-		<EmptyState icon={GitBranchIcon} title={m.no_repositories_yet()} description={m.add_git_repository_for_syncs()} />
+		<EmptyState icon={GitBranchIcon} title={m.no_linked_repositories()} description={m.add_git_repository_for_syncs()} />
 	{/snippet}
 </ArcaneTable>

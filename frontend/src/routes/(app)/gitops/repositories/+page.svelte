@@ -9,6 +9,7 @@
 	import { gitRepositoryListQuery } from '#lib/query/git-repositories.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { gitRepositoryService } from '#lib/services/git-repository-service.js';
+	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { GitRepository } from '#lib/types/gitops.js';
 	import type { GitRepositoryCreate, GitRepositoryUpdate } from '#lib/types/ui/gitops.js';
 	import { extractApiErrorMessage, handleApiResultWithCallbacks } from '#lib/utils/api.js';
@@ -16,6 +17,7 @@
 	import { ResourceListPageState } from '#lib/utils/resource-list-page.svelte.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
+	import ForgePanel from './components/forge-panel.svelte';
 	import RepositoryTable from './components/repository-table.svelte';
 
 	let { data } = $props();
@@ -114,7 +116,7 @@
 				id: 'create',
 				action: 'create',
 				placement: 'primary',
-				label: m.common_add_button({ resource: m.resource_repository_cap() }),
+				label: m.link_existing_repo(),
 				onclick: openCreateRepositoryDialog
 			});
 		}
@@ -134,6 +136,7 @@
 
 <ResourcePageLayout title={m.git_repositories_title()} {actionButtons}>
 	{#snippet mainContent()}
+		{#if userStore.isGlobalAdmin()}<ForgePanel />{/if}
 		<RepositoryTable
 			{repositories}
 			bind:selectedIds={pageState.selectedIds}

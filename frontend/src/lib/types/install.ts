@@ -56,3 +56,24 @@ export interface InstallJob {
 	/** The admin account Nestor made, given once. */
 	credentials?: InstallCredentials;
 }
+
+export interface ForgeSetup {
+	host: string;
+	address?: string;
+	https?: boolean;
+}
+
+export interface ForgeRepo {
+	name: string;
+	url: string;
+	private: boolean;
+}
+
+export interface ForgeStatus {
+	webProxy?: 'nginx' | 'busy';
+	address?: string;
+	local?: string;
+	job?: string;
+	projects: ForgeRepo[];
+	https: boolean;
+}
