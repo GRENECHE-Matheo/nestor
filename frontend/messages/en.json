@@ -5792,5 +5792,8 @@
   "installed_list_hint": "Find your apps and projects here, including those missing from Home.",
   "installed_list_unavailable": "I can’t load your installations. Refresh the list before adding another copy.",
   "open_existing_installation": "View “{name}”",
-  "custom_login_hint": "Sign in to this app with the password you chose."
+  "custom_login_hint": "Sign in to this app with the password you chose.",
+  "restore_busy_port": "“{app}” already uses port {port}.",
+  "restore_busy_help": "Your settings are safe. Free the port in the app using it, then try again. Nestor will leave your other apps running.",
+  "restore_failed_port": "A server port was just taken. Check port availability and try again."
 }

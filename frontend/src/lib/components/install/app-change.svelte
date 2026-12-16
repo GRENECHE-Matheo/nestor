@@ -50,6 +50,7 @@
 		if (erase) return 'erase';
 		return app.isArchived ? 'restore' : 'keep';
 	});
+	const blocked = $derived(action === 'restore' && !!plan?.busyPorts?.length);
 	const submit = $derived.by(() => {
 		if (erase) return m.erase_installation();
 		if (app.isArchived) return m.reinstall();
@@ -70,6 +71,7 @@
 			preview.isFetching ||
 			preview.isError ||
 			changed ||
+			blocked ||
 			failure ||
 			(erase && (!plan.canErase || confirm !== app.name))
 		)
@@ -89,7 +91,11 @@
 			open = false;
 			onDone();
 		} catch (e) {
-			failure = extractApiErrorMessage(e);
+			const reason = extractApiErrorMessage(e);
+			if (/installation changed, please review it again/i.test(reason)) failure = m.installation_changed();
+			else if (current === 'restore' && /port is already allocated|address already in use|only one usage/i.test(reason))
+				failure = m.restore_failed_port();
+			else failure = reason;
 			toast.error(m.manage_action_failed(), { description: failure });
 		} finally {
 			working = false;
@@ -151,6 +157,15 @@
 						</p>{/if}
 				{/if}
 			</div>
+			{#if blocked}
+				<div role="alert" class="grid gap-2 rounded-xl border border-warning/40 bg-warning/5 p-3 text-sm">
+					{#each plan.busyPorts ?? [] as conflict}
+						<p class="font-medium break-words">{m.restore_busy_port({ app: conflict.app, port: String(conflict.port) })}</p>
+					{/each}
+					<p class="text-xs text-muted-foreground">{m.restore_busy_help()}</p>
+					<Button size="sm" variant="outline" onclick={() => void preview.refetch()}>{m.common_retry()}</Button>
+				</div>
+			{/if}
 			<fieldset class="grid gap-2" disabled={working}>
 				<label
 					class="flex cursor-pointer items-start gap-3 rounded-xl border p-3 {erase ? '' : 'border-primary/50 bg-primary/5'}"
@@ -214,6 +229,7 @@
 				preview.isFetching ||
 				preview.isError ||
 				changed ||
+				blocked ||
 				!!failure ||
 				(erase && (!plan?.canErase || confirm !== app.name))}
 			onclick={apply}>{working ? m.common_loading() : submit}</Button
