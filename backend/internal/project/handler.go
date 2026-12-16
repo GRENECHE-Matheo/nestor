@@ -278,6 +278,9 @@ func (h *ProjectHandler) ListProjectTags(ctx context.Context, _ *types.Environme
 }
 
 func (h *ProjectHandler) PreviewAppChange(ctx context.Context, input *GetProjectInput) (*handlerutil.Out[types.AppChangePlan], error) {
+	if input.EnvironmentID != types.LocalDockerEnvironmentID {
+		return nil, huma.Error400BadRequest("App management is only available on the local server")
+	}
 	plan, err := h.projectService.PreviewAppChange(ctx, input.ProjectID)
 	if err != nil {
 		return nil, handlerutil.APIError(err)
@@ -286,6 +289,9 @@ func (h *ProjectHandler) PreviewAppChange(ctx context.Context, input *GetProject
 }
 
 func (h *ProjectHandler) ChangeInstalledApp(ctx context.Context, input *AppChangeInput) (*handlerutil.Out[types.MessageResponse], error) {
+	if input.EnvironmentID != types.LocalDockerEnvironmentID {
+		return nil, huma.Error400BadRequest("App management is only available on the local server")
+	}
 	if err := h.projectService.ChangeInstalledApp(ctx, input.ProjectID, input.Body, handlerutil.CurrentActor(ctx)); err != nil {
 		return nil, handlerutil.APIError(err)
 	}
