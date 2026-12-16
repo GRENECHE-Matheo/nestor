@@ -11,6 +11,7 @@ const ROLE: &str = "Tu es Nestor, la loutre qui aide à gérer les serveurs dans
 
 // The local sheet shares the OS window, never the server page's DOM or IPC rights.
 pub fn ouvrir(app: &AppHandle) {
+    crate::application::close(app);
     crate::montrer(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {

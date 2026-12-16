@@ -24,6 +24,7 @@
 	} from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { containerInventoryQuery } from '#lib/query/containers.js';
+	import { appReferencesQuery } from '#lib/query/projects.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { HomeBoard, HomeWidgetType } from '#lib/types/user.js';
@@ -74,7 +75,15 @@
 	const containers = $derived(canSeeContainers ? (containersQuery.data?.data ?? []) : []);
 
 	const board = $derived(userStore.current?.preferences?.homeBoard);
-	const detected = $derived(detectApps(containers, page.url.hostname, page.url.origin, m.home_games_group()));
+	const references = createQuery(() => appReferencesQuery(LOCAL_DOCKER_ENVIRONMENT_ID));
+	const archived = $derived(
+		new Set((references.data ?? []).filter((p) => p.isArchived).map((p) => p.composeProjectName || p.name))
+	);
+	const detected = $derived(
+		detectApps(containers, page.url.hostname, page.url.origin, m.home_games_group()).filter(
+			(app) => !app.project || !archived.has(app.project)
+		)
+	);
 	const layout = $derived(buildHome(detected, board, m.home_apps_group()));
 	const widgets = $derived(homeWidgets(board));
 	const shownWidgets = $derived(widgets.filter((widget) => !widget.hidden && (widget.type !== 'containers' || canSeeContainers)));
@@ -210,6 +219,9 @@
 		manageId = tile.id;
 		manageOpen = true;
 	}
+	$effect(() => {
+		if (manageOpen && !manageTile && !containersQuery.isFetching) manageOpen = false;
+	});
 
 	$effect(() => {
 		const request = interfaceMode.requestedApp;
@@ -459,6 +471,7 @@
 							status={dot.status}
 							statusLabel={dot.label}
 							onManage={tile.detected ? () => manage(tile) : undefined}
+							onEdit={() => (tile.url ? manage(tile) : openApp(tile))}
 						/>
 					{/each}
 				</div>
@@ -644,7 +657,7 @@
 										status={dot.status}
 										statusLabel={dot.label}
 										dragging={dragId === tile.id}
-										onEdit={() => openApp(tile)}
+										onEdit={() => (!editing && tile.url ? manage(tile) : openApp(tile))}
 										onManage={tile.detected ? () => manage(tile) : undefined}
 										ondragstart={(event: DragEvent) => dragStart(event, tile)}
 										ondragend={dragEnd}
@@ -706,6 +719,8 @@
 
 <AppManageSheet
 	bind:open={manageOpen}
+	references={references.data}
+	referenceError={references.isError}
 	tile={manageTile}
 	status={manageTile ? tileStatus(manageTile) : undefined}
 	environmentId={LOCAL_DOCKER_ENVIRONMENT_ID}

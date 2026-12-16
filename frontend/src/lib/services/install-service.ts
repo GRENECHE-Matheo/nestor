@@ -1,4 +1,12 @@
-import type { ForgeRepo, ForgeSetup, ForgeStatus, InstallContext, InstallJob, InstallPlan } from '#lib/types/install.js';
+import type {
+	AdGuardState,
+	ForgeRepo,
+	ForgeSetup,
+	ForgeStatus,
+	InstallContext,
+	InstallJob,
+	InstallPlan
+} from '#lib/types/install.js';
 
 import BaseAPIService from './api-service';
 
@@ -18,8 +26,24 @@ class InstallService extends BaseAPIService {
 	}
 
 	/** Starts the install; it goes on in the background, as pulling the app can take minutes. */
-	async install(templateId: string, context: InstallContext, answers: Record<string, string>): Promise<InstallJob> {
-		return this.handleResponse(this.api.post(`/install/templates/${encodeURIComponent(templateId)}`, { ...context, answers }));
+	async install(
+		templateId: string,
+		context: InstallContext,
+		answers: Record<string, string>,
+		ports: Record<string, number>
+	): Promise<InstallJob> {
+		return this.handleResponse(
+			this.api.post(`/install/templates/${encodeURIComponent(templateId)}`, { ...context, answers, ports })
+		);
+	}
+
+	async adGuard(id: string, settings?: { username: string; language: string }): Promise<AdGuardState> {
+		return this.handleResponse(
+			this.api.post(
+				`/install/adguard/${encodeURIComponent(id)}`,
+				settings ? { action: 'configure', ...settings } : { action: 'check' }
+			)
+		);
 	}
 
 	async job(id: string): Promise<InstallJob> {

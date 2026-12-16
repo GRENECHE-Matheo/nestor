@@ -207,6 +207,7 @@ pub fn signaler_page(app: &AppHandle) {
         "versionAppli": app.package_info().version.to_string(),
         "majPrete": prete,
         "assistant": crate::page_locale("assistant=1").as_str(),
+        "appli": crate::page_locale("appli=ouvrir").as_str(),
         "installer": crate::page_locale("maj=1").as_str(),
     });
     let script = format!("window.nestorBureau = Object.assign(window.nestorBureau || {{}}, {infos});");

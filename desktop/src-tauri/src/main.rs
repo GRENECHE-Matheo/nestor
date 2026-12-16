@@ -3,6 +3,7 @@
 // affiche Nestor lui-même. Les pages du serveur n'ont accès à aucune commande de l'appli.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod application;
 mod assistant;
 mod liaison;
 mod maj;
@@ -289,6 +290,10 @@ fn creer_fenetre(app: &AppHandle, visible: bool) -> tauri::Result<()> {
         .disable_drag_drop_handler()
         // Reste sur Nestor ; tout autre site s'ouvre dans le navigateur.
         .on_navigation(move |url| {
+            let courant = pour_navigation.0.lock().expect("verrou").clone();
+            if application::handle(&app_nav, url, courant.as_ref()) {
+                return false;
+            }
             if url == &page_locale("assistant=1") {
                 assistant::ouvrir(&app_nav);
                 return false;
@@ -297,7 +302,6 @@ fn creer_fenetre(app: &AppHandle, visible: bool) -> tauri::Result<()> {
             if est_page_locale(url) {
                 return true;
             }
-            let courant = pour_navigation.0.lock().expect("verrou").clone();
             if courant.is_some_and(|s| s.origin() == url.origin()) {
                 return true;
             }
@@ -308,7 +312,10 @@ fn creer_fenetre(app: &AppHandle, visible: bool) -> tauri::Result<()> {
         })
         // Chaque page de Nestor apprend si une nouvelle version de l'appli attend (bouton « Mettre à jour »).
         .on_page_load(|f, chargement| {
-            if matches!(chargement.event(), PageLoadEvent::Started) { assistant::fermer(f.app_handle()); }
+            if matches!(chargement.event(), PageLoadEvent::Started) {
+                application::close(f.app_handle());
+                assistant::fermer(f.app_handle());
+            }
             if matches!(chargement.event(), PageLoadEvent::Finished) {
                 maj::signaler_page(f.app_handle());
                 liaison::signaler_page(f.app_handle());
@@ -437,10 +444,14 @@ fn main() {
             liaison::relier
         ])
         .on_window_event(|f, e| {
+            if f.label() == "main" && matches!(e, WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }) {
+                application::resize(f.app_handle());
+            }
             if let WindowEvent::CloseRequested { api, .. } = e {
                 if f.label() != "main" {
                     return;
                 }
+                application::close(f.app_handle());
                 assistant::fermer(f.app_handle());
                 // Relié à « Mes PC », Nestor reste dans la barre des tâches pour pouvoir éteindre le PC ; la version
                 // prête s'installera au prochain démarrage. Sinon, fermer installe la version prête.

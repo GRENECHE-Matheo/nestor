@@ -91,7 +91,8 @@ func (s *InstallerService) Prepare(ctx context.Context, templateID string, perso
 		return types.InstallPlan{}, err
 	}
 	base := projectBase(tpl)
-	app, err := newFillerFor(base, person, nil, used).fill(compose, env)
+	f := newFillerFor(base, person, nil, used)
+	app, err := f.fill(compose, env)
 	if err != nil {
 		return types.InstallPlan{}, common.Classify(common.ErrValidation, err)
 	}
@@ -100,6 +101,9 @@ func (s *InstallerService) Prepare(ctx context.Context, templateID string, perso
 		icon = *tpl.Metadata.IconURL
 	}
 	return types.InstallPlan{
+		Base:      base,
+		Account:   f.account(),
+		Settings:  f.settings(),
 		Name:      tpl.Name,
 		IconURL:   icon,
 		Project:   freeName(base, used),
@@ -122,6 +126,7 @@ func (s *InstallerService) Install(ctx context.Context, actor types.Actor, templ
 	}
 	base := projectBase(tpl)
 	f := newFillerFor(base, input.InstallContext, input.Answers, used)
+	f.requested = input.Ports
 	app, err := f.fill(compose, env)
 	if err != nil {
 		return types.InstallJob{}, common.Classify(common.ErrValidation, err)
@@ -184,7 +189,7 @@ func (s *InstallerService) run(ctx context.Context, actor types.Actor, installin
 			break
 		}
 		port := takenPort(err)
-		if port == 0 || try >= deployTries || !f.repick(port) {
+		if port == 0 || try >= deployTries || f.fixed[port] || !f.repick(port) {
 			s.fail(ctx, installing, err)
 			return
 		}
@@ -228,6 +233,9 @@ func (s *InstallerService) template(ctx context.Context, id string) (*template.C
 	if err != nil {
 		return nil, "", "", fmt.Errorf("get the app from the catalogue: %w", err)
 	}
+	if !tpl.IsCustom && projectBase(tpl) == "adguard-home" {
+		compose, env = adGuardStorage(compose, env)
+	}
 	return tpl, compose, env, nil
 }
 
@@ -240,7 +248,31 @@ func (s *InstallerService) inUse(ctx context.Context) (inUse, error) {
 		return inUse{}, fmt.Errorf("list containers: %w", err)
 	}
 	used := inUse{ports: map[int]bool{}, containers: map[string]bool{}, projects: map[string]bool{}}
+	saved, err := s.projects.ArchivedComposeProjects(ctx)
+	if err != nil {
+		return inUse{}, err
+	}
+	for name := range saved {
+		used.projects[name] = true
+	}
 	for _, summary := range listed.Items {
+		// Docker omits the published ports of stopped apps from the list. Reserve their bindings too.
+		if summary.State == "exited" || summary.State == "created" {
+			cli, clientErr := s.docker.GetClient(ctx)
+			if clientErr != nil {
+				return inUse{}, clientErr
+			}
+			inspected, inspectErr := cli.ContainerInspect(ctx, summary.ID, mobyClient.ContainerInspectOptions{})
+			if inspectErr == nil && inspected.Container.HostConfig != nil {
+				for _, bindings := range inspected.Container.HostConfig.PortBindings {
+					for _, binding := range bindings {
+						if port, parseErr := strconv.Atoi(binding.HostPort); parseErr == nil && port > 0 {
+							used.ports[port] = true
+						}
+					}
+				}
+			}
+		}
 		for _, port := range summary.Ports {
 			if port.PublicPort > 0 {
 				used.ports[int(port.PublicPort)] = true
@@ -293,12 +325,17 @@ func newFillerFor(base string, person types.InstallContext, answers map[string]s
 // projectBase names an app's project after the template: remote:community:actual gives actual.
 func projectBase(tpl *template.ComposeTemplate) string {
 	id := tpl.ID
-	if i := strings.LastIndexByte(id, ':'); i >= 0 {
+	if tpl.IsCustom {
+		id = tpl.Name
+	} else if i := strings.LastIndexByte(id, ':'); i >= 0 {
 		id = id[i+1:]
 	}
 	name := strings.Trim(projectChars.ReplaceAllString(strings.ToLower(id), "-"), "-")
 	if name == "" {
 		name = strings.Trim(projectChars.ReplaceAllString(strings.ToLower(tpl.Name), "-"), "-")
+	}
+	if name == "nestor" || name == "nestor-packs" {
+		name += "-app"
 	}
 	return cmp.Or(name, "app")
 }

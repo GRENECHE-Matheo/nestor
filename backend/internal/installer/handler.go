@@ -13,6 +13,14 @@ import (
 )
 
 type (
+	AdGuardInput struct {
+		ID   string `path:"containerId" pattern:"^[0-9a-f]{64}$"`
+		Body types.AdGuardSetup
+	}
+	AdGuardResult struct {
+		CacheControl string `header:"Cache-Control"`
+		Body         types.ApiResponse[types.AdGuardState]
+	}
 	ForgeSetupInput struct{ Body types.ForgeSetup }
 	ForgeListInput  struct {
 		Page int `query:"page" default:"1" minimum:"1" maximum:"100000"`
@@ -35,12 +43,21 @@ type (
 	JobInput struct {
 		ID string `path:"id" doc:"Identifier of the install"`
 	}
+	JobResult struct {
+		CacheControl string `header:"Cache-Control"`
+		Body         types.ApiResponse[types.InstallJob]
+	}
 )
 
 // RegisterInstaller adds the routes to install a catalogue app in one click. Installing makes and starts a project:
 // it needs the right to create projects.
 func RegisterInstaller(api huma.API, service *InstallerService) {
 	h := &InstallerHandler{service: service}
+
+	middleware.RegisterWithPermission(api, middleware.RequireGlobalAdmin(api, huma.Operation{
+		OperationID: "adguard-first-run", Method: http.MethodPost, Path: "/install/adguard/{containerId}",
+		Summary: "Check or complete the AdGuard Home setup wizard once", Tags: []string{"Install"}, Security: handlerutil.DefaultOperationSecurity(),
+	}), authz.PermContainersExec, h.firstRun)
 
 	middleware.RegisterWithPermission(api, middleware.RequireGlobalAdmin(api, huma.Operation{
 		OperationID: "install-git-host", Method: http.MethodPost, Path: "/install/forge",
@@ -102,12 +119,20 @@ func (h *InstallerHandler) Install(ctx context.Context, input *InstallInput) (*h
 	return &handlerutil.Out[types.InstallJob]{Body: types.ApiResponse[types.InstallJob]{Success: true, Data: started}}, nil
 }
 
-func (h *InstallerHandler) Job(ctx context.Context, input *JobInput) (*handlerutil.Out[types.InstallJob], error) {
+func (h *InstallerHandler) Job(ctx context.Context, input *JobInput) (*JobResult, error) {
 	installing, err := h.service.Job(ctx, handlerutil.CurrentActor(ctx), input.ID)
 	if err != nil {
 		return nil, handlerutil.APIError(err)
 	}
-	return &handlerutil.Out[types.InstallJob]{Body: types.ApiResponse[types.InstallJob]{Success: true, Data: installing}}, nil
+	return &JobResult{CacheControl: "no-store", Body: types.ApiResponse[types.InstallJob]{Success: true, Data: installing}}, nil
+}
+
+func (h *InstallerHandler) firstRun(ctx context.Context, input *AdGuardInput) (*AdGuardResult, error) {
+	result, err := h.service.AdGuard(ctx, input.ID, input.Body)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &AdGuardResult{CacheControl: "no-store", Body: types.ApiResponse[types.AdGuardState]{Success: true, Data: result}}, nil
 }
 
 func (h *InstallerHandler) installForge(ctx context.Context, in *ForgeSetupInput) (*handlerutil.Out[types.InstallJob], error) {

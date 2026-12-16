@@ -321,8 +321,10 @@ type (
 	}
 
 	ProjectReference struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
+		ID                 string  `json:"id"`
+		Name               string  `json:"name"`
+		IsArchived         bool    `json:"isArchived"`
+		ComposeProjectName *string `json:"composeProjectName,omitempty"`
 	}
 
 	UpdateProjectTag struct {
