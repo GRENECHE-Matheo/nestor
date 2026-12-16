@@ -2,6 +2,7 @@ package takeover
 
 import (
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -235,4 +236,18 @@ func TestBuildComposeKeepsAProjectTogether(t *testing.T) {
 	assert.Equal(t, "service:web", file.Services["vpn"].NetworkMode)
 	// The old project's network is used as it is: other containers may be on it too.
 	assert.Equal(t, composeExternal{Name: "notes_default", External: true}, file.Networks["notes_default"])
+}
+
+func TestKeepStackFilesKeepsDollarSignsLiteral(t *testing.T) {
+	// A container can name its own folders like compose variables; read as one, « ${A:-..} » would climb out of the
+	// project and mount a host file such as the Docker socket.
+	built := &composeService{}
+	file := &composeFile{}
+	keepStackFiles("web", built, []stackFile{{Target: "/x/${A:-..}/${A:-..}/var/run/docker.sock"}}, file)
+
+	require.Len(t, built.Configs, 1)
+	require.NotContains(t, strings.ReplaceAll(built.Configs[0].Target, "$$", ""), "$")
+	for _, config := range file.Configs {
+		require.NotContains(t, strings.ReplaceAll(config.File, "$$", ""), "$")
+	}
 }
