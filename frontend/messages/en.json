@@ -5513,7 +5513,7 @@
   "sidebar_advanced": "Advanced",
   "home_open_app": "Open {name}",
   "setup_code": "Setup code",
-  "setup_code_hint": "For your safety, away from your home network Nestor asks for the code printed in the server logs at start-up (for example: docker logs nestor).",
+  "setup_code_hint": "To protect your server, Nestor asks for the code shown at the end of the installation. To find it again: docker compose logs nestor | grep setupCode",
   "setup_code_wrong": "Wrong or missing setup code. It is printed in the server logs at start-up.",
   "whats_new_title": "Nestor {version} is installed",
   "whats_new_since": "Here is what changed since {version}.",
