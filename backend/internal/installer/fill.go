@@ -430,8 +430,8 @@ func (f *filler) placePorts(mappings []portMapping, compose string) error {
 			if chosen, done := chosenVar[name]; done {
 				host = chosen
 			} else {
-				wanted, err := strconv.Atoi(strings.TrimSpace(f.values[name]))
-				if err != nil || wanted <= 0 {
+				wanted, parseErr := strconv.Atoi(strings.TrimSpace(f.values[name]))
+				if parseErr != nil || wanted <= 0 {
 					wanted = mapping.container
 				}
 				host = overrides[mapping.host]
