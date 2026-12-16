@@ -1,3 +1,5 @@
+# CodeQL reads the Go, TypeScript and workflow code for security flaws (security-extended queries), on every pull
+# request, on main and every week; findings show under Security › Code scanning.
 name: CodeQL
 
 on:
@@ -17,7 +19,7 @@ concurrency:
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
-    runs-on: depot-ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       actions: read

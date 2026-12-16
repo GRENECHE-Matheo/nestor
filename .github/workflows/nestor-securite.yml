@@ -1,0 +1,62 @@
+# Nestor sécurité, on every pull request, on main and every week: the libraries Nestor uses are checked for known
+# vulnerabilities. govulncheck reports the Go flaws (standard library included) that the code can actually reach;
+# Trivy reads every lockfile (Go, JavaScript, Rust) and fails on HIGH or CRITICAL flaws that have a fix.
+name: Nestor sécurité
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '7 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Failles Go
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.work
+          cache: false
+
+      # govulncheck works module by module.
+      - name: govulncheck
+        run: |
+          for module in backend cli types; do
+            (cd "$module" && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -tags exclude_frontend ./...)
+          done
+
+  dependencies:
+    name: Failles des bibliothèques
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
