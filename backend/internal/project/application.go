@@ -1,13 +1,16 @@
 package project
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"net/netip"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -135,12 +138,51 @@ func (s *ProjectService) appPlan(ctx context.Context, p *Project) (types.AppChan
 	if checkErr != nil {
 		return empty, checkErr
 	}
+	if plan.Archived {
+		plan.BusyPorts = occupiedAppPorts(model, list.Items)
+	}
 	snapshot, marshalErr := json.Marshal([]any{p.ID, p.Path, model.Name, plan, members, model.Services, model.Volumes}, json.Deterministic(true))
 	if marshalErr != nil {
 		return empty, marshalErr
 	}
 	plan.Revision = fmt.Sprintf("%x", sha256.Sum256(snapshot))
 	return plan, nil
+}
+
+// An installation can be kept for months while another app takes its port.
+// Check fixed bindings before unarchiving or restarting any service in the project.
+func occupiedAppPorts(model *composeTypes.Project, items []mobyContainer.Summary) []types.AppPortConflict {
+	var busy []types.AppPortConflict
+	for _, c := range items {
+		if c.Labels[appProjectLabel] == model.Name || len(c.Names) == 0 || (c.State != "running" && c.State != "paused" && c.State != "restarting") {
+			continue
+		}
+		for _, bound := range c.Ports {
+			if bound.PublicPort == 0 {
+				continue
+			}
+			port := int(bound.PublicPort)
+			for _, service := range model.Services {
+				if slices.ContainsFunc(service.Ports, func(wanted composeTypes.ServicePortConfig) bool {
+					if wanted.Published != strconv.Itoa(port) || cmp.Or(wanted.Protocol, "tcp") != bound.Type {
+						return false
+					}
+					host, parseErr := netip.ParseAddr(wanted.HostIP)
+					if wanted.HostIP == "" || !bound.IP.IsValid() {
+						return true
+					}
+					return parseErr == nil && host.BitLen() == bound.IP.BitLen() && (host.IsUnspecified() || bound.IP.IsUnspecified() || host == bound.IP)
+				}) {
+					busy = append(busy, types.AppPortConflict{App: strings.TrimPrefix(c.Names[0], "/"), Port: port})
+					break
+				}
+			}
+		}
+	}
+	slices.SortFunc(busy, func(a, b types.AppPortConflict) int {
+		return cmp.Or(cmp.Compare(a.Port, b.Port), strings.Compare(a.App, b.App))
+	})
+	return slices.Compact(busy)
 }
 
 func reviewMembers(plan *types.AppChangePlan, model *composeTypes.Project, items []mobyContainer.Summary, dir, ownID string) ([]string, error) {
@@ -234,7 +276,7 @@ func (s *ProjectService) ChangeInstalledApp(ctx context.Context, id string, inpu
 		}
 		return s.archiveProject(run, id, actor)
 	case "restore":
-		if !plan.Archived {
+		if !plan.Archived || len(plan.BusyPorts) > 0 {
 			return errAppChanged
 		}
 		if unarchiveErr := s.unarchiveProject(run, id, actor); unarchiveErr != nil {

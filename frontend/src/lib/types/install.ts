@@ -60,6 +60,7 @@ export interface AppChangePlan {
 	services: string[];
 	containers: string[];
 	volumes: string[];
+	busyPorts?: { app: string; port: number }[];
 	external: boolean;
 	archived: boolean;
 	retainContainers: boolean;

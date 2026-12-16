@@ -5792,5 +5792,8 @@
   "installed_list_hint": "Retrouvez ici vos applis et projets, même ceux qui ne sont pas sur l’accueil.",
   "installed_list_unavailable": "Je n’arrive pas à retrouver vos installations. Actualisez la liste avant de créer une autre copie.",
   "open_existing_installation": "Voir « {name} »",
-  "custom_login_hint": "Utilisez le mot de passe que vous avez choisi pour vous connecter à cette appli."
+  "custom_login_hint": "Utilisez le mot de passe que vous avez choisi pour vous connecter à cette appli.",
+  "restore_busy_port": "« {app} » utilise déjà le port {port}.",
+  "restore_busy_help": "Vos réglages sont conservés. Libérez ce port depuis l’appli qui l’utilise, puis réessayez. Nestor n’arrêtera aucune autre appli.",
+  "restore_failed_port": "Un port vient d’être pris sur le serveur. Vérifiez la disponibilité des ports avant de réessayer."
 }
