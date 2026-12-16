@@ -316,8 +316,9 @@ func keepStackFiles(service string, built *composeService, files []stackFile, fi
 			}
 			key = base + "-" + strconv.Itoa(n)
 		}
-		file.Configs[key] = composeConfigFile{File: "./" + kept.Path}
-		built.Configs = append(built.Configs, composeConfigRef{Source: key, Target: kept.Target})
+		// Both paths come from inside the container: as literals, compose never reads « ${…} » in them as a variable.
+		file.Configs[key] = composeConfigFile{File: "./" + literal(kept.Path)}
+		built.Configs = append(built.Configs, composeConfigRef{Source: key, Target: literal(kept.Target)})
 		file.Files = append(file.Files, kept)
 		targets = append(targets, kept.Target)
 	}

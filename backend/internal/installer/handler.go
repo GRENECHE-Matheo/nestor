@@ -112,6 +112,10 @@ func (h *InstallerHandler) Prepare(ctx context.Context, input *PrepareInput) (*h
 }
 
 func (h *InstallerHandler) Install(ctx context.Context, input *InstallInput) (*handlerutil.Out[types.InstallJob], error) {
+	// Installing writes a project and deploys it.
+	if permissions, _ := middleware.PermissionsFromContext(ctx); !permissions.AllowsRoute(authz.PermProjectsDeploy, "") {
+		return nil, huma.Error403Forbidden("permission denied: " + authz.PermProjectsDeploy)
+	}
 	started, err := h.service.Install(ctx, handlerutil.CurrentActor(ctx), input.ID, input.Body)
 	if err != nil {
 		return nil, handlerutil.APIError(err)
