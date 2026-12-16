@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/url"
@@ -22,10 +23,13 @@ type (
 	// filler fills a catalogue app: free ports, its own addresses, strong secrets, folders under the project, the
 	// person's time zone and email. What it cannot guess becomes a question.
 	filler struct {
+		loginSecret string
 		// taken are the host ports used on the server; containers the container names in use.
 		taken      map[int]bool
 		containers map[string]bool
 		answers    map[string]string
+		requested  map[string]int
+		fixed      map[int]bool
 		// random gives a strong secret: tests make it predictable.
 		random func() string
 
@@ -124,8 +128,8 @@ var (
 	keyPrefix   = regexp.MustCompile(`^([a-z]+_)(replace|change)`)
 	emailKey    = regexp.MustCompile(`(^|_)E?MAIL(_ADDRESS)?$`)
 	urlKey      = regexp.MustCompile(`(_URL|_URI|^URL|^DOMAIN|_DOMAIN|_ORIGIN|_HOST)$`)
-	adminUser   = regexp.MustCompile(`^(ADMIN_?(USER|USERNAME|NAME|LOGIN)|INITIAL_?USER(NAME)?|DEFAULT_?USER(NAME)?)$`)
-	adminSecret = regexp.MustCompile(`ADMIN.*PASS|INITIAL.*PASS|DEFAULT.*PASS|^PASSWORD$|^(WEB|UI|GUI)_?PASSWORD$`)
+	adminUser   = regexp.MustCompile(`^((?:[A-Z]+_)?ADMIN_?(USER|USERNAME|LOGIN)|INITIAL_?USER(NAME)?|DEFAULT_?USER(NAME)?|LD_SUPERUSER_NAME|MINIO_ROOT_USER|RPC_USERNAME)$`)
+	adminSecret = regexp.MustCompile(`ADMIN.*PASS(WORD)?$|INITIAL.*PASS(WORD)?$|DEFAULT.*PASS(WORD)?$|^PASSWORD$|^(WEB|UI|GUI|LD_SUPERUSER|MINIO_ROOT|RPC)_?PASSWORD$`)
 	placeholder = regexp.MustCompile(`(?i)change[-_ ]?(me|this)|your[-_]|example\.(com|org|net)|domain\.tld|yourdomain|replace|<[^>]+>|xxxx`)
 	// otherHost is an address of another app, such as http://your-sonarr-host:8989.
 	otherHost = regexp.MustCompile(`(?i)^your-([a-z0-9]+)-(host|server|ip)$`)
@@ -155,6 +159,11 @@ func newSecret() string {
 
 // fill makes a catalogue app ready to install.
 func (f *filler) fill(compose, env string) (*filledApp, error) {
+	for _, value := range f.answers {
+		if strings.ContainsAny(value, "\r\n\x00") || len(value) > 8192 {
+			return nil, errors.New("invalid app setting")
+		}
+	}
 	if f.taken == nil {
 		f.taken = map[int]bool{}
 	}
@@ -163,6 +172,23 @@ func (f *filler) fill(compose, env string) (*filledApp, error) {
 	}
 	f.values, f.inEnv, f.changed, f.asked, f.moves = map[string]string{}, map[string]bool{}, map[string]bool{}, map[string]bool{}, map[int]int{}
 	f.portVars, f.bindVars, f.pathVars, f.prefixPaths = map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+	// The community PatchMon template uses separate literal placeholders for the same database and Redis secrets.
+	if f.appID == "patchmon" && strings.Contains(compose, "ghcr.io/patchmon/patchmon-backend:") {
+		compose = strings.NewReplacer(
+			"POSTGRES_PASSWORD: #", "POSTGRES_PASSWORD: ${POSTGRES_PASSWORD} #",
+			"REPLACE_YOUR_POSTGRES_PASSWORD_HERE", "${POSTGRES_PASSWORD}",
+			"your-redis-password-here", "${REDIS_PASSWORD}",
+			"SERVER_HOST: localhost", "SERVER_HOST: ${SERVER_HOST}",
+			"SERVER_PORT: 3000", "SERVER_PORT: ${WEB_PORT:-8114}",
+			"http://localhost:3000", "http://localhost:8114",
+			"\"8114:3000\"", "\"${WEB_PORT:-8114}:3000\"",
+		).Replace(compose)
+		if f.context.Host != "" && f.answers["SERVER_HOST"] == "" {
+			f.set("SERVER_HOST", f.context.Host)
+			f.order = append(f.order, "SERVER_HOST")
+		}
+	}
+	compose = withFirstAccount(f.appID, compose)
 	f.source = compose
 	lines := parseEnv(env)
 	f.lines = lines
@@ -180,7 +206,9 @@ func (f *filler) fill(compose, env string) (*filledApp, error) {
 	f.collectReferences(&document)
 	mappings, environments := f.scanServices(&document, compose)
 
-	f.placePorts(mappings, compose)
+	if err := f.placePorts(mappings, compose); err != nil {
+		return nil, err
+	}
 	for name := range f.bindVars {
 		if value := f.values[name]; value == "" || value == "127.0.0.1" || value == "localhost" {
 			f.set(name, "0.0.0.0")
@@ -193,8 +221,8 @@ func (f *filler) fill(compose, env string) (*filledApp, error) {
 	}
 	f.fillComposeEnvironment(environments, compose)
 
-	if f.credentials != nil {
-		f.credentials.Username = f.adminName()
+	if account := f.account(); account != nil {
+		f.credentials.Username = account.Username
 	}
 	return f.output(), nil
 }
@@ -364,8 +392,35 @@ func (f *filler) freeContainerName(node *yaml.Node, compose string) {
 	}
 }
 
+func (f *filler) reservePorts(mappings []portMapping) (map[string]int, error) {
+	f.fixed = map[int]bool{}
+	overrides := map[string]int{}
+	for _, mapping := range mappings {
+		key := mapping.service + ":" + strconv.Itoa(mapping.container)
+		if desired, ok := f.requested[key]; ok {
+			if previous, exists := overrides[mapping.host]; exists {
+				if previous != desired {
+					return nil, fmt.Errorf("conflicting port choices for %s", key)
+				}
+				continue
+			}
+			if desired < 1 || desired > 65535 || f.taken[desired] {
+				return nil, fmt.Errorf("port %d is already allocated or invalid", desired)
+			}
+			f.fixed[desired] = true
+			f.taken[desired] = true
+			overrides[mapping.host] = desired
+		}
+	}
+	return overrides, nil
+}
+
 // placePorts gives each port of the app a free port of the server, the template's own when it is free.
-func (f *filler) placePorts(mappings []portMapping, compose string) {
+func (f *filler) placePorts(mappings []portMapping, compose string) error {
+	overrides, err := f.reservePorts(mappings)
+	if err != nil {
+		return err
+	}
 	chosenVar := map[string]int{}
 	for _, mapping := range mappings {
 		var host int
@@ -379,7 +434,10 @@ func (f *filler) placePorts(mappings []portMapping, compose string) {
 				if err != nil || wanted <= 0 {
 					wanted = mapping.container
 				}
-				host = f.freePort(wanted)
+				host = overrides[mapping.host]
+				if host == 0 {
+					host = f.freePort(wanted)
+				}
 				chosenVar[name] = host
 				moved = host != wanted
 				f.moves[wanted] = host
@@ -398,7 +456,10 @@ func (f *filler) placePorts(mappings []portMapping, compose string) {
 			if chosen, done := f.moves[wanted]; done {
 				host = chosen
 			} else {
-				host = f.freePort(wanted)
+				host = overrides[mapping.host]
+				if host == 0 {
+					host = f.freePort(wanted)
+				}
 				f.moves[wanted] = host
 			}
 			moved = host != wanted
@@ -409,10 +470,13 @@ func (f *filler) placePorts(mappings []portMapping, compose string) {
 			f.scorePort("", host, mapping.container)
 		}
 		port := types.InstallPort{Service: mapping.service, Host: host, Container: mapping.container, Moved: moved}
-		if !slices.ContainsFunc(f.ports, func(p types.InstallPort) bool { return p.Host == port.Host && p.Container == port.Container }) {
+		if !slices.ContainsFunc(f.ports, func(p types.InstallPort) bool {
+			return p.Service == port.Service && p.Host == port.Host && p.Container == port.Container
+		}) {
 			f.ports = append(f.ports, port)
 		}
 	}
+	return nil
 }
 
 // freePort is the wanted port when the server does not use it, else the next free one.
@@ -427,10 +491,18 @@ func (f *filler) freePort(wanted int) int {
 
 // scorePort keeps the port that most looks like the app's pages.
 func (f *filler) scorePort(variable string, host, container int) {
+	switch container {
+	case 21, 22, 25, 53, 67, 68, 123, 853, 1025, 2022, 3306, 5432, 6379, 7777, 25565, 51820:
+		return
+	}
 	score := 1
 	switch {
+	case (f.appID == "nextcloud" && container == 8080) || (f.appID == "zoraxy" && container == 8000):
+		score = 12
 	case variable != "" && notWeb.MatchString(variable):
 		score = 0
+	case variable == "ADMIN_PORT" || variable == "CONSOLE_PORT":
+		score = 11
 	case variable == "APP_PORT":
 		score = 10
 	case strings.Contains(variable, "SETUP"):
@@ -452,6 +524,10 @@ func (f *filler) scorePort(variable string, host, container int) {
 // decide fills one variable of the env file.
 func (f *filler) decide(key, value string) {
 	if answer := strings.TrimSpace(f.answers[key]); answer != "" {
+		if secretKey.MatchString(key) {
+			// A person's password can intentionally include leading and trailing spaces.
+			answer = f.answers[key]
+		}
 		f.set(key, answer)
 		return
 	}
@@ -463,6 +539,8 @@ func (f *filler) decide(key, value string) {
 		}
 	case f.pathVars[key]:
 		f.folder(key, value)
+	case strings.HasPrefix(key, "HASHED_"):
+		return
 	case secretKey.MatchString(key) && !notSecret.MatchString(key):
 		f.secret(key, value, func(secret string) { f.set(key, secret) })
 	case emailKey.MatchString(key) && (value == "" || placeholder.MatchString(value)):
@@ -520,6 +598,7 @@ func (f *filler) secret(key, value string, apply func(string)) {
 	apply(secret)
 	f.filled = append(f.filled, key)
 	if adminSecret.MatchString(key) && f.credentials == nil {
+		f.loginSecret = key
 		f.credentials = &types.InstallCredentials{Password: secret}
 	}
 }
@@ -599,7 +678,12 @@ func (f *filler) fillComposeEnvironment(environments map[string][2]*yaml.Node, c
 		value := node.Value
 		switch {
 		case strings.TrimSpace(f.answers[key]) != "":
-			apply(strings.TrimSpace(f.answers[key]))
+			answer := strings.TrimSpace(f.answers[key])
+			if secretKey.MatchString(key) {
+				answer = f.answers[key]
+			}
+			// Literal Compose values go through interpolation, unlike the already resolved template variables.
+			apply(strings.ReplaceAll(answer, "$", "$$"))
 		case timezoneKey.MatchString(key) && f.context.TimeZone != "":
 			apply(f.context.TimeZone)
 		case secretKey.MatchString(key) && !notSecret.MatchString(key) && (value == "" || changeMe.MatchString(value) || placeholder.MatchString(value)):
@@ -619,7 +703,7 @@ func (f *filler) ask(key, kind, suggestion, example string, required bool) bool 
 	}
 	f.asked[key] = true
 	hint := ""
-	if example != suggestion {
+	if kind != "secret" && example != suggestion {
 		hint = example
 	}
 	f.questions = append(f.questions, types.InstallQuestion{Key: key, Kind: kind, Default: suggestion, Hint: hint, Required: required})
@@ -635,6 +719,18 @@ func (f *filler) set(key, value string) {
 
 // edit changes a value of the compose file; a value edited again keeps its last edit.
 func (f *filler) edit(node *yaml.Node, value, compose string) {
+	if node.Tag == "!!null" && node.Value == "" {
+		lines := strings.SplitAfter(compose, "\n")
+		if node.Line > 0 && node.Line <= len(lines) {
+			line := lines[node.Line-1]
+			i := strings.IndexByte(line, ':')
+			if i >= 0 && (strings.HasPrefix(strings.TrimSpace(line[i+1:]), "#") || strings.TrimSpace(line[i+1:]) == "") {
+				offset := len(strings.Join(lines[:node.Line-1], "")) + i + 1
+				f.edits = append(f.edits, projects.ScalarEdit{Start: offset, End: offset, Text: []byte(" " + strconv.Quote(value))})
+			}
+		}
+		return
+	}
 	edit, err := projects.NewScalarEdit([]byte(compose), node, value)
 	if err != nil {
 		return
@@ -643,21 +739,56 @@ func (f *filler) edit(node *yaml.Node, value, compose string) {
 	f.edits = append(f.edits, edit)
 }
 
-// literalPort writes a port mapping of the compose file at another host port, reachable from the home network.
+// literalPort keeps explicit interface restrictions when the published port changes.
 func literalPort(mapping portMapping, host int) string {
-	return strconv.Itoa(host) + ":" + strconv.Itoa(mapping.container) + mapping.proto
+	prefix := ""
+	if mapping.ip != "" && mapping.ip != "127.0.0.1" {
+		prefix = mapping.ip + ":"
+	}
+	return prefix + strconv.Itoa(host) + ":" + strconv.Itoa(mapping.container) + mapping.proto
+}
+
+// settings only includes template variables. Generated secrets and connection strings never go back to the catalogue.
+func (f *filler) settings() []types.InstallSetting {
+	result := []types.InstallSetting{}
+	seen := map[string]bool{}
+	for _, key := range f.order {
+		if seen[key] || f.asked[key] || f.portVars[key] || f.bindVars[key] {
+			continue
+		}
+		seen[key] = true
+		value := f.values[key]
+		kind := "text"
+		switch {
+		case secretKey.MatchString(key) || strings.Contains(key, "CREDENTIAL") || strings.Contains(key, "DSN") || strings.ContainsAny(value, "@$") || strings.Contains(value, "://") || len(value) > 150:
+			kind, value = "secret", ""
+		case f.pathVars[key]:
+			kind = "folder"
+		case value == "true" || value == "false":
+			kind = "toggle"
+		}
+		result = append(result, types.InstallSetting{Key: key, Kind: kind, Value: value})
+	}
+	return result
 }
 
 // appURL is the address the app is opened at.
 func (f *filler) appURL() string {
-	if f.main == nil || f.context.Host == "" || f.main.score == 0 {
+	if f.context.Host == "" || f.appID == "satisfactory-server" {
+		return ""
+	}
+	if f.appID == "home-assistant" && strings.Contains(f.source, "network_mode: host") {
+		return "http://" + f.context.Host + ":8123"
+	}
+	if f.main == nil || f.main.score == 0 {
 		return ""
 	}
 	scheme := "http"
-	if f.main.container == 443 || f.main.container == 8443 {
+	if f.main.container == 443 || f.main.container == 8443 && f.appID != "code-server" || f.main.container == 8080 && f.appID == "nextcloud" {
 		scheme = "https"
 	}
-	return scheme + "://" + f.context.Host + ":" + strconv.Itoa(f.main.port)
+	path := map[string]string{"pi-hole": "/admin/", "sftpgo": "/web/admin", "plex": "/web/"}
+	return scheme + "://" + f.context.Host + ":" + strconv.Itoa(f.main.port) + path[f.appID]
 }
 
 // renderEnv writes the env file back, with the filled values; the variables the compose file alone named come last.
@@ -680,15 +811,6 @@ func (f *filler) renderEnv(lines []envLine) string {
 		builder.WriteString("\n# Filled by Nestor\n" + strings.Join(added, "\n") + "\n")
 	}
 	return builder.String()
-}
-
-func (f *filler) adminName() string {
-	for _, key := range f.order {
-		if adminUser.MatchString(key) || (emailKey.MatchString(key) && strings.Contains(key, "ADMIN")) {
-			return f.values[key]
-		}
-	}
-	return ""
 }
 
 func parseEnv(content string) []envLine {

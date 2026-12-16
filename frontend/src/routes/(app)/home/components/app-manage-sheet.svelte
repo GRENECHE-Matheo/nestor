@@ -4,14 +4,19 @@
 	import { toast } from 'svelte-sonner';
 
 	import ContainerResources from '#lib/components/containers/container-resources.svelte';
-	import AppLink from '#lib/components/install/app-link.svelte';
+	import AppAccess from '#lib/components/install/app-access.svelte';
+	import AppChange from '#lib/components/install/app-change.svelte';
+	import TakeoverDialog from '#lib/components/takeover/takeover-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { CopyButton } from '#lib/components/ui/copy-button/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
-	import { EditIcon, FileTextIcon, PlayIcon, RestartIcon, StopIcon } from '#lib/icons/index.js';
+	import { EditIcon, FileTextIcon, PlayIcon, RestartIcon, StopIcon, SettingsIcon, TrashIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { containerService } from '#lib/services/container-service.js';
+	import { takeoverService } from '#lib/services/takeover-service.js';
+	import userStore from '#lib/stores/user-store.svelte.js';
+	import type { AppReference } from '#lib/types/install.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import type { HomeTile } from '#lib/utils/home-board.svelte.js';
@@ -24,12 +29,16 @@
 		open = $bindable(false),
 		tile,
 		status,
+		references,
+		referenceError,
 		environmentId,
 		onHide,
 		onEditTile
 	}: {
 		open?: boolean;
 		tile: HomeTile | null;
+		references?: AppReference[];
+		referenceError: boolean;
 		status?: { status: TileStatus; label?: string };
 		environmentId: string;
 		onHide: () => void;
@@ -38,6 +47,20 @@
 
 	const container = $derived(tile?.detected?.container);
 	const running = $derived(container?.state === 'running');
+	const projectName = $derived(tile?.detected?.project);
+	const project = $derived(projectName ? references?.find((p) => (p.composeProjectName || p.name) === projectName) : undefined);
+	let change = $state<{ app: AppReference; container: string }>();
+	let changeOpen = $state(false);
+	let taking = $state(false);
+	const outside = createQuery(() => ({
+		queryKey: queryKeys.takeover.apps,
+		queryFn: () => takeoverService.apps(),
+		enabled: open && !!container && !project && !!references && !referenceError && !!userStore.current?.isGlobalAdmin,
+		staleTime: 15000
+	}));
+	const candidate = $derived(
+		outside.data?.find((a) => a.containerId === container?.id || a.containers.includes(container?.name ?? ''))
+	);
 
 	const simple = $derived(interfaceMode.simple);
 	const minecraft = $derived(/minecraft/i.test(container?.image ?? ''));
@@ -85,12 +108,20 @@
 				</div>
 			</Sheet.Header>
 
-			<div class="flex flex-col gap-6 px-4 pb-6">
-				{#if tile.url && (running || !simple)}
-					<AppLink url={tile.url} label={m.home_open_app({ name: tile.name })} />
-					{#if tile.detected?.setupUrl && tile.detected.setupUrl !== tile.url}
-						<AppLink secondary url={tile.detected.setupUrl} label={m.install_setup()} />
-					{/if}
+			<div class="flex flex-col gap-4 px-4 pb-6">
+				{#if tile.url && running && open}
+					{#key container.id}
+						<AppAccess
+							name={tile.name}
+							url={tile.url}
+							setupUrl={tile.detected?.setupUrl}
+							pages={tile.detected?.webPages}
+							containerId={container.id}
+							dnsPort={tile.detected?.dnsPort}
+						/>
+					{/key}
+				{:else if !running}
+					<p class="text-sm text-muted-foreground">{m.start_for_setup()}</p>
 				{/if}
 
 				<div class="flex flex-wrap items-center gap-2">
@@ -126,6 +157,26 @@
 					{/if}
 				</div>
 
+				{#if project && can('projects:read')}
+					<div class="grid gap-1">
+						<Button
+							variant="outline"
+							href={resolve(`/(app)/projects/[projectId]?env=${encodeURIComponent(environmentId)}&tab=compose`, {
+								projectId: project.id
+							})}
+						>
+							<SettingsIcon class="size-4" />{m.installation_settings()}
+						</Button>
+						<p class="text-xs text-muted-foreground">{m.installation_settings_hint()}</p>
+					</div>
+				{:else if !project && candidate && userStore.current?.isGlobalAdmin && can('projects:create')}
+					<div class="grid gap-2 rounded-xl border p-3">
+						<p class="text-sm">{m.manage_external_app()}</p>
+						<Button variant="outline" onclick={() => (taking = true)}>{m.takeover_button()}</Button>
+					</div>
+				{:else if referenceError}
+					<p role="alert" class="text-sm text-warning">{m.cannot_refresh_apps()}</p>
+				{/if}
 				{#if tile.detected?.game}
 					<section class="flex flex-col gap-2">
 						<h3 class="text-sm font-semibold">{m.manage_connect_title()}</h3>
@@ -142,29 +193,31 @@
 				{/if}
 
 				{#if canTune && open}
-					<section class="flex flex-col gap-3">
-						<h3 class="text-sm font-semibold">{m.resources_title()}</h3>
-						{#if minecraft && detailsQuery.isError}
-							<p role="alert" class="text-sm text-destructive">{extractApiErrorMessage(detailsQuery.error)}</p>
-							<Button variant="outline" onclick={() => void detailsQuery.refetch()}>{m.common_retry()}</Button>
-						{:else if minecraft && !detailsQuery.data}
-							<p role="status">{m.common_loading()}</p>
-						{:else}
-							{#key container.id}
-								<ContainerResources
-									guided
-									{simple}
-									running={running && status?.status === 'up' && !actionMutation.isPending}
-									{environmentId}
-									containerId={container.id}
-									appName={tile?.name ?? container.name}
-									containerName={container.name}
-									image={container.image}
-									environment={detailsQuery.data?.config?.env ?? []}
-								/>
-							{/key}
-						{/if}
-					</section>
+					<details class="rounded-xl border p-3" open={!simple}>
+						<summary class="cursor-pointer text-sm font-semibold">{m.resources_title()}</summary>
+						<div class="mt-3 grid gap-3">
+							{#if minecraft && detailsQuery.isError}
+								<p role="alert" class="text-sm text-destructive">{extractApiErrorMessage(detailsQuery.error)}</p>
+								<Button variant="outline" onclick={() => void detailsQuery.refetch()}>{m.common_retry()}</Button>
+							{:else if minecraft && !detailsQuery.data}
+								<p role="status">{m.common_loading()}</p>
+							{:else}
+								{#key container.id}
+									<ContainerResources
+										guided
+										{simple}
+										running={running && status?.status === 'up' && !actionMutation.isPending}
+										{environmentId}
+										containerId={container.id}
+										appName={tile?.name ?? container.name}
+										containerName={container.name}
+										image={container.image}
+										environment={detailsQuery.data?.config?.env ?? []}
+									/>
+								{/key}
+							{/if}
+						</div>
+					</details>
 				{/if}
 
 				<div class="flex flex-wrap gap-2 border-t pt-4">
@@ -185,7 +238,49 @@
 					<Button size="sm" variant="outline" onclick={onHide}>{m.apps_hide()}</Button>
 					<p class="text-xs text-muted-foreground">{m.apps_hide_hint()}</p>
 				</div>
+				{#if project && userStore.current?.isGlobalAdmin && !referenceError && !project.isArchived}
+					<div class="grid justify-items-start gap-1 border-t pt-4">
+						<Button
+							size="sm"
+							variant="outline"
+							onclick={() => {
+								if (!project || !container) return;
+								change = { app: project, container: container.name };
+								changeOpen = true;
+							}}><TrashIcon class="size-4 text-destructive" />{m.uninstall()}</Button
+						>
+						<p class="text-xs text-muted-foreground">{m.uninstall_summary()}</p>
+					</div>
+				{/if}
+			</div>
+		{:else if tile?.url}
+			<Sheet.Header>
+				<div class="flex items-center gap-3 pr-6">
+					<AppIcon name={tile.name} icon={tile.icon} class="size-11 shrink-0 text-xl" />
+					<Sheet.Title><span class="block truncate">{tile.name}</span></Sheet.Title>
+				</div>
+				<Sheet.Description>{m.app_link_explain()}</Sheet.Description>
+			</Sheet.Header>
+			<div class="grid min-w-0 gap-4 px-4 pb-6">
+				{#if open}<AppAccess name={tile.name} url={tile.url} />{/if}
+				<Button variant="outline" onclick={onEditTile}>
+					<EditIcon class="size-4" />{m.home_edit_app()}
+				</Button>
 			</div>
 		{/if}
 	</Sheet.Content>
 </Sheet.Root>
+
+{#if changeOpen && change}
+	<AppChange app={change.app} container={change.container} bind:open={changeOpen} onDone={() => (open = false)} />
+{/if}
+{#if taking && candidate}
+	<TakeoverDialog
+		containerId={candidate.containerId}
+		bind:open={taking}
+		onDone={() => {
+			open = false;
+			void queryClient.invalidateQueries({ queryKey: queryKeys.projects.listPrefix(environmentId) });
+		}}
+	/>
+{/if}

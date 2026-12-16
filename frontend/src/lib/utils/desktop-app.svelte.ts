@@ -11,6 +11,7 @@ type DesktopInfo = {
 	/** The app's own page that updates it: it restarts on the version ready, or downloads it in front of the user. */
 	installer?: string;
 	assistant?: string;
+	appli?: string;
 	pc?: { relie?: boolean; id?: string | null; relier?: string };
 };
 
@@ -28,6 +29,7 @@ class DesktopApp {
 	/** The app's version, and its page that updates it, when the page is shown by the desktop app. */
 	version = $state<string | null>(null);
 	assistantUrl = $state<string | null>(null);
+	appPanel = $state<string | null>(null);
 	updateUrl = $state<string | null>(null);
 	/** This PC, when the page is shown by the desktop app: whether it is linked, and the page that links it. */
 	pc = $state<{ linked: boolean; id?: string; linkUrl: string } | null>(null);
@@ -35,7 +37,8 @@ class DesktopApp {
 	constructor() {
 		if (typeof window === 'undefined') return;
 		const read = () => {
-			const { versionAppli, majPrete, installer, assistant, pc } = window.nestorBureau ?? {};
+			const { versionAppli, majPrete, installer, assistant, appli, pc } = window.nestorBureau ?? {};
+			this.appPanel = appli && LOCAL_PAGES.some((p) => appli === p + 'index.html?appli=ouvrir') ? appli : null;
 			const local = (url?: string) => !!url && LOCAL_PAGES.some((page) => url.startsWith(page));
 			this.update = majPrete && installer && local(installer) ? { version: majPrete, url: installer } : null;
 			this.assistantUrl =

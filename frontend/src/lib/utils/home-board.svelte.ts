@@ -144,7 +144,8 @@ function label(labels: Record<string, string> | undefined, ...keys: string[]): s
 /** Ports that never serve a web page (SSH, databases, game servers…). */
 const NOT_WEB_PORTS = new Set([
 	21, 22, 23, 25, 53, 67, 68, 110, 123, 137, 138, 139, 143, 161, 389, 445, 465, 514, 587, 636, 993, 995, 1194, 1433, 1521, 1883,
-	2049, 3306, 3389, 5432, 5672, 5900, 6379, 8883, 9042, 9092, 11211, 19132, 19133, 24454, 25565, 25575, 27015, 27017, 51820
+	853, 2049, 3306, 3389, 5432, 5672, 5900, 6379, 7777, 8883, 9042, 9092, 11211, 19132, 19133, 24454, 25565, 25575, 27015, 27017,
+	51820
 ]);
 const HTTPS_PORTS = new Set([443, 8443, 9443]);
 /** Game and voice servers have no web page but an address that players type in their game. */
@@ -158,20 +159,46 @@ function portRank(port: number): number {
 	return index === -1 ? PREFERRED_PORTS.length : index;
 }
 
-function portUrl(ports: ContainerPort[], host: string): string | undefined {
+function portUrl(ports: ContainerPort[], host: string, image = ''): string | undefined {
+	const service = image.split('@')[0]?.split('/').pop()?.split(':')[0] ?? '';
+	const preferred: Record<string, number> = {
+		'nginx-proxy-manager': 81,
+		minio: 9001,
+		zoraxy: 8000,
+		'all-in-one': 8080,
+		sftpgo: 8080,
+		syncthing: 8384,
+		mailpit: 8025,
+		tdarr: 8265
+	};
+	if (service === 'satisfactory-server') return;
 	const usable = ports.filter(
 		(port) =>
 			port.publicPort &&
 			port.type === 'tcp' &&
 			!NOT_WEB_PORTS.has(port.privatePort) &&
-			!(port.ip && /^(127\.|::1$)/.test(port.ip))
+			(!(port.ip && /^(127\.|::1$)/.test(port.ip)) || ['localhost', '127.0.0.1', '[::1]'].includes(host))
 	);
-	const best = usable.toSorted((a, b) => portRank(a.privatePort) - portRank(b.privatePort) || a.publicPort! - b.publicPort!)[0];
+	const best =
+		usable.find((entry) => entry.privatePort === preferred[service]) ??
+		usable.toSorted((a, b) => portRank(a.privatePort) - portRank(b.privatePort) || a.publicPort! - b.publicPort!)[0];
 	if (!best?.publicPort) return undefined;
 	const hostPart = publicHost(best, host);
-	const scheme = HTTPS_PORTS.has(best.privatePort) ? 'https' : 'http';
+	let scheme = HTTPS_PORTS.has(best.privatePort) ? 'https' : 'http';
+	if (service === 'all-in-one' && best.privatePort === 8080) scheme = 'https';
+	if (service === 'code-server' && best.privatePort === 8443) scheme = 'http';
+	let path = '';
+	if (service === 'pihole') path = '/admin/';
+	if (service === 'plex' || service === 'pms-docker') path = '/web/';
+	if (service === 'sftpgo' && best.privatePort === 8080) path = '/web/admin';
 	const defaultPort = (scheme === 'http' && best.publicPort === 80) || (scheme === 'https' && best.publicPort === 443);
-	return `${scheme}://${hostPart}${defaultPort ? '' : `:${best.publicPort}`}`;
+	return `${scheme}://${hostPart}${defaultPort ? '' : `:${best.publicPort}`}${path}`;
+}
+
+function hostAppUrl(container: ContainerSummary, host: string) {
+	if (container.hostConfig?.networkMode !== 'host') return;
+	if (/(?:^|\/)home-assistant(?:[:@]|$)/i.test(container.image)) return `http://${host}:8123`;
+	if (/(?:^|\/)(?:plex|pms-docker)(?:[:@]|$)/i.test(container.image)) return `http://${host}:32400/web/`;
 }
 
 function publicHost(port: ContainerPort, host: string): string {
@@ -228,6 +255,9 @@ function imageNames(image: string): string[] {
 export type ContainerHealth = 'healthy' | 'unhealthy' | 'starting';
 
 export type DetectedApp = {
+	project?: string;
+	dnsPort?: number;
+	webPages: string[];
 	id: string;
 	name: string;
 	url?: string;
@@ -266,18 +296,29 @@ export function detectApps(
 		const containerName = (container.names?.[0] ?? container.id.slice(0, 12)).replace(/^\//, '');
 		const service = labels['com.docker.compose.service'];
 		const project = labels['com.docker.compose.project'];
-		const url = label(labels, 'url', 'href') ?? traefikUrl(labels) ?? portUrl(container.ports ?? [], host);
+		const ports = container.ports ?? [];
+		const endpoint = portUrl(ports, host, container.image) ?? hostAppUrl(container, host);
+		const url = label(labels, 'url', 'href') ?? traefikUrl(labels) ?? endpoint;
 		// Nestor itself is already open.
 		if (url && safeOrigin(url) === ownOrigin) continue;
 		const group = label(labels, 'group');
 		const labelIcon = label(labels, 'icon');
-		const ports = container.ports ?? [];
+		const webPages = [
+			...new Set(
+				ports
+					.map((port) => portUrl([port], host, container.image))
+					.filter((u): u is string => !!u && u !== url && safeOrigin(u) !== ownOrigin)
+			)
+		];
 		// A web app forwarding a game port (a proxy, say) is not a game server.
 		const game = GAME_IMAGES.test(container.image) || (!url && ports.some((port) => GAME_PORTS.has(port.privatePort)));
 		let section: DetectedApp['section'];
 		if (group) section = { id: `label:${slugify(group)}`, name: group };
 		else if (game && !url) section = { id: GAMES_SECTION_ID, name: gamesGroupName };
 		apps.push({
+			project,
+			webPages,
+			dnsPort: ports.find((port) => port.privatePort === 53)?.publicPort,
 			id: `docker:${containerName}`,
 			setupUrl: /(?:^|\/)adguardhome(?:[:@]|$)/i.test(container.image)
 				? portUrl(

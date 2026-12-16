@@ -6,12 +6,22 @@ import { projectWorkspaceService } from '#lib/services/project-workspace-service
 import { environmentStore, type EnvironmentRef } from '#lib/stores/environment.store.svelte.js';
 import type { ProjectStatusCounts, ProjectTagOption } from '#lib/types/project.js';
 import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
+import { hasPermission } from '#lib/utils/auth.js';
 import {
 	fetchAcrossEnvironments,
 	readAcrossEnvironments,
 	sumAcrossEnvironments,
 	type EnvironmentFailure
 } from '#lib/utils/environments.js';
+
+export function appReferencesQuery(scope: string) {
+	return queryOptions({
+		queryKey: ['projects', scope, 'references'],
+		queryFn: () => projectService.appReferences(scope),
+		enabled: hasPermission('projects:list', scope),
+		staleTime: 15000
+	});
+}
 
 const emptyStatusCounts: ProjectStatusCounts = {
 	runningProjects: 0,

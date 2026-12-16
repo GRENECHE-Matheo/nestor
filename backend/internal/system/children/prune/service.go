@@ -42,6 +42,7 @@ import (
 
 type (
 	Service struct {
+		archivedProjects   func(context.Context) (map[string]bool, error)
 		location           *time.Location
 		dockerService      *dockerInternal.DockerClientService
 		activityService    *activity.ActivityService
@@ -53,6 +54,7 @@ type (
 	}
 
 	ServiceParams struct {
+		ArchivedProjects   func(context.Context) (map[string]bool, error)
 		Location           *time.Location
 		DockerService      *dockerInternal.DockerClientService
 		ActivityService    *activity.ActivityService
@@ -79,10 +81,13 @@ type (
 	}
 )
 
+const composeProjectLabel = "com.docker.compose.project"
+
 var errDiskUsageUnavailable = errors.New("docker disk usage unavailable")
 
 func NewService(p ServiceParams) *Service {
 	return &Service{
+		archivedProjects:   p.ArchivedProjects,
 		location:           p.Location,
 		dockerService:      p.DockerService,
 		activityService:    p.ActivityService,
@@ -373,6 +378,25 @@ func (s *Service) pruneContainers(ctx context.Context, options types.PruneContai
 		return types.PruneAllResult{}, fmt.Errorf("unsupported container prune mode: %s", options.Mode)
 	}
 
+	// A blanket prune would remove apps that were deliberately set aside with their writable layer.
+	archived, err := s.archivedProjects(ctx)
+	if err != nil {
+		return types.PruneAllResult{}, err
+	}
+	if len(archived) > 0 {
+		plan, planErr := s.preparePrunePlan(ctx, types.PruneAllRequest{Containers: &options})
+		if planErr != nil {
+			return types.PruneAllResult{}, planErr
+		}
+		result, runErr := s.executePrunePlan(ctx, plan, types.SchedulerRun{}, "", false)
+		if runErr != nil {
+			return types.PruneAllResult{}, runErr
+		}
+		if !result.Success {
+			return types.PruneAllResult{}, fmt.Errorf("failed to prune containers: %s", strings.Join(result.Errors, "; "))
+		}
+		return *result, nil
+	}
 	cli, err := s.dockerService.GetClient(ctx)
 	if err != nil {
 		return types.PruneAllResult{}, fmt.Errorf("failed to prune containers: %w", err)
@@ -611,7 +635,11 @@ func (s *Service) GetDiskUsage(ctx context.Context) (types.SystemDiskUsage, erro
 		Volumes:    &types.PruneVolumesOptions{Mode: types.PruneVolumeModeAll},
 		BuildCache: &types.PruneBuildCacheOptions{Mode: types.PruneBuildCacheModeUnused},
 	}
-	containers, err := s.selectPruneContainers(req, usage)
+	archived, err := s.archivedProjects(ctx)
+	if err != nil {
+		return types.SystemDiskUsage{}, err
+	}
+	containers, err := s.selectPruneContainers(req, usage, archived)
 	if err != nil {
 		return types.SystemDiskUsage{}, err
 	}
@@ -633,7 +661,7 @@ func (s *Service) GetDiskUsage(ctx context.Context) (types.SystemDiskUsage, erro
 	return types.SystemDiskUsage{
 		UnusedImagesBytes:      total(images),
 		BuildCacheBytes:        total(buildCache),
-		UnusedVolumesBytes:     total(s.selectPruneVolumes(ctx, req, usage, nil)),
+		UnusedVolumesBytes:     total(s.selectPruneVolumes(ctx, req, usage, nil, archived)),
 		StoppedContainersBytes: total(containers),
 	}, nil
 }
@@ -686,7 +714,11 @@ func (s *Service) preparePrunePlan(ctx context.Context, req types.PruneAllReques
 	if err != nil {
 		return prunePlan{}, err
 	}
-	containers, err := s.selectPruneContainers(req, usage)
+	archived, err := s.archivedProjects(ctx)
+	if err != nil {
+		return prunePlan{}, err
+	}
+	containers, err := s.selectPruneContainers(req, usage, archived)
 	if err != nil {
 		return prunePlan{}, err
 	}
@@ -705,7 +737,7 @@ func (s *Service) preparePrunePlan(ctx context.Context, req types.PruneAllReques
 	}
 	return prunePlan{
 		Request:   req,
-		Resources: slices.Concat(containers, images, s.selectPruneVolumes(ctx, req, usage, volumeRefs), networks, buildCache),
+		Resources: slices.Concat(containers, images, s.selectPruneVolumes(ctx, req, usage, volumeRefs, archived), networks, buildCache),
 	}, nil
 }
 
@@ -723,7 +755,7 @@ func (s *Service) pruneDiskUsage(ctx context.Context, options mobyClient.DiskUsa
 	return usage, nil
 }
 
-func (s *Service) selectPruneContainers(req types.PruneAllRequest, usage mobyClient.DiskUsageResult) ([]pruneResource, error) {
+func (s *Service) selectPruneContainers(req types.PruneAllRequest, usage mobyClient.DiskUsageResult, archived map[string]bool) ([]pruneResource, error) {
 	if req.Containers == nil || req.Containers.Mode == types.PruneContainerModeNone {
 		return nil, nil
 	}
@@ -733,6 +765,9 @@ func (s *Service) selectPruneContainers(req types.PruneAllRequest, usage mobyCli
 	}
 	var resources []pruneResource
 	for _, item := range usage.Containers.Items {
+		if archived[item.Labels[composeProjectLabel]] {
+			continue
+		}
 		if item.State == "running" || item.State == "paused" || item.State == "restarting" || (!until.IsZero() && !time.Unix(item.Created, 0).Before(until)) {
 			continue
 		}
@@ -773,13 +808,16 @@ func (s *Service) selectPruneImages(req types.PruneAllRequest, usage mobyClient.
 	return resources, nil
 }
 
-func (s *Service) selectPruneVolumes(ctx context.Context, req types.PruneAllRequest, usage mobyClient.DiskUsageResult, volumeRefs map[string]int) []pruneResource {
+func (s *Service) selectPruneVolumes(ctx context.Context, req types.PruneAllRequest, usage mobyClient.DiskUsageResult, volumeRefs map[string]int, archived map[string]bool) []pruneResource {
 	if req.Volumes == nil || req.Volumes.Mode == types.PruneVolumeModeNone {
 		return nil
 	}
 	isBackupVolume := s.volumeService.BackupVolumeMatcher(ctx)
 	var resources []pruneResource
 	for _, item := range usage.Volumes.Items {
+		if archived[item.Labels[composeProjectLabel]] {
+			continue
+		}
 		if item.UsageData == nil || item.UsageData.RefCount > int64(volumeRefs[item.Name]) || !volumePrunable(req.Volumes.Mode, item.Name, item.Labels, isBackupVolume) {
 			continue
 		}
@@ -800,8 +838,15 @@ func (s *Service) prepareVolumePlanWithoutUsage(ctx context.Context, req types.P
 		return prunePlan{}, err
 	}
 	isBackupVolume := s.volumeService.BackupVolumeMatcher(ctx)
+	archived, err := s.archivedProjects(ctx)
+	if err != nil {
+		return prunePlan{}, err
+	}
 	var resources []pruneResource
 	for _, item := range volumes.Items {
+		if archived[item.Labels[composeProjectLabel]] {
+			continue
+		}
 		if !volumePrunable(req.Volumes.Mode, item.Name, item.Labels, isBackupVolume) {
 			continue
 		}
@@ -1148,6 +1193,12 @@ func (s *Service) pruneResourceEligible(ctx context.Context, plan prunePlan, res
 		if inspectErr != nil {
 			return resource.Size, false, false, inspectErr
 		}
+		if cfg := inspected.Container.Config; cfg != nil && cfg.Labels[composeProjectLabel] != "" {
+			archived, lookupErr := s.archivedProjects(ctx)
+			if lookupErr != nil || archived[cfg.Labels[composeProjectLabel]] {
+				return resource.Size, false, true, lookupErr
+			}
+		}
 		state := kit.FromPtr(inspected.Container.State)
 		return resource.Size, !state.Running && !state.Paused && !state.Restarting, true, nil
 	case "image":
@@ -1182,6 +1233,12 @@ func (s *Service) pruneResourceEligible(ctx context.Context, plan prunePlan, res
 		}
 		if inspectErr != nil {
 			return resource.Size, false, false, inspectErr
+		}
+		if name := inspected.Volume.Labels[composeProjectLabel]; name != "" {
+			archived, lookupErr := s.archivedProjects(ctx)
+			if lookupErr != nil || archived[name] {
+				return resource.Size, false, true, lookupErr
+			}
 		}
 		users, usersErr := s.dockerService.Call(ctx, dockerInternal.TimeoutDockerAPI, func(ctx context.Context, cli *mobyClient.Client) ([]string, error) {
 			return docker.GetContainersUsingVolume(ctx, cli, resource.ID)

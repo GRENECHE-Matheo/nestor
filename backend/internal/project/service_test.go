@@ -11035,7 +11035,7 @@ func TestListProjectReferencesIncludesArchivedProjects(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []types.ProjectReference{
 		{ID: "project-active", Name: "active"},
-		{ID: "project-archived", Name: "archived"},
+		{ID: "project-archived", Name: "archived", IsArchived: true},
 	}, references)
 }
 

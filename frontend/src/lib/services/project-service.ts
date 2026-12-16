@@ -1,5 +1,6 @@
 import { m } from '#lib/paraglide/messages.js';
 import type { MessageResponse, Paginated } from '#lib/types/base.js';
+import type { AppChange, AppChangePlan, AppReference } from '#lib/types/install.js';
 import type {
 	CreateProjectBackupRequest,
 	ExportProjectArchiveRequest,
@@ -40,6 +41,17 @@ import BaseAPIService, { type APIRequestConfig, withSessionSignal } from './api-
 import { uploadService } from './upload-service';
 
 class ProjectService extends BaseAPIService {
+	async appReferences(environmentId: string): Promise<AppReference[]> {
+		return this.handleResponse(this.api.get(`/agents/${environmentId}/projects/references`));
+	}
+	async previewAppChange(environmentId: string, id: string): Promise<AppChangePlan> {
+		return this.handleResponse(this.api.get(`/agents/${environmentId}/projects/${encodeURIComponent(id)}/app`));
+	}
+	async changeApp(environmentId: string, id: string, input: AppChange): Promise<void> {
+		await this.handleResponse(
+			this.api.post(`/agents/${environmentId}/projects/${encodeURIComponent(id)}/app`, input, { timeout: 11 * 60 * 1000 })
+		);
+	}
 	async getProjectsForEnvironment(
 		environmentId: string,
 		options?: SearchPaginationSortRequest,

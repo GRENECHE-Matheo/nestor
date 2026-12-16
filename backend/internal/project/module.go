@@ -326,6 +326,24 @@ func RegisterProjects(api huma.API, h *ProjectHandler) {
 		Metadata:    map[string]any{authz.MetaEnvironmentAggregate: true},
 	}, authz.PermProjectsList, h.ListProjectTags)
 
+	middleware.RegisterWithPermission(api, middleware.RequireGlobalAdmin(api, huma.Operation{
+		OperationID: "preview-app-change",
+		Method:      http.MethodGet,
+		Path:        "/agents/{id}/projects/{projectId}/app",
+		Summary:     "Review the services and storage affected by an app change",
+		Tags:        []string{"Projects"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}), authz.PermProjectsRead, h.PreviewAppChange)
+
+	middleware.RegisterWithPermission(api, middleware.RequireGlobalAdmin(api, huma.Operation{
+		OperationID: "change-installed-app",
+		Method:      http.MethodPost,
+		Path:        "/agents/{id}/projects/{projectId}/app",
+		Summary:     "Uninstall an app or restore a saved installation",
+		Tags:        []string{"Projects"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}), authz.PermProjectsDelete, h.ChangeInstalledApp)
+
 	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "list-project-references",
 		Method:      http.MethodGet,

@@ -144,6 +144,7 @@ func NewSystemService(p SystemServiceParams) *SystemService {
 			TTL:      dockerHostMemoryCacheTTL,
 		},
 		prune: prune.NewService(prune.ServiceParams{
+			ArchivedProjects:   p.ProjectService.ArchivedComposeProjects,
 			Location:           p.Config.GetLocation(),
 			DockerService:      p.DockerService,
 			ActivityService:    p.ActivityService,

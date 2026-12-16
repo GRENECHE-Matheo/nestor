@@ -50,6 +50,12 @@
 			dragging ? 'opacity-40' : ''
 		].join(' ')
 	);
+	function context(event: MouseEvent) {
+		const action = editing ? onEdit : (onManage ?? onEdit);
+		if (!action) return;
+		event.preventDefault();
+		action();
+	}
 </script>
 
 {#snippet content()}
@@ -64,7 +70,7 @@
 	></span>
 {/snippet}
 
-<div class="group relative w-full">
+<div class="group relative w-full" oncontextmenu={context} role="group" aria-label={tile.name}>
 	{#if editing}
 		<button type="button" class={tileClass} draggable="true" onclick={onEdit} title={tile.name} {...rest}>
 			{@render content()}

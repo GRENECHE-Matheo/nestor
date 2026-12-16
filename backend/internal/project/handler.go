@@ -73,6 +73,12 @@ type (
 		Action        string `query:"action" required:"true" enum:"up,redeploy,pull" doc:"Deploy action"`
 	}
 
+	AppChangeInput struct {
+		EnvironmentID string `path:"id"`
+		ProjectID     string `path:"projectId"`
+		Body          types.AppChange
+	}
+
 	ProjectActionInput struct {
 		EnvironmentID string   `path:"id" doc:"Environment ID"`
 		ProjectID     string   `path:"projectId" doc:"Project ID"`
@@ -269,6 +275,21 @@ func (h *ProjectHandler) ListProjectTags(ctx context.Context, _ *types.Environme
 		return nil, huma.Error500InternalServerError("Failed to list project tags: " + err.Error())
 	}
 	return &handlerutil.Out[[]types.ProjectTagOption]{Body: types.ApiResponse[[]types.ProjectTagOption]{Success: true, Data: options}}, nil
+}
+
+func (h *ProjectHandler) PreviewAppChange(ctx context.Context, input *GetProjectInput) (*handlerutil.Out[types.AppChangePlan], error) {
+	plan, err := h.projectService.PreviewAppChange(ctx, input.ProjectID)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.AppChangePlan]{Body: types.ApiResponse[types.AppChangePlan]{Success: true, Data: plan}}, nil
+}
+
+func (h *ProjectHandler) ChangeInstalledApp(ctx context.Context, input *AppChangeInput) (*handlerutil.Out[types.MessageResponse], error) {
+	if err := h.projectService.ChangeInstalledApp(ctx, input.ProjectID, input.Body, handlerutil.CurrentActor(ctx)); err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return handlerutil.MessageOutput("App change completed", ""), nil
 }
 
 func (h *ProjectHandler) ListProjectReferences(ctx context.Context, _ *types.EnvironmentInput) (*handlerutil.Out[[]types.ProjectReference], error) {
