@@ -693,7 +693,7 @@ func (s *UserService) CreateDefaultAdmin(ctx context.Context, opts DefaultAdminO
 			// Nestor: without a configured password, the first visitor on the local
 			// network creates the administrator from the setup screen instead.
 			if opts.Password == "" {
-				slog.WarnContext(ctx, "No account yet: open Nestor to create the first administrator; away from the local network, the setup screen asks for this code",
+				slog.WarnContext(ctx, "No account yet: open Nestor to create the first administrator; the setup screen asks for this code",
 					"setupCode", s.setupCode)
 				return nil
 			}

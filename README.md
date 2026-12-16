@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install
 ```
 
 Le script installe Nestor dans `/opt/nestor`, puis affiche l'adresse et le **code d'installation**. Ce code est demandé
-quand on crée le premier compte depuis l'extérieur : seule la personne qui a accès au serveur peut donc le créer.
+quand on crée le premier compte : seule la personne qui a accès au serveur peut donc le créer.
 Pour le retrouver plus tard : `cd /opt/nestor && docker compose logs nestor | grep setupCode`.
 
 Vous préférez tout faire à la main ? Le fichier [`install/compose.yaml`](install/compose.yaml) explique chaque étape.
@@ -58,8 +58,8 @@ server, ports 80 and 443 open):
 curl -fsSL https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install/install.sh | sudo sh -s -- nestor.example.com
 ```
 
-The script prints the address and a **setup code**, asked for when the first account is created from outside the local
-network. The desktop app is in the [releases](https://github.com/GRENECHE-Matheo/nestor/releases).
+The script prints the address and a **setup code**, asked for when the first account is created, so only
+whoever runs the server can create it. The desktop app is in the [releases](https://github.com/GRENECHE-Matheo/nestor/releases).
 
 ## Sécurité · Security
 

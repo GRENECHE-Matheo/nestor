@@ -4,8 +4,6 @@ import (
 	"context"
 	"crypto/mldsa"
 	"errors"
-	"net"
-	"net/netip"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -168,26 +166,4 @@ func requireUser(ctx context.Context) (*user.User, error) {
 		return nil, huma.Error401Unauthorized("Not authenticated")
 	}
 	return currentUser, nil
-}
-
-// setupFromLocalNetwork reports whether a setup request comes straight from the local network. A request relayed
-// by a proxy is not: the proxy's own address would look local whatever the visitor's is.
-func setupFromLocalNetwork(ip string, forwarding Forwarding) bool {
-	relayed := forwarding.ForwardedFor != "" || forwarding.Forwarded != "" || forwarding.RealIP != ""
-	return !relayed && isLocalNetworkAddress(ip)
-}
-
-// isLocalNetworkAddress reports whether ip is loopback, private (RFC 1918 or ULA), link-local,
-// or in 100.64.0.0/10, the shared range VPNs such as Tailscale use.
-func isLocalNetworkAddress(ip string) bool {
-	host := ip
-	if splitHost, _, splitErr := net.SplitHostPort(ip); splitErr == nil {
-		host = splitHost
-	}
-	addr, err := netip.ParseAddr(host)
-	if err != nil {
-		return false
-	}
-	addr = addr.Unmap()
-	return addr.IsLoopback() || addr.IsPrivate() || addr.IsLinkLocalUnicast() || netip.MustParsePrefix("100.64.0.0/10").Contains(addr)
 }

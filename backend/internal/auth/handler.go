@@ -58,20 +58,10 @@ type (
 
 	SetupInput struct {
 		UserAgent string `header:"User-Agent"`
-		Forwarding
-		Body types.AuthSetup
+		Body      types.AuthSetup
 	}
 
-	SetupStatusInput struct {
-		Forwarding
-	}
-
-	// Forwarding holds the headers a proxy adds; behind one, the visitor's address cannot be trusted as local.
-	Forwarding struct {
-		ForwardedFor string `header:"X-Forwarded-For"`
-		Forwarded    string `header:"Forwarded"`
-		RealIP       string `header:"X-Real-Ip"`
-	}
+	SetupStatusInput struct{}
 
 	LogoutInput struct {
 		Body                  *types.AuthLogout `required:"false"`
@@ -231,18 +221,18 @@ func (h *AuthHandler) GetSetupStatus(ctx context.Context, input *SetupStatusInpu
 	if err != nil {
 		return nil, huma.Error500InternalServerError("Failed to read setup status")
 	}
-	local := setupFromLocalNetwork(middleware.GetRemoteAddrFromContext(ctx), input.Forwarding)
 	return &handlerutil.Out[types.SetupStatus]{
-		Body: types.ApiResponse[types.SetupStatus]{Success: true, Data: types.SetupStatus{Required: required, CodeRequired: required && !local}},
+		Body: types.ApiResponse[types.SetupStatus]{Success: true, Data: types.SetupStatus{Required: required, CodeRequired: required}},
 	}, nil
 }
 
 func (h *AuthHandler) SetupFirstAdmin(ctx context.Context, input *SetupInput) (*LoginOutput, error) {
 	meta := handlerutil.SessionMetaFromContext(ctx, input.UserAgent)
 	meta.Temporary = types.TemporarySession(input.Body.RememberMe)
-	// From the local network the setup screen is enough; from anywhere else (a rented server, a proxy) it also takes
-	// the code printed in the server logs, so only whoever runs the server can claim it.
-	if !setupFromLocalNetwork(meta.IPAddress, input.Forwarding) && !h.userService.SetupCodeMatches(input.Body.SetupCode) {
+	// The first administrator always takes the code printed by the installer and in the server logs: only whoever runs
+	// the server can claim it. A visitor's address cannot tell the home network apart: behind NAT, rootless Docker,
+	// IPv6 or a TCP proxy, someone on the Internet looks local, and anyone on the home network is not the owner.
+	if !h.userService.SetupCodeMatches(input.Body.SetupCode) {
 		slog.WarnContext(ctx, "Refused first administrator setup without the setup code", "ip", meta.IPAddress)
 		return nil, huma.Error403Forbidden("Wrong or missing setup code: it is printed in the server logs")
 	}
