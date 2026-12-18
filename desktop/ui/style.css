@@ -27,11 +27,10 @@ body {
 .carte {
 	width: min(560px, calc(100vw - 32px));
 	padding: 36px 36px 30px;
-	background: color-mix(in srgb, var(--carte) 88%, transparent);
+	background: var(--carte);
 	border: 1px solid var(--bord);
 	border-radius: 18px;
 	box-shadow: 0 30px 80px rgb(0 0 0 / 0.45);
-	backdrop-filter: blur(12px);
 }
 
 .logo {
@@ -233,7 +232,7 @@ button:disabled {
 @media (prefers-reduced-motion: reduce) {
 	.roue,
 	.mini-roue {
-		animation-duration: 3s;
+		animation: none;
 	}
 }
 

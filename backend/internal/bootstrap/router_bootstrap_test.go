@@ -304,3 +304,37 @@ func TestEveryAPIRouteIsInPermissionExport(t *testing.T) {
 	assert.Empty(t, missing, "API routes missing from the permission export; register them as Huma operations, or list WebSocket routes in EchoRoutePermissions")
 	assert.Empty(t, echoTables, "EchoRoutePermissions lists routes the manager router does not register")
 }
+
+func TestDocsAndOpenAPIRoutesRequireAuthentication(t *testing.T) {
+	cfg := &config.Config{AppUrl: "http://localhost:3552", Environment: config.AppEnvironmentProduction}
+	router := newRouter(RouterParams{
+		Context:   t.Context(),
+		Lifecycle: fxtest.NewLifecycle(t),
+		Config:    cfg,
+		HandlerDeps: api.HandlerDeps{
+			Project:   project.New(project.ModuleParams{Service: &project.ProjectService{}}),
+			Container: container.New(&container.ContainerService{}, nil, nil),
+			Swarm:     swarm.New(&swarm.SwarmService{}, nil, nil, nil),
+			System:    system.New(&system.SystemService{}, nil, nil),
+			Health:    health.New(&health.Service{}),
+			Settings:  newTestSettingsModule(t, cfg),
+		},
+		AuthMiddleware: auth.NewAuthMiddleware(nil, cfg),
+		TunnelRegistry: agent.NewTunnelRegistry(),
+		TunnelServer:   agent.NewTunnelServer(agent.TunnelServerOptions{Registry: agent.NewTunnelRegistry(), MTLS: agent.NewMTLS(agent.MTLSConfig{})}),
+	})
+
+	for _, reqPath := range []string{
+		"/api/docs",
+		"/api/docs/scalar.js",
+		"/api/openapi.json",
+		"/api/openapi-3.0.json",
+		"/api/openapi.yaml",
+		"/api/openapi-3.0.yaml",
+		"/api/schemas/ErrorModel.json",
+	} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, reqPath, http.NoBody))
+		assert.Equal(t, http.StatusUnauthorized, rec.Code, reqPath)
+	}
+}

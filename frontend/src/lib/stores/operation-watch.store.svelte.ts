@@ -5,6 +5,8 @@
  * -d) attach follow-up log streaming and register an onClose hook that stops
  * the project when the dialog is dismissed — the Ctrl-C equivalent.
  */
+const MAX_WATCH_LINES = 5_000;
+
 function createOperationWatchStore() {
 	let _open = $state(false);
 	let _title = $state('');
@@ -12,6 +14,13 @@ function createOperationWatchStore() {
 	let _error = $state('');
 	let _onClose: (() => void) | null = null;
 	let _closeRequestHandler: (() => void) | null = null;
+
+	function pushLine(line: string) {
+		if (_lines.length >= MAX_WATCH_LINES) {
+			_lines.splice(0, _lines.length - MAX_WATCH_LINES + 1);
+		}
+		_lines.push(line);
+	}
 
 	function runCloseHook() {
 		const hook = _onClose;
@@ -55,7 +64,7 @@ function createOperationWatchStore() {
 		},
 
 		append(line: string) {
-			_lines.push(line);
+			pushLine(line);
 		},
 
 		onLine(data: unknown) {
@@ -64,7 +73,7 @@ function createOperationWatchStore() {
 			}
 			const frame = data as { log?: unknown };
 			if (typeof frame.log === 'string') {
-				_lines.push(frame.log);
+				pushLine(frame.log);
 			}
 		},
 

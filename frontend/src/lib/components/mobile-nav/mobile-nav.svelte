@@ -19,7 +19,6 @@
 	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 	import { getMobileNavigation } from '#lib/utils/navigation.js';
 
-	import { MobileNavGestures } from './gestures.svelte';
 	import MobileNavItem from './mobile-nav-item.svelte';
 	import MobileNavMenuButton from './mobile-nav-menu-button.svelte';
 	import MobileNavSheet from './mobile-nav-sheet.svelte';
@@ -30,6 +29,8 @@
 		swarmEnabled,
 		podmanStatuses = {},
 		permissionsManifest = null,
+		menuOpen = $bindable(false),
+		expandAccount = $bindable(false),
 		class: className = ''
 	}: {
 		user?: User | null;
@@ -37,6 +38,8 @@
 		swarmEnabled?: boolean;
 		podmanStatuses?: Record<string, PodmanStatus>;
 		permissionsManifest?: PermissionsManifest | null;
+		menuOpen?: boolean;
+		expandAccount?: boolean;
 		class?: string;
 	} = $props();
 
@@ -55,7 +58,7 @@
 			}),
 			interfaceMode.disabledModules
 		);
-		// The simple interface keeps its everyday entries in the bar, whatever was pinned before; settings stay in the menu.
+		// Keep up to 4 everyday destinations alongside the "More" tab (standard 5-tab Material 3 Navigation Bar).
 		if (interfaceMode.simple) {
 			const everyday = navigationItems.mainItems.map((item) => item.url).filter((url) => url !== resolve('/(app)/settings'));
 			return availableItems.filter((item) => everyday.includes(item.url)).slice(0, 4);
@@ -63,35 +66,18 @@
 		if (!navigationSettings?.pinnedItems) return [];
 		return navigationSettings.pinnedItems
 			.map((url) => availableItems.find((item) => item.url === url))
-			.filter((item) => item !== undefined);
+			.filter((item) => item !== undefined)
+			.slice(0, 4);
 	});
 
 	const currentPath = $derived(page.url.pathname);
 	const showLabels = $derived(navigationSettings?.showLabels ?? true);
 
-	const leftItems = $derived(pinnedItems.slice(0, Math.floor(pinnedItems.length / 2)));
-	const rightItems = $derived(pinnedItems.slice(Math.floor(pinnedItems.length / 2)));
-
-	let menuOpen = $state(false);
-	const visible = $derived(navigation.visible);
-
 	function setMenuOpen(open: boolean) {
 		menuOpen = open;
+		if (!open) expandAccount = false;
 		navigation.visible = true;
-		gestures.reset();
 	}
-
-	const gestures = new MobileNavGestures(
-		{
-			onMenuOpen: () => setMenuOpen(true),
-			onVisibilityChange: (isVisible) => (navigation.visible = isVisible)
-		},
-		{
-			get menuOpen() {
-				return menuOpen;
-			}
-		}
-	);
 
 	onDestroy(() => {
 		navigation.visible = true;
@@ -102,9 +88,7 @@
 
 		const applyOffset = () => {
 			const rect = navElement.getBoundingClientRect();
-			const computed = window.getComputedStyle(navElement);
-			const bottomGap = parseFloat(computed.bottom || '0') || 0;
-			root.style.setProperty('--mobile-floating-nav-offset', `${rect.height + bottomGap}px`);
+			root.style.setProperty('--mobile-floating-nav-offset', `${rect.height}px`);
 		};
 
 		applyOffset();
@@ -125,57 +109,36 @@
 			root.style.removeProperty('--mobile-floating-nav-offset');
 		};
 	}
-
-	const navClasses = $derived(
-		cn(
-			// Capture vertical gestures so opening the sheet doesn't scroll the page; keep items tappable above the gesture layer.
-			'pointer-events-auto isolate w-49/50 max-w-md origin-bottom transform-gpu touch-pan-x touch-pinch-zoom overscroll-contain subpixel-antialiased will-change-transform contain-layout contain-paint contain-style backface-hidden',
-			'[&_:is(button,a)]:pointer-events-auto [&_:is(button,a)]:relative [&_:is(button,a)]:isolate [&_:is(button,a)]:z-(--arcane-z-raised) [&_:is(button,a)]:touch-manipulation pointer-fine:[&_:is(button,a)]:cursor-pointer',
-			'motion-reduce:transition-none motion-reduce:[&_button]:transform-none!',
-			'fixed bottom-floating-nav left-1/2 z-(--arcane-z-app-chrome) -translate-x-1/2 pointer-fine:hover:border-muted pointer-fine:hover:shadow-lg pointer-fine:hover:backdrop-blur-xl',
-			'border-border/30 bg-background/60 backdrop-blur-xl',
-			'shadow-sm transition duration-300 ease-out select-none',
-			'flex items-center',
-			'rounded-3xl border',
-			showLabels ? 'gap-1.5 px-2.5 py-1.5 sm:gap-2 sm:px-3 sm:py-2' : 'gap-2.5 px-3.5 py-2 sm:gap-3 sm:px-4 sm:py-2.5',
-			visible ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-full scale-95 opacity-0',
-			className
-		)
-	);
 </script>
 
-<svelte:window
-	ontouchstartcapture={gestures.handleTouchStart}
-	ontouchmovecapture={gestures.handleTouchMove}
-	ontouchendcapture={gestures.handleTouchEnd}
-	ontouchcancelcapture={gestures.handleTouchEnd}
-	onscrollcapture={gestures.handleScroll}
-/>
-
 <nav
-	{@attach gestures.attach}
 	{@attach measureOffset}
-	class={navClasses}
+	class={cn(
+		'fixed inset-x-0 bottom-0 z-(--arcane-z-app-chrome) border-t border-border/50 bg-(--m3-nav-bg) pb-safe select-none',
+		className
+	)}
 	data-testid="mobile-floating-nav"
 	aria-label={m.mobile_navigation()}
 >
-	{#each leftItems as item (item.url)}
-		<MobileNavItem {item} {showLabels} active={currentPath === item.url || currentPath.startsWith(item.url + '/')} />
-	{/each}
+	<div class="mx-auto flex max-w-lg items-stretch justify-around px-1">
+		{#each pinnedItems as item (item.url)}
+			<MobileNavItem {item} {showLabels} active={currentPath === item.url || currentPath.startsWith(item.url + '/')} />
+		{/each}
 
-	<MobileNavMenuButton {showLabels} onclick={() => setMenuOpen(true)} />
-
-	{#each rightItems as item (item.url)}
-		<MobileNavItem {item} {showLabels} active={currentPath === item.url || currentPath.startsWith(item.url + '/')} />
-	{/each}
-
-	{#if pinnedItems.length === 0}
-		<MobileNavMenuButton {showLabels} onclick={() => setMenuOpen(true)} />
-	{/if}
+		<MobileNavMenuButton
+			{showLabels}
+			active={menuOpen}
+			onclick={() => {
+				expandAccount = false;
+				setMenuOpen(true);
+			}}
+		/>
+	</div>
 </nav>
 
 <MobileNavSheet
 	bind:open={() => menuOpen, setMenuOpen}
+	bind:expandAccount
 	{user}
 	{versionInformation}
 	{swarmItems}

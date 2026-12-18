@@ -7,6 +7,8 @@ mod application;
 mod assistant;
 mod liaison;
 mod maj;
+#[cfg(windows)]
+mod vault;
 
 use std::{
     net::Ipv4Addr,
@@ -21,7 +23,7 @@ use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::{NewWindowResponse, PageLoadEvent},
-    AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry,
+    AppHandle, Emitter, Manager, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry,
 };
 use tauri_plugin_opener::OpenerExt;
 
@@ -35,7 +37,7 @@ struct Reglages {
     /// Mises à jour téléchargées et installées toutes seules (oui tant qu'on ne l'a pas coupé).
     #[serde(default)]
     maj_auto: Option<bool>,
-    /// Ce PC est relié à « Mes PC » : Nestor peut l'éteindre ou le mettre en veille.
+    /// Ce PC est relié à « Mes PC » : Nestor peut l'éteindre, le redémarrer ou le mettre en veille.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     liaison: Option<liaison::Liaison>,
 }
@@ -79,8 +81,36 @@ fn ecrire_reglages(app: &AppHandle, r: &Reglages) -> Result<(), String> {
     let f = fichier_reglages(app).ok_or("dossier")?;
     if let Some(d) = f.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700));
+        }
     }
-    std::fs::write(f, serde_json::to_string_pretty(r).unwrap_or_default()).map_err(|e| e.to_string())
+    let contenu = serde_json::to_string_pretty(r).unwrap_or_default();
+    let temporaire = f.with_extension(format!("tmp.{}", std::process::id()));
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut fichier = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&temporaire)
+            .map_err(|e| e.to_string())?;
+        fichier.write_all(contenu.as_bytes()).map_err(|e| e.to_string())?;
+        fichier.sync_all().map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::write(&temporaire, contenu.as_bytes()).map_err(|e| e.to_string())?;
+    }
+    std::fs::rename(&temporaire, &f).map_err(|e| {
+        let _ = std::fs::remove_file(&temporaire);
+        e.to_string()
+    })
 }
 
 fn client(rapide: bool) -> reqwest::Client {
@@ -88,12 +118,13 @@ fn client(rapide: bool) -> reqwest::Client {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_millis(connexion))
         .timeout(Duration::from_millis(total))
+        .redirect(reqwest::redirect::Policy::none())
         .no_proxy()
         .build()
         .expect("client HTTP")
 }
 
-/// Transforme « 192.168.1.50:3552 » ou « nas.local » en adresse complète.
+/// Transforme « 192.168.1.50:3552 » ou « nas.local » en adresse complète, sans identifiants intégrés.
 fn normaliser(adresse: &str) -> Result<Url, String> {
     let a = adresse.trim();
     if a.is_empty() {
@@ -101,7 +132,11 @@ fn normaliser(adresse: &str) -> Result<Url, String> {
     }
     let avec_schema = if a.contains("://") { a.to_string() } else { format!("http://{a}") };
     let mut url = Url::parse(&avec_schema).map_err(|_| "adresse")?;
-    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+    if !matches!(url.scheme(), "http" | "https")
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
         return Err("adresse".into());
     }
     url.set_path("/");
@@ -139,9 +174,17 @@ fn reseaux_locaux() -> Vec<[u8; 3]> {
     reseaux
 }
 
+pub(crate) fn verifier_page_locale(webview: &Webview) -> Result<(), String> {
+    if webview.label() != "main" || !webview.url().is_ok_and(|u| est_page_locale(&u)) {
+        return Err("window".into());
+    }
+    Ok(())
+}
+
 #[tauri::command]
-fn serveur_enregistre(app: AppHandle) -> Option<String> {
-    lire_reglages(&app).serveur
+fn serveur_enregistre(app: AppHandle, webview: Webview) -> Result<Option<String>, String> {
+    verifier_page_locale(&webview)?;
+    Ok(lire_reglages(&app).serveur)
 }
 
 fn cibles_reseau(reseaux: &[[u8; 3]]) -> Vec<Url> {
@@ -158,13 +201,14 @@ fn cibles_reseau(reseaux: &[[u8; 3]]) -> Vec<Url> {
 }
 
 #[tauri::command]
-async fn chercher() -> Vec<Trouve> {
+async fn chercher(webview: Webview) -> Result<Vec<Trouve>, String> {
+    verifier_page_locale(&webview)?;
     let mut cibles: Vec<Url> = PORTS
         .iter()
         .map(|port| Url::parse(&format!("http://127.0.0.1:{port}/")).expect("url"))
         .collect();
     cibles.extend(cibles_reseau(&reseaux_locaux()));
-    sonder_tout(cibles).await
+    Ok(sonder_tout(cibles).await)
 }
 
 async fn sonder_tout(cibles: Vec<Url>) -> Vec<Trouve> {
@@ -183,13 +227,15 @@ async fn sonder_tout(cibles: Vec<Url>) -> Vec<Trouve> {
 }
 
 #[tauri::command]
-async fn verifier(adresse: String) -> Result<Trouve, String> {
+async fn verifier(webview: Webview, adresse: String) -> Result<Trouve, String> {
+    verifier_page_locale(&webview)?;
     let url = normaliser(&adresse)?;
     sonder(&client(false), &url).await.ok_or_else(|| "injoignable".to_string())
 }
 
 #[tauri::command]
-async fn ouvrir(app: AppHandle, adresse: String) -> Result<(), String> {
+async fn ouvrir(app: AppHandle, webview: Webview, adresse: String) -> Result<(), String> {
+    verifier_page_locale(&webview)?;
     let url = normaliser(&adresse)?;
     sonder(&client(false), &url).await.ok_or("injoignable")?;
     let reglages = Reglages { serveur: Some(url.as_str().trim_end_matches('/').to_string()), ..lire_reglages(&app) };
@@ -207,6 +253,8 @@ fn montrer(app: &AppHandle) {
         let _ = f.unminimize();
         let _ = f.show();
         let _ = f.set_focus();
+    } else {
+        let _ = creer_fenetre(app, "index.html");
     }
 }
 
@@ -230,29 +278,41 @@ fn changer_de_serveur(app: &AppHandle) {
     *app.state::<Serveur>().0.lock().expect("verrou") = None;
     if let Some(f) = fenetre(app) {
         let _ = f.navigate(page_locale("changer=1"));
+        montrer(app);
+    } else {
+        let _ = creer_fenetre(app, "index.html?changer=1");
     }
-    montrer(app);
 }
 
-/// Page locale de l'appli : tauri://localhost (Linux) ou http://tauri.localhost (Windows).
+/// Page locale de l'appli : strictement http://tauri.localhost (Windows) ou tauri://localhost (Linux), sans port.
 fn est_page_locale(url: &Url) -> bool {
-    url.scheme() == "tauri" || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost"))
+    #[cfg(windows)]
+    {
+        url.scheme() == "http" && url.host_str() == Some("tauri.localhost") && url.port().is_none()
+    }
+    #[cfg(not(windows))]
+    {
+        url.scheme() == "tauri" && url.host_str() == Some("localhost") && url.port().is_none()
+    }
 }
 
 /// Page locale `?maj=1` (menu, ou bouton « Mettre à jour » de la page Nestor) : la version prête s'installe tout de
 /// suite et Nestor se rouvre dessus ; sinon la page montre son téléchargement. Renvoie false quand Nestor est à jour.
 #[tauri::command]
-async fn mettre_a_jour(app: AppHandle, fenetre: WebviewWindow) -> bool {
+async fn mettre_a_jour(app: AppHandle, fenetre: WebviewWindow) -> Result<bool, String> {
+    if fenetre.label() != "main" || !fenetre.url().is_ok_and(|u| est_page_locale(&u)) {
+        return Err("window".into());
+    }
     let actuelle = app.package_info().version.to_string();
     if let Some(version) = maj::version_prete(&app) {
         let _ = fenetre
             .emit("maj", Progression { actuelle, version, recu: 0, total: None, installation: true });
-        return maj::maintenant(&app);
+        return Ok(maj::maintenant(&app));
     }
-    maj::installer_devant_vous(&app, |version, recu, total, installation| {
+    Ok(maj::installer_devant_vous(&app, |version, recu, total, installation| {
         let _ = fenetre.emit("maj", Progression { actuelle: actuelle.clone(), version, recu, total, installation });
     })
-    .await
+    .await)
 }
 
 /// Coupe ou remet les mises à jour automatiques ; la case du menu se coche toute seule au clic.
@@ -270,22 +330,23 @@ fn installer_mise_a_jour(app: &AppHandle) {
     *app.state::<Serveur>().0.lock().expect("verrou") = None;
     if let Some(f) = fenetre(app) {
         let _ = f.navigate(page_locale("maj=1"));
+        montrer(app);
+    } else {
+        let _ = creer_fenetre(app, "index.html?maj=1");
     }
-    montrer(app);
 }
 
-fn creer_fenetre(app: &AppHandle, visible: bool) -> tauri::Result<()> {
+fn creer_fenetre(app: &AppHandle, page: &str) -> tauri::Result<()> {
     let serveur = app.state::<Serveur>().inner().clone();
     let pour_navigation = serveur.clone();
     let app_nav = app.clone();
     let app_popup = app.clone();
-    WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    WebviewWindowBuilder::new(app, "main", WebviewUrl::App(page.into()))
         .title("Nestor")
         .inner_size(1360.0, 860.0)
         .min_inner_size(900.0, 600.0)
         .background_color(tauri::window::Color(11, 13, 18, 255))
-        // Lancée avec le PC parce qu'il est relié à « Mes PC » : la fenêtre attend, cachée, qu'on l'ouvre.
-        .visible(visible)
+        .visible(true)
         // Un fichier glissé dans la fenêtre va à la page (pack de textures…), pas à l'appli.
         .disable_drag_drop_handler()
         // Reste sur Nestor ; tout autre site s'ouvre dans le navigateur.
@@ -389,6 +450,8 @@ fn creer_icone_barre(app: &AppHandle) -> tauri::Result<()> {
             "recharger" => {
                 if let Some(f) = fenetre(app) {
                     let _ = f.reload();
+                } else {
+                    montrer(app);
                 }
             }
             "changer" => changer_de_serveur(app),
@@ -414,9 +477,9 @@ fn creer_icone_barre(app: &AppHandle) -> tauri::Result<()> {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| montrer(app)))
-        // La fenêtre reste cachée au démarrage avec le PC : sa visibilité n'est pas restaurée.
+        // La fenêtre n'est pas créée au démarrage en arrière-plan : sa visibilité n'est pas restaurée.
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(tauri_plugin_window_state::StateFlags::all() & !tauri_plugin_window_state::StateFlags::VISIBLE)
@@ -447,18 +510,16 @@ fn main() {
             if f.label() == "main" && matches!(e, WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }) {
                 application::resize(f.app_handle());
             }
-            if let WindowEvent::CloseRequested { api, .. } = e {
+            if let WindowEvent::CloseRequested { .. } = e {
                 if f.label() != "main" {
                     return;
                 }
                 application::close(f.app_handle());
                 assistant::fermer(f.app_handle());
-                // Relié à « Mes PC », Nestor reste dans la barre des tâches pour pouvoir éteindre le PC ; la version
-                // prête s'installera au prochain démarrage. Sinon, fermer installe la version prête.
-                if liaison::actuelle(f.app_handle()).is_some() {
-                    api.prevent_close();
-                    let _ = f.hide();
-                } else {
+                *f.app_handle().state::<Serveur>().0.lock().expect("verrou") = None;
+                // Relié à « Mes PC », la fenêtre et son WebView2 sont détruits pour libérer 100 % du GPU/RAM ;
+                // seul le processus Rust léger (icône + liaison + mises à jour) reste actif via ExitRequested.
+                if liaison::actuelle(f.app_handle()).is_none() {
                     maj::en_quittant(f.app_handle());
                 }
             }
@@ -470,7 +531,10 @@ fn main() {
                 std::process::exit(0);
             }
             let arriere_plan = std::env::args().any(|a| a == liaison::ARRIERE_PLAN);
-            creer_fenetre(&handle, !arriere_plan)?;
+            // En arrière-plan au démarrage du PC, aucun WebView2 n'est lancé : 0 % GPU, ~10 Mo de RAM.
+            if !arriere_plan {
+                creer_fenetre(&handle, "index.html")?;
+            }
             creer_icone_barre(&handle)?;
             liaison::demarrer(handle.clone());
             if !cfg!(debug_assertions) {
@@ -478,6 +542,43 @@ fn main() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("Nestor n'a pas pu démarrer");
+
+    app.run(|handle, event| {
+        if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
+            // Quand la dernière fenêtre se ferme (code == None), reste vivant en tâche de fond si ce PC est relié.
+            if code.is_none() && liaison::actuelle(handle).is_some() {
+                api.prevent_exit();
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normaliser_rejects_credentials() {
+        assert!(normaliser("http://user:pass@192.168.1.50:3552").is_err());
+        assert!(normaliser("https://user@example.com").is_err());
+        assert_eq!(normaliser("192.168.1.50:3552").unwrap().as_str(), "http://192.168.1.50:3552/");
+    }
+
+    #[test]
+    fn local_page_rejects_ports_and_wrong_scheme() {
+        assert!(!est_page_locale(&Url::parse("http://tauri.localhost:8080/index.html").unwrap()));
+        assert!(!est_page_locale(&Url::parse("https://tauri.localhost/index.html").unwrap()));
+        #[cfg(windows)]
+        {
+            assert!(est_page_locale(&Url::parse("http://tauri.localhost/index.html").unwrap()));
+            assert!(!est_page_locale(&Url::parse("tauri://localhost/index.html").unwrap()));
+        }
+        #[cfg(not(windows))]
+        {
+            assert!(est_page_locale(&Url::parse("tauri://localhost/index.html").unwrap()));
+            assert!(!est_page_locale(&Url::parse("http://tauri.localhost/index.html").unwrap()));
+        }
+    }
 }

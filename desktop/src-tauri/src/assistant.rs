@@ -28,14 +28,13 @@ pub fn ouvrir(app: &AppHandle) {
         let panel = WebviewBuilder::new("assistant", WebviewUrl::App("assistant.html".into()))
             .auto_resize()
             .focused(true)
-            .transparent(true)
             .on_navigation(|u| {
                 crate::est_page_locale(u) && u.path() == "/assistant.html" && u.query().is_none()
             })
             .on_new_window(|_, _| NewWindowResponse::Deny);
         if let Ok(view) = window.add_child(panel, PhysicalPosition::new(0, 0), size) {
             if let Some(main) = app.get_webview("main") {
-                #[cfg(target_os = "linux")]
+                // Hide the main webview on every OS so two full-window GPU surfaces never composite together.
                 let _ = main.hide();
                 let _ = main.eval("document.documentElement.classList.add('nestor-personal-chat')");
             }
@@ -49,7 +48,6 @@ pub fn fermer(app: &AppHandle) {
         let _ = panel.close();
         if let Some(main) = app.get_webview("main") {
             let _ = main.eval("document.documentElement.classList.remove('nestor-personal-chat')");
-            #[cfg(target_os = "linux")]
             let _ = main.show();
             let _ = main.set_focus();
         }
@@ -94,11 +92,7 @@ pub fn obtenir_cle(webview: Webview, fournisseur: String) -> Result<(), &'static
     Ok(())
 }
 
-#[cfg(windows)]
-#[path = "vault.rs"]
-mod vault;
-
-fn valid_key(key: &str) -> bool {
+pub(crate) fn valid_key(key: &str) -> bool {
     !key.is_empty() && key.len() <= 512 && key.bytes().all(|c| c.is_ascii_graphic())
 }
 
@@ -116,7 +110,7 @@ pub fn coffre(
     #[cfg(windows)]
     match action.as_str() {
         "status" => Ok(Some(
-            vault::read(&fournisseur)?
+            crate::vault::read(&fournisseur)?
                 .map(|(m, _)| m)
                 .unwrap_or_default(),
         )),
@@ -125,11 +119,11 @@ pub fn coffre(
             let model = modele
                 .filter(|m| valid(m) && !m.contains(&key))
                 .ok_or("model")?;
-            vault::save(&fournisseur, &key, &model)?;
+            crate::vault::save(&fournisseur, &key, &model)?;
             Ok(Some(model))
         }
         "remove" => {
-            vault::remove(&fournisseur)?;
+            crate::vault::remove(&fournisseur)?;
             Ok(Some(String::new()))
         }
         _ => Err("vault"),
@@ -151,7 +145,7 @@ fn resolve_key(name: &str, key: Option<String>) -> Result<String, &'static str> 
         return Ok(key);
     }
     #[cfg(windows)]
-    if let Some((_, key)) = vault::read(name)? {
+    if let Some((_, key)) = crate::vault::read(name)? {
         return Ok(key);
     }
     Err("key")
@@ -201,7 +195,7 @@ async fn send(request: RequestBuilder, max: usize) -> Result<Value, &'static str
     serde_json::from_slice(&bytes).map_err(|_| "response")
 }
 
-fn valid(id: &str) -> bool {
+pub(crate) fn valid(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 128
         && id

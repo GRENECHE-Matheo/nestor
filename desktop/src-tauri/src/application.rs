@@ -52,15 +52,45 @@ pub fn resize(app: &AppHandle) {
     }
 }
 
+fn is_local_host(host: &str) -> bool {
+    let trimmed = host.trim_end_matches('.').to_ascii_lowercase();
+    if trimmed == "localhost" || trimmed.ends_with(".local") || trimmed.ends_with(".lan") || trimmed.ends_with(".home") {
+        return true;
+    }
+    match trimmed.trim_matches(|c| c == '[' || c == ']').parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip)) => ip.is_private() || ip.is_loopback() || ip.is_link_local(),
+        Ok(std::net::IpAddr::V6(ip)) => ip.is_loopback() || (ip.segments()[0] & 0xfe00) == 0xfc00,
+        Err(_) => false,
+    }
+}
+
+fn is_loopback_host(host: &str) -> bool {
+    let trimmed = host.trim_end_matches('.').to_ascii_lowercase();
+    if trimmed == "localhost" {
+        return true;
+    }
+    trimmed
+        .trim_matches(|c| c == '[' || c == ']')
+        .parse::<std::net::IpAddr>()
+        .is_ok_and(|ip| ip.is_loopback())
+}
+
 fn allowed(url: &Url, server: &Url) -> bool {
+    let Some(host) = url.host_str() else { return false };
+    let trimmed = host.trim_end_matches('.').to_ascii_lowercase();
+    if trimmed == "tauri.localhost" || trimmed.ends_with(".localhost") {
+        return false;
+    }
+    let server_loopback = server.host_str().is_some_and(is_loopback_host);
+    if is_loopback_host(host) && !server_loopback {
+        return false;
+    }
     matches!(url.scheme(), "http" | "https")
         && url.username().is_empty()
         && url.password().is_none()
-        && url.host_str().is_some_and(|host| {
-            !host.trim_end_matches('.').ends_with(".localhost") && host != "tauri.localhost"
-        })
         && url.origin() != server.origin()
-        && (url.host() == server.host() || url.scheme() == "https")
+        // Only embed apps on the same server host or local network; external sites open in the real browser.
+        && (url.host() == server.host() || is_local_host(host))
 }
 
 pub fn handle(app: &AppHandle, target: &Url, server: Option<&Url>) -> bool {

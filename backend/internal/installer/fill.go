@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net"
 	"net/url"
 	"regexp"
 	"slices"
@@ -157,8 +158,46 @@ func newSecret() string {
 	return builder.String()
 }
 
+func validateInstallContext(ctx types.InstallContext) error {
+	for _, value := range []string{ctx.Host, ctx.TimeZone, ctx.Email, ctx.Username} {
+		if strings.ContainsAny(value, "\r\n\x00") || len(value) > 256 {
+			return errors.New("invalid install context")
+		}
+	}
+	if host := strings.TrimSpace(ctx.Host); host != "" {
+		if strings.ContainsAny(host, "/\\@?#: \t") {
+			return errors.New("invalid host address")
+		}
+		if net.ParseIP(host) == nil {
+			for label := range strings.SplitSeq(host, ".") {
+				if label == "" || len(label) > 63 {
+					return errors.New("invalid host address")
+				}
+			}
+		}
+	}
+	if tz := strings.TrimSpace(ctx.TimeZone); tz != "" {
+		for _, r := range tz {
+			if !isSafeTimeZoneRune(r) {
+				return errors.New("invalid time zone")
+			}
+		}
+	}
+	return nil
+}
+
+func isSafeTimeZoneRune(r rune) bool {
+	return (r >= 'A' && r <= 'Z') ||
+		(r >= 'a' && r <= 'z') ||
+		(r >= '0' && r <= '9') ||
+		r == '/' || r == '_' || r == '-' || r == '+' || r == '.'
+}
+
 // fill makes a catalogue app ready to install.
 func (f *filler) fill(compose, env string) (*filledApp, error) {
+	if err := validateInstallContext(f.context); err != nil {
+		return nil, err
+	}
 	for _, value := range f.answers {
 		if strings.ContainsAny(value, "\r\n\x00") || len(value) > 8192 {
 			return nil, errors.New("invalid app setting")
@@ -841,8 +880,9 @@ func envUnquote(value string) string {
 	return strings.TrimSpace(value)
 }
 
-// envValue writes a value of an env file, quoted when it holds spaces or special signs.
+// envValue writes a value of an env file, stripping line breaks and quoting spaces or special signs.
 func envValue(value string) string {
+	value = strings.NewReplacer("\r", "", "\n", "", "\x00", "").Replace(value)
 	if strings.ContainsAny(value, " \t#\"'$\\") {
 		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `$$`).Replace(value) + `"`
 	}

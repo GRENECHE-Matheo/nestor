@@ -273,7 +273,7 @@ func OpenPack(name string) (*os.File, int64, error) {
 		return nil, 0, errPackNotFound
 	}
 	stat, err := file.Stat()
-	if err != nil {
+	if err != nil || !stat.Mode().IsRegular() {
 		_ = file.Close()
 		return nil, 0, errPackNotFound
 	}

@@ -905,8 +905,11 @@ func TestAuthMiddleware_AgentAuthUsesForwardedPermissions(t *testing.T) {
 			router := echo.New()
 			router.Use(authMiddleware.Add())
 			var ps *authz.PermissionSet
+			var reqPS *authz.PermissionSet
+			var hasReqPS bool
 			router.GET("/api/agents/0/secure", func(c *echo.Context) error {
 				ps, _ = c.Get(string(middleware.ContextKeyUserPermissions)).(*authz.PermissionSet)
+				reqPS, hasReqPS = middleware.PermissionsFromContext(c.Request().Context())
 				return c.NoContent(http.StatusOK)
 			})
 
@@ -921,8 +924,11 @@ func TestAuthMiddleware_AgentAuthUsesForwardedPermissions(t *testing.T) {
 			require.Equal(t, tt.wantStatus, rec.Code)
 			if tt.wantStatus != http.StatusOK {
 				require.Nil(t, ps)
+				require.False(t, hasReqPS)
 				return
 			}
+			require.True(t, hasReqPS, "Echo auth middleware must propagate PermissionSet to c.Request().Context()")
+			require.Equal(t, ps, reqPS)
 			require.Equal(t, tt.wantSudo, ps.Sudo)
 			require.True(t, ps.IsGlobalAdmin() || !tt.adminRequired)
 		})

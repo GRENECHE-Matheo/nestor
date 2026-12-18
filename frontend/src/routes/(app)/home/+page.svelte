@@ -12,6 +12,7 @@
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Kbd } from '#lib/components/ui/kbd/index.js';
+	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import {
 		AddIcon,
 		ArrowDownIcon,
@@ -59,6 +60,8 @@
 	import NotesWidget from './components/notes-widget.svelte';
 	import SystemWidget from './components/system-widget.svelte';
 	import WeatherWidget from './components/weather-widget.svelte';
+
+	const isMobile = new IsMobile();
 
 	onMount(() => void iconCatalog.load());
 
@@ -361,15 +364,19 @@
 
 <svelte:window onkeydown={onWindowKey} />
 
-<div class="@container flex w-full flex-col gap-6 p-4 pb-16 md:p-6 lg:p-8">
-	<header class="flex flex-col gap-4 @6xl:flex-row @6xl:items-center @6xl:justify-between">
-		<div class="flex flex-wrap items-center gap-3">
-			<h1 class="min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere md:text-3xl">{greeting}</h1>
-			<div class="inline-flex rounded-full border bg-muted/40 p-1" role="group" aria-label={m.welcome_mode_question()}>
+<div class="@container flex w-full flex-col gap-6 p-4 pb-16 md:p-6 lg:p-8 mobile-layout:gap-5 mobile-layout:p-0">
+	<header class="flex flex-col gap-4 @6xl:flex-row @6xl:items-center @6xl:justify-between mobile-layout:gap-3">
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<h1 class="min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere md:text-3xl mobile-layout:text-xl">{greeting}</h1>
+			<div
+				class="inline-flex rounded-full border bg-muted/40 p-1 mobile-layout:border-0 mobile-layout:bg-(--m3-surface-container-high)"
+				role="group"
+				aria-label={m.welcome_mode_question()}
+			>
 				{#each [true, false] as simple (simple)}
 					<button
 						type="button"
-						class="rounded-full px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
+						class="rounded-full px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm mobile-layout:aria-pressed:bg-(--m3-active-pill) mobile-layout:aria-pressed:text-primary mobile-layout:aria-pressed:shadow-none"
 						aria-pressed={interfaceMode.simple === simple}
 						onclick={() => {
 							if (interfaceMode.simple !== simple) void interfaceMode.setSimple(simple);
@@ -381,7 +388,7 @@
 			</div>
 		</div>
 		<div class="flex w-full items-center gap-2 @6xl:w-auto">
-			<InputGroup.Root class="min-w-0 flex-1 @6xl:w-72 @6xl:flex-none">
+			<InputGroup.Root class="min-w-0 flex-1 @6xl:w-72 @6xl:flex-none mobile-layout:h-12">
 				<InputGroup.Addon>
 					<SearchIcon aria-hidden="true" />
 				</InputGroup.Addon>
@@ -392,24 +399,39 @@
 					placeholder={m.home_search_placeholder()}
 					aria-label={m.home_search_placeholder()}
 				/>
-				<InputGroup.Addon align="inline-end">
+				<InputGroup.Addon align="inline-end" class="mobile-layout:hidden">
 					<Kbd>/</Kbd>
 				</InputGroup.Addon>
 			</InputGroup.Root>
 			{#if canBrowse}
-				<Button href={catalogue} aria-label={m.nav_add_app()} title={m.nav_add_app()}>
-					<AddIcon class="size-4" /><span class="hidden sm:inline">{m.nav_add_app()}</span>
+				<Button
+					href={catalogue}
+					size={isMobile.current ? 'icon' : 'default'}
+					aria-label={m.nav_add_app()}
+					title={m.nav_add_app()}
+					class="mobile-layout:size-12"
+				>
+					<AddIcon class="size-4 mobile-layout:size-5" /><span class="hidden sm:inline">{m.nav_add_app()}</span>
 				</Button>
 			{/if}
 			{#if !interfaceMode.simple || query}
-				<Button variant="outline" size="icon" onclick={() => newApp()} title={m.add_shortcut()} aria-label={m.add_shortcut()}>
+				<Button
+					variant={isMobile.current ? 'secondary' : 'outline'}
+					size="icon"
+					onclick={() => newApp()}
+					title={m.add_shortcut()}
+					aria-label={m.add_shortcut()}
+					class="mobile-layout:size-12"
+				>
 					<ExternalLinkIcon class="size-4" />
 				</Button>
 			{/if}
 			<Button
 				aria-label={editing ? m.home_edit_done() : m.home_edit()}
-				variant={editing ? 'default' : 'outline'}
+				variant={editing ? 'default' : isMobile.current ? 'secondary' : 'outline'}
+				size={isMobile.current ? 'icon' : 'default'}
 				onclick={() => (editing = !editing)}
+				class="mobile-layout:size-12"
 			>
 				<EditIcon class="size-4" /><span class="hidden sm:inline">{editing ? m.home_edit_done() : m.home_edit()}</span>
 			</Button>
@@ -427,9 +449,9 @@
 	{/if}
 	{#if interfaceMode.simple && !query}
 		<div
-			class="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/20 bg-linear-to-r from-primary/10 to-card/60 px-4 py-3"
+			class="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/20 bg-linear-to-r from-primary/10 to-card/60 px-4 py-3 mobile-layout:rounded-3xl mobile-layout:border-0 mobile-layout:bg-(--m3-surface-container)"
 		>
-			<Nestor pose={guidePose} size={58} />
+			<Nestor pose={guidePose} size={58} animate="hover" />
 			<div class="min-w-40 flex-1 text-sm wrap-anywhere">
 				{#if editing}
 					<p class="font-medium">{m.home_edit_hint()}</p>
@@ -449,7 +471,7 @@
 			</div>
 			<button
 				type="button"
-				class="flex min-h-11 items-center gap-2 rounded-xl border border-dashed border-primary/50 bg-background/50 px-4 text-sm font-medium hover:bg-primary/10"
+				class="flex min-h-11 items-center gap-2 rounded-xl border border-dashed border-primary/50 bg-background/50 px-4 text-sm font-medium hover:bg-primary/10 mobile-layout:w-full mobile-layout:justify-center mobile-layout:rounded-full mobile-layout:border-0 mobile-layout:bg-(--m3-active-pill) mobile-layout:text-primary"
 				ondragover={(event) => {
 					if (!dragId) event.preventDefault();
 				}}
@@ -480,7 +502,7 @@
 				href={webSearch}
 				target="_blank"
 				rel="noopener noreferrer"
-				class="flex items-center gap-2 self-start rounded-xl border border-border/60 bg-card/60 px-4 py-2.5 text-sm backdrop-blur-md transition-colors hover:border-primary/40"
+				class="flex items-center gap-2 self-start rounded-xl border border-border/60 bg-card px-4 py-2.5 text-sm transition-colors hover:border-primary/40"
 			>
 				<SearchIcon class="size-4 text-primary" />
 				{m.home_search_web({ query: search.trim() })}
@@ -529,7 +551,7 @@
 		{/if}
 
 		{#if shownWidgets.length > 0}
-			<section class="grid grid-cols-1 gap-4 @xl:grid-cols-2 @6xl:grid-cols-4">
+			<section class="grid grid-cols-1 gap-4 @xl:grid-cols-2 @6xl:grid-cols-4 mobile-layout:gap-3">
 				{#each shownWidgets as widget (widget.type)}
 					<Card variant="glass" class={widget.type === 'notes' ? '@xl:col-span-2' : ''}>
 						<div class="h-full min-h-40 p-4">

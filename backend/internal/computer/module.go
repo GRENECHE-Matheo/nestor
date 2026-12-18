@@ -103,22 +103,24 @@ func RegisterComputers(api huma.API, service *ComputerService) {
 
 	// The app of a PC has no account: it proves itself with a one-time code, then with its own key.
 	huma.Register(api, huma.Operation{
-		OperationID: "link-computer-agent",
-		Method:      http.MethodPost,
-		Path:        "/computers/agent/link",
-		Summary:     "Link a PC's Nestor app",
-		Description: "Called by the Nestor desktop app with a one-time code from « Mes PC »; returns the app's key, once",
-		Tags:        []string{"Computers"},
-		Security:    []map[string][]string{},
+		OperationID:  "link-computer-agent",
+		Method:       http.MethodPost,
+		Path:         "/computers/agent/link",
+		Summary:      "Link a PC's Nestor app",
+		Description:  "Called by the Nestor desktop app with a one-time code from « Mes PC »; returns the app's key, once",
+		Tags:         []string{"Computers"},
+		Security:     []map[string][]string{},
+		MaxBodyBytes: 4096,
 	}, h.LinkAgent)
 
 	huma.Register(api, huma.Operation{
-		OperationID: "poll-computer-agent",
-		Method:      http.MethodPost,
-		Path:        "/computers/agent/poll",
-		Summary:     "Check in from a PC's Nestor app",
-		Description: "Called by the Nestor desktop app with its key: reports the PC's address and waits briefly for an order",
-		Tags:        []string{"Computers"},
-		Security:    []map[string][]string{},
+		OperationID:  "poll-computer-agent",
+		Method:       http.MethodPost,
+		Path:         "/computers/agent/poll",
+		Summary:      "Check in from a PC's Nestor app",
+		Description:  "Called by the Nestor desktop app with its key: reports the PC's address and waits briefly for an order",
+		Tags:         []string{"Computers"},
+		Security:     []map[string][]string{},
+		MaxBodyBytes: 4096,
 	}, h.PollAgent)
 }

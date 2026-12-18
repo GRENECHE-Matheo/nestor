@@ -5795,5 +5795,10 @@
   "custom_login_hint": "Utilisez le mot de passe que vous avez choisi pour vous connecter à cette appli.",
   "restore_busy_port": "« {app} » utilise déjà le port {port}.",
   "restore_busy_help": "Vos réglages sont conservés. Libérez ce port depuis l’appli qui l’utilise, puis réessayez. Nestor n’arrêtera aucune autre appli.",
-  "restore_failed_port": "Un port vient d’être pris sur le serveur. Vérifiez la disponibilité des ports avant de réessayer."
+  "restore_failed_port": "Un port vient d’être pris sur le serveur. Vérifiez la disponibilité des ports avant de réessayer.",
+  "computers_restart": "Redémarrer",
+  "computers_restart_title": "Redémarrer {name} ?",
+  "computers_restart_message": "Le PC affiche un avertissement, puis redémarre au bout d’une minute. Les programmes ouverts seront fermés.",
+  "computers_restart_sent": "{name} va redémarrer",
+  "computers_tip_fast_startup": "Sous Windows : désactivez « Activer le démarrage rapide » dans les options d’alimentation si le PC ne s’allume pas après un arrêt classique."
 }

@@ -23,12 +23,14 @@ type (
 		Computer
 	}
 
-	// ComputerAgent is the Nestor desktop app installed on a PC: it lets Nestor turn the PC off or put it to sleep.
+	// ComputerAgent is the Nestor desktop app installed on a PC: it lets Nestor turn the PC off, restart it or put it
+	// to sleep.
 	ComputerAgent struct {
 		SeenAt    *time.Time `json:"seenAt,omitempty" doc:"Last time the app checked in"`
 		OS        string     `json:"os,omitempty" doc:"Operating system of the PC"`
 		Version   string     `json:"version,omitempty" doc:"Version of the app"`
 		Connected bool       `json:"connected" doc:"Whether the app checked in during the last minute or so"`
+		Restart   bool       `json:"restart" doc:"Whether the app is recent enough to restart the PC"`
 	}
 
 	// ComputerLinkCode is a one-time code that links the Nestor app of a PC to « Mes PC ».
@@ -56,17 +58,18 @@ type (
 	// ComputerAgentReport is what the app tells each time it checks in.
 	ComputerAgentReport struct {
 		Address string `json:"address,omitempty" maxLength:"253" doc:"Its IP address on the home network"`
+		MAC     string `json:"mac,omitempty" maxLength:"17" doc:"Address of its physical network card"`
 		OS      string `json:"os,omitempty" maxLength:"32" doc:"Operating system"`
 		Version string `json:"version,omitempty" maxLength:"32" doc:"Version of the app"`
 	}
 
 	// ComputerOrder is what Nestor asks the app of a PC: turn the PC off, or put it to sleep.
 	ComputerOrder struct {
-		Order string `json:"order" enum:",shutdown,sleep" doc:"shutdown, sleep, or empty when there is nothing to do"`
+		Order string `json:"order" enum:",shutdown,restart,sleep" doc:"shutdown, restart, sleep, or empty when there is nothing to do"`
 	}
 
 	ComputerOrderInput struct {
-		Order string `json:"order" enum:"shutdown,sleep" doc:"shutdown or sleep"`
+		Order string `json:"order" enum:"shutdown,restart,sleep" doc:"shutdown, restart or sleep"`
 	}
 
 	ComputerList struct {

@@ -75,7 +75,7 @@
 				data-slot="sidebar-inner"
 				class={cn(
 					'flex h-full w-full flex-col overflow-x-hidden',
-					variant === 'floating' ? 'shell-glass rounded-2xl' : 'backdrop-blur-md'
+					variant === 'floating' ? 'shell-glass rounded-2xl' : 'bg-sidebar'
 				)}
 			>
 				{@render children?.()}

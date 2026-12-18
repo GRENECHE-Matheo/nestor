@@ -4,11 +4,13 @@
 package minecraft
 
 import (
+	"archive/tar"
 	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -62,9 +64,9 @@ func NewMinecraftService(dockerService *dockerInternal.DockerClientService, cont
 	return &MinecraftService{docker: dockerService, containers: containers, kv: kvService, appURL: cfg.GetAppURL}
 }
 
-// isServerImage tells whether an image reference, with or without registry and tag, is the Minecraft Java server.
+// isServerImage tells whether an image reference is the official itzg/minecraft-server image (not an arbitrary registry).
 func isServerImage(image string) bool {
-	name, _, _ := strings.Cut(image, "@")
+	name, _, _ := strings.Cut(strings.TrimSpace(image), "@")
 	if slash := strings.LastIndex(name, "/"); slash >= 0 {
 		if colon := strings.LastIndex(name, ":"); colon > slash {
 			name = name[:colon]
@@ -72,7 +74,12 @@ func isServerImage(image string) bool {
 	} else if colon := strings.LastIndex(name, ":"); colon >= 0 {
 		name = name[:colon]
 	}
-	return name == serverImage || strings.HasSuffix(name, "/"+serverImage)
+	switch strings.ToLower(name) {
+	case serverImage, "docker.io/" + serverImage, "index.docker.io/" + serverImage, "ghcr.io/" + serverImage:
+		return true
+	default:
+		return false
+	}
 }
 
 // List returns the Minecraft servers of the host, each with who is online when it answers.
@@ -161,12 +168,34 @@ func (s *MinecraftService) Access(ctx context.Context, id string) (types.Minecra
 	if err != nil {
 		return types.MinecraftAccess{}, err
 	}
-	operators, err := s.exec(ctx, id, "cat", operatorsFile)
+	operators, err := s.readSmallContainerFile(ctx, id, operatorsFile, 1<<20)
 	if err != nil {
 		// A server that never had an operator has no file yet.
 		operators = "[]"
 	}
 	return types.MinecraftAccess{Whitelist: parseWhitelist(whitelist), Operators: parseOperators(operators)}, nil
+}
+
+// readSmallContainerFile reads a small file from a container via CopyFromContainer instead of executing a shell/cat command.
+func (s *MinecraftService) readSmallContainerFile(ctx context.Context, id, sourcePath string, maxBytes int64) (string, error) {
+	dockerClient, err := s.docker.GetClient(ctx)
+	if err != nil {
+		return "", err
+	}
+	copied, err := dockerClient.CopyFromContainer(ctx, id, mobyClient.CopyFromContainerOptions{SourcePath: sourcePath})
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = copied.Content.Close() }()
+	tr := tar.NewReader(copied.Content)
+	if _, nextErr := tr.Next(); nextErr != nil {
+		return "", nextErr
+	}
+	data, readErr := io.ReadAll(io.LimitReader(tr, maxBytes))
+	if readErr != nil {
+		return "", readErr
+	}
+	return string(data), nil
 }
 
 // SetWhitelisted adds a player to the whitelist of a running server, or removes them.

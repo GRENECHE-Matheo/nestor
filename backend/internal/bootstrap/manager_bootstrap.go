@@ -155,7 +155,14 @@ func newRouter(p RouterParams) *echo.Echo {
 		ContentTypeNosniff:    "nosniff",
 		XFrameOptions:         "SAMEORIGIN",
 		ContentSecurityPolicy: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
+		ReferrerPolicy:        "strict-origin-when-cross-origin",
 	}))
+	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			c.Response().Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+			return next(c)
+		}
+	})
 	e.Use(secureCookieContextMiddleware(trustedProxyNets))
 	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
@@ -197,13 +204,16 @@ func newRouter(p RouterParams) *echo.Echo {
 		}, 30, 30,
 	))
 	apiGroup.Use(middleware.PerIPRateLimitForPaths(
-		[]string{"/api/auth/federated/token"}, 10, 10,
+		[]string{"/api/auth/federated/token", "/api/computers/agent/link"}, 10, 10,
+	))
+	apiGroup.Use(middleware.PerIPRateLimitForPaths(
+		[]string{"/api/oidc/url"}, 15, 10,
 	))
 	apiGroup.Use(middleware.PerIPRateLimitForPaths(
 		[]string{"/api/agents/enroll"}, 30, 10,
 	))
 	apiGroup.Use(middleware.PerIPRateLimitForPaths(
-		[]string{"/api/search"}, 60, 15,
+		[]string{"/api/search", "/api/computers/agent/poll", "/api/minecraft/packs/:file"}, 60, 15,
 	))
 	apiGroup.Use(middleware.PerTokenRateLimitForPaths(
 		[]string{"/api/webhooks/trigger/:token"}, 60, 10,
@@ -248,6 +258,17 @@ func newRouter(p RouterParams) *echo.Echo {
 		return p.HandlerDeps.Settings.Service().GetIntSetting(ctx, "allEnvironmentsLimit")
 	}))
 	apiGroup.Use(envProxyMiddleware)
+
+	apiGroup.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+		requireAuth := p.AuthMiddleware.WithAdminNotRequired().Add()(next)
+		return func(c *echo.Context) error {
+			reqPath := c.Request().URL.Path
+			if strings.HasPrefix(reqPath, "/api/openapi") || strings.HasPrefix(reqPath, "/api/schemas/") {
+				return requireAuth(c)
+			}
+			return next(c)
+		}
+	})
 
 	middleware.RegisterEchoRoutes(apiGroup, tunnelRoutes(p.TunnelServer))
 

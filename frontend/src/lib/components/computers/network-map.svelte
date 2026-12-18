@@ -21,7 +21,7 @@
 </script>
 
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
 
@@ -74,8 +74,20 @@
 
 	let width = $state(0);
 	let height = $state(0);
+	let pageHidden = $state(false);
 
-	const animated = $derived(!prefersReducedMotion.current && userStore.current?.preferences?.animationsEnabled !== false);
+	onMount(() => {
+		pageHidden = document.hidden;
+		const onVisibility = () => {
+			pageHidden = document.hidden;
+		};
+		document.addEventListener('visibilitychange', onVisibility);
+		return () => document.removeEventListener('visibilitychange', onVisibility);
+	});
+
+	const animated = $derived(
+		!pageHidden && !prefersReducedMotion.current && userStore.current?.preferences?.animationsEnabled !== false
+	);
 	const hub = $derived(nodes.find((node) => node.router));
 	const cx = $derived(width / 2);
 	const cy = $derived(height / 2);
@@ -269,15 +281,10 @@
 						pathLength="1"
 						stroke-width={item.node.id === selected ? 2 : 1.25}
 					/>
-					{#if animated && (item.node.self || item.node.status === 'online')}
-						<!-- A packet going from the box to the device; it waits on the box until it starts. -->
+					{#if animated && item.node.id === selected && (item.node.self || item.node.status === 'online')}
+						<!-- A packet going from the box to the selected device, avoiding continuous idle SVG repaints. -->
 						<circle r="2.5" {cx} {cy} class="fill-primary">
-							<animateMotion
-								dur="2.6s"
-								begin="{(index % 4) * 0.6}s"
-								repeatCount="indefinite"
-								path="M0 0 L{item.x - cx} {item.y - cy}"
-							/>
+							<animateMotion dur="2.6s" repeatCount="indefinite" path="M0 0 L{item.x - cx} {item.y - cy}" />
 						</circle>
 					{/if}
 				{/each}
