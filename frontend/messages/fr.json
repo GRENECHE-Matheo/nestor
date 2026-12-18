@@ -5174,11 +5174,11 @@
   "computers_shutdown": "Éteindre",
   "computers_sleep": "Mettre en veille",
   "computers_shutdown_title": "Éteindre {name} ?",
-  "computers_shutdown_message": "Le PC affiche un avertissement, puis s'éteint au bout d'une minute. Les programmes ouverts seront fermés.",
+  "computers_shutdown_message": "Le PC va s'éteindre immédiatement. Les programmes ouverts seront fermés.",
   "computers_sleep_title": "Mettre {name} en veille ?",
   "computers_sleep_message": "Le PC se met en veille tout de suite. Vous pourrez le rallumer depuis cette page.",
   "computers_shutdown_sent": "{name} va s'éteindre",
-  "computers_shutdown_sent_hint": "Dans une minute. Sur le PC, « shutdown /a » annule.",
+  "computers_shutdown_sent_hint": "L'ordre a été transmis immédiatement au PC.",
   "computers_sleep_sent": "{name} se met en veille",
   "computers_order_failed": "Le PC n'a pas reçu l'ordre",
   "computers_shutdown_needs_app": "Pour l'éteindre d'ici, installez et reliez l'appli Nestor sur ce PC.",
@@ -5798,7 +5798,7 @@
   "restore_failed_port": "Un port vient d’être pris sur le serveur. Vérifiez la disponibilité des ports avant de réessayer.",
   "computers_restart": "Redémarrer",
   "computers_restart_title": "Redémarrer {name} ?",
-  "computers_restart_message": "Le PC affiche un avertissement, puis redémarre au bout d’une minute. Les programmes ouverts seront fermés.",
+  "computers_restart_message": "Le PC va redémarrer immédiatement. Les programmes ouverts seront fermés.",
   "computers_restart_sent": "{name} va redémarrer",
   "computers_tip_fast_startup": "Sous Windows : désactivez « Activer le démarrage rapide » dans les options d’alimentation si le PC ne s’allume pas après un arrêt classique."
 }

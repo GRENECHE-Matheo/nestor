@@ -44,6 +44,7 @@ type (
 	agentState struct {
 		codes        map[string]time.Time // hash of the code → expiry
 		seen         map[string]time.Time // computer → last check-in
+		lastOrder    map[string]time.Time // computer → last delivered power order
 		orders       map[string]pendingOrder
 		wake         map[string]chan struct{}
 		failuresByIP map[string][]time.Time // client key → recent failed link attempts
@@ -92,6 +93,7 @@ func (a *agentState) init() {
 	if a.codes == nil {
 		a.codes = map[string]time.Time{}
 		a.seen = map[string]time.Time{}
+		a.lastOrder = map[string]time.Time{}
 		a.orders = map[string]pendingOrder{}
 		a.wake = map[string]chan struct{}{}
 		a.failuresByIP = map[string][]time.Time{}
@@ -310,7 +312,7 @@ func (s *ComputerService) recordReport(ctx context.Context, id string, agent age
 	address := localAddress(report.Address)
 	var reportedMAC string
 	if rawMAC := strings.TrimSpace(report.MAC); rawMAC != "" {
-		if parsed, parseErr := wol.ParseMAC(rawMAC); parseErr == nil && !wol.IsVirtualMAC(parsed) {
+		if parsed, parseErr := wol.ParseMAC(rawMAC); parseErr == nil && !wol.IsVirtualMAC(parsed) && parsed[0]&1 == 0 {
 			reportedMAC = wol.Format(parsed)
 		}
 	}
@@ -325,10 +327,9 @@ func (s *ComputerService) recordReport(ctx context.Context, id string, agent age
 					changed = true
 				}
 				if reportedMAC != "" && !strings.EqualFold(computers[index].MAC, reportedMAC) && !sameMAC(computers, reportedMAC, id) {
-					if savedMAC, parseErr := wol.ParseMAC(computers[index].MAC); parseErr == nil && wol.IsVirtualMAC(savedMAC) {
-						computers[index].MAC = reportedMAC
-						changed = true
-					}
+					// Trust the linked PC's own physical Ethernet MAC so stale Wi-Fi or unknown virtual MACs heal automatically.
+					computers[index].MAC = reportedMAC
+					changed = true
 				}
 				if changed {
 					err = s.save(ctx, computers)
@@ -377,6 +378,7 @@ func (s *ComputerService) markSeen(id string) {
 	defer s.agents.mu.Unlock()
 	s.agents.init()
 	s.agents.seen[id] = time.Now()
+	delete(s.agents.lastOrder, id)
 }
 
 // takeOrder returns the order waiting for a PC, if fresh, and a channel closed when a new one arrives.
@@ -387,6 +389,7 @@ func (s *ComputerService) takeOrder(id string) (string, <-chan struct{}) {
 	if pending, ok := s.agents.orders[id]; ok {
 		delete(s.agents.orders, id)
 		if time.Since(pending.at) < orderTTL {
+			s.agents.lastOrder[id] = time.Now()
 			return pending.order, nil
 		}
 	}
@@ -432,6 +435,9 @@ func (s *ComputerService) Order(ctx context.Context, id, order string) error {
 		close(wake)
 		delete(s.agents.wake, id)
 	}
+	s.probeMu.Lock()
+	clear(s.probeCache)
+	s.probeMu.Unlock()
 	return nil
 }
 
@@ -454,9 +460,17 @@ func (s *ComputerService) unlinkLocked(ctx context.Context, id string) error {
 	s.agents.mu.Lock()
 	s.agents.init()
 	delete(s.agents.seen, id)
+	delete(s.agents.lastOrder, id)
 	delete(s.agents.orders, id)
 	s.agents.mu.Unlock()
 	return s.saveAgents(ctx, agents)
+}
+
+func (s *ComputerService) recentlyOrdered(id string) bool {
+	s.agents.mu.Lock()
+	defer s.agents.mu.Unlock()
+	at, ok := s.agents.lastOrder[id]
+	return ok && time.Since(at) < connectedWindow
 }
 
 // agentStates tells, for each linked PC, about its app.
