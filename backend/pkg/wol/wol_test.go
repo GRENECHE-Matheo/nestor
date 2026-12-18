@@ -51,6 +51,17 @@ func TestBroadcasts(t *testing.T) {
 	if len(got) != 2 || got[1] != "192.168.1.255" {
 		t.Errorf("Broadcasts(192.168.1.50) = %v", got)
 	}
+	if pub := Broadcasts("8.8.8.8"); len(pub) != 1 {
+		t.Errorf("public IPs must not add a broadcast target: %v", pub)
+	}
+	virt, _ := ParseMAC("00:15:5D:01:02:03")
+	if !IsVirtualMAC(virt) {
+		t.Errorf("Hyper-V MAC should be detected as virtual")
+	}
+	phys, _ := ParseMAC("D8:BB:C1:44:55:66")
+	if IsVirtualMAC(phys) {
+		t.Errorf("physical NIC MAC should not be detected as virtual")
+	}
 }
 
 func TestSendReachesTheTarget(t *testing.T) {

@@ -15,16 +15,16 @@
 	--surface: oklch(0.205 0 0);
 	--muted: #a1a1a1;
 	--accent: #00beac;
-	background: transparent;
+	background: #0b0d12;
 }
 body {
 	padding: 16px 0;
-	background: rgb(0 0 0 / 18%);
+	background: radial-gradient(900px 500px at 50% -10%, #0f3a36 0%, #0b0d12 65%);
 }
 .carte {
 	position: relative;
 	padding: 1.5rem;
-	/* Same tinted surface as .bubble in frontend/src/routes/layout.css. */
+	/* Same tinted surface as .bubble in frontend/src/routes/layout.css, without a GPU backdrop blur pass. */
 	background:
 		radial-gradient(
 			120% 100% at 10% 0%,
@@ -36,8 +36,7 @@ body {
 			color-mix(in oklch, var(--surface) 14%, transparent),
 			transparent 60%
 		),
-		color-mix(in oklch, var(--surface) 92%, transparent);
-	backdrop-filter: blur(12px);
+		var(--surface);
 	width: min(32rem, calc(100vw - 32px));
 	max-height: calc(100vh - 32px);
 	overflow: auto;

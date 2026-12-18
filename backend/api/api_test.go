@@ -333,8 +333,8 @@ func TestSetupAPIForSpec_HiddenOperationsKeepAccess(t *testing.T) {
 		"POST /webhooks/trigger/{token}":       authz.EndpointAccessWebhookToken,
 		"POST /auth/federated/token":           authz.EndpointAccessSubjectToken,
 		"POST /telemetry/{signal}":             authz.EndpointAccessPublic,
-		"GET /docs":                            authz.EndpointAccessPublic,
-		"GET /docs/scalar.js":                  authz.EndpointAccessPublic,
+		"GET /docs":                            authz.EndpointAccessAuthenticated,
+		"GET /docs/scalar.js":                  authz.EndpointAccessAuthenticated,
 		"GET /agents/{id}/debug/pprof/{name}":  authz.EndpointAccessPermission,
 		"POST /agents/{id}/debug/pprof/symbol": authz.EndpointAccessPermission,
 	} {

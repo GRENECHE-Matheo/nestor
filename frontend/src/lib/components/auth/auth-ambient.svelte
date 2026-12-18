@@ -8,7 +8,6 @@
 		<div class="ambient__shimmer"></div>
 	{/if}
 	<div class="ambient__grid"></div>
-	<div class="ambient__noise"></div>
 	<div class="ambient__vignette"></div>
 </div>
 
@@ -40,8 +39,8 @@
 		position: absolute;
 		top: 50%;
 		left: 50%;
-		width: 300vmax;
-		height: 300vmax;
+		width: 150vmax;
+		height: 150vmax;
 		background: conic-gradient(
 			from 0deg,
 			transparent 0deg,
@@ -77,13 +76,6 @@
 		mask-image: radial-gradient(circle at 50% 50%, #000 30%, transparent 80%);
 		-webkit-mask-image: radial-gradient(circle at 50% 50%, #000 30%, transparent 80%);
 		opacity: 0.5;
-	}
-
-	.ambient__noise {
-		position: absolute;
-		inset: 0;
-		opacity: 0.05;
-		background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 	}
 
 	.ambient__vignette {

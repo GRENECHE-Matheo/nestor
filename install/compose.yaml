@@ -10,7 +10,7 @@ name: nestor
 
 services:
   nestor:
-    image: ghcr.io/greneche-matheo/nestor:latest
+    image: ghcr.io/greneche-matheo/nestor:${NESTOR_VERSION:-latest}
     container_name: nestor
     restart: unless-stopped
     environment:
@@ -18,9 +18,12 @@ services:
       - ARCANE_ENCRYPTION_KEY=${NESTOR_ENCRYPTION_KEY:?indiquez NESTOR_ENCRYPTION_KEY dans .env}
       - ARCANE_PROJECTS_DIRECTORY=/opt/nestor/projets
       - ARCANE_ANALYTICS_ENABLED=false
+      - ARCANE_HSTS_ENABLED=true
       # Only Caddy, on this private network, may tell Nestor the visitor's real address.
       - ARCANE_TRUSTED_PROXIES=172.29.53.0/28
       - TZ=${TZ:-Europe/Paris}
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - donnees:/app/data
@@ -38,10 +41,17 @@ services:
 
   # HTTPS: Caddy gets and renews the certificate by itself; Nestor itself is never exposed directly.
   caddy:
-    image: caddy:2
+    image: caddy:${CADDY_VERSION:-2.11.9-alpine}
     container_name: nestor-caddy
     restart: unless-stopped
-    command: caddy reverse-proxy --from ${NESTOR_DOMAIN} --to nestor:3552
+    command: ['caddy', 'reverse-proxy', '--from', '${NESTOR_DOMAIN}', '--to', 'nestor:3552']
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
     ports:
       - '80:80'
       - '443:443'

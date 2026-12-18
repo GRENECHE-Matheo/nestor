@@ -5795,5 +5795,10 @@
   "custom_login_hint": "Sign in to this app with the password you chose.",
   "restore_busy_port": "“{app}” already uses port {port}.",
   "restore_busy_help": "Your settings are safe. Free the port in the app using it, then try again. Nestor will leave your other apps running.",
-  "restore_failed_port": "A server port was just taken. Check port availability and try again."
+  "restore_failed_port": "A server port was just taken. Check port availability and try again.",
+  "computers_restart": "Restart",
+  "computers_restart_title": "Restart {name}?",
+  "computers_restart_message": "The PC shows a warning, then restarts after a minute. Open programs will be closed.",
+  "computers_restart_sent": "{name} is restarting",
+  "computers_tip_fast_startup": "On Windows: turn off “Fast startup” in Power Options if the PC does not wake after a normal shutdown."
 }

@@ -28,13 +28,22 @@ import (
 	"getarcane.dev/types/v3"
 )
 
-type ComputerService struct {
-	kv     *kv.KVService
-	docker *dockerInternal.DockerClientService
-	agents agentState
-	// writes keeps two changes from overwriting each other's list.
-	writes sync.Mutex
-}
+type (
+	probeCacheEntry struct {
+		checkedAt time.Time
+		online    bool
+	}
+
+	ComputerService struct {
+		kv         *kv.KVService
+		docker     *dockerInternal.DockerClientService
+		probeCache map[string]probeCacheEntry
+		helperSem  chan struct{}
+		agents     agentState
+		writes     sync.Mutex
+		probeMu    sync.Mutex
+	}
+)
 
 const (
 	// storageKey holds the list, as JSON, in the key-value store: a few PCs need no table of their own.
@@ -46,12 +55,27 @@ const (
 	wakeTimeout = 30 * time.Second
 	// helperBinary is the Nestor binary inside its own image.
 	helperBinary = "/app/arcane"
+	// probeCacheTTL avoids opening hundreds of TCP probes per second when List is called repeatedly.
+	probeCacheTTL = 5 * time.Second
+	// maxConcurrentHelpers limits simultaneous host-network helper containers.
+	maxConcurrentHelpers = 2
+	// helperMemoryBytes caps helper container memory.
+	helperMemoryBytes = 64 << 20
+	// helperPidsLimit caps helper container processes.
+	helperPidsLimit int64 = 64
+	// helperUser runs the short-lived helper as non-root UID/GID 65532.
+	helperUser = "65532:65532"
 )
 
 var errNotFound = common.Classify(common.ErrNotFound, errors.New("computer not found"))
 
 func NewComputerService(kvService *kv.KVService, docker *dockerInternal.DockerClientService) *ComputerService {
-	return &ComputerService{kv: kvService, docker: docker}
+	return &ComputerService{
+		kv:         kvService,
+		docker:     docker,
+		probeCache: map[string]probeCacheEntry{},
+		helperSem:  make(chan struct{}, maxConcurrentHelpers),
+	}
 }
 
 func (s *ComputerService) load(ctx context.Context) ([]types.Computer, error) {
@@ -104,12 +128,31 @@ func (s *ComputerService) List(ctx context.Context) ([]types.ComputerState, erro
 			continue
 		}
 		wg.Go(func() {
-			on := online(ctx, c.Address)
+			on := s.probeOnline(ctx, c.Address)
 			states[i].Online = &on
 		})
 	}
 	wg.Wait()
 	return states, nil
+}
+
+func (s *ComputerService) probeOnline(ctx context.Context, address string) bool {
+	now := time.Now()
+	s.probeMu.Lock()
+	if s.probeCache == nil {
+		s.probeCache = map[string]probeCacheEntry{}
+	}
+	if entry, ok := s.probeCache[address]; ok && now.Sub(entry.checkedAt) < probeCacheTTL {
+		s.probeMu.Unlock()
+		return entry.online
+	}
+	s.probeMu.Unlock()
+
+	on := online(ctx, address)
+	s.probeMu.Lock()
+	s.probeCache[address] = probeCacheEntry{checkedAt: time.Now(), online: on}
+	s.probeMu.Unlock()
+	return on
 }
 
 func (s *ComputerService) Create(ctx context.Context, input types.ComputerInput) (types.Computer, error) {
@@ -196,6 +239,10 @@ func (s *ComputerService) Wake(ctx context.Context, id string) error {
 		return common.Classify(common.ErrValidation, err)
 	}
 	targets := wol.Broadcasts(computer.Address)
+	// Also pass the PC's private IPv4 directly in case the router/switch has a cached ARP entry for directed WoL.
+	if ip := computer.Address; ip != "" && localAddress(ip) != "" {
+		targets = append(targets, ip)
+	}
 	image, err := s.helperImage(ctx)
 	if err != nil {
 		return err
@@ -266,19 +313,34 @@ func (s *ComputerService) helperImage(ctx context.Context) (string, error) {
 // runOnHost runs a Nestor command in a short-lived container of Nestor's image on the host network, and returns
 // what it wrote.
 func (s *ComputerService) runOnHost(ctx context.Context, image string, command []string) (string, error) {
+	if s.helperSem != nil {
+		select {
+		case s.helperSem <- struct{}{}:
+			defer func() { <-s.helperSem }()
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+	pidsLimit := helperPidsLimit
 	created, err := s.docker.Call(ctx, dockerInternal.TimeoutContainer, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.ContainerCreateResult, error) {
 		return dockerClient.ContainerCreate(ctx, mobyClient.ContainerCreateOptions{
 			Config: &mobyContainer.Config{
 				Image:      image,
+				User:       helperUser,
 				Entrypoint: []string{},
 				Cmd:        command,
 				Labels:     map[string]string{selfcontainer.InternalResourceLabel: "true"},
 			},
-			// It only needs the host's network: no capability, no privilege, nothing mounted.
+			// It only needs the host's network: non-root, read-only rootfs, no capabilities, tight memory/PID caps.
 			HostConfig: &mobyContainer.HostConfig{
-				NetworkMode: "host",
-				SecurityOpt: []string{"no-new-privileges:true"},
-				CapDrop:     []string{"ALL"},
+				NetworkMode:    "host",
+				ReadonlyRootfs: true,
+				SecurityOpt:    []string{"no-new-privileges:true"},
+				CapDrop:        []string{"ALL"},
+				Resources: mobyContainer.Resources{
+					Memory:    helperMemoryBytes,
+					PidsLimit: &pidsLimit,
+				},
 			},
 		})
 	})

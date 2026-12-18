@@ -33,6 +33,7 @@ import (
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
 	"getarcane.dev/arcane/v3/internal/minecraft"
 	"getarcane.dev/arcane/v3/internal/project"
+	"getarcane.dev/arcane/v3/pkg/httpx"
 	"getarcane.dev/arcane/v3/pkg/selfcontainer"
 	"getarcane.dev/types/v3"
 )
@@ -75,23 +76,45 @@ const (
 	keptBackups = 2
 	// maxStackFiles bounds what Nestor reads of the files stacks copied into their containers.
 	maxStackFiles = 64 << 20
+	// maxBackupBytes caps world backup archiving to prevent disk exhaustion during takeover.
+	maxBackupBytes = 10 << 30
 )
 
 var (
 	projectNameCharacters = regexp.MustCompile(`[^a-z0-9_-]+`)
 
-	// packClient gives up quickly on an address that does not answer: the box may not send the server's own requests
-	// back to it, and Nestor then asks the server directly.
-	packClient = &http.Client{Transport: &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
-		ResponseHeaderTimeout: 20 * time.Second,
-	}}
+	// packClient validates remote destinations and redirects against private/loopback/metadata IP ranges (SSRF protection).
+	packClient = newPackClient()
+
+	// gatewayPackClient is only used for same-host NAT-hairpinning fallback when an already-validated public HTTP pack
+	// address times out; it never follows redirects.
+	gatewayPackClient = &http.Client{
+		Transport: &http.Transport{
+			DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
+			ResponseHeaderTimeout: 15 * time.Second,
+		},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 
 	errBlocked       = common.Classify(common.ErrConflict, errors.New("this app cannot be taken over"))
 	errPlayersOnline = common.Classify(common.ErrConflict, errors.New("players are online: confirm to disconnect them"))
 	errNotStarted    = errors.New("the new containers did not start")
 )
+
+func newPackClient() *http.Client {
+	base := &http.Client{
+		Transport: &http.Transport{
+			Proxy:                 http.ProxyFromEnvironment,
+			DialContext:           (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
+			ResponseHeaderTimeout: 20 * time.Second,
+		},
+	}
+	safe, err := httpx.NewSafeOutboundHTTPClient(base, nil)
+	if err != nil {
+		return base
+	}
+	return safe
+}
 
 func NewTakeoverService(docker *dockerInternal.DockerClientService, projects *project.ProjectService, minecraftService *minecraft.MinecraftService) *TakeoverService {
 	return &TakeoverService{docker: docker, projects: projects, minecraft: minecraftService}
@@ -489,8 +512,11 @@ func (s *TakeoverService) backupWorld(ctx context.Context, server mobyContainer.
 	if err != nil {
 		return "", err
 	}
-	_, copyErr := io.Copy(file, reader)
+	written, copyErr := io.Copy(file, io.LimitReader(reader, maxBackupBytes+1))
 	closeErr := file.Close()
+	if copyErr == nil && written > maxBackupBytes {
+		copyErr = errors.New("world backup exceeds maximum allowed size")
+	}
 	if err = cmp.Or(copyErr, closeErr); err != nil {
 		_ = os.Remove(target)
 		return "", err
@@ -505,35 +531,42 @@ func (s *TakeoverService) backupWorld(ctx context.Context, server mobyContainer.
 	return filename, nil
 }
 
-// downloadPack fetches the pack a server's configuration offers. When the address is the home network's public one
-// and the box does not send the server's own requests back to it, the pack is asked to this server directly.
+// downloadPack fetches the pack a server's configuration offers using an SSRF-safe client. When a validated public HTTP
+// address does not answer due to missing home-router NAT hairpinning, the pack is requested from the local gateway once
+// without following redirects.
 func downloadPack(ctx context.Context, address string) (*os.File, error) {
-	file, err := fetchPack(ctx, address)
+	parsed, validateErr := httpx.ValidateSafeRemoteURL(ctx, address, nil)
+	if validateErr != nil {
+		return nil, fmt.Errorf("download the pack: %w", validateErr)
+	}
+	file, err := fetchPack(ctx, packClient, parsed.String())
 	if err == nil {
 		return file, nil
 	}
-	parsed, parseErr := url.Parse(address)
+	if errors.Is(err, common.ErrUnsafeRemoteURL) || parsed.Scheme != "http" {
+		return nil, err
+	}
 	gateway := defaultGateway()
-	if parseErr != nil || gateway == "" {
+	if gateway == "" {
 		return nil, err
 	}
 	port := cmp.Or(parsed.Port(), "80")
 	local := *parsed
 	local.Host = net.JoinHostPort(gateway, port)
-	if fetched, localErr := fetchPack(ctx, local.String()); localErr == nil {
+	if fetched, localErr := fetchPack(ctx, gatewayPackClient, local.String()); localErr == nil {
 		return fetched, nil
 	}
 	return nil, err
 }
 
-func fetchPack(ctx context.Context, address string) (*os.File, error) {
+func fetchPack(ctx context.Context, client *http.Client, address string) (*os.File, error) {
 	requestCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	request, err := http.NewRequestWithContext(requestCtx, http.MethodGet, address, http.NoBody)
 	if err != nil {
 		return nil, err
 	}
-	response, err := packClient.Do(request)
+	response, err := client.Do(request)
 	if err != nil {
 		return nil, fmt.Errorf("download the pack: %w", err)
 	}
@@ -720,11 +753,17 @@ func projectFiles(files []stackFile) (types.CreateProjectWorkspaceManifest, map[
 
 // keepRunnable gives back the execute bit the project does not write: a script the stack copied in must still run.
 func keepRunnable(projectPath string, files []stackFile) error {
+	cleanRoot := filepath.Clean(projectPath)
 	for _, kept := range files {
 		if kept.Mode&0o111 == 0 {
 			continue
 		}
-		if err := os.Chmod(filepath.Join(projectPath, filepath.FromSlash(kept.Path)), 0o755); err != nil {
+		target := filepath.Clean(filepath.Join(cleanRoot, filepath.FromSlash(kept.Path)))
+		rel, relErr := filepath.Rel(cleanRoot, target)
+		if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+			return fmt.Errorf("keep %s runnable: path escapes project directory", kept.Target)
+		}
+		if err := os.Chmod(target, 0o755); err != nil {
 			return fmt.Errorf("keep %s runnable: %w", kept.Target, err)
 		}
 	}

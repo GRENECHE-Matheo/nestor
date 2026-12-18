@@ -103,7 +103,8 @@ func (h *ComputerHandler) CreateLinkCode(_ context.Context, _ *struct{}) (*handl
 }
 
 func (h *ComputerHandler) LinkAgent(ctx context.Context, input *LinkAgentInput) (*handlerutil.Out[types.ComputerAgentLink], error) {
-	link, err := h.service.LinkAgent(ctx, input.Body)
+	clientIP := handlerutil.SessionMetaFromContext(ctx, "").IPAddress
+	link, err := h.service.LinkAgent(WithLinkClientIP(ctx, clientIP), input.Body)
 	if err != nil {
 		return nil, handlerutil.APIError(err)
 	}

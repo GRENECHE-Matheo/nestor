@@ -4,18 +4,21 @@
 </script>
 
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 
 	import userStore from '#lib/stores/user-store.svelte.js';
 
 	/**
 	 * Nestor, the otter of the logo, drawn as a character. The face is drawn over the head (no holes cut in it), so
-	 * nothing of it is lost while he moves; he stands still when the user prefers less motion or turned animations off.
+	 * nothing of it is lost while he moves; he stands still when the user prefers less motion, turned animations off,
+	 * or when off-screen / hidden so idle pages use zero GPU.
 	 */
 	let {
 		pose = 'idle',
 		size = 96,
 		label,
+		animate = true,
 		class: className = ''
 	}: {
 		pose?: NestorPose;
@@ -23,6 +26,8 @@
 		size?: number;
 		/** Said by screen readers; without it Nestor is decoration. */
 		label?: string;
+		/** `true` animates while visible, `'hover'` animates only on hover/focus (0% idle GPU), `false` stays still. */
+		animate?: boolean | 'hover';
 		class?: string;
 	} = $props();
 
@@ -45,7 +50,40 @@
 		[65, 65.5]
 	] as const;
 
-	const still = $derived(prefersReducedMotion.current || userStore.current?.preferences?.animationsEnabled === false);
+	let svgEl = $state<SVGSVGElement | null>(null);
+	let visible = $state(true);
+	let pageHidden = $state(false);
+
+	onMount(() => {
+		pageHidden = document.hidden;
+		const onVisibility = () => {
+			pageHidden = document.hidden;
+		};
+		document.addEventListener('visibilitychange', onVisibility);
+		let observer: IntersectionObserver | null = null;
+		if (svgEl && typeof IntersectionObserver !== 'undefined') {
+			observer = new IntersectionObserver(
+				(entries) => {
+					visible = entries.some((entry) => entry.isIntersecting);
+				},
+				{ threshold: 0 }
+			);
+			observer.observe(svgEl);
+		}
+		return () => {
+			document.removeEventListener('visibilitychange', onVisibility);
+			observer?.disconnect();
+		};
+	});
+
+	const hoverOnly = $derived(animate === 'hover');
+	const still = $derived(
+		animate === false ||
+			prefersReducedMotion.current ||
+			userStore.current?.preferences?.animationsEnabled === false ||
+			pageHidden ||
+			!visible
+	);
 	const eyes = $derived(
 		pose === 'happy' || pose === 'wave' ? 'happy' : pose === 'sleep' ? 'closed' : pose === 'oops' ? 'worried' : 'round'
 	);
@@ -56,8 +94,10 @@
 </script>
 
 <svg
+	bind:this={svgEl}
 	class="nestor p-{pose} {className}"
 	class:still
+	class:hover-only={hoverOnly}
 	viewBox="-14 -18 128 122"
 	width={size}
 	height={Math.round((size * 122) / 128)}
@@ -1210,6 +1250,12 @@
 	}
 	.still * {
 		animation: none !important;
+	}
+	.hover-only:not(:hover):not(:focus-within) * {
+		animation: none !important;
+	}
+	:global(:is(button, a, [role='button']):is(:hover, :focus-visible)) .hover-only:not(.still) * {
+		animation: revert !important;
 	}
 	.n-dot.d1 {
 		animation-delay: 0.18s;

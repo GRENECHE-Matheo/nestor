@@ -25,12 +25,18 @@ const TEXTES = {
 		maj_telechargement: 'Téléchargement…',
 		maj_installation: 'Installation… Nestor va redémarrer tout seul.',
 		ajour_titre: 'Nestor est à jour',
+		liaison_confirmer_titre: 'Relier ce PC à votre serveur ?',
+		liaison_confirmer_texte:
+			"Nestor démarrera en arrière-plan (sans fenêtre) et autorisera uniquement votre serveur ci-dessous à éteindre, redémarrer ou mettre ce PC en veille.",
+		liaison_valider: 'Relier ce PC',
+		liaison_annuler: 'Annuler',
 		liaison_titre: 'Liaison de ce PC…',
-		liaison_texte: "Nestor pourra l'éteindre ou le mettre en veille depuis « Mes PC ».",
+		liaison_texte: "Nestor pourra l'éteindre, le redémarrer ou le mettre en veille depuis « Mes PC ».",
 		liaison_erreur_titre: "Ce PC n'a pas pu être relié",
 		liaison_retour: 'Revenir à Nestor',
 		err_code: 'Le code a expiré ou a déjà servi. Recommencez depuis « Mes PC ».',
 		err_carte: 'Aucune carte réseau utilisable trouvée sur ce PC.',
+		err_https: 'Pour un serveur distant sur Internet, utilisez une adresse HTTPS sécurisée.',
 		err_liaison: 'Le serveur Nestor ne répond pas ou a refusé. Réessayez depuis « Mes PC ».'
 	},
 	en: {
@@ -55,12 +61,18 @@ const TEXTES = {
 		maj_telechargement: 'Downloading…',
 		maj_installation: 'Installing… Nestor will restart by itself.',
 		ajour_titre: 'Nestor is up to date',
+		liaison_confirmer_titre: 'Link this PC to your server?',
+		liaison_confirmer_texte:
+			'Nestor will run silently in the background at startup and allow only the server below to shut down, restart, or put this PC to sleep.',
+		liaison_valider: 'Link this PC',
+		liaison_annuler: 'Cancel',
 		liaison_titre: 'Linking this PC…',
-		liaison_texte: 'Nestor will be able to turn it off or put it to sleep from « My PCs ».',
+		liaison_texte: 'Nestor will be able to turn it off, restart it, or put it to sleep from « My PCs ».',
 		liaison_erreur_titre: 'This PC could not be linked',
 		liaison_retour: 'Back to Nestor',
 		err_code: 'The code has expired or was already used. Start again from « My PCs ».',
 		err_carte: 'No usable network card found on this PC.',
+		err_https: 'For a remote server over the internet, use a secure HTTPS address.',
 		err_liaison: 'The Nestor server did not answer or refused. Try again from « My PCs ».'
 	}
 };
@@ -69,7 +81,7 @@ document.documentElement.lang = t === TEXTES.fr ? 'fr' : 'en';
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
 
 const $ = (id) => document.getElementById(id);
-const ecrans = ['maj', 'ajour', 'connexion', 'injoignable', 'choix', 'liaison', 'liaisonErreur'];
+const ecrans = ['maj', 'ajour', 'connexion', 'injoignable', 'choix', 'liaisonConfirmer', 'liaison', 'liaisonErreur'];
 const montrer = (id) => ecrans.forEach((e) => ($(e).hidden = e !== id));
 const sansSchema = (url) => url.replace(/^https?:\/\//, '');
 
@@ -182,16 +194,42 @@ async function mettreAJour() {
 }
 
 $('liaisonRetour').addEventListener('click', async () => connecterEnregistre(await invoke('serveur_enregistre')));
+$('liaisonAnnuler').addEventListener('click', async () => {
+	const enregistre = await invoke('serveur_enregistre');
+	if (enregistre) connecterEnregistre(enregistre);
+	else choisir(null);
+});
 
-// Demandée par la page « Mes PC » ouverte dans l'appli, avec un code à usage unique : l'appli relie ce PC, puis
-// retourne d'elle-même sur « Mes PC » (voir src-tauri/src/liaison.rs).
+// Demandée par la page « Mes PC » ouverte dans l'appli, avec un code à usage unique : l'utilisateur confirme
+// explicitement le serveur avant l'échange du code et l'activation du démarrage automatique (voir src-tauri/src/liaison.rs).
+async function demanderConfirmationLiaison(code) {
+	const enregistre = await invoke('serveur_enregistre');
+	if (!enregistre) {
+		choisir(null);
+		return;
+	}
+	$('liaisonServeur').textContent = enregistre;
+	$('liaisonValider').disabled = false;
+	$('liaisonValider').onclick = () => {
+		$('liaisonValider').disabled = true;
+		relier(code);
+	};
+	montrer('liaisonConfirmer');
+}
+
 async function relier(code) {
 	montrer('liaison');
 	try {
 		await invoke('relier', { code });
 	} catch (raison) {
 		$('liaisonErreurTexte').textContent =
-			raison === 'code' ? t.err_code : raison === 'carte' ? t.err_carte : t.err_liaison;
+			raison === 'code'
+				? t.err_code
+				: raison === 'carte'
+					? t.err_carte
+					: raison === 'https'
+						? t.err_https
+						: t.err_liaison;
 		montrer('liaisonErreur');
 	}
 }
@@ -199,7 +237,7 @@ async function relier(code) {
 (async () => {
 	const demande = new URLSearchParams(location.search);
 	if (demande.get('relier')) {
-		relier(demande.get('relier'));
+		await demanderConfirmationLiaison(demande.get('relier'));
 		return;
 	}
 	montrer('connexion');

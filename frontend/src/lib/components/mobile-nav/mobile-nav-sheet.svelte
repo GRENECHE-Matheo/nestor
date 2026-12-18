@@ -30,6 +30,7 @@
 
 	let {
 		open = $bindable(false),
+		expandAccount = $bindable(false),
 		user = null,
 		versionInformation,
 		swarmItems = [],
@@ -38,6 +39,7 @@
 		debug = false
 	}: {
 		open: boolean;
+		expandAccount?: boolean;
 		user?: User | null;
 		versionInformation?: VersionInfo;
 		swarmItems?: NavigationItem[];
@@ -109,46 +111,47 @@
 		href={item.url}
 		onclick={handleItemClick}
 		class={cn(
-			'flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-all duration-200 ease-out',
-			focusStyles &&
-				'hover:scale-101 focus-visible:ring-1 focus-visible:ring-muted-foreground/50 focus-visible:ring-offset-1 focus-visible:ring-offset-transparent',
-			isActiveItem(item) ? 'bg-muted text-foreground shadow-sm hover:bg-muted/70' : 'text-foreground hover:bg-muted/50'
+			'flex min-h-12 items-center gap-3.5 rounded-2xl px-4 py-2.5 text-sm font-medium transition-colors duration-150',
+			focusStyles && 'focus-visible:ring-2 focus-visible:ring-ring',
+			isActiveItem(item)
+				? 'bg-(--m3-active-pill) font-semibold text-primary'
+				: 'text-foreground hover:bg-muted/50 active:bg-muted/70'
 		)}
 		aria-current={focusStyles && isActiveItem(item) ? 'page' : undefined}
 	>
 		<IconComponent size={20} />
-		<span>{item.title}</span>
+		<span class="truncate">{item.title}</span>
 	</a>
 {/snippet}
 
 {#snippet subLinks(subItems: NavigationItem[])}
-	<div class="ml-6 space-y-1">
+	<div class="ml-7 space-y-0.5 border-l border-border/40 pl-3">
 		{#each subItems as subItem (subItem.url)}
 			{@const SubIconComponent = subItem.icon}
 			<a
 				href={subItem.url}
 				onclick={handleItemClick}
 				class={cn(
-					'flex items-center gap-3 rounded-xl px-4 py-2 text-sm transition-all duration-200 ease-out',
-					'hover:scale-101 focus-visible:ring-1 focus-visible:ring-muted-foreground/50 focus-visible:ring-offset-1 focus-visible:ring-offset-transparent',
+					'flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors duration-150',
+					'focus-visible:ring-2 focus-visible:ring-ring',
 					isActiveItem(subItem)
-						? 'bg-muted/70 text-foreground shadow-sm'
+						? 'bg-(--m3-active-pill) font-medium text-primary'
 						: 'text-muted-foreground hover:bg-muted/40 hover:text-foreground'
 				)}
 				aria-current={isActiveItem(subItem) ? 'page' : undefined}
 			>
 				<SubIconComponent size={16} />
-				<span>{subItem.title}</span>
+				<span class="truncate">{subItem.title}</span>
 			</a>
 		{/each}
 	</div>
 {/snippet}
 
 {#snippet navItems(sectionItems: NavigationItem[], focusStyles: boolean)}
-	<div class="space-y-2">
+	<div class="space-y-1 rounded-3xl bg-(--m3-surface-container-high)/65 p-1.5">
 		{#each sectionItems as item (item.url)}
 			{#if item.items}
-				<div class="space-y-2">
+				<div class="space-y-1">
 					{@render navLink(item, focusStyles)}
 					{@render subLinks(item.items)}
 				</div>
@@ -162,21 +165,21 @@
 <Drawer.Root {open} onOpenChange={(nextOpen) => (open = nextOpen)} shouldScaleBackground direction="bottom" modal={true}>
 	<Drawer.Overlay />
 	<Drawer.Content data-testid="mobile-nav-sheet" class="flex max-h-(--max-height-screen-85) flex-col">
-		<div class="px-6 pt-4">
+		<div class="px-4 pt-3">
 			{#if memoizedUser}
-				<MobileUserCard user={memoizedUser} class="mb-6" />
+				<MobileUserCard user={memoizedUser} bind:expanded={expandAccount} class="mb-4" />
 			{/if}
 			<ActivityCenterTrigger mobile class="mb-2" onOpen={handleItemClick} />
-			<div class="mb-4">
+			<div class="mb-3">
 				<EnvironmentFilter mobile />
 			</div>
 		</div>
 
-		<div class="scrollbar-hide flex-1 overflow-y-auto px-6">
-			<div class="space-y-8">
+		<div class="scrollbar-hide flex-1 overflow-y-auto px-4">
+			<div class="space-y-6">
 				{#if mainItems.length > 0}
 					<section>
-						<h4 class="mb-4 px-3 text-2xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
+						<h4 class="mb-2 px-3 text-xs font-medium tracking-wide text-muted-foreground">
 							{m.sidebar_main()}
 						</h4>
 						{@render navItems(arrangedMainItems, true)}
@@ -187,33 +190,35 @@
 				<button
 					type="button"
 					hidden={interfaceMode.simple}
-					class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+					class="flex min-h-12 w-full items-center gap-3 rounded-2xl bg-(--m3-surface-container-high)/65 px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted/60"
 					aria-expanded={advancedOpen.current}
 					onclick={() => (advancedOpen.current = !advancedOpen.current)}
 				>
-					<LayersIcon class="size-5" />
+					<LayersIcon class="size-5 text-primary" />
 					{m.sidebar_advanced()}
-					<ArrowRightIcon class="ml-auto size-4 transition-transform {advancedOpen.current ? 'rotate-90' : ''}" />
+					<ArrowRightIcon
+						class="ml-auto size-4 text-muted-foreground transition-transform {advancedOpen.current ? 'rotate-90' : ''}"
+					/>
 				</button>
 			</div>
 
-			<div class="mt-8 space-y-8" hidden={interfaceMode.simple || !advancedOpen.current}>
+			<div class="mt-6 space-y-6" hidden={interfaceMode.simple || !advancedOpen.current}>
 				<section>
-					<h4 class="mb-4 px-3 text-2xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
+					<h4 class="mb-2 px-3 text-xs font-medium tracking-wide text-muted-foreground">
 						{m.sidebar_overview()}
 					</h4>
 					{@render navItems(shownOverview, true)}
 				</section>
 
 				<section>
-					<h4 class="mb-4 px-3 text-2xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
+					<h4 class="mb-2 px-3 text-xs font-medium tracking-wide text-muted-foreground">
 						{m.deploy()}
 					</h4>
 					{@render navItems(shownDeploy, true)}
 				</section>
 
 				<section>
-					<h4 class="mb-4 px-3 text-2xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
+					<h4 class="mb-2 px-3 text-xs font-medium tracking-wide text-muted-foreground">
 						{m.resources()}
 					</h4>
 					{@render navItems(shownResources, true)}
@@ -221,33 +226,25 @@
 
 				{#if shownSwarm.length > 0}
 					<section>
-						<h4 class="mb-4 px-3 text-2xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
+						<h4 class="mb-2 px-3 text-xs font-medium tracking-wide text-muted-foreground">
 							{m.swarm()}
 						</h4>
-						<div class="space-y-2">
-							{#each shownSwarm as item (item.url)}
-								{@render navLink(item, true)}
-							{/each}
-						</div>
+						{@render navItems(shownSwarm, true)}
 					</section>
 				{/if}
 
 				{#if shownPodman.length > 0}
 					<section>
-						<h4 class="mb-4 px-3 text-2xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
+						<h4 class="mb-2 px-3 text-xs font-medium tracking-wide text-muted-foreground">
 							{m.podman()}
 						</h4>
-						<div class="space-y-2">
-							{#each shownPodman as item (item.url)}
-								{@render navLink(item, true)}
-							{/each}
-						</div>
+						{@render navItems(shownPodman, true)}
 					</section>
 				{/if}
 
 				{#if adminItems.length > 0}
 					<section>
-						<h4 class="mb-4 px-3 text-2xs font-semibold tracking-widest text-muted-foreground/70 uppercase">
+						<h4 class="mb-2 px-3 text-xs font-medium tracking-wide text-muted-foreground">
 							{m.sidebar_administration()}
 						</h4>
 						{@render navItems(shownAdmin, false)}
@@ -256,7 +253,7 @@
 			</div>
 		</div>
 
-		<div class="border-t border-border/30 px-6 pt-4 pb-4">
+		<div class="border-t border-border/40 px-4 pt-3 pb-safe-4">
 			{#if versionInformation}
 				<div class="text-center text-xs text-muted-foreground/60">
 					<p class="font-medium">

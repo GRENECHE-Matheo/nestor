@@ -45,7 +45,11 @@ func (h *TakeoverHandler) GetPlan(ctx context.Context, input *ContainerInput) (*
 func (h *TakeoverHandler) Take(ctx context.Context, input *TakeInput) (*handlerutil.Out[types.TakeoverResult], error) {
 	// Besides writing a project, taking an app over deploys it and stops, replaces and removes the old containers.
 	permissions, _ := middleware.PermissionsFromContext(ctx)
-	for _, perm := range []string{authz.PermProjectsDeploy, authz.PermContainersStop, authz.PermContainersDelete} {
+	required := []string{authz.PermProjectsDeploy, authz.PermContainersStop, authz.PermContainersDelete}
+	if input.Body.SharePacks {
+		required = append(required, authz.PermContainersCreate, authz.PermContainersUpdate)
+	}
+	for _, perm := range required {
 		if !permissions.AllowsRoute(perm, "") {
 			return nil, huma.Error403Forbidden("permission denied: " + perm)
 		}

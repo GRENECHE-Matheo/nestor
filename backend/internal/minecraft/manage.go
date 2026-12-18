@@ -109,11 +109,12 @@ func (s *MinecraftService) Logs(ctx context.Context, id string, lines int) ([]st
 	}
 	defer func() { _ = logs.Close() }()
 	var out bytes.Buffer
+	limited := io.LimitReader(logs, 4<<20)
 	// A container with a terminal sends its log as is; otherwise both outputs come mixed in frames.
 	if inspected.Config.Tty {
-		_, err = io.Copy(&out, logs)
+		_, err = io.Copy(&out, limited)
 	} else {
-		_, err = mobyStdCopy.StdCopy(&out, &out, logs)
+		_, err = mobyStdCopy.StdCopy(&out, &out, limited)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read the server log: %w", err)
@@ -152,7 +153,7 @@ func stripColours(text string) string {
 // Command runs a command in the server console and returns its answer.
 func (s *MinecraftService) Command(ctx context.Context, id, command string) (string, error) {
 	command = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(command), "/"))
-	if command == "" || len(command) > 256 || strings.ContainsFunc(command, func(r rune) bool { return r < 0x20 }) {
+	if command == "" || len(command) > 256 || strings.HasPrefix(command, "-") || strings.ContainsFunc(command, func(r rune) bool { return r < 0x20 }) {
 		return "", errBadCommand
 	}
 	if err := s.requireRunningServer(ctx, id); err != nil {
@@ -300,7 +301,7 @@ func (s *MinecraftService) Backup(ctx context.Context, id string) (io.ReadCloser
 	}
 	level := "world"
 	if content, _, readErr := s.readProperties(ctx, id); readErr == nil {
-		if name := strings.TrimSpace(readProperties(string(content))["level-name"]); name != "" && !strings.ContainsAny(name, "/\\") && name != ".." {
+		if name := strings.TrimSpace(readProperties(string(content))["level-name"]); name != "" && !strings.ContainsAny(name, "/\\") && name != "." && name != ".." {
 			level = name
 		}
 	}

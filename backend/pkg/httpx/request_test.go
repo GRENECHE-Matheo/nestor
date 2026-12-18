@@ -40,3 +40,34 @@ func TestIsWebSocketUpgradeRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateWebSocketOrigin(t *testing.T) {
+	check := ValidateWebSocketOrigin("https://nestor.example.com")
+
+	req := func(host, origin string) *http.Request {
+		r := httptest.NewRequest(http.MethodGet, "https://"+host+"/ws", http.NoBody)
+		r.Host = host
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		return r
+	}
+
+	assert.True(t, check(req("nestor.example.com", "https://nestor.example.com")))
+	assert.False(t, check(req("nestor.example.com", "http://nestor.example.com")), "scheme mismatch must fail")
+	assert.False(t, check(req("127.0.0.1:3552", "https://127.attacker.tld")), "127.* domain must not match localhost")
+	assert.False(t, check(req("nestor.example.com", "null")), "Origin: null must fail")
+	assert.True(t, check(req("127.0.0.1:3552", "http://localhost:3552")))
+
+	schemeless := ValidateWebSocketOrigin("nestor.example.com")
+	assert.False(t, schemeless(req("nestor.example.com", "null")), "schemeless APP_URL must not match Origin: null")
+	assert.True(t, schemeless(req("nestor.example.com", "https://nestor.example.com")))
+}
+
+func TestGetClientBaseURLPrefersConfiguredAppURL(t *testing.T) {
+	got := GetClientBaseURL("https://evil.example", "evil.example", "http", "evil.example", "https://nestor.example.com")
+	assert.Equal(t, "https://nestor.example.com", got)
+
+	local := GetClientBaseURL("http://192.168.1.50:3552", "", "", "192.168.1.50:3552", "http://localhost:3552")
+	assert.Equal(t, "http://192.168.1.50:3552", local)
+}

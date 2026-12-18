@@ -6,12 +6,38 @@
 	let now = $state(new Date());
 
 	onMount(() => {
-		const timer = setInterval(() => (now = new Date()), 1000);
-		return () => clearInterval(timer);
+		let timeout: ReturnType<typeof setTimeout> | null = null;
+		const scheduleNextMinute = () => {
+			if (timeout) clearTimeout(timeout);
+			timeout = null;
+			if (document.hidden) return;
+			now = new Date();
+			const delay = 60_000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50;
+			timeout = setTimeout(scheduleNextMinute, delay);
+		};
+		const onVisibility = () => {
+			if (document.hidden) {
+				if (timeout) {
+					clearTimeout(timeout);
+					timeout = null;
+				}
+			} else {
+				scheduleNextMinute();
+			}
+		};
+		scheduleNextMinute();
+		document.addEventListener('visibilitychange', onVisibility);
+		return () => {
+			document.removeEventListener('visibilitychange', onVisibility);
+			if (timeout) clearTimeout(timeout);
+		};
 	});
 
-	const time = $derived(new Intl.DateTimeFormat(getLocale(), { hour: '2-digit', minute: '2-digit' }).format(now));
-	const date = $derived(new Intl.DateTimeFormat(getLocale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(now));
+	const locale = $derived(getLocale());
+	const timeFormatter = $derived(new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }));
+	const dateFormatter = $derived(new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }));
+	const time = $derived(timeFormatter.format(now));
+	const date = $derived(dateFormatter.format(now));
 </script>
 
 <div class="flex h-full flex-col justify-center">

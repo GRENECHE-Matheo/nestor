@@ -25,10 +25,10 @@
 	aria-haspopup="dialog"
 	onclick={() => (open = true)}
 	class={mobile
-		? 'fixed right-4 bottom-(--mobile-floating-nav-offset,6rem) z-(--arcane-z-app-chrome) mb-3 flex size-12 items-center justify-center rounded-full border bg-card shadow-lg'
+		? 'fixed right-4 bottom-mobile-fab z-(--arcane-z-app-chrome) flex size-14 items-center justify-center rounded-2xl border border-primary/25 bg-(--m3-surface-container-high) shadow-md transition-transform active:scale-95'
 		: 'flex h-8 items-center gap-2 rounded-full px-3 text-xs font-medium hover:bg-muted'}
 >
-	<Nestor size={mobile ? 34 : 26} />
+	<Nestor size={mobile ? 34 : 26} animate="hover" />
 	{#if !mobile}{m.ask_nestor()}{/if}
 </button>
 
