@@ -15,15 +15,18 @@ import (
 )
 
 type interfaceRoute struct {
+	name      string
 	localIP   net.IP
 	broadcast net.IP
+	hwAddr    net.HardwareAddr
+	index     int
 }
 
 const (
 	// LimitedBroadcast reaches every machine of the network the packet leaves on.
 	LimitedBroadcast = "255.255.255.255"
 	burstCount       = 3
-	burstDelay       = 40 * time.Millisecond
+	burstDelay       = 15 * time.Millisecond
 )
 
 var (
@@ -134,7 +137,13 @@ func physicalRoutes() []interfaceRoute {
 			key := ip4.String() + "->" + bcast.String()
 			if !seen[key] {
 				seen[key] = true
-				routes = append(routes, interfaceRoute{localIP: ip4, broadcast: bcast})
+				routes = append(routes, interfaceRoute{
+					name:      iface.Name,
+					index:     iface.Index,
+					hwAddr:    iface.HardwareAddr,
+					localIP:   ip4,
+					broadcast: bcast,
+				})
 			}
 		}
 	}
@@ -156,7 +165,7 @@ func wantsBroadcastFanout(targets []string) bool {
 	return false
 }
 
-func sendViaSocket(localIP net.IP, packet []byte, dests []string) (int, []error) {
+func sendViaSocket(localIP net.IP, ifaceName string, packet []byte, dests []string) (int, []error) {
 	var localAddr *net.UDPAddr
 	if localIP != nil {
 		localAddr = &net.UDPAddr{IP: localIP, Port: 0}
@@ -166,6 +175,8 @@ func sendViaSocket(localIP net.IP, packet []byte, dests []string) (int, []error)
 		return 0, []error{fmt.Errorf("open socket on %v: %w", localIP, err)}
 	}
 	defer func() { _ = conn.Close() }()
+	// Best-effort SO_BINDTODEVICE on Linux so 255.255.255.255 leaves this exact LAN NIC instead of the default route.
+	_ = bindUDPToDevice(conn, ifaceName)
 
 	var errs []error
 	sent := 0
@@ -208,10 +219,15 @@ func Send(mac net.HardwareAddr, targets []string) error {
 		if attempt > 0 {
 			time.Sleep(burstDelay)
 		}
-		// 1. Send bound to each physical LAN interface's own IP -> its subnet broadcast + 255.255.255.255.
+		// 1. Send bound to each physical LAN interface: raw Ethernet (0x0842) when permitted + directed & limited UDP broadcast.
 		for _, route := range routes {
+			if ok, rawErr := sendRawEthernet(route, packet); ok {
+				sent++
+			} else if rawErr != nil {
+				errs = append(errs, rawErr)
+			}
 			dests := []string{route.broadcast.String(), LimitedBroadcast}
-			n, routeErrs := sendViaSocket(route.localIP, packet, dests)
+			n, routeErrs := sendViaSocket(route.localIP, route.name, packet, dests)
 			sent += n
 			errs = append(errs, routeErrs...)
 		}
@@ -223,7 +239,7 @@ func Send(mac net.HardwareAddr, targets []string) error {
 				explicit = append(explicit, bcast)
 			}
 		}
-		n, explicitErrs := sendViaSocket(nil, packet, explicit)
+		n, explicitErrs := sendViaSocket(nil, "", packet, explicit)
 		sent += n
 		errs = append(errs, explicitErrs...)
 	}

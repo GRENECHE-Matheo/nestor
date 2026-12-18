@@ -359,7 +359,11 @@ async fn ecouter(app: &AppHandle) {
                     .ok()
                     .and_then(|v| v.get("data")?.get("order")?.as_str().map(str::to_owned))
                     .unwrap_or_default();
-                executer(&ordre);
+                if !ordre.is_empty() {
+                    executer(&ordre);
+                    // Laisse le temps à l'OS de se couper sans renvoyer un battement de cœur « en ligne ».
+                    tokio::time::sleep(Duration::from_secs(10)).await;
+                }
             }
             _ => tokio::time::sleep(PAUSE_ERREUR).await,
         }
@@ -384,8 +388,7 @@ fn binaire_systeme(nom: &str) -> PathBuf {
     }
 }
 
-/// Les trois seuls ordres possibles. Éteindre/redémarrer laisse une minute d'avertissement à l'écran (annulable sous
-/// Windows avec « shutdown /a »), pour ne pas perdre un travail en cours.
+/// Les trois seuls ordres possibles : immédiats, puisque la confirmation est déjà demandée dans « Mes PC ».
 fn executer(ordre: &str) {
     // Une version de développement n'éteint jamais le PC de celui qui la teste : elle note seulement l'ordre.
     if cfg!(debug_assertions) {
@@ -393,14 +396,8 @@ fn executer(ordre: &str) {
         return;
     }
     let commande: Option<(&str, Vec<&str>)> = match (ordre, cfg!(windows)) {
-        ("shutdown", true) => Some((
-            "shutdown.exe",
-            vec!["/s", "/t", "60", "/c", "Nestor va éteindre ce PC dans une minute. Pour annuler : shutdown /a"],
-        )),
-        ("restart", true) => Some((
-            "shutdown.exe",
-            vec!["/r", "/t", "60", "/c", "Nestor va redémarrer ce PC dans une minute. Pour annuler : shutdown /a"],
-        )),
+        ("shutdown", true) => Some(("shutdown.exe", vec!["/s", "/t", "0"])),
+        ("restart", true) => Some(("shutdown.exe", vec!["/r", "/t", "0"])),
         ("sleep", true) => Some(("rundll32.exe", vec!["powrprof.dll,SetSuspendState", "0,1,0"])),
         ("shutdown", false) => Some(("systemctl", vec!["poweroff"])),
         ("restart", false) => Some(("systemctl", vec!["reboot"])),

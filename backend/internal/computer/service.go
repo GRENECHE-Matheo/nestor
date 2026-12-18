@@ -35,13 +35,22 @@ type (
 	}
 
 	ComputerService struct {
-		kv         *kv.KVService
-		docker     *dockerInternal.DockerClientService
-		probeCache map[string]probeCacheEntry
-		helperSem  chan struct{}
-		agents     agentState
-		writes     sync.Mutex
-		probeMu    sync.Mutex
+		kv              *kv.KVService
+		docker          *dockerInternal.DockerClientService
+		probeCache      map[string]probeCacheEntry
+		helperSem       chan struct{}
+		helperCachedImg string
+		helperCachedAt  time.Time
+		agents          agentState
+		writes          sync.Mutex
+		probeMu         sync.Mutex
+		helperMu        sync.Mutex
+		helperCachedSet bool
+	}
+
+	helperOptions struct {
+		rawNet     bool
+		wantOutput bool
 	}
 )
 
@@ -55,15 +64,17 @@ const (
 	wakeTimeout = 30 * time.Second
 	// helperBinary is the Nestor binary inside its own image.
 	helperBinary = "/app/arcane"
-	// probeCacheTTL avoids opening hundreds of TCP probes per second when List is called repeatedly.
-	probeCacheTTL = 5 * time.Second
+	// probeCacheTTL avoids opening hundreds of TCP probes per second while keeping status changes snappy.
+	probeCacheTTL = 1 * time.Second
+	// helperCacheTTL avoids inspecting Nestor's own container on every wake-up click.
+	helperCacheTTL = 60 * time.Second
 	// maxConcurrentHelpers limits simultaneous host-network helper containers.
 	maxConcurrentHelpers = 2
 	// helperMemoryBytes caps helper container memory.
 	helperMemoryBytes = 64 << 20
 	// helperPidsLimit caps helper container processes.
 	helperPidsLimit int64 = 64
-	// helperUser runs the short-lived helper as non-root UID/GID 65532.
+	// helperUser runs unprivileged helpers as non-root UID/GID 65532.
 	helperUser = "65532:65532"
 )
 
@@ -118,8 +129,8 @@ func (s *ComputerService) List(ctx context.Context) ([]types.ComputerState, erro
 	var wg sync.WaitGroup
 	for i, c := range computers {
 		states[i] = types.ComputerState{Computer: c, Agent: agents[c.ID]}
-		// A connected app proves the PC is on.
-		if agent := agents[c.ID]; agent != nil && agent.Connected {
+		// A connected app proves the PC is on, unless a power order was just sent to it (then probe the PC directly).
+		if agent := agents[c.ID]; agent != nil && agent.Connected && !s.recentlyOrdered(c.ID) {
 			on := true
 			states[i].Online = &on
 			continue
@@ -153,6 +164,15 @@ func (s *ComputerService) probeOnline(ctx context.Context, address string) bool 
 	s.probeCache[address] = probeCacheEntry{checkedAt: time.Now(), online: on}
 	s.probeMu.Unlock()
 	return on
+}
+
+func (s *ComputerService) clearProbeCache(address string) {
+	if address == "" {
+		return
+	}
+	s.probeMu.Lock()
+	delete(s.probeCache, address)
+	s.probeMu.Unlock()
 }
 
 func (s *ComputerService) Create(ctx context.Context, input types.ComputerInput) (types.Computer, error) {
@@ -243,6 +263,7 @@ func (s *ComputerService) Wake(ctx context.Context, id string) error {
 	if ip := computer.Address; ip != "" && localAddress(ip) != "" {
 		targets = append(targets, ip)
 	}
+	s.clearProbeCache(computer.Address)
 	image, err := s.helperImage(ctx)
 	if err != nil {
 		return err
@@ -250,7 +271,10 @@ func (s *ComputerService) Wake(ctx context.Context, id string) error {
 	if image == "" {
 		return wol.Send(mac, targets)
 	}
-	_, err = s.runOnHost(ctx, image, append([]string{helperBinary, "wol", wol.Format(mac)}, targets...))
+	_, err = s.runOnHost(ctx, image, append([]string{helperBinary, "wol", wol.Format(mac)}, targets...), helperOptions{
+		rawNet:     true,
+		wantOutput: false,
+	})
 	return err
 }
 
@@ -266,7 +290,10 @@ func (s *ComputerService) Scan(ctx context.Context) ([]types.NetworkDevice, erro
 			return nil, common.Classify(common.ErrValidation, fmt.Errorf("search the network: %w", err))
 		}
 	} else {
-		output, runErr := s.runOnHost(ctx, image, []string{helperBinary, "lan-scan"})
+		output, runErr := s.runOnHost(ctx, image, []string{helperBinary, "lan-scan"}, helperOptions{
+			rawNet:     false,
+			wantOutput: true,
+		})
 		if runErr != nil {
 			return nil, runErr
 		}
@@ -300,43 +327,66 @@ func (s *ComputerService) helperImage(ctx context.Context) (string, error) {
 	if !selfcontainer.RunningInContainer() {
 		return "", nil
 	}
+	s.helperMu.Lock()
+	if s.helperCachedSet && time.Since(s.helperCachedAt) < helperCacheTTL {
+		cached := s.helperCachedImg
+		s.helperMu.Unlock()
+		return cached, nil
+	}
+	s.helperMu.Unlock()
+
 	current, err := s.docker.Call(ctx, dockerInternal.TimeoutContainer, selfcontainer.InspectCurrentArcaneContainer)
 	if err != nil {
 		return "", fmt.Errorf("find Nestor's own container: %w", err)
 	}
+	image := current.Image
 	if hostConfig := current.HostConfig; hostConfig != nil && hostConfig.NetworkMode.IsHost() {
-		return "", nil
+		image = ""
 	}
-	return current.Image, nil
+	s.helperMu.Lock()
+	s.helperCachedImg = image
+	s.helperCachedAt = time.Now()
+	s.helperCachedSet = true
+	s.helperMu.Unlock()
+	return image, nil
 }
 
 // runOnHost runs a Nestor command in a short-lived container of Nestor's image on the host network, and returns
-// what it wrote.
-func (s *ComputerService) runOnHost(ctx context.Context, image string, command []string) (string, error) {
+// what it wrote. Cleanup runs asynchronously on success so Wake returns immediately once the packet is sent.
+func (s *ComputerService) runOnHost(ctx context.Context, image string, command []string, opts helperOptions) (string, error) {
+	releaseSem := func() {}
 	if s.helperSem != nil {
 		select {
 		case s.helperSem <- struct{}{}:
-			defer func() { <-s.helperSem }()
+			releaseSem = func() { <-s.helperSem }
 		case <-ctx.Done():
 			return "", ctx.Err()
 		}
+	}
+	user := helperUser
+	var capAdd []string
+	if opts.rawNet {
+		// NET_RAW enables Layer-2 EtherType 0x0842 Wake-on-LAN and SO_BINDTODEVICE inside the ephemeral helper.
+		user = "0:0"
+		capAdd = []string{"NET_RAW"}
 	}
 	pidsLimit := helperPidsLimit
 	created, err := s.docker.Call(ctx, dockerInternal.TimeoutContainer, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.ContainerCreateResult, error) {
 		return dockerClient.ContainerCreate(ctx, mobyClient.ContainerCreateOptions{
 			Config: &mobyContainer.Config{
 				Image:      image,
-				User:       helperUser,
+				User:       user,
 				Entrypoint: []string{},
 				Cmd:        command,
 				Labels:     map[string]string{selfcontainer.InternalResourceLabel: "true"},
 			},
-			// It only needs the host's network: non-root, read-only rootfs, no capabilities, tight memory/PID caps.
+			// It only needs the host's network: read-only rootfs, minimal caps, tight memory/PID caps.
 			HostConfig: &mobyContainer.HostConfig{
 				NetworkMode:    "host",
 				ReadonlyRootfs: true,
 				SecurityOpt:    []string{"no-new-privileges:true"},
 				CapDrop:        []string{"ALL"},
+				CapAdd:         capAdd,
 				Resources: mobyContainer.Resources{
 					Memory:    helperMemoryBytes,
 					PidsLimit: &pidsLimit,
@@ -345,23 +395,27 @@ func (s *ComputerService) runOnHost(ctx context.Context, image string, command [
 		})
 	})
 	if err != nil {
+		releaseSem()
 		return "", fmt.Errorf("create network helper: %w", err)
 	}
-	defer func() {
-		cleanupCtx := context.WithoutCancel(ctx)
+	cleanup := func(baseCtx context.Context) {
+		defer releaseSem()
+		cleanupCtx := context.WithoutCancel(baseCtx)
 		if _, removeErr := s.docker.Call(cleanupCtx, dockerInternal.TimeoutContainer, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.ContainerRemoveResult, error) {
 			return dockerClient.ContainerRemove(ctx, created.ID, mobyClient.ContainerRemoveOptions{Force: true})
 		}); removeErr != nil && !errdefs.IsNotFound(removeErr) {
 			slog.WarnContext(cleanupCtx, "failed to remove network helper", "containerId", created.ID, "error", removeErr)
 		}
-	}()
+	}
 	if _, startErr := s.docker.Call(ctx, dockerInternal.TimeoutContainer, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.ContainerStartResult, error) {
 		return dockerClient.ContainerStart(ctx, created.ID, mobyClient.ContainerStartOptions{})
 	}); startErr != nil {
+		cleanup(ctx)
 		return "", fmt.Errorf("start network helper: %w", startErr)
 	}
 	dockerClient, err := s.docker.GetClient(ctx)
 	if err != nil {
+		cleanup(ctx)
 		return "", fmt.Errorf("connect to Docker: %w", err)
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, wakeTimeout)
@@ -370,14 +424,23 @@ func (s *ComputerService) runOnHost(ctx context.Context, image string, command [
 	select {
 	case result := <-wait.Result:
 		if result.Error != nil && result.Error.Message != "" {
+			cleanup(ctx)
 			return "", fmt.Errorf("network helper: %s", result.Error.Message)
 		}
-		stdout, stderr := helperOutput(waitCtx, dockerClient, created.ID)
 		if result.StatusCode != 0 {
+			_, stderr := helperOutput(waitCtx, dockerClient, created.ID)
+			cleanup(ctx)
 			return "", fmt.Errorf("network helper exited with code %d: %s", result.StatusCode, strings.TrimSpace(stderr))
 		}
+		if !opts.wantOutput {
+			go cleanup(ctx)
+			return "", nil
+		}
+		stdout, _ := helperOutput(waitCtx, dockerClient, created.ID)
+		cleanup(ctx)
 		return stdout, nil
 	case waitErr := <-wait.Error:
+		cleanup(ctx)
 		return "", fmt.Errorf("wait for network helper: %w", waitErr)
 	}
 }

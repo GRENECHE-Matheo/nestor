@@ -5174,11 +5174,11 @@
   "computers_shutdown": "Turn off",
   "computers_sleep": "Sleep",
   "computers_shutdown_title": "Turn {name} off?",
-  "computers_shutdown_message": "The PC shows a warning, then turns off after a minute. Open programs will be closed.",
+  "computers_shutdown_message": "The PC will turn off immediately. Open programs will be closed.",
   "computers_sleep_title": "Put {name} to sleep?",
   "computers_sleep_message": "The PC goes to sleep right away. You can turn it back on from this page.",
   "computers_shutdown_sent": "{name} is turning off",
-  "computers_shutdown_sent_hint": "In a minute. On the PC, \"shutdown /a\" cancels.",
+  "computers_shutdown_sent_hint": "The order was sent to the PC immediately.",
   "computers_sleep_sent": "{name} is going to sleep",
   "computers_order_failed": "The PC did not get the order",
   "computers_shutdown_needs_app": "To turn it off from here, install and link the Nestor app on this PC.",
@@ -5798,7 +5798,7 @@
   "restore_failed_port": "A server port was just taken. Check port availability and try again.",
   "computers_restart": "Restart",
   "computers_restart_title": "Restart {name}?",
-  "computers_restart_message": "The PC shows a warning, then restarts after a minute. Open programs will be closed.",
+  "computers_restart_message": "The PC will restart immediately. Open programs will be closed.",
   "computers_restart_sent": "{name} is restarting",
   "computers_tip_fast_startup": "On Windows: turn off “Fast startup” in Power Options if the PC does not wake after a normal shutdown."
 }

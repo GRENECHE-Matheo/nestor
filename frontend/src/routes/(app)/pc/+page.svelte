@@ -30,16 +30,19 @@
 	// A PC just woken shows « Démarrage… » for up to two minutes, until it answers on the network.
 	const WAKE_WINDOW_MS = 120_000;
 
+	const STOP_WINDOW_MS = 20_000;
+
 	type Status = 'online' | 'waking' | 'offline' | 'unknown';
 
 	const queryClient = useQueryClient();
 	const isMobile = new IsMobile();
 	const waking = new SvelteMap<string, number>();
+	const stopping = new SvelteMap<string, number>();
 
 	const computersQuery = createQuery(() => ({
 		queryKey: queryKeys.computers,
 		queryFn: () => computerService.list(),
-		refetchInterval: waking.size > 0 ? 3_000 : 15_000
+		refetchInterval: waking.size > 0 || stopping.size > 0 ? 1_500 : 15_000
 	}));
 	const computers = $derived(computersQuery.data ?? []);
 
@@ -50,11 +53,14 @@
 		return computer.online === false ? 'offline' : 'unknown';
 	}
 
-	// A wake-up is forgotten once the PC answers or its window is over.
+	// A wake-up or shutdown watch ends once the PC changes state or its window expires.
 	$effect(() => {
+		const now = Date.now();
 		for (const computer of computers) {
-			const since = waking.get(computer.id);
-			if (since && (computer.online || Date.now() - since >= WAKE_WINDOW_MS)) waking.delete(computer.id);
+			const wakeSince = waking.get(computer.id);
+			if (wakeSince && (computer.online || now - wakeSince >= WAKE_WINDOW_MS)) waking.delete(computer.id);
+			const stopSince = stopping.get(computer.id);
+			if (stopSince && (computer.online === false || now - stopSince >= STOP_WINDOW_MS)) stopping.delete(computer.id);
 		}
 	});
 
@@ -230,6 +236,9 @@
 		mutationFn: ({ computer, order }: { computer: ComputerState; order: ComputerOrder }) =>
 			computerService.order(computer.id, order),
 		onSuccess: async (_, { computer, order }) => {
+			if (order === 'shutdown' || order === 'sleep') {
+				stopping.set(computer.id, Date.now());
+			}
 			let title: string;
 			if (order === 'shutdown') {
 				title = m.computers_shutdown_sent({ name: computer.name });
@@ -368,14 +377,15 @@
 			<MoonIcon class="size-4" />
 		</Button>
 	{:else}
+		{@const isWaking = status(computer) === 'waking'}
 		<Button
 			class="flex-1 mobile-layout:h-11"
-			disabled={busy || status(computer) === 'online'}
+			disabled={busy || isWaking || status(computer) === 'online'}
 			title={status(computer) === 'online' && !computer.agent ? m.computers_shutdown_needs_app() : undefined}
 			onclick={() => wakeMutation.mutate(computer)}
 		>
-			{#if busy}<Spinner />{:else}<PowerIcon class="size-4" />{/if}
-			{m.computers_wake()}
+			{#if busy || isWaking}<Spinner />{:else}<PowerIcon class="size-4" />{/if}
+			{isWaking ? m.computers_waking() : m.computers_wake()}
 		</Button>
 	{/if}
 {/snippet}

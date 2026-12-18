@@ -26,6 +26,7 @@
 	import { upgradeJobStore } from '#lib/stores/upgrade-job.store.svelte.js';
 	import userStore, { userHasPermissionInAnyEnvironment } from '#lib/stores/user-store.svelte.js';
 	import { versionStore } from '#lib/stores/version.store.svelte.js';
+	import { installMobileBackHandler } from '#lib/utils/mobile-back.js';
 	import { getEffectiveNavigationSettings, setMobileNavigation } from '#lib/utils/navigation.js';
 	import { isEditableTarget, matchesShortcutEvent } from '#lib/utils/navigation.js';
 
@@ -68,6 +69,13 @@
 	const shortcutItems = $derived.by(() => {
 		const items: NavigationItem[] = [...mainItems, ...overviewItems, ...deployItems, ...resourceItems, ...adminItems];
 		return flattenNavigationItems(items).filter((item) => item.shortcut?.length);
+	});
+
+	$effect(() => {
+		if (!browser || !isMobile.current) {
+			return;
+		}
+		return installMobileBackHandler();
 	});
 
 	$effect(() => {
