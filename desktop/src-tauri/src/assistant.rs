@@ -12,9 +12,26 @@ const ROLE: &str = "Tu es Nestor, la loutre qui aide à gérer les serveurs dans
 // The local sheet shares the OS window, never the server page's DOM or IPC rights.
 pub fn ouvrir(app: &AppHandle) {
     crate::application::close(app);
-    crate::montrer(app);
     let app = app.clone();
-    tauri::async_runtime::spawn(async move {
+    std::thread::spawn(move || {
+        if app.get_window("main").is_none() {
+            if !crate::CREATION_FENETRE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                let _ = crate::creer_fenetre(&app, "index.html");
+                crate::CREATION_FENETRE.store(false, std::sync::atomic::Ordering::SeqCst);
+            } else {
+                for _ in 0..50 {
+                    if app.get_window("main").is_some() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
+        }
+        if let Some(window) = app.get_window("main") {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
         if let Some(view) = app.get_webview("assistant") {
             let _ = view.set_focus();
             return;
