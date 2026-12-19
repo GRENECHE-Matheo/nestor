@@ -13,7 +13,10 @@ mod vault;
 use std::{
     net::Ipv4Addr,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     time::Duration,
 };
 
@@ -244,8 +247,26 @@ async fn ouvrir(app: AppHandle, webview: Webview, adresse: String) -> Result<(),
     Ok(())
 }
 
+/// Empêche deux créations simultanées de la fenêtre « main » (double-clic rapide, single_instance + icône…).
+static CREATION_FENETRE: AtomicBool = AtomicBool::new(false);
+
 fn fenetre(app: &AppHandle) -> Option<tauri::Webview> {
     app.get_webview("main")
+}
+
+/// Crée « main » hors du thread de la boucle d'événements Win32 (single_instance, menu/clic barre des tâches) :
+/// appeler WebviewWindowBuilder::build() de manière synchrone dans ces callbacks provoque un deadlock WebView2 sous Windows.
+fn creer_fenetre_async(app: &AppHandle, page: &'static str) {
+    if CREATION_FENETRE.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        if handle.get_window("main").is_none() {
+            let _ = creer_fenetre(&handle, page);
+        }
+        CREATION_FENETRE.store(false, Ordering::SeqCst);
+    });
 }
 
 fn montrer(app: &AppHandle) {
@@ -254,7 +275,7 @@ fn montrer(app: &AppHandle) {
         let _ = f.show();
         let _ = f.set_focus();
     } else {
-        let _ = creer_fenetre(app, "index.html");
+        creer_fenetre_async(app, "index.html");
     }
 }
 
@@ -280,7 +301,7 @@ fn changer_de_serveur(app: &AppHandle) {
         let _ = f.navigate(page_locale("changer=1"));
         montrer(app);
     } else {
-        let _ = creer_fenetre(app, "index.html?changer=1");
+        creer_fenetre_async(app, "index.html?changer=1");
     }
 }
 
@@ -332,7 +353,7 @@ fn installer_mise_a_jour(app: &AppHandle) {
         let _ = f.navigate(page_locale("maj=1"));
         montrer(app);
     } else {
-        let _ = creer_fenetre(app, "index.html?maj=1");
+        creer_fenetre_async(app, "index.html?maj=1");
     }
 }
 
@@ -516,6 +537,7 @@ fn main() {
                 }
                 application::close(f.app_handle());
                 assistant::fermer(f.app_handle());
+                CREATION_FENETRE.store(false, Ordering::SeqCst);
                 *f.app_handle().state::<Serveur>().0.lock().expect("verrou") = None;
                 // Relié à « Mes PC », la fenêtre et son WebView2 sont détruits pour libérer 100 % du GPU/RAM ;
                 // seul le processus Rust léger (icône + liaison + mises à jour) reste actif via ExitRequested.
