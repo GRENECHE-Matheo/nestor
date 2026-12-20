@@ -47,6 +47,8 @@ type (
 		lastOrder    map[string]time.Time // computer → last delivered power order
 		orders       map[string]pendingOrder
 		wake         map[string]chan struct{}
+		activePolls  map[string]int         // computer → open long-poll requests
+		dropped      map[string]bool        // computer → last long-poll disconnected unexpectedly
 		failuresByIP map[string][]time.Time // client key → recent failed link attempts
 		failuresAll  []time.Time            // global circuit breaker
 		mu           sync.Mutex
@@ -96,6 +98,8 @@ func (a *agentState) init() {
 		a.lastOrder = map[string]time.Time{}
 		a.orders = map[string]pendingOrder{}
 		a.wake = map[string]chan struct{}{}
+		a.activePolls = map[string]int{}
+		a.dropped = map[string]bool{}
 		a.failuresByIP = map[string][]time.Time{}
 	}
 }
@@ -257,6 +261,7 @@ func (s *ComputerService) LinkAgent(ctx context.Context, input types.ComputerAge
 		return types.ComputerAgentLink{}, saveErr
 	}
 	s.markSeen(computer.ID)
+	s.notifyChange()
 	return types.ComputerAgentLink{ComputerID: computer.ID, Key: key}, nil
 }
 
@@ -284,9 +289,20 @@ func (s *ComputerService) Poll(ctx context.Context, key string, report types.Com
 	if err != nil {
 		return types.ComputerOrder{}, err
 	}
-	s.markSeen(id)
+	wasOffline := s.enterPoll(id)
+	dropped := false
+	defer func() {
+		if s.leavePoll(id, dropped) {
+			s.clearAllProbeCache()
+			s.notifyChange()
+		}
+	}()
 	if updateErr := s.recordReport(ctx, id, agent, report); updateErr != nil {
 		return types.ComputerOrder{}, updateErr
+	}
+	if wasOffline {
+		s.clearAllProbeCache()
+		s.notifyChange()
 	}
 
 	timer := time.NewTimer(pollWait)
@@ -294,6 +310,8 @@ func (s *ComputerService) Poll(ctx context.Context, key string, report types.Com
 	for {
 		order, wake := s.takeOrder(id)
 		if order != "" {
+			s.clearAllProbeCache()
+			s.notifyChange()
 			return types.ComputerOrder{Order: order}, nil
 		}
 		select {
@@ -301,6 +319,7 @@ func (s *ComputerService) Poll(ctx context.Context, key string, report types.Com
 		case <-timer.C:
 			return types.ComputerOrder{}, nil
 		case <-ctx.Done():
+			dropped = true
 			return types.ComputerOrder{}, nil
 		}
 	}
@@ -379,6 +398,35 @@ func (s *ComputerService) markSeen(id string) {
 	s.agents.init()
 	s.agents.seen[id] = time.Now()
 	delete(s.agents.lastOrder, id)
+	delete(s.agents.dropped, id)
+}
+
+func (s *ComputerService) enterPoll(id string) bool {
+	s.agents.mu.Lock()
+	defer s.agents.mu.Unlock()
+	s.agents.init()
+	prevSeen := s.agents.seen[id]
+	wasOffline := prevSeen.IsZero() || time.Since(prevSeen) > connectedWindow || s.agents.dropped[id] || !s.agents.lastOrder[id].IsZero()
+	s.agents.seen[id] = time.Now()
+	delete(s.agents.lastOrder, id)
+	delete(s.agents.dropped, id)
+	s.agents.activePolls[id]++
+	return wasOffline
+}
+
+func (s *ComputerService) leavePoll(id string, dropped bool) bool {
+	s.agents.mu.Lock()
+	defer s.agents.mu.Unlock()
+	s.agents.init()
+	if s.agents.activePolls[id] > 0 {
+		s.agents.activePolls[id]--
+	}
+	if dropped && s.agents.activePolls[id] == 0 {
+		// The long-poll TCP connection broke unexpectedly (shutdown, sleep, quit or network loss): probe right away.
+		s.agents.dropped[id] = true
+		return true
+	}
+	return false
 }
 
 // takeOrder returns the order waiting for a PC, if fresh, and a channel closed when a new one arrives.
@@ -425,9 +473,9 @@ func (s *ComputerService) Order(ctx context.Context, id, order string) error {
 		return errAppTooOld
 	}
 	s.agents.mu.Lock()
-	defer s.agents.mu.Unlock()
 	s.agents.init()
 	if time.Since(s.agents.seen[id]) > connectedWindow {
+		s.agents.mu.Unlock()
 		return errAgentOffline
 	}
 	s.agents.orders[id] = pendingOrder{order: order, at: time.Now()}
@@ -435,17 +483,21 @@ func (s *ComputerService) Order(ctx context.Context, id, order string) error {
 		close(wake)
 		delete(s.agents.wake, id)
 	}
-	s.probeMu.Lock()
-	clear(s.probeCache)
-	s.probeMu.Unlock()
+	s.agents.mu.Unlock()
+	s.clearAllProbeCache()
+	s.notifyChange()
 	return nil
 }
 
 // Unlink forgets the app of a PC: its key stops working.
 func (s *ComputerService) Unlink(ctx context.Context, id string) error {
 	s.writes.Lock()
-	defer s.writes.Unlock()
-	return s.unlinkLocked(ctx, id)
+	err := s.unlinkLocked(ctx, id)
+	s.writes.Unlock()
+	if err == nil {
+		s.notifyChange()
+	}
+	return err
 }
 
 func (s *ComputerService) unlinkLocked(ctx context.Context, id string) error {
@@ -462,13 +514,17 @@ func (s *ComputerService) unlinkLocked(ctx context.Context, id string) error {
 	delete(s.agents.seen, id)
 	delete(s.agents.lastOrder, id)
 	delete(s.agents.orders, id)
+	delete(s.agents.dropped, id)
 	s.agents.mu.Unlock()
 	return s.saveAgents(ctx, agents)
 }
 
-func (s *ComputerService) recentlyOrdered(id string) bool {
+func (s *ComputerService) needsProbe(id string) bool {
 	s.agents.mu.Lock()
 	defer s.agents.mu.Unlock()
+	if s.agents.dropped[id] {
+		return true
+	}
 	at, ok := s.agents.lastOrder[id]
 	return ok && time.Since(at) < connectedWindow
 }

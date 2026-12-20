@@ -38,13 +38,68 @@
 	const isMobile = new IsMobile();
 	const waking = new SvelteMap<string, number>();
 	const stopping = new SvelteMap<string, number>();
+	let liveConnected = $state(false);
 
 	const computersQuery = createQuery(() => ({
 		queryKey: queryKeys.computers,
 		queryFn: () => computerService.list(),
-		refetchInterval: waking.size > 0 || stopping.size > 0 ? 1_500 : 15_000
+		refetchInterval: () => {
+			if (liveConnected) return false;
+			return waking.size > 0 || stopping.size > 0 ? 1_000 : 3_000;
+		}
 	}));
 	const computers = $derived(computersQuery.data ?? []);
+
+	// Keep PC statuses live via SSE while the page is visible; pause in background to save battery/CPU.
+	onMount(() => {
+		if (typeof EventSource === 'undefined') return;
+		let source: EventSource | null = null;
+
+		const disconnect = () => {
+			source?.close();
+			source = null;
+			liveConnected = false;
+		};
+
+		const connect = () => {
+			if (source || document.hidden) return;
+			const es = new EventSource(computerService.streamUrl(), { withCredentials: true });
+			source = es;
+			es.onopen = () => {
+				if (source === es) liveConnected = true;
+			};
+			es.onmessage = (event) => {
+				if (source !== es) return;
+				try {
+					const payload = JSON.parse(event.data) as { type?: string; computers?: ComputerState[] };
+					if (payload.type === 'snapshot' && Array.isArray(payload.computers)) {
+						queryClient.setQueryData(queryKeys.computers, payload.computers);
+					}
+				} catch {
+					// Ignore malformed keepalive frames.
+				}
+			};
+			es.onerror = () => {
+				if (source === es) liveConnected = false;
+			};
+		};
+
+		const onVisibilityChange = () => {
+			if (document.hidden) {
+				disconnect();
+			} else {
+				connect();
+				void refresh();
+			}
+		};
+
+		connect();
+		document.addEventListener('visibilitychange', onVisibilityChange);
+		return () => {
+			document.removeEventListener('visibilitychange', onVisibilityChange);
+			disconnect();
+		};
+	});
 
 	function status(computer: ComputerState): Status {
 		if (computer.online) return 'online';
@@ -236,7 +291,7 @@
 		mutationFn: ({ computer, order }: { computer: ComputerState; order: ComputerOrder }) =>
 			computerService.order(computer.id, order),
 		onSuccess: async (_, { computer, order }) => {
-			if (order === 'shutdown' || order === 'sleep') {
+			if (order === 'shutdown' || order === 'sleep' || order === 'restart') {
 				stopping.set(computer.id, Date.now());
 			}
 			let title: string;

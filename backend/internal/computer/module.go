@@ -4,10 +4,12 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/sse"
 
 	"getarcane.dev/arcane/v3/internal/middleware"
 	"getarcane.dev/arcane/v3/pkg/authz"
 	"getarcane.dev/arcane/v3/pkg/handlerutil"
+	"getarcane.dev/arcane/v3/pkg/httpx"
 )
 
 // RegisterComputers adds the « Mes PC » routes. They belong to the manager: the PCs are on its home network.
@@ -23,6 +25,21 @@ func RegisterComputers(api huma.API, service *ComputerService) {
 		Tags:        []string{"Computers"},
 		Security:    handlerutil.DefaultOperationSecurity(),
 	}, authz.PermSettingsRead, h.ListComputers)
+
+	sse.Register(api, huma.Operation{
+		OperationID: "stream-computers",
+		Method:      http.MethodGet,
+		Path:        "/computers/events",
+		Summary:     "Stream computer status changes",
+		Description: "Live Server-Sent Events stream reporting PC online/offline state changes as they happen",
+		Tags:        []string{"Computers"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+		Metadata:    map[string]any{authz.MetaRequiredPermission: authz.PermSettingsRead},
+		Middlewares: append(huma.Middlewares{func(ctx huma.Context, next func(huma.Context)) {
+			httpx.SetStreamHeaders(ctx)
+			next(ctx)
+		}}, middleware.RequirePermission(api, authz.PermSettingsRead)...),
+	}, map[string]any{"message": ComputerStreamEvent{}}, h.StreamComputers)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "create-computer",
