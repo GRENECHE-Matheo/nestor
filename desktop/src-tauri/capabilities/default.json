@@ -12,6 +12,9 @@
     "allow-verifier",
     "allow-ouvrir",
     "allow-mettre-a-jour",
-    "allow-relier"
+    "allow-relier",
+    "allow-wol-analyser",
+    "allow-wol-appliquer",
+    "allow-wol-restaurer"
   ]
 }

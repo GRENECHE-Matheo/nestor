@@ -1,6 +1,6 @@
 [package]
 name = "nestor-desktop"
-version = "0.4.25"
+version = "0.4.26"
 description = "Nestor pour Windows et Linux : ton serveur maison dans sa propre fenêtre"
 authors = ["GRENECHE Mathéo"]
 license = "BSD-3-Clause"
@@ -33,7 +33,7 @@ base64 = "0.22"
 semver = "1"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_Security_Credentials", "Win32_Foundation"] }
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_Security_Credentials", "Win32_Foundation", "Win32_UI_Shell", "Win32_System_Threading", "Win32_System_Registry"] }
 
 [profile.release]
 codegen-units = 1

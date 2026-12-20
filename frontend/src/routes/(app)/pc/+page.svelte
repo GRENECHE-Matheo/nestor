@@ -568,6 +568,26 @@
 		</div>
 	{/if}
 
+	{#if thisPC?.wolUrl}
+		<div
+			class="flex flex-col gap-3 rounded-2xl border border-border/60 p-4 sm:flex-row sm:items-center mobile-layout:rounded-3xl"
+		>
+			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+				<p class="font-medium">{m.computers_wol_setup_title()}</p>
+				<p class="text-sm text-muted-foreground">{m.computers_wol_setup_text()}</p>
+			</div>
+			<Button
+				variant="outline"
+				class="shrink-0 mobile-layout:h-11"
+				onclick={() => {
+					if (thisPC?.wolUrl) window.location.href = thisPC.wolUrl;
+				}}
+			>
+				{m.computers_wol_setup_button()}
+			</Button>
+		</div>
+	{/if}
+
 	{#if isMobile.current && !installed}
 		<Alert.Root variant="info">
 			<InfoIcon class="size-4" />
