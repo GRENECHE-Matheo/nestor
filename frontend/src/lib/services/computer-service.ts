@@ -10,6 +10,11 @@ class ComputerService extends BaseAPIService {
 		return list.computers ?? [];
 	}
 
+	/** URL of the Server-Sent Events stream pushing live PC status changes. */
+	streamUrl(): string {
+		return `${this.api.defaults.baseURL}/computers/events`;
+	}
+
 	async create(input: ComputerInput): Promise<Computer> {
 		return this.handleResponse(this.api.post('/computers', input));
 	}

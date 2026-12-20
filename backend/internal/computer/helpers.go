@@ -15,7 +15,8 @@ import (
 	"getarcane.dev/types/v3"
 )
 
-const probeTimeout = 800 * time.Millisecond
+// LAN TCP SYN/RST completes in a few milliseconds; 350ms stays tolerant on Wi-Fi without stalling offline checks.
+const probeTimeout = 350 * time.Millisecond
 
 var (
 	// Ports a PC commonly answers on: Windows file sharing and remote desktop, SSH, web. A port that refuses the
