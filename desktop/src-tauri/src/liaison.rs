@@ -193,7 +193,7 @@ fn est_nom_virtuel(texte: &str) -> bool {
     MOTIFS_VIRTUELS.iter().any(|m| lower.contains(m))
 }
 
-fn est_carte_virtuelle(c: &netdev::Interface) -> bool {
+pub(crate) fn est_carte_virtuelle(c: &netdev::Interface) -> bool {
     if est_nom_virtuel(&c.name)
         || c.friendly_name.as_deref().is_some_and(est_nom_virtuel)
         || c.description.as_deref().is_some_and(est_nom_virtuel)
@@ -370,7 +370,7 @@ async fn ecouter(app: &AppHandle) {
     }
 }
 
-fn binaire_systeme(nom: &str) -> PathBuf {
+pub(crate) fn binaire_systeme(nom: &str) -> PathBuf {
     #[cfg(windows)]
     {
         let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
@@ -428,6 +428,7 @@ pub fn signaler_page(app: &AppHandle) {
             "relie": liaison.is_some(),
             "id": liaison.map(|l| l.pc),
             "relier": crate::page_locale("relier=").as_str(),
+            "wol": crate::page_locale("wol=1").as_str(),
         }
     });
     let script = format!("window.nestorBureau = Object.assign(window.nestorBureau || {{}}, {infos});");

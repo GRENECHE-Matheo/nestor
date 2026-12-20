@@ -50,6 +50,46 @@
 				</div>
 			</section>
 
+			<section id="wol" hidden>
+				<h1 data-t="wol_titre"></h1>
+				<p class="discret" data-t="wol_sous_titre"></p>
+				<p class="adresse" id="wolCarte"></p>
+
+				<div class="bloc">
+					<div class="bloc-titre">
+						<span data-t="wol_reglages_titre"></span>
+						<button id="wolReverifier" class="lien" data-t="wol_reverifier"></button>
+					</div>
+					<p id="wolChargement" class="discret" hidden><span class="mini-roue"></span> <span data-t="wol_analyse"></span></p>
+					<p id="wolNote" class="discret" hidden></p>
+					<ul id="wolListe"></ul>
+					<div id="wolLinuxBloc" class="wol-cmd" hidden>
+						<code id="wolLinuxCmd"></code>
+						<button id="wolLinuxCopier" type="button" data-t="wol_copier"></button>
+					</div>
+					<p id="wolMessage" class="wol-ok" hidden></p>
+					<p id="wolErreur" class="erreur" hidden></p>
+					<div class="boutons wol-actions">
+						<button id="wolAppliquer" class="principal" hidden></button>
+						<button id="wolRestaurer" data-t="wol_restaurer" hidden></button>
+					</div>
+				</div>
+
+				<div class="bloc wol-bios">
+					<div class="bloc-titre">
+						<span data-t="wol_bios_titre"></span>
+						<span id="wolBiosModele" class="wol-modele"></span>
+					</div>
+					<p class="discret" id="wolBiosTouche"></p>
+					<ol id="wolBiosEtapes"></ol>
+					<p class="discret wol-led-note" data-t="wol_led_note"></p>
+				</div>
+
+				<div class="boutons">
+					<button id="wolRetour" data-t="liaison_retour"></button>
+				</div>
+			</section>
+
 			<section id="ajour" hidden>
 				<h1 data-t="ajour_titre"></h1>
 				<div class="roue" aria-hidden="true"></div>

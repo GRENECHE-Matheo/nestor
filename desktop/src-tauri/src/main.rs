@@ -9,6 +9,7 @@ mod liaison;
 mod maj;
 #[cfg(windows)]
 mod vault;
+mod wol_setup;
 
 use std::{
     net::Ipv4Addr,
@@ -294,6 +295,17 @@ fn page_locale(demande: &str) -> Url {
     u
 }
 
+/// Ouvre la page locale d'assistant Wake-on-LAN (100 % locale, jamais déclenchable à distance).
+fn ouvrir_assistant_wol(app: &AppHandle) {
+    *app.state::<Serveur>().0.lock().expect("verrou") = None;
+    if let Some(f) = fenetre(app) {
+        let _ = f.navigate(page_locale("wol=1"));
+        montrer(app);
+    } else {
+        creer_fenetre_async(app, "index.html?wol=1");
+    }
+}
+
 /// Revient à la page locale pour choisir un autre serveur.
 fn changer_de_serveur(app: &AppHandle) {
     *app.state::<Serveur>().0.lock().expect("verrou") = None;
@@ -445,6 +457,7 @@ fn ouvrir_dans_le_navigateur(app: &AppHandle, url: &str) {
 fn creer_icone_barre(app: &AppHandle) -> tauri::Result<()> {
     let ouvrir = MenuItem::with_id(app, "ouvrir", "Ouvrir Nestor", true, None::<&str>)?;
     let chat = MenuItem::with_id(app, "assistant", "Nestor · GPT, Claude, Gemini, Mistral…", true, None::<&str>)?;
+    let wol = MenuItem::with_id(app, "wol", "Configurer l’allumage à distance (WoL)…", true, None::<&str>)?;
     let recharger = MenuItem::with_id(app, "recharger", "Recharger", true, None::<&str>)?;
     let changer = MenuItem::with_id(app, "changer", "Changer de serveur…", true, None::<&str>)?;
     let maj = MenuItem::with_id(app, "maj", "Rechercher une mise à jour", true, None::<&str>)?;
@@ -460,7 +473,7 @@ fn creer_icone_barre(app: &AppHandle) -> tauri::Result<()> {
     let signaler = MenuItem::with_id(app, "signaler", "Signaler un problème…", true, None::<&str>)?;
     let quitter = MenuItem::with_id(app, "quitter", "Quitter", true, None::<&str>)?;
     let separateur = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&ouvrir, &chat, &recharger, &changer, &maj, &maj_auto, &signaler, &separateur, &quitter])?;
+    let menu = Menu::with_items(app, &[&ouvrir, &chat, &wol, &recharger, &changer, &maj, &maj_auto, &signaler, &separateur, &quitter])?;
     let mut icone = TrayIconBuilder::with_id("nestor")
         .tooltip("Nestor")
         .menu(&menu)
@@ -468,6 +481,7 @@ fn creer_icone_barre(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, e| match e.id().as_ref() {
             "ouvrir" => montrer(app),
             "assistant" => assistant::ouvrir(app),
+            "wol" => ouvrir_assistant_wol(app),
             "recharger" => {
                 if let Some(f) = fenetre(app) {
                     let _ = f.reload();
@@ -525,7 +539,10 @@ fn main() {
             assistant::obtenir_cle,
             assistant::modeles,
             assistant::fermer_assistant,
-            liaison::relier
+            liaison::relier,
+            wol_setup::wol_analyser,
+            wol_setup::wol_appliquer,
+            wol_setup::wol_restaurer
         ])
         .on_window_event(|f, e| {
             if f.label() == "main" && matches!(e, WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }) {
