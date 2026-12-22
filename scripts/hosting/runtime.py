@@ -107,6 +107,8 @@ class DockerFixture:
         self.sequence = 0
         self.active_updates = {}
         self.maximum_active_updates = {}
+        # Share of the host processor each container uses, in per cent; 2 unless stated.
+        self.processor_use = {}
         self.info = {
             "ID": "hosting-integration-engine",
             "NCPU": 8,
@@ -291,12 +293,14 @@ class DockerFixture:
                 return (200, found) if found else (404, {"message": "No such container"})
             match = re.fullmatch(r"/containers/([^/]+)/stats", path)
             if match:
-                if self._resolve_container(urllib.parse.unquote(match[1])) is None:
+                found = self._resolve_container(urllib.parse.unquote(match[1]))
+                if found is None:
                     return 404, {"message": "No such container"}
-                # 2 % of the host CPU and 300 MiB in use once the inactive page cache is left out.
+                # 300 MiB in use once the inactive page cache is left out.
+                used = self.processor_use.get(found["Id"], 2) * 500_000_000
                 return 200, {
                     "read": "2026-01-01T00:00:01Z", "preread": "2026-01-01T00:00:00Z",
-                    "cpu_stats": {"cpu_usage": {"total_usage": 2_000_000_000}, "system_cpu_usage": 100_000_000_000},
+                    "cpu_stats": {"cpu_usage": {"total_usage": 1_000_000_000 + used}, "system_cpu_usage": 100_000_000_000},
                     "precpu_stats": {"cpu_usage": {"total_usage": 1_000_000_000}, "system_cpu_usage": 50_000_000_000},
                     "memory_stats": {"usage": 400 * MIB, "stats": {"inactive_file": 100 * MIB}},
                 }
