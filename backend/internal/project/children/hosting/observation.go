@@ -1,0 +1,255 @@
+package hosting
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	mobyContainer "github.com/moby/moby/api/types/container"
+	mobySystem "github.com/moby/moby/api/types/system"
+	mobyClient "github.com/moby/moby/client"
+	"golang.org/x/sync/errgroup"
+
+	kit "kit.getarcane.app"
+	"kit.getarcane.app/docker/compat"
+	"kit.getarcane.app/docker/streams/stats"
+
+	"getarcane.dev/arcane/v3/internal/common"
+	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
+	"getarcane.dev/types/v3"
+)
+
+type (
+	hostingInventory struct {
+		ids         []string
+		cpu, memory int64
+		// The part of cpu and memory estimated from what running containers without a limit use now.
+		estimatedCPU, estimatedMemory int64
+		measured, uncounted           int64
+	}
+
+	// unlimitedContainer is a running container with no CPU or memory limit below the engine totals.
+	unlimitedContainer struct {
+		id          string
+		cpu, memory bool
+	}
+)
+
+const (
+	hostingObservationMaxAge = 30 * time.Second
+	hostingInventoryLimit    = 256
+	// A running container without a limit counts as what it uses now plus a margin: twice its CPU (at least
+	// 0.05 CPU) and a quarter more memory plus 32 MiB. It is an estimate, not a limit Docker enforces.
+	estimatedCPUFloorNano   = nanoCPUsPerCPU / 20
+	estimatedMemoryMargin   = 32 * bytesPerMiB
+	hostingStatsConcurrency = 8
+)
+
+func (s *Spaces) observeCapacity(ctx context.Context) (types.HostingCapacityObservation, error) {
+	if !s.docker.LocalDockerEnabled() {
+		return types.HostingCapacityObservation{}, common.Classify(common.ErrUnavailable, errors.New("the hosting engine is unavailable"))
+	}
+	ctx, cancel := context.WithTimeout(ctx, min(hostingObservationMaxAge, s.docker.CallTimeout(dockerInternal.TimeoutDockerAPI)))
+	defer cancel()
+	observedAt := time.Now().UTC()
+	observation, err := s.docker.Call(ctx, dockerInternal.TimeoutDockerAPI, func(ctx context.Context, cli *mobyClient.Client) (types.HostingCapacityObservation, error) {
+		before, infoErr := cli.Info(ctx, mobyClient.InfoOptions{})
+		if infoErr != nil {
+			return types.HostingCapacityObservation{}, infoErr
+		}
+		if capabilityErr := validateAdmissionEngine(before.Info); capabilityErr != nil {
+			return types.HostingCapacityObservation{}, capabilityErr
+		}
+		inventory, inventoryErr := observeHostingInventory(ctx, cli, before.Info)
+		if inventoryErr != nil {
+			return types.HostingCapacityObservation{}, inventoryErr
+		}
+		after, finalInfoErr := cli.Info(ctx, mobyClient.InfoOptions{})
+		if finalInfoErr != nil {
+			return types.HostingCapacityObservation{}, finalInfoErr
+		}
+		if capabilityErr := validateAdmissionEngine(after.Info); capabilityErr != nil {
+			return types.HostingCapacityObservation{}, capabilityErr
+		}
+		if before.Info.ID != after.Info.ID || before.Info.NCPU != after.Info.NCPU || before.Info.MemTotal != after.Info.MemTotal {
+			return types.HostingCapacityObservation{}, common.Classify(common.ErrConflict, errors.New("hosting engine identity or capacity changed during observation"))
+		}
+		return types.HostingCapacityObservation{ //exhaustruct:enforce
+			ObservedAt:           observedAt,
+			EngineFingerprint:    kit.SHA256Hex(strings.TrimSpace(before.Info.ID)),
+			CPUCount:             int64(before.Info.NCPU),
+			MemoryTotalBytes:     before.Info.MemTotal,
+			ExternalCPUNano:      inventory.cpu,
+			ExternalMemoryBytes:  inventory.memory,
+			EstimatedCPUNano:     inventory.estimatedCPU,
+			EstimatedMemoryBytes: inventory.estimatedMemory,
+			ContainerCount:       int64(len(inventory.ids)),
+			MeasuredCount:        inventory.measured,
+			UncountedCount:       inventory.uncounted,
+		}, nil
+	})
+	if err != nil {
+		if errors.Is(err, common.ErrConflict) {
+			return types.HostingCapacityObservation{}, err
+		}
+		return types.HostingCapacityObservation{}, common.Classify(common.ErrUnavailable, errors.New("the hosting engine could not be observed"))
+	}
+	return observation, nil
+}
+
+func observeHostingInventory(ctx context.Context, cli *mobyClient.Client, info mobySystem.Info) (hostingInventory, error) {
+	listed, listErr := cli.ContainerList(ctx, mobyClient.ContainerListOptions{All: true, Limit: hostingInventoryLimit + 1})
+	if listErr != nil {
+		return hostingInventory{}, listErr
+	}
+	if listed.Items == nil {
+		return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("the hosting container inventory is missing"))
+	}
+	if len(listed.Items) > hostingInventoryLimit {
+		return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("hosting admission supports at most 256 existing containers"))
+	}
+	cpuTotal := int64(info.NCPU) * nanoCPUsPerCPU
+	inventory := hostingInventory{ids: make([]string, 0, len(listed.Items))}
+	var unlimited []unlimitedContainer
+	for _, container := range listed.Items {
+		if container.ID == "" {
+			return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("the hosting container inventory has an unknown identity"))
+		}
+		inspected, inspectErr := compat.ContainerInspectWithCompatibility(ctx, cli, container.ID, mobyClient.ContainerInspectOptions{})
+		if inspectErr != nil {
+			return hostingInventory{}, inspectErr
+		}
+		if inspected.Container.ID != container.ID || inspected.Container.HostConfig == nil {
+			return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("the hosting container inventory could not be established"))
+		}
+		cpu, memory := containerLimits(inspected.Container.HostConfig.Resources, cpuTotal, info.MemTotal)
+		if cpu > math.MaxInt64-inventory.cpu || memory > math.MaxInt64-inventory.memory {
+			return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("existing container resource limits exceed the accounting range"))
+		}
+		inventory.cpu += cpu
+		inventory.memory += memory
+		// Nestor's "No limit" uses the engine totals: like no limit at all, it is counted from what the container uses.
+		if cpu == 0 || memory == 0 {
+			if inspected.Container.State != nil && inspected.Container.State.Running {
+				unlimited = append(unlimited, unlimitedContainer{id: container.ID, cpu: cpu == 0, memory: memory == 0})
+			} else {
+				inventory.uncounted++
+			}
+		}
+		inventory.ids = append(inventory.ids, container.ID)
+	}
+	slices.Sort(inventory.ids)
+	if len(slices.Compact(slices.Clone(inventory.ids))) != len(inventory.ids) {
+		return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("the hosting container inventory contains duplicate identities"))
+	}
+	estimatedCPU, estimatedMemory, estimateErr := estimateUnlimited(ctx, cli, info, unlimited)
+	if estimateErr != nil {
+		return hostingInventory{}, estimateErr
+	}
+	if estimatedCPU > math.MaxInt64-inventory.cpu || estimatedMemory > math.MaxInt64-inventory.memory {
+		return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("existing container resource use exceeds the accounting range"))
+	}
+	inventory.cpu += estimatedCPU
+	inventory.memory += estimatedMemory
+	inventory.estimatedCPU, inventory.estimatedMemory = estimatedCPU, estimatedMemory
+	inventory.measured = int64(len(unlimited))
+	relisted, relistErr := cli.ContainerList(ctx, mobyClient.ContainerListOptions{All: true, Limit: hostingInventoryLimit + 1})
+	if relistErr != nil {
+		return hostingInventory{}, relistErr
+	}
+	if relisted.Items == nil {
+		return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("the hosting container inventory is missing"))
+	}
+	afterIDs := make([]string, 0, len(relisted.Items))
+	for _, container := range relisted.Items {
+		afterIDs = append(afterIDs, container.ID)
+	}
+	slices.Sort(afterIDs)
+	if !slices.Equal(inventory.ids, afterIDs) {
+		return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("the hosting container inventory changed during observation"))
+	}
+	return inventory, nil
+}
+
+// containerLimits returns the CPU and memory limits Docker enforces on a container, or zero for a resource
+// without a limit below the engine totals.
+func containerLimits(resources mobyContainer.Resources, cpuTotal, memoryTotal int64) (cpu, memory int64) {
+	cpu = resources.NanoCPUs
+	if cpu <= 0 && resources.CPUQuota > 0 && resources.CPUPeriod > 0 && resources.CPUQuota <= math.MaxInt64/nanoCPUsPerCPU {
+		cpu = resources.CPUQuota * nanoCPUsPerCPU / resources.CPUPeriod
+	}
+	if cpu <= 0 || cpu >= cpuTotal {
+		cpu = 0
+	}
+	memory = resources.Memory
+	if memory <= 0 || memory >= memoryTotal {
+		memory = 0
+	}
+	return cpu, memory
+}
+
+// estimateUnlimited measures what the running containers without a limit use now and adds the margin.
+func estimateUnlimited(ctx context.Context, cli *mobyClient.Client, info mobySystem.Info, containers []unlimitedContainer) (cpu, memory int64, err error) {
+	cpus := make([]int64, len(containers))
+	memories := make([]int64, len(containers))
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.SetLimit(hostingStatsConcurrency)
+	for index, container := range containers {
+		group.Go(func() error {
+			sample, sampleErr := sampleContainer(groupCtx, cli, container.id)
+			if sampleErr != nil {
+				return sampleErr
+			}
+			if container.cpu {
+				used := int64(sample.CPUTenths) * int64(info.NCPU) * nanoCPUsPerCPU / 1000
+				cpus[index] = max(2*used, estimatedCPUFloorNano)
+			}
+			if container.memory {
+				memories[index] = int64(min(sample.MemoryUsageBytes, uint64(info.MemTotal)))*5/4 + estimatedMemoryMargin
+			}
+			return nil
+		})
+	}
+	if waitErr := group.Wait(); waitErr != nil {
+		return 0, 0, waitErr
+	}
+	for index := range containers {
+		cpu += cpus[index]
+		memory += memories[index]
+	}
+	return cpu, memory, nil
+}
+
+func sampleContainer(ctx context.Context, cli *mobyClient.Client, id string) (stats.StatsHistorySample, error) {
+	response, err := cli.ContainerStats(ctx, id, mobyClient.ContainerStatsOptions{Stream: false, IncludePreviousSample: true})
+	if err != nil {
+		return stats.StatsHistorySample{}, err
+	}
+	defer func() { _ = response.Body.Close() }()
+	var sample mobyContainer.StatsResponse
+	if decodeErr := json.UnmarshalDecode(jsontext.NewDecoder(response.Body), &sample); decodeErr != nil {
+		return stats.StatsHistorySample{}, decodeErr
+	}
+	return stats.BuildSample(sample), nil
+}
+
+func validateAdmissionEngine(info mobySystem.Info) error {
+	if strings.TrimSpace(info.ID) == "" || !strings.EqualFold(strings.TrimSpace(info.OSType), "linux") ||
+		info.NCPU <= 0 || int64(info.NCPU) > maxCPUs || info.MemTotal <= 0 || !info.CPUCfsPeriod || !info.CPUCfsQuota || !info.MemoryLimit {
+		return common.Classify(common.ErrConflict, errors.New("hosting admission requires a known Linux engine, positive CPU and memory totals, and announced CPU and memory limit support"))
+	}
+	for _, option := range info.SecurityOptions {
+		switch strings.TrimSpace(option) {
+		case "rootless", "name=rootless":
+			if strings.TrimSpace(info.CgroupVersion) != "2" || strings.TrimSpace(info.CgroupDriver) != "systemd" {
+				return common.Classify(common.ErrConflict, errors.New("rootless hosting admission requires reported cgroup v2 and systemd support"))
+			}
+		}
+	}
+	return nil
+}

@@ -18,6 +18,60 @@ func TestResolveCommandName(t *testing.T) {
 		stream    bool
 		shouldHit bool
 	}{
+		{
+			name:      "hosting application plan",
+			method:    "POST",
+			path:      "/api/agents/remote-agent/projects/hosting/spaces/space-a/application/plan",
+			command:   "project.hosting.space.application.plan",
+			shouldHit: true,
+		},
+		{name: "hosting application plan wrong method", method: "GET", path: "/api/agents/remote-agent/projects/hosting/spaces/space-a/application/plan", shouldHit: false},
+		{name: "hosting application plan stream rejected", method: "POST", path: "/api/agents/remote-agent/projects/hosting/spaces/space-a/application/plan", stream: true, shouldHit: false},
+		{
+			name: "hosting application prepare", method: "POST",
+			path:    "/api/agents/remote-agent/projects/hosting/spaces/space-a/application/prepare",
+			command: "project.hosting.space.application.prepare", shouldHit: true,
+		},
+		{
+			name: "hosting application list", method: "GET",
+			path:    "/api/agents/remote-agent/projects/hosting/spaces/space-a/application/operations",
+			command: "project.hosting.space.application.list", shouldHit: true,
+		},
+		{
+			name: "hosting application get", method: "GET",
+			path:    "/api/agents/remote-agent/projects/hosting/spaces/space-a/application/operations/550e8400-e29b-41d4-a716-446655440000",
+			command: "project.hosting.space.application.get", shouldHit: true,
+		},
+		{
+			name: "hosting application check", method: "POST",
+			path:    "/api/agents/remote-agent/projects/hosting/spaces/space-a/application/operations/550e8400-e29b-41d4-a716-446655440000/check",
+			command: "project.hosting.space.application.check", shouldHit: true,
+		},
+		{
+			name: "hosting application cancel", method: "POST",
+			path:    "/api/agents/remote-agent/projects/hosting/spaces/space-a/application/operations/550e8400-e29b-41d4-a716-446655440000/cancel",
+			command: "project.hosting.space.application.cancel", shouldHit: true,
+		},
+		{
+			name: "hosting application cancel wrong method", method: "GET",
+			path: "/api/agents/remote-agent/projects/hosting/spaces/space-a/application/operations/550e8400-e29b-41d4-a716-446655440000/cancel", shouldHit: false,
+		},
+		{
+			name: "hosting application prepare stream rejected", method: "POST",
+			path: "/api/agents/remote-agent/projects/hosting/spaces/space-a/application/prepare", stream: true, shouldHit: false,
+		},
+		{
+			name: "hosting application get stream rejected", method: "GET",
+			path: "/api/agents/remote-agent/projects/hosting/spaces/space-a/application/operations/550e8400-e29b-41d4-a716-446655440000", stream: true, shouldHit: false,
+		},
+		{
+			name: "hosting application check stream rejected", method: "POST",
+			path: "/api/agents/remote-agent/projects/hosting/spaces/space-a/application/operations/550e8400-e29b-41d4-a716-446655440000/check", stream: true, shouldHit: false,
+		},
+		{
+			name: "hosting application cancel stream rejected", method: "POST",
+			path: "/api/agents/remote-agent/projects/hosting/spaces/space-a/application/operations/550e8400-e29b-41d4-a716-446655440000/cancel", stream: true, shouldHit: false,
+		},
 		{name: "container list", method: "GET", path: "/api/agents/0/containers", command: "container.list", shouldHit: true},
 		{
 			name:      "Swarm task hostname lookup",

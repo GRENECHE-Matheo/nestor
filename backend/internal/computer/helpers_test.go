@@ -1,6 +1,7 @@
 package computer
 
 import (
+	"context"
 	"net"
 	"testing"
 
@@ -59,9 +60,9 @@ func TestOnline(t *testing.T) {
 		t.Error("a machine accepting a connection is on")
 	}
 
-	// 192.0.2.0/24 is reserved for documentation: nothing ever answers there.
-	probePorts = []string{"445"}
-	if online(t.Context(), "192.0.2.1") {
-		t.Error("an address that never answers is off")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if online(ctx, "127.0.0.1") {
+		t.Error("a cancelled probe has no answer")
 	}
 }

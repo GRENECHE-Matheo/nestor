@@ -2645,10 +2645,11 @@ func TestProjectService_UpdateProject_RenameRejectsStaleStoppedWhenRuntimeIsRunn
 
 func TestProjectService_RecoverStuckProjectStatuses(t *testing.T) {
 	tests := []struct {
-		name       string
-		saved      ProjectStatus
-		want       ProjectStatus
-		containers []mobyContainer.Summary
+		changeWhileWaiting map[string]any
+		name               string
+		saved              ProjectStatus
+		want               ProjectStatus
+		containers         []mobyContainer.Summary
 	}{
 		{
 			name:  "deploying with running containers becomes running",
@@ -2673,6 +2674,18 @@ func TestProjectService_RecoverStuckProjectStatuses(t *testing.T) {
 			name:  "restarting without containers becomes stopped",
 			saved: ProjectStatusRestarting,
 			want:  ProjectStatusStopped,
+		},
+		{
+			name:               "status completed while waiting is preserved",
+			saved:              ProjectStatusDeploying,
+			want:               ProjectStatusRunning,
+			changeWhileWaiting: map[string]any{"status": ProjectStatusRunning},
+		},
+		{
+			name:               "project archived while waiting is preserved",
+			saved:              ProjectStatusRestarting,
+			want:               ProjectStatusRestarting,
+			changeWhileWaiting: map[string]any{"is_archived": true},
 		},
 	}
 
@@ -2713,7 +2726,36 @@ func TestProjectService_RecoverStuckProjectStatuses(t *testing.T) {
 			}
 			require.NoError(t, db.Create(project).Error)
 
-			require.NoError(t, svc.RecoverStuckProjectStatuses(ctx))
+			if tt.changeWhileWaiting == nil {
+				require.NoError(t, svc.RecoverStuckProjectStatuses(ctx))
+			} else {
+				unlock, lockErr := svc.LockProject(ctx, "finish project operation", project.ID)
+				require.NoError(t, lockErr)
+				release := sync.OnceFunc(unlock)
+				t.Cleanup(release)
+				listed := make(chan struct{})
+				var observed sync.Once
+				require.NoError(t, db.Callback().Query().After("gorm:query").Register("test:status_recovery_list", func(tx *gorm.DB) {
+					if _, ok := tx.Statement.Dest.(*[]Project); ok && tx.Statement.Table == "projects" {
+						observed.Do(func() { close(listed) })
+					}
+				}))
+				done := make(chan error, 1)
+				go func() { done <- svc.RecoverStuckProjectStatuses(ctx) }()
+				select {
+				case <-listed:
+				case <-time.After(5 * time.Second):
+					t.Fatal("status recovery did not list interrupted projects")
+				}
+				require.NoError(t, db.Model(&Project{}).Where("id = ?", project.ID).Updates(tt.changeWhileWaiting).Error)
+				release()
+				select {
+				case recoverErr := <-done:
+					require.NoError(t, recoverErr)
+				case <-time.After(5 * time.Second):
+					t.Fatal("status recovery did not finish after releasing the project")
+				}
+			}
 
 			var fromDB Project
 			require.NoError(t, db.First(&fromDB, "id = ?", project.ID).Error)
@@ -6071,7 +6113,19 @@ func TestProjectService_SyncProjectsFromFileSystem_RemovesDeletedNestedProject(t
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 
-	require.NoError(t, os.Remove(filepath.Join(projectPath, "compose.yaml")))
+	func() {
+		unlock, lockErr := svc.LockProject(ctx, "mutate project while scanning", items[0].ID)
+		require.NoError(t, lockErr)
+		defer unlock()
+		require.NoError(t, os.Remove(filepath.Join(projectPath, "compose.yaml")))
+		scanCtx, cancelScan := context.WithTimeout(ctx, 2*time.Second)
+		defer cancelScan()
+		require.NoError(t, svc.SyncProjectsFromFileSystem(scanCtx))
+		require.NoError(t, scanCtx.Err(), "scanning must skip a busy project without waiting for its lock")
+		items, err = svc.ListAllProjects(ctx)
+		require.NoError(t, err)
+		require.Len(t, items, 1, "cleanup must preserve the project while its source is being changed")
+	}()
 	require.NoError(t, svc.SyncProjectsFromFileSystem(ctx))
 
 	items, err = svc.ListAllProjects(ctx)
@@ -6548,7 +6602,18 @@ func TestProjectService_SyncProjectsFromFileSystem_RefreshesServiceCountOnCompos
 	assert.Equal(t, 1, project.ServiceCount)
 
 	updatedCompose := "services:\n  app:\n    image: nginx:alpine\n  worker:\n    image: busybox:latest\n"
-	require.NoError(t, os.WriteFile(filepath.Join(projectPath, "compose.yaml"), []byte(updatedCompose), 0o644))
+	func() {
+		unlock, lockErr := svc.LockProject(ctx, "change Compose while scanning", project.ID)
+		require.NoError(t, lockErr)
+		defer unlock()
+		require.NoError(t, os.WriteFile(filepath.Join(projectPath, "compose.yaml"), []byte(updatedCompose), 0o644))
+		scanCtx, cancelScan := context.WithTimeout(ctx, 2*time.Second)
+		defer cancelScan()
+		require.NoError(t, svc.SyncProjectsFromFileSystem(scanCtx))
+		require.NoError(t, scanCtx.Err(), "scanning must not invert the project/import lock order")
+		require.NoError(t, db.WithContext(ctx).Where("id = ?", project.ID).First(&project).Error)
+		assert.Equal(t, 1, project.ServiceCount, "a busy project's metadata must wait until its operation finishes")
+	}()
 
 	require.NoError(t, svc.SyncProjectsFromFileSystem(ctx))
 	require.NoError(t, db.WithContext(ctx).Where("id = ?", project.ID).First(&project).Error)
@@ -7124,6 +7189,49 @@ func TestProjectService_RecoverProjectRenameJournals_RollsBackUncommittedDirecto
 	payload, err := json.Marshal(journal)
 	require.NoError(t, err)
 	require.NoError(t, kvService.Set(ctx, types.ProjectRenameJournalKeyPrefix+project.ID, string(payload)))
+
+	unlock, lockErr := svc.LockProject(ctx, "complete rename while recovery waits", project.ID)
+	require.NoError(t, lockErr)
+	release := sync.OnceFunc(unlock)
+	t.Cleanup(release)
+	listed := make(chan struct{})
+	var observed sync.Once
+	require.NoError(t, db.Callback().Query().After("gorm:query").Register("test:rename_recovery_list", func(tx *gorm.DB) {
+		if _, ok := tx.Statement.Dest.(*[]kv.KVEntry); ok {
+			observed.Do(func() { close(listed) })
+		}
+	}))
+	done := make(chan error, 1)
+	go func() { done <- svc.RecoverProjectRenameJournals(ctx) }()
+	select {
+	case <-listed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("rename recovery did not list its journals")
+	}
+	select {
+	case recoverErr := <-done:
+		t.Fatalf("rename recovery finished while the project was locked: %v", recoverErr)
+	case <-time.After(100 * time.Millisecond):
+	}
+	require.FileExists(t, filepath.Join(newPath, "compose.yaml"))
+	require.NoDirExists(t, oldPath)
+	require.NoError(t, kvService.Delete(ctx, types.ProjectRenameJournalKeyPrefix+project.ID))
+	release()
+	select {
+	case recoverErr := <-done:
+		require.NoError(t, recoverErr)
+	case <-time.After(5 * time.Second):
+		t.Fatal("rename recovery did not finish after releasing the project")
+	}
+	require.FileExists(t, filepath.Join(newPath, "compose.yaml"), "recovery must reread the journal after acquiring its lock")
+	require.NoDirExists(t, oldPath)
+	require.NoError(t, kvService.Set(ctx, types.ProjectRenameJournalKeyPrefix+project.ID, string(payload)))
+
+	require.NoError(t, db.Model(&Project{}).Where("id = ?", project.ID).Update("name", "unrelated").Error)
+	require.ErrorContains(t, svc.RecoverProjectRenameJournals(ctx), "no longer matches its rename journal")
+	require.FileExists(t, filepath.Join(newPath, "compose.yaml"))
+	require.NoDirExists(t, oldPath)
+	require.NoError(t, db.Model(&Project{}).Where("id = ?", project.ID).Update("name", journal.OldName).Error)
 
 	require.NoError(t, svc.RecoverProjectRenameJournals(ctx))
 

@@ -35,6 +35,27 @@ type (
 		Tags           []string                   `json:"tags,omitempty"`
 	}
 
+	PrepareHostingProject struct {
+		Name             string  `json:"name" required:"true" minLength:"1" maxLength:"63" doc:"Compose project name; lowercase letters, digits, hyphens and underscores"`
+		Image            string  `json:"image" required:"true" minLength:"1" maxLength:"255" doc:"Existing container image to run; no source build or image pull is performed"`
+		VolumeTarget     string  `json:"volumeTarget,omitempty" maxLength:"1024" doc:"Optional absolute Linux path for a project-owned named volume; never a host bind mount"`
+		CPUs             float64 `json:"cpus" required:"true" minimum:"0.01" maximum:"9223372036" doc:"CPU limit for the app container, not reserved processor cores"`
+		MemoryMiB        int64   `json:"memoryMiB" required:"true" minimum:"6" maximum:"8796093022207" doc:"Memory limit in MiB; swap is disabled in the generated configuration"`
+		ContainerPort    int     `json:"containerPort,omitempty" minimum:"0" maximum:"65535" doc:"Optional TCP port exposed by the app; 0 omits it"`
+		HostPort         int     `json:"hostPort,omitempty" minimum:"0" maximum:"65535" doc:"Optional port bound only to 127.0.0.1 on the Docker host; requires containerPort"`
+		StorageBudgetMiB int64   `json:"storageBudgetMiB,omitempty" minimum:"0" maximum:"8796093022207" doc:"Indicative storage budget in MiB, not a disk quota; requires volumeTarget"`
+	}
+
+	HostingProjectPreparation struct {
+		Name                   string `json:"name" doc:"Name to use when creating the project"`
+		ComposeContent         string `json:"composeContent" doc:"Prepared Compose file; nothing has been created or deployed"`
+		Access                 string `json:"access" enum:"internal,loopback" doc:"internal publishes no host port; loopback binds only to 127.0.0.1 on the Docker host"`
+		LoopbackURL            string `json:"loopbackUrl,omitempty" doc:"Candidate HTTP URL on the Docker host; app protocol and availability have not been checked"`
+		StorageBudgetMiB       int64  `json:"storageBudgetMiB" doc:"Indicative budget copied into the Compose metadata"`
+		StorageBudgetEnforced  bool   `json:"storageBudgetEnforced" doc:"Always false until a real storage quota provider is implemented"`
+		RemoteAccessConfigured bool   `json:"remoteAccessConfigured" doc:"Always false; no tunnel, reverse proxy, DNS or TLS has been configured"`
+	}
+
 	ImportProjectArchive struct {
 		UploadID  string   `json:"uploadId" required:"true" doc:"ID of a complete project-archive upload session"`
 		Name      string   `json:"name" required:"true" minLength:"1" doc:"Name of the project to create"`

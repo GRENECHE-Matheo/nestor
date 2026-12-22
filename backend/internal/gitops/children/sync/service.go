@@ -616,11 +616,8 @@ func (s *Service) syncComposeFile(ctx context.Context, sync *projectpkg.GitOpsSy
 	if err != nil {
 		return nil, false, s.failSync(ctx, result, sync, actor, "Failed to create project", err)
 	}
-	if err = s.db.WithContext(ctx).Model(&projectpkg.GitOpsSync{}).Where("id = ?", sync.ID).Update("project_id", project.ID).Error; err != nil {
-		return nil, false, s.failSync(ctx, result, sync, actor, "Failed to update sync with project ID", err)
-	}
-	if err = s.db.WithContext(ctx).Model(&projectpkg.Project{}).Where("id = ?", project.ID).Update("gitops_managed_by", sync.ID).Error; err != nil {
-		return nil, false, s.failSync(ctx, result, sync, actor, "Failed to mark project as GitOps-managed", err)
+	if err = s.projectService.EnsureGitOpsProjectLinked(ctx, sync, project); err != nil {
+		return nil, false, s.failSync(ctx, result, sync, actor, "Failed to link created project to GitOps sync", err)
 	}
 	if _, _, err = s.projectService.ApplyGitSyncProjectFiles(ctx, project.ID, source.composeContent, source.envContent, source.overrideContent, source.overrideFileName, actor); err != nil {
 		return nil, false, s.failSync(ctx, result, sync, actor, "Failed to sync project env files", err)
@@ -797,6 +794,17 @@ func (s *Service) syncProjectDirectory(
 		return nil, nil, false, false, err
 	}
 	if stage.project != nil {
+		// Staging determines the rollback scope, so it must see the same project
+		// state as promotion. Keep the lease through validation and any rollback.
+		unlock, lockErr := s.projectService.LockProject(ctx, "sync project directory", stage.project.ID)
+		if lockErr != nil {
+			return nil, nil, false, false, lockErr
+		}
+		defer unlock()
+
+		if stage.project, err = s.reloadDirectoryProject(ctx, sync, stage.project); err != nil {
+			return nil, nil, false, false, err
+		}
 		if prepareErr := prepareStageFromProject(ctx, projectsDir, stage); prepareErr != nil {
 			return nil, nil, false, false, prepareErr
 		}
@@ -827,6 +835,41 @@ func (s *Service) syncProjectDirectory(
 		return nil, nil, false, false, err
 	}
 	return project, stage.syncedFiles, false, stage.contentsChanged, nil
+}
+
+// reloadDirectoryProject validates the persisted identity and GitOps binding after the caller acquires the project lease.
+func (s *Service) reloadDirectoryProject(ctx context.Context, sync *projectpkg.GitOpsSync, expected *projectpkg.Project) (*projectpkg.Project, error) {
+	current, found, err := s.projectService.FindProjectByID(ctx, expected.ID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to reload project %s before directory sync: %w", expected.ID, err)
+	}
+	if !found {
+		return nil, common.Classify(common.ErrGitOpsSyncProjectBindingBroken,
+			fmt.Errorf("GitOps sync %s references missing project %s", sync.ID, expected.ID))
+	}
+	if current.IsArchived {
+		return nil, common.Classify(common.ErrProjectArchived, errors.New("project is archived and must be unarchived before this action"))
+	}
+	if current.Name != expected.Name || filepath.Clean(current.Path) != filepath.Clean(expected.Path) ||
+		kit.FromPtr(current.ComposeProjectName) != kit.FromPtr(expected.ComposeProjectName) {
+		return nil, common.Classify(common.ErrConflict,
+			fmt.Errorf("project %s changed while waiting for directory sync; retry the sync", current.ID))
+	}
+	var currentSync projectpkg.GitOpsSync
+	if syncErr := s.db.WithContext(ctx).Select("id", "project_id").Where("id = ?", sync.ID).First(&currentSync).Error; syncErr != nil {
+		if errors.Is(syncErr, gorm.ErrRecordNotFound) {
+			return nil, common.Classify(common.ErrConflict, errors.New("GitOps sync was deleted while waiting for directory sync"))
+		}
+		return nil, fmt.Errorf("failed to reload GitOps sync %s before directory sync: %w", sync.ID, syncErr)
+	}
+	if kit.FromPtr(current.GitOpsManagedBy) != sync.ID || kit.FromPtr(currentSync.ProjectID) != current.ID {
+		return nil, common.Classify(common.ErrConflict,
+			fmt.Errorf("project %s GitOps binding changed while waiting for directory sync; retry the sync", current.ID))
+	}
+	if rootErr := s.projectService.EnsureProjectPathUnderRoot(ctx, current); rootErr != nil {
+		return nil, rootErr
+	}
+	return current, nil
 }
 
 func prepareStageFromProject(ctx context.Context, projectsDir string, stage *stagedDirectorySync) error {
@@ -1082,65 +1125,57 @@ func (s *Service) createDirectorySyncProject(ctx context.Context, sync *projectp
 		return nil, fmt.Errorf("failed to get projects directory: %w", err)
 	}
 
-	basePath := filepath.Join(projectsDir, projects.SanitizeProjectName(sync.ProjectName))
-	projectPath, folderName, err := projects.CreateExactDir(ctx, projectsDir, basePath, sync.ProjectName, kitfs.DirPerm)
-	if err != nil {
-		if errors.Is(err, projects.ErrProjectDirExists) {
-			return nil, common.Classify(
-				common.ErrGitOpsSyncProjectBindingBroken,
-				fmt.Errorf(
-					"GitOps sync project binding broken: sync %s cannot create project %q: a directory with that name "+
-						"already exists; refusing to create a duplicate",
-					sync.ID,
-					projects.SanitizeProjectName(
-						sync.ProjectName,
-					),
-				),
-			)
-		}
-		return nil, fmt.Errorf("failed to create project directory: %w", err)
-	}
-
+	folderName := projects.SanitizeProjectName(sync.ProjectName)
+	projectPath := filepath.Join(projectsDir, folderName)
 	projectLogical, err := acfs.Root{Path: projectsDir}.LogicalPath(projectPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to resolve created project directory: %w", err)
+		return nil, fmt.Errorf("failed to resolve project directory: %w", err)
 	}
-	if removeErr := (acfs.Root{Path: projectsDir}).Remove(ctx, projectLogical); removeErr != nil {
-		return nil, fmt.Errorf("failed to prepare project directory: %w", removeErr)
-	}
-
-	if renameErr := (acfs.Root{Path: projectsDir}).Rename(ctx, stage.stageLogical, projectLogical); renameErr != nil {
-		return nil, fmt.Errorf("failed to promote staged project directory: %w", renameErr)
-	}
-	stage.stagePath = ""
-
-	if chmodErr := (acfs.Root{Path: projectsDir}).Chmod(ctx, projectLogical, kitfs.DirPerm); chmodErr != nil {
-		_ = acfs.Root{Path: projectsDir}.RemoveAll(ctx, projectLogical)
-		return nil, fmt.Errorf("failed to set project directory permissions: %w", chmodErr)
-	}
-
 	project := &projectpkg.Project{
 		Name:         sync.ProjectName,
-		DirName:      new(folderName),
+		DirName:      &folderName,
 		Path:         projectPath,
 		Status:       projectpkg.ProjectStatusStopped,
 		ServiceCount: stage.serviceCount,
 		RunningCount: 0,
 	}
 
-	if createGitOpsManagedProjectErr := s.projectService.CreateGitOpsManagedProject(ctx, projectpkg.GitOpsProjectRequest{
+	if createErr := s.projectService.CreateGitOpsManagedProject(ctx, projectpkg.GitOpsProjectRequest{
 		Sync:    sync,
 		Project: project,
 		Actor:   actor,
-	}); createGitOpsManagedProjectErr != nil {
-		_ = acfs.Root{Path: projectsDir}.RemoveAll(ctx, projectLogical)
-		return nil, createGitOpsManagedProjectErr
+		PromoteFiles: func(promoteCtx context.Context) (func(context.Context) error, error) {
+			if _, _, mkdirErr := projects.CreateExactDir(promoteCtx, projectsDir, projectPath, sync.ProjectName, kitfs.DirPerm); mkdirErr != nil {
+				if errors.Is(mkdirErr, projects.ErrProjectDirExists) {
+					return nil, common.Classify(common.ErrGitOpsSyncProjectBindingBroken,
+						fmt.Errorf("GitOps sync project binding broken: sync %s cannot create project %q: a directory with that name already exists; refusing to create a duplicate", sync.ID, folderName))
+				}
+				return nil, fmt.Errorf("failed to create project directory: %w", mkdirErr)
+			}
+			rollback := func(cleanupCtx context.Context) error {
+				return acfs.Root{Path: projectsDir}.RemoveAll(cleanupCtx, projectLogical)
+			}
+			if removeErr := (acfs.Root{Path: projectsDir}).Remove(promoteCtx, projectLogical); removeErr != nil {
+				return rollback, fmt.Errorf("failed to prepare project directory: %w", removeErr)
+			}
+			if renameErr := (acfs.Root{Path: projectsDir}).Rename(promoteCtx, stage.stageLogical, projectLogical); renameErr != nil {
+				return rollback, fmt.Errorf("failed to promote staged project directory: %w", renameErr)
+			}
+			stage.stagePath = ""
+			if chmodErr := (acfs.Root{Path: projectsDir}).Chmod(promoteCtx, projectLogical, kitfs.DirPerm); chmodErr != nil {
+				return rollback, fmt.Errorf("failed to set project directory permissions: %w", chmodErr)
+			}
+			return rollback, nil
+		},
+	}); createErr != nil {
+		return nil, createErr
 	}
 
 	return project, nil
 }
 
 func (s *Service) updateDirectorySyncProject(ctx context.Context, sync *projectpkg.GitOpsSync, stage *stagedDirectorySync) (*projectpkg.Project, error) {
+	// syncProjectDirectory holds the project lock from staging through rollback.
 	project := stage.project
 	projectPath := filepath.Clean(project.Path)
 	existed := true
@@ -1149,11 +1184,6 @@ func (s *Service) updateDirectorySyncProject(ctx context.Context, sync *projectp
 		return nil, fmt.Errorf("failed to get projects directory: %w", rootErr)
 	}
 	if stage.partial {
-		unlock, lockErr := s.projectService.LockProject(ctx, "pull git changes", project.ID)
-		if lockErr != nil {
-			return nil, lockErr
-		}
-		defer unlock()
 		if verifyErr := verifyPullExpectations(ctx, projectPath, stage.expected); verifyErr != nil {
 			return nil, verifyErr
 		}
@@ -1216,12 +1246,15 @@ func (s *Service) updateDirectorySyncProject(ctx context.Context, sync *projectp
 		return nil, restore(fmt.Errorf("failed to promote staged project directory: %w", err))
 	}
 
-	if err := s.db.WithContext(ctx).Model(&projectpkg.Project{}).Where("id = ?", project.ID).Updates(map[string]any{
-		"service_count":     stage.serviceCount,
-		"gitops_managed_by": sync.ID,
-		"updated_at":        time.Now(),
-	}).Error; err != nil {
-		return nil, restore(fmt.Errorf("failed to update project metadata after directory sync: %w", err))
+	updated := s.db.WithContext(ctx).Model(&projectpkg.Project{}).Where("id = ? AND gitops_managed_by = ?", project.ID, sync.ID).Updates(map[string]any{
+		"service_count": stage.serviceCount,
+		"updated_at":    time.Now(),
+	})
+	if updated.Error != nil {
+		return nil, restore(fmt.Errorf("failed to update project metadata after directory sync: %w", updated.Error))
+	}
+	if updated.RowsAffected != 1 {
+		return nil, restore(common.Classify(common.ErrConflict, errors.New("project GitOps binding changed during directory sync")))
 	}
 
 	return project, nil

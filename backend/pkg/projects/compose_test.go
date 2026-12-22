@@ -1,7 +1,10 @@
 package projects
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"sync/atomic"
 	"testing"
 
 	"github.com/docker/cli/cli/command"
@@ -12,10 +15,35 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestWrapDockerCLIWithInspectCompatibility(t *testing.T) {
-	t.Setenv("DOCKER_HOST", "tcp://example.com:2375")
+func composePingHost(t *testing.T) string {
+	t.Helper()
+	var pings, unexpected atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/_ping" || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+			unexpected.Add(1)
+			http.Error(w, "unexpected Docker fixture request", http.StatusNotFound)
+			return
+		}
+		pings.Add(1)
+		w.Header().Set("API-Version", "1.41")
+		w.Header().Set("OSType", "linux")
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(func() {
+		server.Close()
+		require.Positive(t, pings.Load(), "Docker initialization must use the local fixture")
+		require.Zero(t, unexpected.Load())
+	})
+	return "tcp://" + server.Listener.Addr().String()
+}
 
-	apiClient, err := mobyClient.New(mobyClient.WithHost("tcp://example.com:2375"))
+func TestWrapDockerCLIWithInspectCompatibility(t *testing.T) {
+	host := composePingHost(t)
+	t.Setenv("DOCKER_HOST", host)
+	t.Setenv("DOCKER_CONTEXT", "")
+	t.Setenv("DOCKER_CONFIG", t.TempDir())
+
+	apiClient, err := mobyClient.New(mobyClient.WithHost(host))
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		_ = apiClient.Close()
@@ -32,14 +60,25 @@ func TestWrapDockerCLIWithInspectCompatibility(t *testing.T) {
 }
 
 func TestPlainComposeClientCachedPerDockerHost(t *testing.T) {
-	first, err := plainComposeClient("tcp://first.example.com:2375")
+	firstHost := composePingHost(t)
+	secondHost := composePingHost(t)
+	t.Setenv("DOCKER_HOST", firstHost)
+	t.Setenv("DOCKER_CONTEXT", "")
+	t.Setenv("DOCKER_CONFIG", t.TempDir())
+	t.Cleanup(func() {
+		if cached := plainComposeClientCache.Swap(nil); cached != nil {
+			require.NoError(t, cached.client.Close())
+		}
+	})
+
+	first, err := plainComposeClient(firstHost)
 	require.NoError(t, err)
 
-	again, err := plainComposeClient("tcp://first.example.com:2375")
+	again, err := plainComposeClient(firstHost)
 	require.NoError(t, err)
 	require.Same(t, first, again)
 
-	other, err := plainComposeClient("tcp://second.example.com:2375")
+	other, err := plainComposeClient(secondHost)
 	require.NoError(t, err)
 	require.NotSame(t, first, other)
 

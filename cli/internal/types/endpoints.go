@@ -278,6 +278,62 @@ func VolumeWorkspaceFileDownload(envID, volumeName string) string {
 
 func Projects(envID string) string { return pathf("/api/agents/%s/projects", envID) }
 
+func ProjectHostingPreview(envID string) string {
+	return pathf("/api/agents/%s/projects/hosting/preview", envID)
+}
+
+func ProjectHostingCapacity(envID string) string {
+	return pathf("/api/agents/%s/projects/hosting/capacity", envID)
+}
+
+func ProjectHostingSpaces(envID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces", envID)
+}
+
+func ProjectHostingSpace(envID, spaceID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s", envID, spaceID)
+}
+
+func ProjectHostingSpaceReservation(envID, spaceID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/reservation", envID, spaceID)
+}
+
+func ProjectHostingApplicationPlan(envID, spaceID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/application/plan", envID, spaceID)
+}
+
+func ProjectHostingApplicationPrepare(envID, spaceID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/application/prepare", envID, spaceID)
+}
+
+func ProjectHostingApplications(envID, spaceID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/application/operations", envID, spaceID)
+}
+
+func ProjectHostingApplication(envID, spaceID, operationID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/application/operations/%s", envID, spaceID, operationID)
+}
+
+func ProjectHostingApplicationCheck(envID, spaceID, operationID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/application/operations/%s/check", envID, spaceID, operationID)
+}
+
+func ProjectHostingApplicationCancel(envID, spaceID, operationID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/application/operations/%s/cancel", envID, spaceID, operationID)
+}
+
+func ProjectHostingSpaceProjects(envID, spaceID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/projects", envID, spaceID)
+}
+
+func ProjectHostingSpaceProject(envID, spaceID, projectID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/projects/%s", envID, spaceID, projectID)
+}
+
+func ProjectHostingSpaceAction(envID, spaceID, action string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/%s", envID, spaceID, action)
+}
+
 func Project(envID, projectID string) string {
 	return pathf("/api/agents/%s/projects/%s", envID, projectID)
 }
@@ -344,6 +400,10 @@ func SystemPrune(envID string) string { return pathf("/api/agents/%s/system/prun
 
 func SystemDockerInfo(envID string) string {
 	return pathf("/api/agents/%s/system/docker/info", envID)
+}
+
+func SystemHostingCapabilities(envID string) string {
+	return pathf("/api/agents/%s/system/hosting/capabilities", envID)
 }
 
 func SystemContainersAction(envID, action string) string {

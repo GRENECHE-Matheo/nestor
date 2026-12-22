@@ -1,6 +1,7 @@
 # Nestor checks, on every pull request and on main: the version number matches in every file (and a new version has
 # its release notes), the interface builds and passes its type and lint checks, and the Go code passes its linter and
-# unit tests. main only accepts a pull request once they all pass.
+# unit tests. Hosting also checks the authenticated API and CLI against an isolated Docker fixture.
+# main only accepts a pull request once they all pass.
 name: Nestor checks
 
 on:
@@ -109,3 +110,148 @@ jobs:
 
       - name: Unit tests
         run: just test backend
+
+  hosting-api:
+    name: Hosting API
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: '1'
+      GOFLAGS: '-p=2'
+      GOMAXPROCS: '2'
+      GOMEMLIMIT: 4GiB
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: '**/go.sum'
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12.16'
+
+      - name: Prepare Hosting dependencies
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/hosting-venv"
+          "$RUNNER_TEMP/hosting-venv/bin/python" -m pip install \
+            'PyYAML==6.0.4' 'psycopg[binary]==3.3.10'
+          test -x "$(pg_config --bindir)/initdb"
+          test -f "$(pg_config --sharedir)/postgres.bki"
+          "$(pg_config --bindir)/postgres" --version
+          git --version
+
+      - name: Build authenticated manager and CLI
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/hosting-bin"
+          go -C backend build -buildvcs=true -tags=exclude_frontend \
+            -o "$RUNNER_TEMP/hosting-bin/nestor-manager" ./cmd
+          go -C cli build -buildvcs=true \
+            -o "$RUNNER_TEMP/hosting-bin/arcane" .
+
+      - name: Qualify Hosting on SQLite and PostgreSQL
+        shell: bash
+        run: |
+          hosting_revision="$(git rev-parse HEAD)"
+          hosting_status=0
+          for hosting_database in sqlite postgres; do
+            hosting_pg_args=()
+            if [[ "$hosting_database" == postgres ]]; then
+              hosting_pg_args=(
+                --postgres-bin "$(pg_config --bindir)"
+                --postgres-share "$(pg_config --sharedir)"
+              )
+            fi
+            for hosting_scenario in integration journal coordination; do
+              if ! "$RUNNER_TEMP/hosting-venv/bin/python" -B \
+                "scripts/hosting/${hosting_scenario}_smoke.py" \
+                --manager "$RUNNER_TEMP/hosting-bin/nestor-manager" \
+                --cli "$RUNNER_TEMP/hosting-bin/arcane" \
+                --source-dir "$GITHUB_WORKSPACE" \
+                --source-revision "$hosting_revision" \
+                --evidence-dir "$RUNNER_TEMP/hosting-evidence/${hosting_database}-${hosting_scenario}" \
+                "${hosting_pg_args[@]}"; then
+                hosting_status=1
+              fi
+            done
+          done
+          exit "$hosting_status"
+
+      - name: Summarize Hosting evidence
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["RUNNER_TEMP"]) / "hosting-evidence"
+          all_valid = True
+          for database in ("sqlite", "postgres"):
+              for scenario in ("integration", "journal", "coordination"):
+                  directory = root / f"{database}-{scenario}"
+                  summary = {"database": database, "scenario": scenario}
+                  try:
+                      result = json.loads((directory / "result.json").read_text())
+                      evidence = json.loads((directory / "evidence.json").read_text())
+                  except (OSError, json.JSONDecodeError) as error:
+                      summary.update({"success": False, "evidence_error": type(error).__name__})
+                      print("HOSTING_RESULT " + json.dumps(summary, sort_keys=True))
+                      all_valid = False
+                      continue
+                  provenance = evidence.get("provenance", {})
+                  states = evidence.get("read_only_state_checks", [])
+                  states_valid = bool(states) and all(
+                      state.get("unchanged") is True and state.get("before") == state.get("after")
+                      for state in states
+                  )
+                  summary.update({
+                      "success": result.get("success"),
+                      "failure": result.get("failure"),
+                      "assertions": result.get("assertions"),
+                      "evidence_assertions": evidence.get("assertions"),
+                      "read_only_state_checks": {"count": len(states), "all_valid": states_valid},
+                      "cleanup_errors": result.get("cleanup_errors"),
+                      "evidence_cleanup_errors": evidence.get("cleanup_errors"),
+                      "fixture_unhandled": evidence.get("fixture_unhandled"),
+                      "source_before": provenance.get("source_before"),
+                      "source_after": provenance.get("source_after"),
+                      "postgresql_version": provenance.get("postgresql", {}).get("version"),
+                      "git_fixture_stopped": provenance.get("git_fixture", {}).get("stopped"),
+                      "archive_refusals": provenance.get("archive_refusals", []),
+                  })
+                  for binary in ("manager", "cli"):
+                      metadata = provenance.get(binary, {})
+                      summary[binary] = {key: metadata.get(key) for key in (
+                          "sha256", "go_version", "build", "build_info_sha256", "unchanged_after_run"
+                      )}
+                  valid = (
+                      result.get("success") is True and states_valid
+                      and result.get("assertions") == evidence.get("assertions") == len(evidence.get("checks", []))
+                      and result.get("cleanup_errors") == evidence.get("cleanup_errors") == []
+                      and evidence.get("fixture_unhandled") == []
+                  )
+                  summary["evidence_valid"] = valid
+                  all_valid = all_valid and valid
+                  print("HOSTING_RESULT " + json.dumps(summary, sort_keys=True))
+          print("HOSTING_SUMMARY " + json.dumps({"scenarios": 6, "success": all_valid}))
+          raise SystemExit(0 if all_valid else 1)
+          PY
+
+      - name: Save Hosting results and provenance
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hosting-api-evidence
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/hosting-evidence/*/result.json
+            ${{ runner.temp }}/hosting-evidence/*/evidence.json

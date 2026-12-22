@@ -30,6 +30,7 @@ func Command() *cobra.Command {
 	cmd.AddCommand(
 		newPruneCmd(),
 		newDockerInfoCmd(),
+		newHostingCapabilitiesCmd(),
 		newSystemContainersCmd(),
 		newConvertCmd(),
 		newUpgradeCmd(),
