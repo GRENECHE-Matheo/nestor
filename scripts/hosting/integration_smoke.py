@@ -99,8 +99,9 @@ def unlimited_ordinary(runtime):
         changed = copy.deepcopy(runtime.fixture.containers[CONTAINER_ID])
     runtime.check("ordinary Sans limite retains its container identity and start time", changed["Id"] == original["Id"]
                   and changed["State"]["StartedAt"] == original["State"]["StartedAt"])
-    runtime.check("ordinary Sans limite sends the host CPU and RAM totals", changed["HostConfig"]["NanoCpus"] == 8 * CPU
-                  and changed["HostConfig"]["Memory"] == 16384 * MIB)
+    # Docker cannot remove a memory limit from a running container, so Nestor sets one that no server reaches: 1 PiB.
+    runtime.check("ordinary Sans limite sends the host CPU total and no reachable memory limit",
+                  changed["HostConfig"]["NanoCpus"] == 8 * CPU and changed["HostConfig"]["Memory"] == 1 << 50)
     runtime.check("ordinary Sans limite remains visible as unlimited", resources["memoryMb"] == 0 and resources["cpus"] == 0)
     runtime.check("ordinary Sans limite uses exactly one Docker update", len(runtime.fixture.mutations) == 1
                   and runtime.fixture.mutations[0]["path"].endswith("/update"))
