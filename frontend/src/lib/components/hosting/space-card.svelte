@@ -90,7 +90,9 @@
 		renaming = true;
 	}
 
+	// Enter and Escape take the field away, which blurs it: only the first one counts.
 	function finishRename() {
+		if (!renaming) return;
 		const name = nameDraft.trim();
 		renaming = false;
 		if (name && name !== space.name) onRename(name);
