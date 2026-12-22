@@ -280,7 +280,10 @@ func (s *Spaces) estimateUnlimited(ctx context.Context, cli *mobyClient.Client, 
 	for index, container := range containers {
 		group.Go(func() error {
 			use, _, useErr := s.uses.GetOrLoad(container.id, func(id string) (containerUse, bool, error) {
-				sample, sampleErr := sampleContainer(groupCtx, cli, id, mobyClient.ContainerStatsOptions{Stream: false, IncludePreviousSample: true})
+				// Other requests may wait for this measure: it outlives the one that started it.
+				measureCtx, cancel := context.WithTimeout(context.WithoutCancel(groupCtx), hostingObservationMaxAge)
+				defer cancel()
+				sample, sampleErr := sampleContainer(measureCtx, cli, id, mobyClient.ContainerStatsOptions{Stream: false, IncludePreviousSample: true})
 				return containerUse{
 					cpu:    int64(sample.CPUTenths) * int64(info.NCPU) * nanoCPUsPerCPU / 1000,
 					memory: int64(min(sample.MemoryUsageBytes, uint64(info.MemTotal))),
