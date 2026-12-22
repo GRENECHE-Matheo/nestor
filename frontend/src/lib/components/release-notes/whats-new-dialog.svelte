@@ -29,6 +29,7 @@
 		onShowHistory: () => void;
 	} = $props();
 
+	let content = $state<HTMLElement | null>(null);
 	const logoColor = $derived(resolveLogoColor(mode.current === 'dark'));
 	const logo = $derived(getApplicationLogo(false, logoColor, logoColor, { animated: true, ...logoBranding() }));
 	// The server is up to date once this window shows; the app of this PC may still be behind it.
@@ -36,7 +37,15 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-lg">
+	<Dialog.Content
+		bind:ref={content}
+		class="sm:max-w-xl"
+		onOpenAutoFocus={(event) => {
+			// Nothing to do here but read: no button takes the focus, nor the Enter of someone who was typing.
+			event.preventDefault();
+			content?.focus();
+		}}
+	>
 		<Dialog.Header>
 			<div class="flex items-center gap-4">
 				<img src={logo} alt="" class="size-14 shrink-0" />
@@ -63,7 +72,9 @@
 		</div>
 
 		<Dialog.Footer>
-			<Button variant="ghost" onclick={onShowHistory}><HistoryIcon class="size-4" />{m.release_notes_all()}</Button>
+			<Button variant="ghost" class="sm:mr-auto sm:-ml-2" onclick={onShowHistory}
+				><HistoryIcon class="size-4" />{m.release_notes_all()}</Button
+			>
 			{#if appUpdateUrl}
 				<Button variant="outline" onclick={() => (open = false)}>{m.whats_new_later()}</Button>
 				<Button title={m.whats_new_update_app_hint()} onclick={() => (window.location.href = appUpdateUrl)}>
