@@ -155,25 +155,26 @@ func spread(total, step int64, floors, weights []int64) []int64 {
 	}
 }
 
-// holdsShare reports whether Docker keeps an app's containers within its share, and whether they get all of it but
-// what rounding leaves.
+// holdsShare reports whether Docker keeps an app's containers within its share, which a stopped app always is, and
+// whether they get all of it but what rounding leaves.
 func holdsShare(containers []placementContainer, share hostingShare) (held, full bool) {
 	active := activeContainers(containers)
 	if len(active) == 0 {
 		return false, false
 	}
+	stopped := !active[0].running
 	var total hostingShare
 	for _, container := range active {
 		if container.limits.cpu == 0 || container.limits.memory == 0 {
-			return false, false
+			return stopped, false
 		}
 		total.cpu += container.limits.cpu
 		total.memory += container.limits.memory
 	}
 	count := int64(len(active))
-	held = total.memory <= share.memory && total.cpu <= share.cpu+count*shareCPUTolerance
-	full = held && total.memory > share.memory-count*bytesPerMiB && total.cpu > share.cpu-count*shareCPUStep
-	return held, full
+	within := total.memory <= share.memory && total.cpu <= share.cpu+count*shareCPUTolerance
+	full = within && total.memory > share.memory-count*bytesPerMiB && total.cpu > share.cpu-count*shareCPUStep
+	return within || stopped, full
 }
 
 func roundUp(value, step int64) int64 {

@@ -275,7 +275,7 @@
 						<div
 							role="group"
 							aria-label={app.name}
-							class="flex cursor-grab items-center gap-2 active:cursor-grabbing"
+							class="flex cursor-grab items-center gap-2 select-none active:cursor-grabbing"
 							draggable={!busy}
 							ondragstart={(event) => dragStart(event, app.projectId)}
 						>
