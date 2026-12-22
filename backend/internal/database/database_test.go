@@ -2105,3 +2105,36 @@ func TestMigration00133_HostingApplicationsUpDown(t *testing.T) {
 	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM hosting_applications`).Scan(&count))
 	assert.Zero(t, count)
 }
+
+func TestMigration00134_HostingSharesUpDown(t *testing.T) {
+	ctx := t.Context()
+	rawDB, _ := newSQLiteSQLDB(t, t.TempDir(), "nestor-hosting-shares.db")
+	rawDB.SetMaxOpenConns(1)
+	_, err := rawDB.ExecContext(ctx, `PRAGMA foreign_keys = ON`)
+	require.NoError(t, err)
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 133))
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO projects (id, name, path, status) VALUES ('shares-project', 'shares', '/test/shares', 'running')`)
+	require.NoError(t, err)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO hosting_spaces (id, name) VALUES ('shares-space', 'Jeux')`)
+	require.NoError(t, err)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO hosting_space_projects (space_id, project_id) VALUES ('shares-space', 'shares-project')`)
+	require.NoError(t, err)
+
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 134))
+	var cpu, memory, previousCPU, previousMemory int64
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT cpu_nano, memory_bytes, previous_cpu_nano, previous_memory_bytes
+        FROM hosting_space_projects WHERE project_id = 'shares-project'`).Scan(&cpu, &memory, &previousCPU, &previousMemory))
+	assert.Zero(t, cpu+memory+previousCPU+previousMemory, "an app placed before shares holds no part yet")
+	_, err = rawDB.ExecContext(ctx, `UPDATE hosting_space_projects SET cpu_nano = 500000000, memory_bytes = 536870912 WHERE project_id = 'shares-project'`)
+	require.NoError(t, err)
+	_, err = rawDB.ExecContext(ctx, `UPDATE hosting_space_projects SET cpu_nano = -1 WHERE project_id = 'shares-project'`)
+	require.Error(t, err)
+
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{AllowDowngrade: true}, 133))
+	var count int
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('hosting_space_projects') WHERE name LIKE '%cpu_nano' OR name LIKE '%memory_bytes'`).Scan(&count))
+	assert.Zero(t, count)
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM hosting_space_projects WHERE project_id = 'shares-project'`).Scan(&count))
+	assert.Equal(t, 1, count, "the app stays in its space")
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 134))
+}

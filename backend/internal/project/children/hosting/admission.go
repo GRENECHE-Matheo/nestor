@@ -112,29 +112,34 @@ func (s *Spaces) ConfigureCapacity(ctx context.Context, request types.ConfigureH
 			result = current
 			return nil
 		}
-		if current.Revision == math.MaxInt64 {
-			return common.Classify(common.ErrConflict, errors.New("hosting capacity revision limit reached"))
-		}
-		updated := tx.Model(&Capacity{}).Where("id = ? AND revision = ?", hostingCapacityID, request.Revision).UpdateColumns(map[string]any{
-			"configured": true, "engine_fingerprint": desired.EngineFingerprint, "revision": current.Revision + 1, "updated_at": time.Now().UTC(),
-			"cpu_capacity_nano": values.cpu, "memory_capacity_bytes": values.memory,
-			"host_cpu_reserve_nano": values.hostCPU, "host_memory_reserve_bytes": values.hostMemory,
-			"external_cpu_reserve_nano": values.externalCPU, "external_memory_reserve_bytes": values.externalMemory,
-		})
-		if updated.Error != nil {
-			return fmt.Errorf("configure hosting capacity: %w", updated.Error)
-		}
-		if updated.RowsAffected != 1 {
-			return errCapacityRevision
-		}
-		stored, readErr := loadCapacity(tx)
+		stored, storeErr := storeCapacity(tx, current, desired)
 		result = stored
-		return readErr
+		return storeErr
 	})
 	if err != nil {
 		return types.HostingCapacity{}, err
 	}
 	return capacityResponse(result, &observation, nil)
+}
+
+// storeCapacity writes a policy's envelope and reserves and advances its revision; reservations are left as they are.
+func storeCapacity(tx *gorm.DB, current, desired Capacity) (Capacity, error) {
+	if current.Revision == math.MaxInt64 {
+		return Capacity{}, common.Classify(common.ErrConflict, errors.New("hosting capacity revision limit reached"))
+	}
+	updated := tx.Model(&Capacity{}).Where("id = ? AND revision = ?", hostingCapacityID, current.Revision).UpdateColumns(map[string]any{
+		"configured": true, "engine_fingerprint": desired.EngineFingerprint, "revision": current.Revision + 1, "updated_at": time.Now().UTC(),
+		"cpu_capacity_nano": desired.CPUCapacityNano, "memory_capacity_bytes": desired.MemoryCapacityBytes,
+		"host_cpu_reserve_nano": desired.HostCPUReserveNano, "host_memory_reserve_bytes": desired.HostMemoryReserveBytes,
+		"external_cpu_reserve_nano": desired.ExternalCPUReserveNano, "external_memory_reserve_bytes": desired.ExternalMemoryReserveBytes,
+	})
+	if updated.Error != nil {
+		return Capacity{}, fmt.Errorf("configure hosting capacity: %w", updated.Error)
+	}
+	if updated.RowsAffected != 1 {
+		return Capacity{}, errCapacityRevision
+	}
+	return loadCapacity(tx)
 }
 
 func (s *Spaces) GetReservation(ctx context.Context, id string) (types.HostingSpaceReservation, error) {

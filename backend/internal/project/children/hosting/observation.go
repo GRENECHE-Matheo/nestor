@@ -1,10 +1,12 @@
 package hosting
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -16,11 +18,13 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	kit "kit.getarcane.app"
+	"kit.getarcane.app/docker"
 	"kit.getarcane.app/docker/compat"
 	"kit.getarcane.app/docker/streams/stats"
 
 	"getarcane.dev/arcane/v3/internal/common"
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
+	"getarcane.dev/arcane/v3/pkg/projects"
 	"getarcane.dev/types/v3"
 )
 
@@ -31,6 +35,11 @@ type (
 		// The part of cpu and memory estimated from what running containers without a limit use now.
 		estimatedCPU, estimatedMemory int64
 		measured, uncounted           int64
+	}
+
+	// hostingShare is the part of a space an app holds, keyed by its Compose project name.
+	hostingShare struct {
+		cpu, memory int64
 	}
 
 	// unlimitedContainer is a running container with no CPU or memory limit below the engine totals.
@@ -48,6 +57,10 @@ const (
 	estimatedCPUFloorNano   = nanoCPUsPerCPU / 20
 	estimatedMemoryMargin   = 32 * bytesPerMiB
 	hostingStatsConcurrency = 8
+	// Compose reads CPU limits as 32-bit floats: after a redeploy a limit can differ from its share by a few billionths.
+	shareCPUTolerance = int64(1_000_000)
+	memberShares      = `SELECT p.name, p.compose_project_name, m.cpu_nano, m.memory_bytes
+FROM hosting_space_projects m JOIN projects p ON p.id = m.project_id WHERE m.cpu_nano > 0 AND m.memory_bytes > 0`
 )
 
 func (s *Spaces) observeCapacity(ctx context.Context) (types.HostingCapacityObservation, error) {
@@ -57,6 +70,10 @@ func (s *Spaces) observeCapacity(ctx context.Context) (types.HostingCapacityObse
 	ctx, cancel := context.WithTimeout(ctx, min(hostingObservationMaxAge, s.docker.CallTimeout(dockerInternal.TimeoutDockerAPI)))
 	defer cancel()
 	observedAt := time.Now().UTC()
+	shares, err := s.memberShares(ctx)
+	if err != nil {
+		return types.HostingCapacityObservation{}, err
+	}
 	observation, err := s.docker.Call(ctx, dockerInternal.TimeoutDockerAPI, func(ctx context.Context, cli *mobyClient.Client) (types.HostingCapacityObservation, error) {
 		before, infoErr := cli.Info(ctx, mobyClient.InfoOptions{})
 		if infoErr != nil {
@@ -65,7 +82,7 @@ func (s *Spaces) observeCapacity(ctx context.Context) (types.HostingCapacityObse
 		if capabilityErr := validateAdmissionEngine(before.Info); capabilityErr != nil {
 			return types.HostingCapacityObservation{}, capabilityErr
 		}
-		inventory, inventoryErr := observeHostingInventory(ctx, cli, before.Info)
+		inventory, inventoryErr := observeHostingInventory(ctx, cli, before.Info, shares)
 		if inventoryErr != nil {
 			return types.HostingCapacityObservation{}, inventoryErr
 		}
@@ -102,7 +119,26 @@ func (s *Spaces) observeCapacity(ctx context.Context) (types.HostingCapacityObse
 	return observation, nil
 }
 
-func observeHostingInventory(ctx context.Context, cli *mobyClient.Client, info mobySystem.Info) (hostingInventory, error) {
+// memberShares returns the share of every app placed in a space. A container holding its share is counted in its
+// space's reservation, not with the other apps.
+func (s *Spaces) memberShares(ctx context.Context) (map[string]hostingShare, error) {
+	var rows []struct {
+		ComposeProjectName *string
+		Name               string
+		CPUNano            int64
+		MemoryBytes        int64
+	}
+	if err := s.db.WithContext(ctx).Raw(memberShares).Scan(&rows).Error; err != nil {
+		return nil, fmt.Errorf("read hosting app shares: %w", err)
+	}
+	shares := make(map[string]hostingShare, len(rows))
+	for _, row := range rows {
+		shares[cmp.Or(kit.FromPtr(row.ComposeProjectName), projects.NormalizeProjectName(row.Name))] = hostingShare{cpu: row.CPUNano, memory: row.MemoryBytes}
+	}
+	return shares, nil
+}
+
+func observeHostingInventory(ctx context.Context, cli *mobyClient.Client, info mobySystem.Info, shares map[string]hostingShare) (hostingInventory, error) {
 	listed, listErr := cli.ContainerList(ctx, mobyClient.ContainerListOptions{All: true, Limit: hostingInventoryLimit + 1})
 	if listErr != nil {
 		return hostingInventory{}, listErr
@@ -127,7 +163,12 @@ func observeHostingInventory(ctx context.Context, cli *mobyClient.Client, info m
 		if inspected.Container.ID != container.ID || inspected.Container.HostConfig == nil {
 			return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("the hosting container inventory could not be established"))
 		}
-		cpu, memory := containerLimits(inspected.Container.HostConfig.Resources, cpuTotal, info.MemTotal)
+		inventory.ids = append(inventory.ids, container.ID)
+		resources := inspected.Container.HostConfig.Resources
+		if share, placed := shares[docker.ComposeProjectLabel(kit.FromPtr(inspected.Container.Config).Labels)]; placed && holdsShare(resources, share) {
+			continue
+		}
+		cpu, memory := containerLimits(resources, cpuTotal, info.MemTotal)
 		if cpu > math.MaxInt64-inventory.cpu || memory > math.MaxInt64-inventory.memory {
 			return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("existing container resource limits exceed the accounting range"))
 		}
@@ -141,7 +182,6 @@ func observeHostingInventory(ctx context.Context, cli *mobyClient.Client, info m
 				inventory.uncounted++
 			}
 		}
-		inventory.ids = append(inventory.ids, container.ID)
 	}
 	slices.Sort(inventory.ids)
 	if len(slices.Compact(slices.Clone(inventory.ids))) != len(inventory.ids) {
@@ -174,6 +214,11 @@ func observeHostingInventory(ctx context.Context, cli *mobyClient.Client, info m
 		return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("the hosting container inventory changed during observation"))
 	}
 	return inventory, nil
+}
+
+// holdsShare reports whether Docker enforces an app's share on its container.
+func holdsShare(resources mobyContainer.Resources, share hostingShare) bool {
+	return resources.Memory == share.memory && resources.NanoCPUs > 0 && max(resources.NanoCPUs-share.cpu, share.cpu-resources.NanoCPUs) <= shareCPUTolerance
 }
 
 // containerLimits returns the CPU and memory limits Docker enforces on a container, or zero for a resource

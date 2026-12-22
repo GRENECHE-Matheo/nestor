@@ -12,7 +12,27 @@ import (
 
 type (
 	Handler struct {
-		spaces *Spaces
+		spaces    *Spaces
+		placement *Placement
+	}
+
+	ShareInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		SpaceID       string `path:"spaceId" doc:"Hosting space ID"`
+		Body          types.SetHostingSpaceShare
+	}
+
+	PlaceAppInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		SpaceID       string `path:"spaceId" doc:"Hosting space ID"`
+		Body          types.PlaceHostingApp
+	}
+
+	RemoveAppInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		SpaceID       string `path:"spaceId" doc:"Hosting space ID"`
+		ProjectID     string `path:"projectId" doc:"Project ID"`
+		Body          types.HostingSpaceRevision
 	}
 
 	CapacityInput struct {
@@ -74,8 +94,59 @@ type (
 	}
 )
 
-func NewHandler(spaces *Spaces) *Handler {
-	return &Handler{spaces: spaces}
+func NewHandler(spaces *Spaces, placement *Placement) *Handler {
+	return &Handler{spaces: spaces, placement: placement}
+}
+
+func (h *Handler) Overview(ctx context.Context, input *CapacityInput) (*handlerutil.Out[types.HostingOverview], error) {
+	if err := middleware.RequirePermissions(ctx, input.EnvironmentID, []string{authz.PermProjectsList, authz.PermContainersRead}); err != nil {
+		return nil, err
+	}
+	overview, err := h.placement.Overview(ctx)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.HostingOverview]{Body: types.ApiResponse[types.HostingOverview]{Success: true, Data: overview}}, nil
+}
+
+func (h *Handler) SetShare(ctx context.Context, input *ShareInput) (*handlerutil.Out[types.HostingOverview], error) {
+	return h.placed(ctx, input.EnvironmentID, func(user types.Actor) (types.HostingOverview, error) {
+		return h.placement.SetShare(ctx, input.SpaceID, input.Body, user)
+	})
+}
+
+func (h *Handler) PlaceApp(ctx context.Context, input *PlaceAppInput) (*handlerutil.Out[types.HostingOverview], error) {
+	return h.placed(ctx, input.EnvironmentID, func(user types.Actor) (types.HostingOverview, error) {
+		return h.placement.Place(ctx, input.SpaceID, input.Body, user)
+	})
+}
+
+func (h *Handler) RemoveApp(ctx context.Context, input *RemoveAppInput) (*handlerutil.Out[types.HostingOverview], error) {
+	return h.placed(ctx, input.EnvironmentID, func(user types.Actor) (types.HostingOverview, error) {
+		return h.placement.Remove(ctx, input.SpaceID, input.ProjectID, input.Body.Revision, user)
+	})
+}
+
+func (h *Handler) DeleteWithApps(ctx context.Context, input *SpaceRevisionInput) (*handlerutil.Out[types.HostingOverview], error) {
+	return h.placed(ctx, input.EnvironmentID, func(user types.Actor) (types.HostingOverview, error) {
+		return h.placement.Delete(ctx, input.SpaceID, input.Body.Revision, user)
+	})
+}
+
+// placed runs a change that sets container limits, which needs both project and container rights.
+func (h *Handler) placed(ctx context.Context, environmentID string, change func(types.Actor) (types.HostingOverview, error)) (*handlerutil.Out[types.HostingOverview], error) {
+	if err := middleware.RequirePermissions(ctx, environmentID, []string{authz.PermProjectsUpdate, authz.PermContainersUpdate}); err != nil {
+		return nil, err
+	}
+	user, err := handlerutil.RequireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	overview, err := change(*user)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.HostingOverview]{Body: types.ApiResponse[types.HostingOverview]{Success: true, Data: overview}}, nil
 }
 
 func (h *Handler) GetCapacity(ctx context.Context, input *CapacityInput) (*handlerutil.Out[types.HostingCapacity], error) {

@@ -26,6 +26,11 @@ type (
 		AttachedAt time.Time `gorm:"column:attached_at"`
 		ProjectID  string    `gorm:"column:project_id;primaryKey"`
 		SpaceID    string    `gorm:"column:space_id"`
+		// The app's part of its space's share, and the limits it had before joining; zero means no limit.
+		CPUNano             int64 `gorm:"column:cpu_nano"`
+		MemoryBytes         int64 `gorm:"column:memory_bytes"`
+		PreviousCPUNano     int64 `gorm:"column:previous_cpu_nano"`
+		PreviousMemoryBytes int64 `gorm:"column:previous_memory_bytes"`
 	}
 
 	Capacity struct {

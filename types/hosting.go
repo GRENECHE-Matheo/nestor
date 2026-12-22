@@ -57,7 +57,7 @@ type (
 	}
 
 	CreateHostingSpace struct {
-		Name             string  `json:"name" minLength:"1" maxLength:"63" pattern:"^[a-z0-9][a-z0-9_-]*$"`
+		Name             string  `json:"name" minLength:"1" maxLength:"63"`
 		Description      string  `json:"description,omitempty" maxLength:"2000"`
 		Usage            string  `json:"usage,omitempty" enum:"development,test,production" default:"development"`
 		CPUBudget        float64 `json:"cpuBudget,omitempty" minimum:"0" maximum:"9223372036"`
@@ -66,7 +66,7 @@ type (
 	}
 
 	UpdateHostingSpace struct {
-		Name             *string  `json:"name,omitzero" minLength:"1" maxLength:"63" pattern:"^[a-z0-9][a-z0-9_-]*$"`
+		Name             *string  `json:"name,omitzero" minLength:"1" maxLength:"63"`
 		Description      *string  `json:"description,omitzero" maxLength:"2000"`
 		Usage            *string  `json:"usage,omitzero" enum:"development,test,production"`
 		CPUBudget        *float64 `json:"cpuBudget,omitzero" minimum:"0" maximum:"9223372036"`
@@ -225,5 +225,57 @@ type (
 		BudgetsEnforced      bool      `json:"budgetsEnforced" doc:"Always false: this plan does not apply or verify physical limits"`
 		RuntimeChanged       bool      `json:"runtimeChanged" doc:"Always false: no Docker mutation is performed"`
 		ComposeChanged       bool      `json:"composeChanged" doc:"Always false: no project file is written"`
+	}
+
+	// HostingOverview is what the spaces screen shows: the server, what is set aside, each space and its apps.
+	HostingOverview struct {
+		ObservedAt           time.Time                 `json:"observedAt"`
+		Spaces               []HostingOverviewSpace    `json:"spaces"`
+		Apps                 []HostingOverviewApp      `json:"apps" doc:"Apps that are in no space, with whether they can join one"`
+		Reasons              []HostingCapabilityReason `json:"reasons"`
+		CPUCount             int64                     `json:"cpuCount"`
+		MemoryTotalBytes     int64                     `json:"memoryTotalBytes"`
+		SystemCPUNano        int64                     `json:"systemCpuNano" doc:"Kept for Nestor and the system"`
+		SystemMemoryBytes    int64                     `json:"systemMemoryBytes"`
+		OthersCPUNano        int64                     `json:"othersCpuNano" doc:"Apps in no space: their limits, or what they use now plus a margin"`
+		OthersMemoryBytes    int64                     `json:"othersMemoryBytes"`
+		EstimatedCPUNano     int64                     `json:"estimatedCpuNano" doc:"Part of othersCpuNano measured from use, not a limit"`
+		EstimatedMemoryBytes int64                     `json:"estimatedMemoryBytes"`
+		FreeCPUNano          int64                     `json:"freeCpuNano" doc:"What a space can still take"`
+		FreeMemoryBytes      int64                     `json:"freeMemoryBytes"`
+	}
+
+	HostingOverviewSpace struct {
+		ID          string                    `json:"id"`
+		Name        string                    `json:"name"`
+		Apps        []HostingOverviewSpaceApp `json:"apps"`
+		Revision    int64                     `json:"revision"`
+		CPUNano     int64                     `json:"cpuNano" doc:"The space's share; zero before one is set"`
+		MemoryBytes int64                     `json:"memoryBytes"`
+	}
+
+	HostingOverviewSpaceApp struct {
+		ProjectID   string `json:"projectId"`
+		Name        string `json:"name"`
+		CPUNano     int64  `json:"cpuNano" doc:"This app's part of the space's share"`
+		MemoryBytes int64  `json:"memoryBytes"`
+		Limited     bool   `json:"limited" doc:"Docker enforces this part on the app's container right now"`
+	}
+
+	HostingOverviewApp struct {
+		ProjectID string `json:"projectId"`
+		Name      string `json:"name"`
+		Reason    string `json:"reason,omitempty" enum:"not-running,several-containers,nestor" doc:"Why the app cannot join a space; empty when it can"`
+	}
+
+	SetHostingSpaceShare struct {
+		Revision  int64   `json:"revision" minimum:"1"`
+		CPUs      float64 `json:"cpus" minimum:"0.01" maximum:"9223372036" doc:"CPU share in cores"`
+		MemoryMiB int64   `json:"memoryMiB" minimum:"16" maximum:"8796093022207"`
+	}
+
+	PlaceHostingApp struct {
+		ProjectID string `json:"projectId" minLength:"1"`
+		Revision  int64  `json:"revision" minimum:"1"`
 	}
 )

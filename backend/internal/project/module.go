@@ -28,13 +28,14 @@ import (
 
 type (
 	Module struct {
-		hosting  hosting.Service
-		service  *ProjectService
-		activity *activity.ActivityService
-		transfer *transfer.Service
-		backups  *projectbackup.Service
-		bundles  *bundle.Service
-		spaces   *hosting.Spaces
+		hosting   hosting.Service
+		service   *ProjectService
+		activity  *activity.ActivityService
+		transfer  *transfer.Service
+		backups   *projectbackup.Service
+		bundles   *bundle.Service
+		spaces    *hosting.Spaces
+		placement *hosting.Placement
 	}
 
 	ModuleParams struct {
@@ -42,6 +43,8 @@ type (
 		Activity *activity.ActivityService
 		Transfer TransferDependencies
 		Backups  BackupDependencies
+		// ApplyLimits sets a container's CPU and memory limits without a restart; spaces use it for their apps.
+		ApplyLimits func(ctx context.Context, containerID string, limits types.ContainerResourceLimits, user types.Actor) (types.ContainerResources, error)
 	}
 
 	BackupDependencies struct {
@@ -171,10 +174,11 @@ func New(p ModuleParams) *Module {
 		Activities: p.Activity,
 	})
 	return &Module{
-		service:  p.Service,
-		activity: p.Activity,
-		bundles:  bundles,
-		spaces:   p.Service.hostingSpaces,
+		service:   p.Service,
+		activity:  p.Activity,
+		bundles:   bundles,
+		spaces:    p.Service.hostingSpaces,
+		placement: hosting.NewPlacement(p.Service.hostingSpaces, p.ApplyLimits),
 		transfer: transfer.NewService(transfer.Dependencies{
 			Environment: transfer.Environments{
 				Local: localTransferEnvironment{
@@ -232,7 +236,7 @@ func (m *Module) PruneUnmanagedBackups(ctx context.Context) error {
 func (m *Module) RegisterRoutes(api huma.API, appCtx handlerutil.ActivityAppContext) {
 	if m == nil {
 		RegisterProjects(api, &ProjectHandler{appCtx: appCtx.Context()})
-		hosting.RegisterRoutes(api, hosting.NewHandler(nil))
+		hosting.RegisterRoutes(api, hosting.NewHandler(nil, nil))
 		transfer.RegisterRoutes(api, transfer.NewHandler(nil))
 		projectbackup.RegisterRoutes(api, projectbackup.NewHandler(nil, appCtx.Context()))
 		return
@@ -244,7 +248,7 @@ func (m *Module) RegisterRoutes(api huma.API, appCtx handlerutil.ActivityAppCont
 		bundles:         m.bundles,
 		hosting:         &m.hosting,
 	})
-	hosting.RegisterRoutes(api, hosting.NewHandler(m.spaces))
+	hosting.RegisterRoutes(api, hosting.NewHandler(m.spaces, m.placement))
 	transfer.RegisterRoutes(api, transfer.NewHandler(m.transfer))
 	projectbackup.RegisterRoutes(api, projectbackup.NewHandler(m.backups, appCtx.Context()))
 }
