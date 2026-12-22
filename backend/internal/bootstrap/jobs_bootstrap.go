@@ -63,6 +63,7 @@ type (
 		GitCloneCleanup       *scheduler.GitCloneCleanupJob
 		BackupRepositoryPrune *scheduler.BackupRepositoryPruneJob
 		ProjectDiscovery      *scheduler.ProjectBackupDiscoveryJob
+		SpacesBalance         *scheduler.SpacesBalanceJob
 	}
 
 	registerManagerJobsParams struct {
@@ -282,7 +283,7 @@ func registerJobs(params registerJobsParams) error {
 		params.UpgradeLogCleanup,
 	}
 	if params.Config.LocalDockerEnabled {
-		jobs = append(jobs, params.PruningVolumeHelper, params.BackupRepositoryPrune, params.ProjectDiscovery)
+		jobs = append(jobs, params.PruningVolumeHelper, params.BackupRepositoryPrune, params.ProjectDiscovery, params.SpacesBalance)
 	}
 	for _, job := range jobs {
 		if err := params.Scheduler.RegisterJob(job); err != nil {

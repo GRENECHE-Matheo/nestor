@@ -3,6 +3,8 @@ package hosting
 import (
 	"fmt"
 	"math/bits"
+	"slices"
+	"time"
 
 	"getarcane.dev/arcane/v3/internal/common"
 )
@@ -10,12 +12,15 @@ import (
 type (
 	// placementContainer is one container of an app, with the limits Docker holds it to and what it uses now.
 	placementContainer struct {
+		readAt  time.Time
 		id      string
 		service string
 		// Zero means no limit.
 		limits hostingShare
-		// The memory it uses now; zero when it is stopped.
-		used    int64
+		// The memory it uses now, and the CPU it used on average lately when that is known. Zero when it is stopped.
+		used hostingShare
+		// The CPU time it had used since it started when it was read.
+		cpuTime time.Duration
 		running bool
 	}
 )
@@ -44,9 +49,10 @@ func activeContainers(containers []placementContainer) []placementContainer {
 
 // levelServices makes the copies of a service count alike, since its Compose file holds one limit for all of them.
 func levelServices(containers []placementContainer) {
-	used := make(map[string]int64, len(containers))
+	used := make(map[string]hostingShare, len(containers))
 	for _, container := range containers {
-		used[container.service] = max(used[container.service], container.used)
+		most := used[container.service]
+		used[container.service] = hostingShare{cpu: max(most.cpu, container.used.cpu), memory: max(most.memory, container.used.memory)}
 	}
 	for index := range containers {
 		if containers[index].running {
@@ -58,7 +64,7 @@ func levelServices(containers []placementContainer) {
 // memoryFloor is the least memory a container can be held to. Docker stops one that needs more than its limit, so it
 // keeps what it uses now and a tenth more, or its present limit if that is lower.
 func (c placementContainer) memoryFloor() int64 {
-	needed := c.used + c.used/10
+	needed := c.used.memory + c.used.memory/10
 	if c.limits.memory > 0 {
 		needed = min(needed, c.limits.memory)
 	}
@@ -102,25 +108,61 @@ func splitShare(share hostingShare, members []Membership, apps map[string]placem
 	return parts, nil
 }
 
-// splitPart shares an app's part between its containers: half equally and half by the memory they use, never under
-// what one needs now. The part must cover the app's floor.
+// splitPart shares an app's part between its containers, by what they use and never under what one needs now. The part
+// must cover the app's floor. While nobody knows what CPU they use, it stays split as it is, or follows their memory.
 func splitPart(part hostingShare, containers []placementContainer) []hostingShare {
-	var used int64
-	for _, container := range containers {
-		used += container.used
-	}
-	cpuFloors, memoryFloors, weights := make([]int64, len(containers)), make([]int64, len(containers)), make([]int64, len(containers))
+	count := len(containers)
+	cpuFloors, memoryFloors := make([]int64, count), make([]int64, count)
+	usedCPUs, usedMemories, heldCPUs := make([]int64, count), make([]int64, count), make([]int64, count)
 	for index, container := range containers {
 		cpuFloors[index], memoryFloors[index] = shareCPUStep, container.memoryFloor()
-		weights[index] = max(1, used+int64(len(containers))*container.used)
+		usedCPUs[index], usedMemories[index], heldCPUs[index] = container.used.cpu, container.used.memory, container.limits.cpu
 	}
-	memories := spread(part.memory, bytesPerMiB, memoryFloors, weights)
-	cpus := spread(part.cpu, shareCPUStep, cpuFloors, weights)
-	limits := make([]hostingShare, len(containers))
+	memories := spread(part.memory, bytesPerMiB, memoryFloors, amountsByUse(part.memory, usedMemories))
+	var cpuWeights []int64
+	switch {
+	case slices.Max(usedCPUs) > 0:
+		cpuWeights = amountsByUse(part.cpu, usedCPUs)
+	case slices.Min(heldCPUs) > 0:
+		cpuWeights = heldCPUs
+	default:
+		cpuWeights = memories
+	}
+	cpus := spread(part.cpu, shareCPUStep, cpuFloors, cpuWeights)
+	limits := make([]hostingShare, count)
 	for index := range containers {
 		limits[index] = hostingShare{cpu: cpus[index], memory: memories[index]}
 	}
 	return limits
+}
+
+// amountsByUse gives each container what it uses and a part of what is left: half equally, half by its use.
+func amountsByUse(total int64, uses []int64) []int64 {
+	var used int64
+	for _, use := range uses {
+		used += use
+	}
+	left := max(0, total-used)
+	amounts := make([]int64, len(uses))
+	for index, use := range uses {
+		amounts[index] = max(1, use+left/2/int64(len(uses)))
+		if used > 0 {
+			amounts[index] += scale(left/2, use, used)
+		}
+	}
+	return amounts
+}
+
+// strained reports whether a container uses most of its memory or CPU while these new limits give it clearly more.
+func strained(containers []placementContainer, limits []hostingShare) bool {
+	short := func(used, limit, next int64) bool { return used >= limit/5*4 && next >= limit+limit/10 }
+	for index, container := range containers {
+		if short(container.used.memory, container.limits.memory, limits[index].memory) ||
+			short(container.used.cpu, container.limits.cpu, limits[index].cpu) {
+			return true
+		}
+	}
+	return false
 }
 
 // spread divides total in proportion to positive weights, rounded down to whole steps. Whoever would get less than
@@ -142,9 +184,7 @@ func spread(total, step int64, floors, weights []int64) []int64 {
 			if atFloor[index] {
 				continue
 			}
-			high, low := bits.Mul64(uint64(left), uint64(weights[index]))
-			quotient, _ := bits.Div64(high, low, uint64(weight))
-			parts[index] = int64(quotient) / step * step
+			parts[index] = scale(left, weights[index], weight) / step * step
 			if parts[index] < floors[index] {
 				parts[index], atFloor[index], settled = floors[index], true, false
 			}
@@ -175,6 +215,13 @@ func holdsShare(containers []placementContainer, share hostingShare) (held, full
 	within := total.memory <= share.memory && total.cpu <= share.cpu+count*shareCPUTolerance
 	full = within && total.memory > share.memory-count*bytesPerMiB && total.cpu > share.cpu-count*shareCPUStep
 	return within || stopped, full
+}
+
+// scale returns value * part / whole, for a part within the whole.
+func scale(value, part, whole int64) int64 {
+	high, low := bits.Mul64(uint64(value), uint64(part))
+	quotient, _ := bits.Div64(high, low, uint64(whole))
+	return int64(quotient)
 }
 
 func roundUp(value, step int64) int64 {

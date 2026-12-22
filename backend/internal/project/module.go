@@ -217,6 +217,11 @@ func (m *Module) RegisterWorkflows(engine *flow.Engine) error {
 	return m.backups.RegisterWorkflows(engine)
 }
 
+// RebalanceSpaces keeps the apps of the spaces to their parts.
+func (m *Module) RebalanceSpaces(ctx context.Context) error {
+	return m.placement.Rebalance(ctx)
+}
+
 func (m *Module) ReconcileInterruptedBackups(ctx context.Context, protectedIDs ...string) error {
 	return m.backups.ReconcileInterruptedBackups(ctx, protectedIDs...)
 }
