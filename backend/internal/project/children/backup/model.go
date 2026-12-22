@@ -25,7 +25,9 @@ type (
 		RemoteInstanceID  string                        `gorm:"column:remote_instance_id"`
 		PolicyID          string                        `gorm:"column:policy_id;index"`
 		Error             string                        `gorm:"column:error"`
+		ErrorCode         types.ProjectBackupErrorCode  `gorm:"column:error_code"`
 		Volumes           []types.ProjectBackupVolume   `gorm:"column:volumes;serializer:json"`
+		Folders           []types.ProjectFolder         `gorm:"column:folders;serializer:json"`
 		Size              int64                         `gorm:"column:size"`
 		StoppedContainers bool                          `gorm:"column:stopped_containers"`
 		Files             bool                          `gorm:"column:files"`
@@ -59,7 +61,9 @@ func (b *ProjectBackup) DTO(opts DTOOptions) types.ProjectBackup {
 		S3DestinationID:   b.S3DestinationID,
 		PolicyID:          b.PolicyID,
 		Error:             b.Error,
+		ErrorCode:         b.ErrorCode,
 		Volumes:           b.Volumes,
+		Folders:           b.Folders,
 		Size:              b.Size,
 		StoppedContainers: b.StoppedContainers,
 		Files:             b.Files,

@@ -142,6 +142,8 @@ var (
 		{Method: http.MethodPost, PathPattern: "/api/agents/{id}/projects/{projectId}/export", CommandName: "project.export"},
 		{Method: http.MethodGet, PathPattern: "/api/agents/{id}/projects/{projectId}/export", CommandName: "project.export.options"},
 		{Method: http.MethodGet, PathPattern: "/api/agents/{id}/projects/{projectId}/backup-options", CommandName: "project.backup.options"},
+		{Method: http.MethodGet, PathPattern: "/api/agents/{id}/projects/backups/overview", CommandName: "project.backup.overview"},
+		{Method: http.MethodPut, PathPattern: "/api/agents/{id}/projects/{projectId}/backups/choices", CommandName: "project.backup.choices.update"},
 		{Method: http.MethodGet, PathPattern: "/api/agents/{id}/projects/{projectId}/backups", CommandName: "project.backup.list"},
 		{Method: http.MethodPost, PathPattern: "/api/agents/{id}/projects/{projectId}/backups", CommandName: "project.backup.create"},
 		{Method: http.MethodGet, PathPattern: "/api/agents/{id}/projects/{projectId}/backups/policies", CommandName: "project.backup_policy.get"},

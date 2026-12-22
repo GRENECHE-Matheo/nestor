@@ -46,16 +46,6 @@ func TestValidPlayerName(t *testing.T) {
 	require.False(t, validPlayerName("a_name_far_too_long"))
 }
 
-func TestIsServerImage(t *testing.T) {
-	require.True(t, isServerImage("itzg/minecraft-server"))
-	require.True(t, isServerImage("itzg/minecraft-server:java21"))
-	require.True(t, isServerImage("docker.io/itzg/minecraft-server:latest"))
-	require.True(t, isServerImage("ghcr.io/itzg/minecraft-server@sha256:abc"))
-	require.False(t, isServerImage("itzg/minecraft-bedrock-server"))
-	require.False(t, isServerImage("evil/itzg/minecraft-server-copy"))
-	require.False(t, isServerImage("nginx:latest"))
-}
-
 func TestCommandError(t *testing.T) {
 	require.NoError(t, commandError("Added Alex to the whitelist\n"))
 	require.NoError(t, commandError("Player is already whitelisted"))

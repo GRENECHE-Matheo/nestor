@@ -45,6 +45,12 @@ type (
 		Body types.DiscoverBackupsRequest
 	}
 
+	ChoicesInput struct {
+		Body          types.ProjectBackupChoices
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		ProjectID     string `path:"projectId" doc:"Project ID"`
+	}
+
 	RestoreInput struct {
 		Body          *types.RestoreProjectBackupRequest `json:"body,omitempty"`
 		EnvironmentID string                             `path:"id" doc:"Environment ID"`
@@ -55,6 +61,21 @@ type (
 
 func NewHandler(service *Service, appCtx context.Context) *Handler {
 	return &Handler{service: service, appCtx: appCtx}
+}
+
+func (h *Handler) Overview(ctx context.Context, _ *types.EnvironmentInput) (*handlerutil.Out[types.ProjectBackupsOverview], error) {
+	overview, err := h.service.Overview(ctx)
+	if err != nil {
+		return nil, huma.NewError(common.ToAPIError(err).HTTPStatus(), err.Error())
+	}
+	return &handlerutil.Out[types.ProjectBackupsOverview]{Body: types.ApiResponse[types.ProjectBackupsOverview]{Success: true, Data: overview}}, nil
+}
+
+func (h *Handler) Choose(ctx context.Context, input *ChoicesInput) (*handlerutil.Out[types.MessageResponse], error) {
+	if err := h.service.Choose(ctx, input.ProjectID, input.Body); err != nil {
+		return nil, huma.NewError(common.ToAPIError(err).HTTPStatus(), err.Error())
+	}
+	return handlerutil.MessageOutput("Project backup choices saved", ""), nil
 }
 
 func (h *Handler) List(ctx context.Context, input *ListInput) (*handlerutil.Page[types.ProjectBackup], error) {

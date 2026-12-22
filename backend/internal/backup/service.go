@@ -293,7 +293,7 @@ const (
 	admissionWait = 6 * time.Hour
 
 	volumeRepositoryPath     = "/repository/volumes"
-	localVolumeRepositoryID  = "volumes:local"
+	LocalVolumeRepositoryID  = "volumes:local"
 	legacyVolumePasswordSalt = "arcane-volume-backups:"
 	legacyEncryptionKey      = "arcane-dev-key-32-characters!!!"
 
@@ -1668,7 +1668,7 @@ func (r *VolumeRepository) Local(ctx context.Context, dockerClient *mobyClient.C
 		return Repository{}, err
 	}
 	return Repository{
-		ID:          localVolumeRepositoryID,
+		ID:          LocalVolumeRepositoryID,
 		Environment: []string{"RUSTIC_REPOSITORY=" + volumeRepositoryPath},
 		Mounts:      []mobyMount.Mount{storage},
 	}, nil
@@ -1737,7 +1737,7 @@ func (r *VolumeRepository) Password(ctx context.Context, dockerClient *mobyClien
 		if done, _ := r.rekeyed.Load(repository.ID); done == key {
 			continue
 		}
-		if repository.ID == localVolumeRepositoryID {
+		if repository.ID == LocalVolumeRepositoryID {
 			writable, localErr := r.Local(ctx, dockerClient, LocalRepositoryOptions{})
 			if localErr != nil {
 				slog.WarnContext(ctx, "could not open the local volume backup repository for re-keying", "error", localErr.Error())
@@ -1795,7 +1795,7 @@ func (r *VolumeRepository) Rekey(ctx context.Context, previousKey, newKey string
 }
 
 func (r *VolumeRepository) HoldLocal(ctx context.Context) (context.Context, func(), error) {
-	return r.deps.Engine.HoldRepository(ctx, localVolumeRepositoryID)
+	return r.deps.Engine.HoldRepository(ctx, LocalVolumeRepositoryID)
 }
 
 func (r *VolumeRepository) WriteRunSnapshots(ctx context.Context, dockerClient *mobyClient.Client, run SnapshotRun, write SnapshotWrite) error {
@@ -1839,7 +1839,7 @@ func (r *VolumeRepository) WriteRunSnapshots(ctx context.Context, dockerClient *
 }
 
 func (r *VolumeRepository) writeRunSnapshot(ctx context.Context, dockerClient *mobyClient.Client, run SnapshotRun, write SnapshotWrite, repository Repository) error {
-	remote := repository.ID != localVolumeRepositoryID
+	remote := repository.ID != LocalVolumeRepositoryID
 	password, err := r.Password(ctx, dockerClient, repository)
 	if err != nil {
 		return err

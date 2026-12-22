@@ -27,6 +27,7 @@ import (
 
 	"getarcane.dev/arcane/v3/internal/common"
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
+	"getarcane.dev/arcane/v3/pkg/mcserver"
 	"getarcane.dev/arcane/v3/pkg/selfcontainer"
 	"getarcane.dev/types/v3"
 )
@@ -291,7 +292,7 @@ func (s *MinecraftService) packAddressInUse(ctx context.Context) (string, int) {
 		return "", 0
 	}
 	for _, summary := range listed.Items {
-		if !isServerImage(summary.Image) {
+		if !mcserver.IsImage(summary.Image) {
 			continue
 		}
 		inspected, inspectErr := s.inspect(ctx, summary.ID)
@@ -486,7 +487,7 @@ func (s *MinecraftService) refreshPackURLs(ctx context.Context) {
 	}
 	base := s.packBase(ctx)
 	for _, summary := range listed.Items {
-		if !isServerImage(summary.Image) {
+		if !mcserver.IsImage(summary.Image) {
 			continue
 		}
 		inspected, inspectErr := s.inspect(ctx, summary.ID)
@@ -513,7 +514,7 @@ func (s *MinecraftService) refreshPackURLs(ctx context.Context) {
 
 // IsServer tells whether a container is a Minecraft server Nestor manages.
 func IsServer(inspected mobyContainer.InspectResponse) bool {
-	return inspected.Config != nil && isServerImage(inspected.Config.Image)
+	return inspected.Config != nil && mcserver.IsImage(inspected.Config.Image)
 }
 
 // PlayersOnline names the players online on a running server.

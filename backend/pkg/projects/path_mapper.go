@@ -267,7 +267,7 @@ func (pm *PathMapper) TranslateVolumeSources(project *composeTypes.Project, tran
 	}
 
 	for name, volume := range project.Volumes {
-		device, ok := bindVolumeDevice(volume)
+		device, ok := BindVolumeDevice(volume)
 		if !ok || (!filepath.IsAbs(device) && !IsWindowsDrivePath(device)) {
 			continue
 		}
@@ -283,7 +283,8 @@ func (pm *PathMapper) TranslateVolumeSources(project *composeTypes.Project, tran
 	return nil
 }
 
-func bindVolumeDevice(volume composeTypes.VolumeConfig) (string, bool) {
+// BindVolumeDevice returns the folder of the server a volume is a view of, when it is declared that way.
+func BindVolumeDevice(volume composeTypes.VolumeConfig) (string, bool) {
 	if volume.Driver != "" && volume.Driver != "local" {
 		return "", false
 	}
@@ -414,7 +415,7 @@ func remapTargets(project *composeTypes.Project, includeFileResources bool) []re
 	}
 
 	for name, volume := range project.Volumes {
-		device, ok := bindVolumeDevice(volume)
+		device, ok := BindVolumeDevice(volume)
 		if !ok {
 			continue
 		}

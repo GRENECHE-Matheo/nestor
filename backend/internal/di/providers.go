@@ -139,6 +139,7 @@ type (
 		Containers     *backup.Containers
 		S3Destinations *s3.S3DestinationService
 		Container      *container.ContainerService
+		KV             *kv.KVService
 	}
 
 	filesystemWatcherJobParams struct {
@@ -268,6 +269,7 @@ func provideProjectModule(p projectModuleParams) (*project.Module, error) {
 			Policies:       p.Policies,
 			Containers:     p.Containers,
 			S3Destinations: p.S3Destinations,
+			KV:             p.KV,
 			LockVolumes:    p.Volumes.LockVolumes,
 		},
 		ApplyLimits: p.Container.UpdateContainerResources,

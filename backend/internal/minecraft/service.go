@@ -5,7 +5,6 @@ package minecraft
 
 import (
 	"archive/tar"
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -15,19 +14,17 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/containerd/errdefs"
 	mobyContainer "github.com/moby/moby/api/types/container"
 	mobyClient "github.com/moby/moby/client"
-
-	"kit.getarcane.app/docker"
 
 	"getarcane.dev/arcane/v3/internal/common"
 	"getarcane.dev/arcane/v3/internal/config"
 	"getarcane.dev/arcane/v3/internal/container"
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
 	"getarcane.dev/arcane/v3/internal/kv"
+	"getarcane.dev/arcane/v3/pkg/mcserver"
 	"getarcane.dev/types/v3"
 )
 
@@ -42,12 +39,8 @@ type MinecraftService struct {
 }
 
 const (
-	// serverImage is the image Nestor recognises as a Minecraft Java server; its console tool is rcon-cli.
-	serverImage = "itzg/minecraft-server"
 	// gamePort is the port the server listens on inside its container, unless SERVER_PORT says otherwise.
 	gamePort = 25565
-	// consoleTimeout bounds one console command, so a stuck server never holds the page.
-	consoleTimeout = 8 * time.Second
 	// operatorsFile is where the server keeps its operators.
 	operatorsFile = "/data/ops.json"
 )
@@ -64,24 +57,6 @@ func NewMinecraftService(dockerService *dockerInternal.DockerClientService, cont
 	return &MinecraftService{docker: dockerService, containers: containers, kv: kvService, appURL: cfg.GetAppURL}
 }
 
-// isServerImage tells whether an image reference is the official itzg/minecraft-server image (not an arbitrary registry).
-func isServerImage(image string) bool {
-	name, _, _ := strings.Cut(strings.TrimSpace(image), "@")
-	if slash := strings.LastIndex(name, "/"); slash >= 0 {
-		if colon := strings.LastIndex(name, ":"); colon > slash {
-			name = name[:colon]
-		}
-	} else if colon := strings.LastIndex(name, ":"); colon >= 0 {
-		name = name[:colon]
-	}
-	switch strings.ToLower(name) {
-	case serverImage, "docker.io/" + serverImage, "index.docker.io/" + serverImage, "ghcr.io/" + serverImage:
-		return true
-	default:
-		return false
-	}
-}
-
 // List returns the Minecraft servers of the host, each with who is online when it answers.
 func (s *MinecraftService) List(ctx context.Context) ([]types.MinecraftServer, error) {
 	listed, err := s.docker.Call(ctx, dockerInternal.TimeoutDockerAPI, func(ctx context.Context, cli *mobyClient.Client) (mobyClient.ContainerListResult, error) {
@@ -93,7 +68,7 @@ func (s *MinecraftService) List(ctx context.Context) ([]types.MinecraftServer, e
 
 	servers := []types.MinecraftServer{}
 	for _, summary := range listed.Items {
-		if !isServerImage(summary.Image) {
+		if !mcserver.IsImage(summary.Image) {
 			continue
 		}
 		server := types.MinecraftServer{
@@ -245,7 +220,7 @@ func (s *MinecraftService) requireRunningServer(ctx context.Context, id string) 
 	if err != nil {
 		return err
 	}
-	if inspected.Config == nil || !isServerImage(inspected.Config.Image) {
+	if inspected.Config == nil || !mcserver.IsImage(inspected.Config.Image) {
 		return errNotFound
 	}
 	if inspected.State == nil || !inspected.State.Running || inspected.State.Paused {
@@ -264,32 +239,15 @@ func (s *MinecraftService) inspect(ctx context.Context, id string) (mobyContaine
 	return result.Container, nil
 }
 
-// console sends a command to the server console with rcon-cli, which the image sets up.
+// console sends a command to the server console.
 func (s *MinecraftService) console(ctx context.Context, id string, command ...string) (string, error) {
-	return s.exec(ctx, id, append([]string{"rcon-cli"}, command...)...)
-}
-
-func (s *MinecraftService) exec(ctx context.Context, id string, cmd ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, consoleTimeout)
+	ctx, cancel := context.WithTimeout(ctx, mcserver.ConsoleTimeout)
 	defer cancel()
 	dockerClient, err := s.docker.GetClient(ctx)
 	if err != nil {
 		return "", err
 	}
-	var stdout, stderr bytes.Buffer
-	exitCode, err := docker.ExecInContainer(ctx, dockerClient, docker.ExecRequest{
-		Stdout:      &stdout,
-		Stderr:      &stderr,
-		ContainerID: id,
-		Options:     mobyClient.ExecCreateOptions{AttachStdout: true, AttachStderr: true, Cmd: cmd},
-	})
-	if err != nil {
-		return "", fmt.Errorf("run %s: %w", cmd[0], err)
-	}
-	if exitCode != 0 {
-		return "", fmt.Errorf("%s exited with code %d: %s", cmd[0], exitCode, strings.TrimSpace(cmp.Or(stderr.String(), stdout.String())))
-	}
-	return stdout.String(), nil
+	return mcserver.Console(ctx, dockerClient, id, command...)
 }
 
 func envMap(env []string) map[string]string {

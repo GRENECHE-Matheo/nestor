@@ -51,6 +51,8 @@ type (
 		ProjectID string
 		Compose   string
 		Active    []mobyContainer.Summary
+		// Keep are the running containers to leave alone.
+		Keep []string
 	}
 )
 
@@ -154,7 +156,9 @@ func (p ProjectStop) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if still, _ := projects.ProjectContainerUse(p.Compose, running); len(still) > 0 {
+	still, _ := projects.ProjectContainerUse(p.Compose, running)
+	still = slices.DeleteFunc(still, func(c mobyContainer.Summary) bool { return slices.Contains(p.Keep, c.ID) })
+	if len(still) > 0 {
 		return common.Classify(common.ErrConflict, fmt.Errorf(
 			"%d container(s) of project %s are still running after its services stopped, such as one-off runs or removed services; nothing was written or copied",
 			len(still), p.Compose,

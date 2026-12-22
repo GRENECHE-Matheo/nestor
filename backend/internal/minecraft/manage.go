@@ -19,6 +19,7 @@ import (
 	mobyClient "github.com/moby/moby/client"
 
 	"getarcane.dev/arcane/v3/internal/common"
+	"getarcane.dev/arcane/v3/pkg/mcserver"
 	"getarcane.dev/types/v3"
 )
 
@@ -46,7 +47,7 @@ func (s *MinecraftService) server(ctx context.Context, id string) (mobyContainer
 	if err != nil {
 		return mobyContainer.InspectResponse{}, err
 	}
-	if inspected.Config == nil || !isServerImage(inspected.Config.Image) {
+	if inspected.Config == nil || !mcserver.IsImage(inspected.Config.Image) {
 		return mobyContainer.InspectResponse{}, errNotFound
 	}
 	return inspected, nil
@@ -309,18 +310,25 @@ func (s *MinecraftService) Backup(ctx context.Context, id string) (io.ReadCloser
 	if err != nil {
 		return nil, "", err
 	}
-	running := inspected.State != nil && inspected.State.Running
+	running := mcserver.Running(inspected)
 	name := strings.TrimPrefix(inspected.Name, "/")
 	filename := fmt.Sprintf("%s-%s-%s.tar.gz", name, level, time.Now().Format("2006-01-02-1504"))
 
 	reader, writer := io.Pipe()
 	go func() {
 		copyCtx := context.WithoutCancel(ctx)
-		if running {
-			if _, saveErr := s.console(copyCtx, id, "save-off"); saveErr == nil {
-				defer func() { _, _ = s.console(copyCtx, id, "save-on") }()
+		if running != nil {
+			held, pauseErr := mcserver.PauseSaving(copyCtx, dockerClient, *running)
+			if pauseErr != nil {
+				slog.WarnContext(copyCtx, "Minecraft server could not pause its saves for a copy of its world", "container", id, "error", pauseErr)
 			}
-			_, _ = s.console(copyCtx, id, "save-all", "flush")
+			if held {
+				defer func() {
+					if resumeErr := mcserver.ResumeSaving(copyCtx, dockerClient, *running); resumeErr != nil {
+						slog.ErrorContext(copyCtx, "Minecraft server could not be told to save its world again", "container", id, "error", resumeErr)
+					}
+				}()
+			}
 		}
 		writer.CloseWithError(copyWorlds(copyCtx, dockerClient, id, level, writer))
 	}()

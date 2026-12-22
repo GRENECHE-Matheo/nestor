@@ -55,6 +55,15 @@ type (
 		Snapshot string
 		Target   string
 	}
+
+	// RestoreContents is where a restore writes, and the places of the snapshot it leaves out besides the volumes.
+	RestoreContents struct {
+		Project  []mobyMount.Mount
+		Folders  []mobyMount.Mount
+		Parts    []RestorePart
+		Captured []string
+		LeftOut  []string
+	}
 )
 
 const RestoreRoot = "/dest"
@@ -247,17 +256,17 @@ func (r RestoreSteps) report(ctx context.Context, message string) {
 	}
 }
 
-func RestoreLayout(projectMounts []mobyMount.Mount, parts []RestorePart, captured []string) (mobyMount.Mount, RestoreOptions, error) {
-	mounts := slices.Clone(projectMounts)
-	globs := []string{"!/meta", "!/meta/**"}
-	if len(projectMounts) == 0 {
-		globs = append(globs, "!/project", "!/project/**")
+func RestoreLayout(contents RestoreContents) (mobyMount.Mount, RestoreOptions, error) {
+	mounts := slices.Concat(contents.Project, contents.Folders)
+	leftOut := append([]string{"meta"}, contents.LeftOut...)
+	if len(contents.Project) == 0 {
+		leftOut = append(leftOut, "project")
 	}
 	restored := map[string]string{}
-	for _, part := range parts {
+	for _, part := range contents.Parts {
 		into, seen := restored[part.Snapshot]
 		switch {
-		case !slices.Contains(captured, part.Snapshot):
+		case !slices.Contains(contents.Captured, part.Snapshot):
 			return mobyMount.Mount{}, RestoreOptions{}, common.Classify(common.ErrValidation, fmt.Errorf("the backup holds no data for volume %s", part.Key))
 		case seen && into != part.Target:
 			return mobyMount.Mount{}, RestoreOptions{}, common.Classify(common.ErrValidation, fmt.Errorf("the backup's volume %s cannot be restored into both %s and %s", part.Snapshot, into, part.Target))
@@ -269,13 +278,17 @@ func RestoreLayout(projectMounts []mobyMount.Mount, parts []RestorePart, capture
 		restored[part.Snapshot] = part.Target
 		mounts = append(mounts, mobyMount.Mount{Type: mobyMount.TypeVolume, Source: part.Target, Target: path.Join(RestoreRoot, "volumes", part.Snapshot)})
 	}
-	for _, name := range captured {
+	for _, name := range contents.Captured {
 		if _, ok := restored[name]; !ok {
-			globs = append(globs, "!/volumes/"+name, "!/volumes/"+name+"/**")
+			leftOut = append(leftOut, "volumes/"+name)
 		}
 	}
 	if len(mounts) == 0 {
 		return mobyMount.Mount{}, RestoreOptions{}, common.Classify(common.ErrValidation, errors.New("nothing to restore"))
+	}
+	globs := make([]string, 0, 2*len(leftOut))
+	for _, place := range leftOut {
+		globs = append(globs, "!/"+place, "!/"+place+"/**")
 	}
 	return mounts[0], RestoreOptions{DestinationPath: RestoreRoot, ExtraMounts: mounts[1:], Globs: globs, DeleteExtra: true}, nil
 }
