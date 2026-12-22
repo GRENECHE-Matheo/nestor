@@ -38,6 +38,7 @@ type (
 		Questions []InstallQuestion `json:"questions" doc:"What Nestor could not guess"`
 		Ports     []InstallPort     `json:"ports" doc:"Ports the app will use on the server"`
 		Filled    []string          `json:"filled" doc:"Settings Nestor filled by itself, by name (never their values)"`
+		Installed []string          `json:"installed" doc:"Projects of this app already on the server: installing it again makes another copy"`
 	}
 
 	// InstallQuestion is a setting Nestor could not guess.
@@ -74,6 +75,7 @@ type (
 		Ports   map[string]int    `json:"ports,omitempty" doc:"Requested host ports by service and internal port"`
 		Answers map[string]string `json:"answers,omitempty" doc:"Answers to the questions, by name"`
 		InstallContext
+		AnotherCopy bool `json:"anotherCopy,omitempty" doc:"Install another copy although the app is already on the server"`
 	}
 
 	// InstallJob is an install running in the background: pulling an app's images can take minutes.

@@ -30,10 +30,11 @@ class InstallService extends BaseAPIService {
 		templateId: string,
 		context: InstallContext,
 		answers: Record<string, string>,
-		ports: Record<string, number>
+		ports: Record<string, number>,
+		anotherCopy = false
 	): Promise<InstallJob> {
 		return this.handleResponse(
-			this.api.post(`/install/templates/${encodeURIComponent(templateId)}`, { ...context, answers, ports })
+			this.api.post(`/install/templates/${encodeURIComponent(templateId)}`, { ...context, answers, ports, anotherCopy })
 		);
 	}
 
