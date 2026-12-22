@@ -120,7 +120,7 @@ func TestComposeUpOptions_Validate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			upOptions := composeUpOptions(tt.opts, time.Minute, ComposeEnvOptions{})
 			require.NoError(t, upOptions.Validate())
-			require.True(t, upOptions.Start.Wait)
+			require.False(t, upOptions.Start.Wait)
 			require.Equal(t, time.Minute, upOptions.Start.WaitTimeout)
 		})
 	}
