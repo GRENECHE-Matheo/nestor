@@ -150,7 +150,8 @@
 {#snippet navItems(sectionItems: NavigationItem[], focusStyles: boolean)}
 	<div class="space-y-1 rounded-3xl bg-(--m3-surface-container-high)/65 p-1.5">
 		{#each sectionItems as item (item.url)}
-			{#if item.items}
+			<!-- In the simple interface, « Réglages » opens its page: its technical sub-entries stay off the menu. -->
+			{#if item.items && !interfaceMode.simple}
 				<div class="space-y-1">
 					{@render navLink(item, focusStyles)}
 					{@render subLinks(item.items)}

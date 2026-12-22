@@ -5,6 +5,7 @@
 	import { getSettingsSubpageUrlsInNavOrder } from '#lib/config/navigation-config.js';
 	import { UserIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 
 	import type { PageProps } from './$types';
 
@@ -18,7 +19,11 @@
 	title={m.settings()}
 	searchPlaceholder={m.settings_search_placeholder()}
 	groups={[
-		{ id: 'environment', title: m.resource_environment_cap(), urls: getSettingsSubpageUrlsInNavOrder() },
+		{
+			id: 'environment',
+			title: interfaceMode.simple ? m.sidebar_main() : m.resource_environment_cap(),
+			urls: getSettingsSubpageUrlsInNavOrder()
+		},
 		{ id: 'personal', title: m.personal(), urls: [accountPreferencesUrl] }
 	]}
 	extraCategories={[

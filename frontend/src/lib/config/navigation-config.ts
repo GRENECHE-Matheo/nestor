@@ -57,6 +57,8 @@ import type { ShortcutKey } from '#lib/utils/navigation.js';
 
 export type NavigationItem = {
 	title: string;
+	/** Shorter label for the phone's bottom bar, when the title does not fit. */
+	shortTitle?: string;
 	url: ResolvedPathname;
 	icon: Component<SVGAttributes<SVGSVGElement> & { size?: number }>;
 	shortcut?: ShortcutKey[];
@@ -101,6 +103,7 @@ export const navigationItems: NavigationSections = {
 		},
 		{
 			title: m.nav_add_app(),
+			shortTitle: m.common_add(),
 			url: resolve('/(app)/projects/templates'),
 			icon: AddIcon,
 			accessSurfaceId: 'route.projects.templates'
