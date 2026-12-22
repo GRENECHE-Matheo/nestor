@@ -21,6 +21,7 @@ import (
 
 	"getarcane.dev/arcane/v3/internal/common"
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
+	"getarcane.dev/arcane/v3/internal/installer/children/forge"
 	"getarcane.dev/arcane/v3/internal/project"
 	"getarcane.dev/arcane/v3/internal/template"
 	"getarcane.dev/types/v3"
@@ -32,6 +33,7 @@ type (
 		projects  *project.ProjectService
 		templates *template.TemplateService
 		jobs      map[string]*job
+		forgeJob  string
 		mu        sync.Mutex
 	}
 
@@ -89,7 +91,8 @@ func (s *InstallerService) Prepare(ctx context.Context, templateID string, perso
 		return types.InstallPlan{}, err
 	}
 	base := projectBase(tpl)
-	app, err := newFillerFor(base, person, nil, used).fill(compose, env)
+	f := newFillerFor(base, person, nil, used)
+	app, err := f.fill(compose, env)
 	if err != nil {
 		return types.InstallPlan{}, common.Classify(common.ErrValidation, err)
 	}
@@ -98,6 +101,9 @@ func (s *InstallerService) Prepare(ctx context.Context, templateID string, perso
 		icon = *tpl.Metadata.IconURL
 	}
 	return types.InstallPlan{
+		Base:      base,
+		Account:   f.account(),
+		Settings:  f.settings(),
 		Name:      tpl.Name,
 		IconURL:   icon,
 		Project:   freeName(base, used),
@@ -120,6 +126,7 @@ func (s *InstallerService) Install(ctx context.Context, actor types.Actor, templ
 	}
 	base := projectBase(tpl)
 	f := newFillerFor(base, input.InstallContext, input.Answers, used)
+	f.requested = input.Ports
 	app, err := f.fill(compose, env)
 	if err != nil {
 		return types.InstallJob{}, common.Classify(common.ErrValidation, err)
@@ -182,7 +189,7 @@ func (s *InstallerService) run(ctx context.Context, actor types.Actor, installin
 			break
 		}
 		port := takenPort(err)
-		if port == 0 || try >= deployTries || !f.repick(port) {
+		if port == 0 || try >= deployTries || f.fixed[port] || !f.repick(port) {
 			s.fail(ctx, installing, err)
 			return
 		}
@@ -226,6 +233,9 @@ func (s *InstallerService) template(ctx context.Context, id string) (*template.C
 	if err != nil {
 		return nil, "", "", fmt.Errorf("get the app from the catalogue: %w", err)
 	}
+	if !tpl.IsCustom && projectBase(tpl) == "adguard-home" {
+		compose, env = adGuardStorage(compose, env)
+	}
 	return tpl, compose, env, nil
 }
 
@@ -238,7 +248,31 @@ func (s *InstallerService) inUse(ctx context.Context) (inUse, error) {
 		return inUse{}, fmt.Errorf("list containers: %w", err)
 	}
 	used := inUse{ports: map[int]bool{}, containers: map[string]bool{}, projects: map[string]bool{}}
+	saved, err := s.projects.ArchivedComposeProjects(ctx)
+	if err != nil {
+		return inUse{}, err
+	}
+	for name := range saved {
+		used.projects[name] = true
+	}
 	for _, summary := range listed.Items {
+		// Docker omits the published ports of stopped apps from the list. Reserve their bindings too.
+		if summary.State == "exited" || summary.State == "created" {
+			cli, clientErr := s.docker.GetClient(ctx)
+			if clientErr != nil {
+				return inUse{}, clientErr
+			}
+			inspected, inspectErr := cli.ContainerInspect(ctx, summary.ID, mobyClient.ContainerInspectOptions{})
+			if inspectErr == nil && inspected.Container.HostConfig != nil {
+				for _, bindings := range inspected.Container.HostConfig.PortBindings {
+					for _, binding := range bindings {
+						if port, parseErr := strconv.Atoi(binding.HostPort); parseErr == nil && port > 0 {
+							used.ports[port] = true
+						}
+					}
+				}
+			}
+		}
 		for _, port := range summary.Ports {
 			if port.PublicPort > 0 {
 				used.ports[int(port.PublicPort)] = true
@@ -291,12 +325,17 @@ func newFillerFor(base string, person types.InstallContext, answers map[string]s
 // projectBase names an app's project after the template: remote:community:actual gives actual.
 func projectBase(tpl *template.ComposeTemplate) string {
 	id := tpl.ID
-	if i := strings.LastIndexByte(id, ':'); i >= 0 {
+	if tpl.IsCustom {
+		id = tpl.Name
+	} else if i := strings.LastIndexByte(id, ':'); i >= 0 {
 		id = id[i+1:]
 	}
 	name := strings.Trim(projectChars.ReplaceAllString(strings.ToLower(id), "-"), "-")
 	if name == "" {
 		name = strings.Trim(projectChars.ReplaceAllString(strings.ToLower(tpl.Name), "-"), "-")
+	}
+	if name == "nestor" || name == "nestor-packs" {
+		name += "-app"
 	}
 	return cmp.Or(name, "app")
 }
@@ -329,4 +368,86 @@ func orEmpty[T any](items []T) []T {
 		return []T{}
 	}
 	return items
+}
+
+// InstallForge reserves one project on the manager. A previous installation is never adopted or overwritten.
+func (s *InstallerService) InstallForge(ctx context.Context, actor types.Actor, in types.ForgeSetup) (types.InstallJob, error) {
+	used, err := s.inUse(ctx)
+	if err != nil {
+		return types.InstallJob{}, err
+	}
+	if used.projects[forge.Project] || (in.HTTPS && (used.ports[80] || used.ports[443])) {
+		return types.InstallJob{}, common.Classify(common.ErrConflict, errors.New("nestor-git already exists or web ports are in use"))
+	}
+	port := newFillerFor(forge.Project, types.InstallContext{}, nil, used).freePort(3030)
+	compose, address, err := forge.Compose(in, port)
+	if err != nil {
+		return types.InstallJob{}, err
+	}
+	started := types.InstallJob{
+		ID: uuid.New().String(), ProjectName: forge.Project, State: statePreparing, UpdatedAt: time.Now(),
+		URL: address, Ports: []types.InstallPort{{Host: port, Container: 3000, Service: "forgejo"}},
+	}
+	installing := &job{actor: actor.ID, InstallJob: started}
+	s.mu.Lock()
+	s.forgetOldJobs()
+	if prev := s.jobs[s.forgeJob]; prev != nil && (prev.State == statePreparing || prev.State == stateStarting) {
+		s.mu.Unlock()
+		return types.InstallJob{}, common.Classify(common.ErrConflict, errors.New("installation in progress"))
+	}
+	s.jobs[started.ID] = installing
+	s.forgeJob = started.ID
+	s.mu.Unlock()
+	go s.deployForge(context.WithoutCancel(ctx), actor, installing, compose)
+	return started, nil
+}
+
+func (s *InstallerService) deployForge(ctx context.Context, actor types.Actor, installing *job, compose string) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	defer cancel()
+	created, err := s.projects.CreateProject(ctx, project.CreateProjectOptions{Name: forge.Project, ComposeContent: compose, Actor: actor})
+	if err != nil {
+		s.fail(ctx, installing, err)
+		return
+	}
+	s.update(installing, func() { installing.State, installing.ProjectID = stateStarting, created.ID })
+	if err = s.projects.DeployProject(ctx, created.ID, actor, &types.ProjectDeployOptions{PullPolicy: "missing"}); err != nil {
+		s.fail(ctx, installing, err)
+		return
+	}
+	cli, err := s.docker.GetClient(ctx)
+	if err != nil {
+		s.fail(ctx, installing, err)
+		return
+	}
+	creds, err := forge.Bootstrap(ctx, cli, installing.URL)
+	if err != nil {
+		s.fail(ctx, installing, err)
+		return
+	}
+	s.update(installing, func() { installing.State, installing.Credentials = stateDone, creds })
+}
+
+func (s *InstallerService) ForgeStatus(ctx context.Context, actor types.Actor, page int) (types.ForgeStatus, error) {
+	s.mu.Lock()
+	current := s.jobs[s.forgeJob]
+	if current != nil && current.actor == actor.ID && (current.State == statePreparing || current.State == stateStarting || (current.Credentials != nil && !current.shown)) {
+		id := current.ID
+		s.mu.Unlock()
+		return types.ForgeStatus{Job: id}, nil
+	}
+	s.mu.Unlock()
+	cli, err := s.docker.GetClient(ctx)
+	if err != nil {
+		return types.ForgeStatus{}, err
+	}
+	return forge.List(ctx, cli, page)
+}
+
+func (s *InstallerService) CreateHostedRepo(ctx context.Context, in types.ForgeCreate) (types.ForgeRepo, error) {
+	cli, err := s.docker.GetClient(ctx)
+	if err != nil {
+		return types.ForgeRepo{}, err
+	}
+	return forge.Create(ctx, cli, in)
 }

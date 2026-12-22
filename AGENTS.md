@@ -40,7 +40,7 @@ date (`desktop/src-tauri/src/maj.rs`). Servers see a new release under « Mises 
 `TAURI_SIGNING_PRIVATE_KEY`.
 
 Once a PC is linked to « Mes PC » (`desktop/src-tauri/src/liaison.rs`), its app keeps an outgoing check-in with the
-server and only obeys two orders, turn off and sleep; closing its window hides it, it starts with the PC (hidden), and a
+server and only obeys three orders, turn off, restart and sleep; closing its window hides it, it starts with the PC (hidden), and a
 ready version installs at the next start. Development builds never run an order and never register at startup.
 
 ### Public repository
@@ -57,7 +57,7 @@ ready version installs at the next start. Development builds never run an order 
   with new keys appended to `frontend/messages/en.json` and `fr.json`.
 - Nestor is for beginners first: plain words and no Docker jargon on the main screens; expert features sit under « Avancé ».
 - The logo and all icons are drawn by `nestor/logo.py` (an otter, turquoise `#00beac`): run it instead of editing images.
-- Leave security behaviour as it is unless the maintainer agrees: first-account setup (local network or setup code),
+- Leave security behaviour as it is unless the maintainer agrees: first-account setup (always the setup code),
   sessions and cookies, access to the Docker socket.
 
 ### Checks

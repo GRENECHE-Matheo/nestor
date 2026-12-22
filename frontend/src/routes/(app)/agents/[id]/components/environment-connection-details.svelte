@@ -268,13 +268,12 @@
 		position: absolute;
 		top: 50%;
 		left: 0;
-		width: 8px;
+		width: 100%;
 		height: 8px;
-		border-radius: 9999px;
-		background: var(--packet);
-		box-shadow: 0 0 8px var(--packet);
+		pointer-events: none;
+		background: radial-gradient(circle 4px at 4px 50%, var(--packet) 95%, transparent 100%);
 		opacity: 0;
-		transform: translate(-50%, -50%);
+		transform: translate3d(100%, -50%, 0);
 	}
 	.flow-agent .flow-track-live.flow-track-agent::after {
 		animation: agent-leg 2.4s ease-in-out infinite;
@@ -282,10 +281,10 @@
 	.flow-agent .flow-track-live.flow-track-manager::after {
 		animation: manager-leg 2.4s ease-in-out infinite;
 	}
-	/* Agent: the agent leg runs first (right → left), then the manager leg. */
+	/* Agent: the agent leg runs first (right → left), then the manager leg. Uses compositor-only transform. */
 	@keyframes agent-leg {
 		0% {
-			left: 100%;
+			transform: translate3d(100%, -50%, 0);
 			opacity: 0;
 		}
 		5%,
@@ -294,14 +293,14 @@
 		}
 		47%,
 		100% {
-			left: 0;
+			transform: translate3d(0%, -50%, 0);
 			opacity: 0;
 		}
 	}
 	@keyframes manager-leg {
 		0%,
 		50% {
-			left: 100%;
+			transform: translate3d(100%, -50%, 0);
 			opacity: 0;
 		}
 		55%,
@@ -310,7 +309,7 @@
 		}
 		97%,
 		100% {
-			left: 0;
+			transform: translate3d(0%, -50%, 0);
 			opacity: 0;
 		}
 	}

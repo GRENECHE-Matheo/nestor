@@ -208,27 +208,27 @@ func SpecRoutes() []authz.PermissionRoute {
 		{
 			Method: http.MethodGet,
 			Path:   openAPIPath + ".json",
-			Access: authz.EndpointAccessPublic,
+			Access: authz.EndpointAccessAuthenticated,
 		},
 		{
 			Method: http.MethodGet,
 			Path:   openAPIPath + "-3.0.json",
-			Access: authz.EndpointAccessPublic,
+			Access: authz.EndpointAccessAuthenticated,
 		},
 		{
 			Method: http.MethodGet,
 			Path:   openAPIPath + ".yaml",
-			Access: authz.EndpointAccessPublic,
+			Access: authz.EndpointAccessAuthenticated,
 		},
 		{
 			Method: http.MethodGet,
 			Path:   openAPIPath + "-3.0.yaml",
-			Access: authz.EndpointAccessPublic,
+			Access: authz.EndpointAccessAuthenticated,
 		},
 		{
 			Method: http.MethodGet,
 			Path:   schemasPath + "/:schema",
-			Access: authz.EndpointAccessPublic,
+			Access: authz.EndpointAccessAuthenticated,
 		},
 	}
 }

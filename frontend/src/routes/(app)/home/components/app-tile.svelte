@@ -43,13 +43,19 @@
 
 	const tileClass = $derived(
 		[
-			'relative flex aspect-square w-full flex-col items-center justify-center rounded-2xl border border-border/60 bg-card/60 text-card-foreground shadow-sm backdrop-blur-md transition-all duration-200 select-none',
+			'relative flex aspect-square w-full flex-col items-center justify-center rounded-2xl border border-border/60 bg-card/85 text-card-foreground shadow-xs transition-colors duration-150 select-none in-[html[data-backdrop]]:backdrop-blur-xs',
 			compact ? 'gap-1 p-2' : 'gap-2 p-3',
 			'hover:-translate-y-0.5 hover:border-primary/40 hover:bg-card/80 hover:shadow-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
 			editing ? 'cursor-grab border-dashed active:cursor-grabbing' : '',
 			dragging ? 'opacity-40' : ''
 		].join(' ')
 	);
+	function context(event: MouseEvent) {
+		const action = editing ? onEdit : (onManage ?? onEdit);
+		if (!action) return;
+		event.preventDefault();
+		action();
+	}
 </script>
 
 {#snippet content()}
@@ -64,7 +70,7 @@
 	></span>
 {/snippet}
 
-<div class="group relative w-full">
+<div class="group relative w-full" oncontextmenu={context} role="group" aria-label={tile.name}>
 	{#if editing}
 		<button type="button" class={tileClass} draggable="true" onclick={onEdit} title={tile.name} {...rest}>
 			{@render content()}
@@ -88,7 +94,7 @@
 			href={tile.url}
 			target="_blank"
 			rel="noopener noreferrer"
-			class="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-lg bg-background/70 text-muted-foreground opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 pointer-coarse:opacity-100"
+			class="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-lg bg-background/85 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 pointer-coarse:opacity-100"
 			title={m.home_open_app({ name: tile.name })}
 			aria-label={m.home_open_app({ name: tile.name })}
 		>

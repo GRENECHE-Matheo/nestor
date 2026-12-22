@@ -16,13 +16,16 @@ import (
 	"sync"
 	"time"
 
+	"kit.getarcane.app/semver"
+
 	"getarcane.dev/arcane/v3/internal/common"
+	"getarcane.dev/arcane/v3/pkg/wol"
 	"getarcane.dev/types/v3"
 )
 
 // The Nestor desktop app installed on a PC links it to « Mes PC » with a one-time code, then keeps a key of its own.
 // It checks in from the PC (an outgoing connection: nothing is opened on the PC or the home router) and receives only
-// two orders, turn off or sleep, never a command of its own.
+// three orders, turn off, restart or sleep, never a command of its own.
 
 type (
 	agentLink struct {
@@ -39,13 +42,19 @@ type (
 
 	// agentState is what lives in memory only: codes, check-ins and orders not delivered yet.
 	agentState struct {
-		codes    map[string]time.Time // hash of the code → expiry
-		seen     map[string]time.Time // computer → last check-in
-		orders   map[string]pendingOrder
-		wake     map[string]chan struct{}
-		failures []time.Time
-		mu       sync.Mutex
+		codes        map[string]time.Time // hash of the code → expiry
+		seen         map[string]time.Time // computer → last check-in
+		lastOrder    map[string]time.Time // computer → last delivered power order
+		orders       map[string]pendingOrder
+		wake         map[string]chan struct{}
+		activePolls  map[string]int         // computer → open long-poll requests
+		dropped      map[string]bool        // computer → last long-poll disconnected unexpectedly
+		failuresByIP map[string][]time.Time // client key → recent failed link attempts
+		failuresAll  []time.Time            // global circuit breaker
+		mu           sync.Mutex
 	}
+
+	linkClientIPKey struct{}
 )
 
 const (
@@ -57,14 +66,18 @@ const (
 	// linkCodeAlphabet leaves out letters and digits easy to mix up.
 	linkCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 	linkCodeLength   = 8
-	// maxFailedLinks bounds wrong codes per minute, for every PC together.
-	maxFailedLinks = 20
+	// maxFailedLinks bounds wrong codes per minute per caller; global cap prevents distributed floods without
+	// allowing one IP to lock out legitimate users on the home network.
+	maxFailedLinks       = 20
+	maxGlobalFailedLinks = 100
 	// pollWait is how long a check-in waits for an order before answering "nothing".
 	pollWait = 25 * time.Second
 	// connectedWindow is how recent a check-in must be for the app to count as connected.
 	connectedWindow = 75 * time.Second
 	// orderTTL keeps an order from reaching a PC much later than asked.
 	orderTTL = 2 * time.Minute
+	// restartSince is the first version of the app that knows the restart order.
+	restartSince = "0.4.22"
 )
 
 var (
@@ -74,16 +87,33 @@ var (
 	errNoAgent      = common.Classify(common.ErrConflict, errors.New("the Nestor app is not installed and linked on this PC"))
 	errAgentOffline = common.Classify(common.ErrConflict, errors.New("the Nestor app of this PC is not connected: the PC is probably off"))
 	errUnknownOrder = common.Classify(common.ErrValidation, errors.New("unknown order"))
-	validOrders     = []string{"shutdown", "sleep"}
+	errAppTooOld    = common.Classify(common.ErrConflict, errors.New("the Nestor app of this PC is too old to restart it: it updates by itself, try again later"))
+	validOrders     = []string{"shutdown", "restart", "sleep"}
 )
 
 func (a *agentState) init() {
 	if a.codes == nil {
 		a.codes = map[string]time.Time{}
 		a.seen = map[string]time.Time{}
+		a.lastOrder = map[string]time.Time{}
 		a.orders = map[string]pendingOrder{}
 		a.wake = map[string]chan struct{}{}
+		a.activePolls = map[string]int{}
+		a.dropped = map[string]bool{}
+		a.failuresByIP = map[string][]time.Time{}
 	}
+}
+
+// WithLinkClientIP attaches the caller IP to ctx so wrong link codes are throttled per source IP.
+func WithLinkClientIP(ctx context.Context, ip string) context.Context {
+	return context.WithValue(ctx, linkClientIPKey{}, strings.TrimSpace(ip))
+}
+
+func linkClientIP(ctx context.Context) string {
+	if ip, ok := ctx.Value(linkClientIPKey{}).(string); ok && ip != "" {
+		return ip
+	}
+	return "default"
 }
 
 func hashSecret(secret string) string {
@@ -151,20 +181,31 @@ func (s *ComputerService) CreateLinkCode() (types.ComputerLinkCode, error) {
 	return types.ComputerLinkCode{Code: string(code), ExpiresAt: expiresAt}, nil
 }
 
-// useLinkCode checks a code and spends it; wrong codes are counted, to stop guessing.
-func (s *ComputerService) useLinkCode(code string) error {
+// useLinkCode checks a code and spends it; wrong codes are counted per client IP (plus a higher global cap).
+func (s *ComputerService) useLinkCode(ctx context.Context, code string) error {
 	now := time.Now()
+	clientKey := linkClientIP(ctx)
 	s.agents.mu.Lock()
 	defer s.agents.mu.Unlock()
 	s.agents.init()
-	s.agents.failures = slices.DeleteFunc(s.agents.failures, func(at time.Time) bool { return now.Sub(at) > time.Minute })
-	if len(s.agents.failures) >= maxFailedLinks {
+	prune := func(at time.Time) bool { return now.Sub(at) > time.Minute }
+	s.agents.failuresAll = slices.DeleteFunc(s.agents.failuresAll, prune)
+	for k, list := range s.agents.failuresByIP {
+		filtered := slices.DeleteFunc(list, prune)
+		if len(filtered) == 0 {
+			delete(s.agents.failuresByIP, k)
+		} else {
+			s.agents.failuresByIP[k] = filtered
+		}
+	}
+	if len(s.agents.failuresByIP[clientKey]) >= maxFailedLinks || len(s.agents.failuresAll) >= maxGlobalFailedLinks {
 		return errTooManyCodes
 	}
 	hash := hashSecret(strings.ToUpper(strings.TrimSpace(code)))
 	expiry, found := s.agents.codes[hash]
 	if !found || now.After(expiry) {
-		s.agents.failures = append(s.agents.failures, now)
+		s.agents.failuresByIP[clientKey] = append(s.agents.failuresByIP[clientKey], now)
+		s.agents.failuresAll = append(s.agents.failuresAll, now)
 		return errBadLinkCode
 	}
 	delete(s.agents.codes, hash)
@@ -174,7 +215,7 @@ func (s *ComputerService) useLinkCode(code string) error {
 // LinkAgent links the Nestor app of a PC with a one-time code: the PC joins « Mes PC » (or the PC with the same MAC
 // address is used) and the app gets its key, given this once.
 func (s *ComputerService) LinkAgent(ctx context.Context, input types.ComputerAgentLinkInput) (types.ComputerAgentLink, error) {
-	if err := s.useLinkCode(input.Code); err != nil {
+	if err := s.useLinkCode(ctx, input.Code); err != nil {
 		return types.ComputerAgentLink{}, err
 	}
 	computer, err := normalize(types.ComputerInput{Name: input.Name, MAC: input.MAC, Address: localAddress(input.Address)})
@@ -220,6 +261,7 @@ func (s *ComputerService) LinkAgent(ctx context.Context, input types.ComputerAge
 		return types.ComputerAgentLink{}, saveErr
 	}
 	s.markSeen(computer.ID)
+	s.notifyChange()
 	return types.ComputerAgentLink{ComputerID: computer.ID, Key: key}, nil
 }
 
@@ -247,9 +289,20 @@ func (s *ComputerService) Poll(ctx context.Context, key string, report types.Com
 	if err != nil {
 		return types.ComputerOrder{}, err
 	}
-	s.markSeen(id)
+	wasOffline := s.enterPoll(id)
+	dropped := false
+	defer func() {
+		if s.leavePoll(id, dropped) {
+			s.clearAllProbeCache()
+			s.notifyChange()
+		}
+	}()
 	if updateErr := s.recordReport(ctx, id, agent, report); updateErr != nil {
 		return types.ComputerOrder{}, updateErr
+	}
+	if wasOffline {
+		s.clearAllProbeCache()
+		s.notifyChange()
 	}
 
 	timer := time.NewTimer(pollWait)
@@ -257,6 +310,8 @@ func (s *ComputerService) Poll(ctx context.Context, key string, report types.Com
 	for {
 		order, wake := s.takeOrder(id)
 		if order != "" {
+			s.clearAllProbeCache()
+			s.notifyChange()
 			return types.ComputerOrder{Order: order}, nil
 		}
 		select {
@@ -264,20 +319,40 @@ func (s *ComputerService) Poll(ctx context.Context, key string, report types.Com
 		case <-timer.C:
 			return types.ComputerOrder{}, nil
 		case <-ctx.Done():
+			dropped = true
 			return types.ComputerOrder{}, nil
 		}
 	}
 }
 
-// recordReport keeps the PC's address and the app's version up to date, writing only what changed.
+// recordReport keeps the PC's address, physical MAC (self-healing previously linked virtual adapters) and app version
+// up to date, writing only what changed.
 func (s *ComputerService) recordReport(ctx context.Context, id string, agent agentLink, report types.ComputerAgentReport) error {
-	if address := localAddress(report.Address); address != "" {
+	address := localAddress(report.Address)
+	var reportedMAC string
+	if rawMAC := strings.TrimSpace(report.MAC); rawMAC != "" {
+		if parsed, parseErr := wol.ParseMAC(rawMAC); parseErr == nil && !wol.IsVirtualMAC(parsed) && parsed[0]&1 == 0 {
+			reportedMAC = wol.Format(parsed)
+		}
+	}
+	if address != "" || reportedMAC != "" {
 		s.writes.Lock()
 		computers, err := s.load(ctx)
 		if err == nil {
-			if index := slices.IndexFunc(computers, func(c types.Computer) bool { return c.ID == id }); index >= 0 && computers[index].Address != address {
-				computers[index].Address = address
-				err = s.save(ctx, computers)
+			if index := slices.IndexFunc(computers, func(c types.Computer) bool { return c.ID == id }); index >= 0 {
+				changed := false
+				if address != "" && computers[index].Address != address {
+					computers[index].Address = address
+					changed = true
+				}
+				if reportedMAC != "" && !strings.EqualFold(computers[index].MAC, reportedMAC) && !sameMAC(computers, reportedMAC, id) {
+					// Trust the linked PC's own physical Ethernet MAC so stale Wi-Fi or unknown virtual MACs heal automatically.
+					computers[index].MAC = reportedMAC
+					changed = true
+				}
+				if changed {
+					err = s.save(ctx, computers)
+				}
 			}
 		}
 		s.writes.Unlock()
@@ -322,6 +397,36 @@ func (s *ComputerService) markSeen(id string) {
 	defer s.agents.mu.Unlock()
 	s.agents.init()
 	s.agents.seen[id] = time.Now()
+	delete(s.agents.lastOrder, id)
+	delete(s.agents.dropped, id)
+}
+
+func (s *ComputerService) enterPoll(id string) bool {
+	s.agents.mu.Lock()
+	defer s.agents.mu.Unlock()
+	s.agents.init()
+	prevSeen := s.agents.seen[id]
+	wasOffline := prevSeen.IsZero() || time.Since(prevSeen) > connectedWindow || s.agents.dropped[id] || !s.agents.lastOrder[id].IsZero()
+	s.agents.seen[id] = time.Now()
+	delete(s.agents.lastOrder, id)
+	delete(s.agents.dropped, id)
+	s.agents.activePolls[id]++
+	return wasOffline
+}
+
+func (s *ComputerService) leavePoll(id string, dropped bool) bool {
+	s.agents.mu.Lock()
+	defer s.agents.mu.Unlock()
+	s.agents.init()
+	if s.agents.activePolls[id] > 0 {
+		s.agents.activePolls[id]--
+	}
+	if dropped && s.agents.activePolls[id] == 0 {
+		// The long-poll TCP connection broke unexpectedly (shutdown, sleep, quit or network loss): probe right away.
+		s.agents.dropped[id] = true
+		return true
+	}
+	return false
 }
 
 // takeOrder returns the order waiting for a PC, if fresh, and a channel closed when a new one arrives.
@@ -332,6 +437,7 @@ func (s *ComputerService) takeOrder(id string) (string, <-chan struct{}) {
 	if pending, ok := s.agents.orders[id]; ok {
 		delete(s.agents.orders, id)
 		if time.Since(pending.at) < orderTTL {
+			s.agents.lastOrder[id] = time.Now()
 			return pending.order, nil
 		}
 	}
@@ -343,7 +449,7 @@ func (s *ComputerService) takeOrder(id string) (string, <-chan struct{}) {
 	return "", wake
 }
 
-// Order asks the app of a PC to turn it off or put it to sleep.
+// Order asks the app of a PC to turn it off, restart it or put it to sleep.
 func (s *ComputerService) Order(ctx context.Context, id, order string) error {
 	if !slices.Contains(validOrders, order) {
 		return errUnknownOrder
@@ -352,7 +458,8 @@ func (s *ComputerService) Order(ctx context.Context, id, order string) error {
 	if err != nil {
 		return err
 	}
-	if _, linked := agents[id]; !linked {
+	agent, linked := agents[id]
+	if !linked {
 		computers, loadErr := s.load(ctx)
 		if loadErr != nil {
 			return loadErr
@@ -362,10 +469,13 @@ func (s *ComputerService) Order(ctx context.Context, id, order string) error {
 		}
 		return errNoAgent
 	}
+	if order == "restart" && !canRestart(agent.Version) {
+		return errAppTooOld
+	}
 	s.agents.mu.Lock()
-	defer s.agents.mu.Unlock()
 	s.agents.init()
 	if time.Since(s.agents.seen[id]) > connectedWindow {
+		s.agents.mu.Unlock()
 		return errAgentOffline
 	}
 	s.agents.orders[id] = pendingOrder{order: order, at: time.Now()}
@@ -373,14 +483,21 @@ func (s *ComputerService) Order(ctx context.Context, id, order string) error {
 		close(wake)
 		delete(s.agents.wake, id)
 	}
+	s.agents.mu.Unlock()
+	s.clearAllProbeCache()
+	s.notifyChange()
 	return nil
 }
 
 // Unlink forgets the app of a PC: its key stops working.
 func (s *ComputerService) Unlink(ctx context.Context, id string) error {
 	s.writes.Lock()
-	defer s.writes.Unlock()
-	return s.unlinkLocked(ctx, id)
+	err := s.unlinkLocked(ctx, id)
+	s.writes.Unlock()
+	if err == nil {
+		s.notifyChange()
+	}
+	return err
 }
 
 func (s *ComputerService) unlinkLocked(ctx context.Context, id string) error {
@@ -395,9 +512,21 @@ func (s *ComputerService) unlinkLocked(ctx context.Context, id string) error {
 	s.agents.mu.Lock()
 	s.agents.init()
 	delete(s.agents.seen, id)
+	delete(s.agents.lastOrder, id)
 	delete(s.agents.orders, id)
+	delete(s.agents.dropped, id)
 	s.agents.mu.Unlock()
 	return s.saveAgents(ctx, agents)
+}
+
+func (s *ComputerService) needsProbe(id string) bool {
+	s.agents.mu.Lock()
+	defer s.agents.mu.Unlock()
+	if s.agents.dropped[id] {
+		return true
+	}
+	at, ok := s.agents.lastOrder[id]
+	return ok && time.Since(at) < connectedWindow
 }
 
 // agentStates tells, for each linked PC, about its app.
@@ -411,7 +540,7 @@ func (s *ComputerService) agentStates(ctx context.Context) (map[string]*types.Co
 	s.agents.init()
 	states := make(map[string]*types.ComputerAgent, len(agents))
 	for id, agent := range agents {
-		state := &types.ComputerAgent{OS: agent.OS, Version: agent.Version}
+		state := &types.ComputerAgent{OS: agent.OS, Version: agent.Version, Restart: canRestart(agent.Version)}
 		if seen, ok := s.agents.seen[id]; ok {
 			at := seen.UTC()
 			state.SeenAt = &at
@@ -420,4 +549,9 @@ func (s *ComputerService) agentStates(ctx context.Context) (map[string]*types.Co
 		states[id] = state
 	}
 	return states, nil
+}
+
+// canRestart tells whether an app of this version knows the restart order: older ones ignore it.
+func canRestart(version string) bool {
+	return semver.Compare(version, restartSince) >= 0
 }

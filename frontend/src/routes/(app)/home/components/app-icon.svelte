@@ -32,7 +32,7 @@
 		alt=""
 		loading="lazy"
 		draggable="false"
-		class="aspect-square object-contain drop-shadow-sm {className}"
+		class="pointer-events-none aspect-square object-contain {className}"
 		onerror={() => (failedIcon = iconUrl)}
 	/>
 {:else}

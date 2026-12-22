@@ -6,7 +6,7 @@
 	let {
 		ref = $bindable(null),
 		class: className,
-		variant = 'blur',
+		variant = 'flat',
 		...restProps
 	}: DialogPrimitive.OverlayProps & {
 		/** `flat` dims without a backdrop filter, so only the panel itself blurs. */

@@ -11,7 +11,8 @@ type DesktopInfo = {
 	/** The app's own page that updates it: it restarts on the version ready, or downloads it in front of the user. */
 	installer?: string;
 	assistant?: string;
-	pc?: { relie?: boolean; id?: string | null; relier?: string };
+	appli?: string;
+	pc?: { relie?: boolean; id?: string | null; relier?: string; wol?: string };
 };
 
 declare global {
@@ -28,14 +29,16 @@ class DesktopApp {
 	/** The app's version, and its page that updates it, when the page is shown by the desktop app. */
 	version = $state<string | null>(null);
 	assistantUrl = $state<string | null>(null);
+	appPanel = $state<string | null>(null);
 	updateUrl = $state<string | null>(null);
 	/** This PC, when the page is shown by the desktop app: whether it is linked, and the page that links it. */
-	pc = $state<{ linked: boolean; id?: string; linkUrl: string } | null>(null);
+	pc = $state<{ linked: boolean; id?: string; linkUrl: string; wolUrl?: string } | null>(null);
 
 	constructor() {
 		if (typeof window === 'undefined') return;
 		const read = () => {
-			const { versionAppli, majPrete, installer, assistant, pc } = window.nestorBureau ?? {};
+			const { versionAppli, majPrete, installer, assistant, appli, pc } = window.nestorBureau ?? {};
+			this.appPanel = appli && LOCAL_PAGES.some((p) => appli === p + 'index.html?appli=ouvrir') ? appli : null;
 			const local = (url?: string) => !!url && LOCAL_PAGES.some((page) => url.startsWith(page));
 			this.update = majPrete && installer && local(installer) ? { version: majPrete, url: installer } : null;
 			this.assistantUrl =
@@ -43,7 +46,14 @@ class DesktopApp {
 			this.version = versionAppli ?? null;
 			this.updateUrl = installer && local(installer) ? installer : null;
 			this.pc =
-				pc && pc.relier && local(pc.relier) ? { linked: pc.relie === true, id: pc.id ?? undefined, linkUrl: pc.relier } : null;
+				pc && pc.relier && local(pc.relier)
+					? {
+							linked: pc.relie === true,
+							id: pc.id ?? undefined,
+							linkUrl: pc.relier,
+							wolUrl: pc.wol && local(pc.wol) ? pc.wol : undefined
+						}
+					: null;
 		};
 		read();
 		window.addEventListener('nestor-bureau', read);

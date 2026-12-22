@@ -26,9 +26,10 @@ export interface ComputerAgent {
 	seenAt?: string;
 	os?: string;
 	version?: string;
+	restart?: boolean;
 }
 
-export type ComputerOrder = 'shutdown' | 'sleep';
+export type ComputerOrder = 'shutdown' | 'restart' | 'sleep';
 
 /** What a device of the home network seems to be. */
 export type DeviceKind =

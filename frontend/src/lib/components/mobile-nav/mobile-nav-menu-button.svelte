@@ -5,9 +5,11 @@
 
 	let {
 		showLabels = true,
+		active = false,
 		onclick
 	}: {
 		showLabels?: boolean;
+		active?: boolean;
 		onclick: () => void;
 	} = $props();
 </script>
@@ -15,15 +17,33 @@
 <button
 	type="button"
 	class={cn(
-		'bg-primary text-primary-foreground shadow-md hover:bg-primary/90 focus-visible:ring-ring',
-		'flex-shrink-0 rounded-full transition-all duration-200 ease-out active:scale-95',
-		'flex items-center justify-center',
-		showLabels ? 'size-13 sm:size-14' : 'size-12 sm:size-13'
+		'group flex min-w-0 flex-1 flex-col items-center justify-center gap-1 py-2 outline-none select-none',
+		showLabels ? 'min-h-16' : 'min-h-14',
+		'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
 	)}
 	aria-label={m.mobile_navigation()}
+	aria-expanded={active}
 	{onclick}
 	data-testid="mobile-nav-open"
 >
-	<LayoutGridIcon class={showLabels ? 'size-8 sm:size-8.5' : 'size-7.5 sm:size-8'} aria-hidden="true" />
-	<span class="sr-only">{m.mobile_navigation()}</span>
+	<span
+		class={cn(
+			'flex h-8 w-16 items-center justify-center rounded-full transition-colors duration-150 group-active:scale-95',
+			active ? 'bg-(--m3-active-pill) text-primary' : 'text-muted-foreground group-hover:bg-muted/60 group-hover:text-foreground'
+		)}
+	>
+		<LayoutGridIcon class="size-5.5" aria-hidden="true" />
+	</span>
+	{#if showLabels}
+		<span
+			class={cn(
+				'w-full truncate px-1 text-center text-2xs leading-tight transition-colors',
+				active ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'
+			)}
+		>
+			{m.common_more()}
+		</span>
+	{:else}
+		<span class="sr-only">{m.mobile_navigation()}</span>
+	{/if}
 </button>

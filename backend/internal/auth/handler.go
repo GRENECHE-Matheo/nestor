@@ -58,20 +58,10 @@ type (
 
 	SetupInput struct {
 		UserAgent string `header:"User-Agent"`
-		Forwarding
-		Body types.AuthSetup
+		Body      types.AuthSetup
 	}
 
-	SetupStatusInput struct {
-		Forwarding
-	}
-
-	// Forwarding holds the headers a proxy adds; behind one, the visitor's address cannot be trusted as local.
-	Forwarding struct {
-		ForwardedFor string `header:"X-Forwarded-For"`
-		Forwarded    string `header:"Forwarded"`
-		RealIP       string `header:"X-Real-Ip"`
-	}
+	SetupStatusInput struct{}
 
 	LogoutInput struct {
 		Body                  *types.AuthLogout `required:"false"`
@@ -231,18 +221,18 @@ func (h *AuthHandler) GetSetupStatus(ctx context.Context, input *SetupStatusInpu
 	if err != nil {
 		return nil, huma.Error500InternalServerError("Failed to read setup status")
 	}
-	local := setupFromLocalNetwork(middleware.GetRemoteAddrFromContext(ctx), input.Forwarding)
 	return &handlerutil.Out[types.SetupStatus]{
-		Body: types.ApiResponse[types.SetupStatus]{Success: true, Data: types.SetupStatus{Required: required, CodeRequired: required && !local}},
+		Body: types.ApiResponse[types.SetupStatus]{Success: true, Data: types.SetupStatus{Required: required, CodeRequired: required}},
 	}, nil
 }
 
 func (h *AuthHandler) SetupFirstAdmin(ctx context.Context, input *SetupInput) (*LoginOutput, error) {
 	meta := handlerutil.SessionMetaFromContext(ctx, input.UserAgent)
 	meta.Temporary = types.TemporarySession(input.Body.RememberMe)
-	// From the local network the setup screen is enough; from anywhere else (a rented server, a proxy) it also takes
-	// the code printed in the server logs, so only whoever runs the server can claim it.
-	if !setupFromLocalNetwork(meta.IPAddress, input.Forwarding) && !h.userService.SetupCodeMatches(input.Body.SetupCode) {
+	// The first administrator always takes the code printed by the installer and in the server logs: only whoever runs
+	// the server can claim it. A visitor's address cannot tell the home network apart: behind NAT, rootless Docker,
+	// IPv6 or a TCP proxy, someone on the Internet looks local, and anyone on the home network is not the owner.
+	if !h.userService.SetupCodeMatches(input.Body.SetupCode) {
 		slog.WarnContext(ctx, "Refused first administrator setup without the setup code", "ip", meta.IPAddress)
 		return nil, huma.Error403Forbidden("Wrong or missing setup code: it is printed in the server logs")
 	}
@@ -1129,10 +1119,7 @@ func (m *AuthMiddleware) managerAuth(ctx context.Context, c *echo.Context, next 
 	}
 
 	ps := m.resolvePermissionsOrDeny(ctx, authenticatedUser)
-	c.Set(string(middleware.ContextKeyUserID), authenticatedUser.ID)
-	c.Set(string(middleware.ContextKeyCurrentUser), authenticatedUser)
-	c.Set(string(middleware.ContextKeyCurrentSessionID), sessionID)
-	c.Set(string(middleware.ContextKeyUserPermissions), ps)
+	setEchoAuthContext(c, authenticatedUser, ps, sessionID, "")
 	return m.authorizeAndContinue(c, next, ps)
 }
 
@@ -1155,10 +1142,7 @@ func (m *AuthMiddleware) apiKeyHeaderAuth(ctx context.Context, c *echo.Context, 
 				ps = authz.NewPermissionSet()
 			}
 		}
-		c.Set(string(middleware.ContextKeyUserID), authenticatedUser.ID)
-		c.Set(string(middleware.ContextKeyCurrentUser), authenticatedUser)
-		c.Set(string(middleware.ContextKeyUserPermissions), ps)
-		c.Set(string(middleware.ContextKeyAuthMethod), "api_key")
+		setEchoAuthContext(c, authenticatedUser, ps, "", "api_key")
 		return m.authorizeAndContinue(c, next, ps)
 	}
 	if env, ok := m.resolveEnvironmentAccessToken(ctx, apiKey).Get(); ok {
@@ -1202,12 +1186,30 @@ func (m *AuthMiddleware) resolveEnvironmentAccessToken(ctx context.Context, toke
 	return mo.Some(env)
 }
 
+// setEchoAuthContext stores auth identity and resolved permissions on both Echo's context map and
+// c.Request().Context() so WebSocket and Echo handlers calling middleware.PermissionsFromContext enforce RBAC.
+func setEchoAuthContext(c *echo.Context, u *userdomain.User, ps *authz.PermissionSet, sessionID, authMethod string) {
+	c.Set(string(middleware.ContextKeyUserID), u.ID)
+	c.Set(string(middleware.ContextKeyCurrentUser), u)
+	c.Set(string(middleware.ContextKeyUserPermissions), ps)
+	reqCtx := c.Request().Context()
+	reqCtx = context.WithValue(reqCtx, middleware.ContextKeyUserID, u.ID)
+	reqCtx = context.WithValue(reqCtx, middleware.ContextKeyCurrentUser, u)
+	reqCtx = context.WithValue(reqCtx, middleware.ContextKeyUserPermissions, ps)
+	if sessionID != "" {
+		c.Set(string(middleware.ContextKeyCurrentSessionID), sessionID)
+		reqCtx = context.WithValue(reqCtx, middleware.ContextKeyCurrentSessionID, sessionID)
+	}
+	if authMethod != "" {
+		c.Set(string(middleware.ContextKeyAuthMethod), authMethod)
+		reqCtx = context.WithValue(reqCtx, middleware.ContextKeyAuthMethod, authMethod)
+	}
+	c.SetRequest(c.Request().WithContext(reqCtx))
+}
+
 func setAgentUser(c *echo.Context, ps *authz.PermissionSet) {
 	agentUser := createAgentSudoUser()
-	c.Set(string(middleware.ContextKeyUserID), agentUser.ID)
-	c.Set(string(middleware.ContextKeyCurrentUser), agentUser)
-	c.Set(string(middleware.ContextKeyUserPermissions), ps)
-	c.Set(string(middleware.ContextKeyAuthMethod), "agent_token")
+	setEchoAuthContext(c, agentUser, ps, "", "agent_token")
 }
 
 func agentPermissions(ctx context.Context, forwarded string) *authz.PermissionSet {
@@ -1224,10 +1226,7 @@ func agentPermissions(ctx context.Context, forwarded string) *authz.PermissionSe
 
 func environmentScoped(c *echo.Context, env *environment.Environment) *authz.PermissionSet {
 	envUser := createEnvironmentUser(env)
-	c.Set(string(middleware.ContextKeyUserID), envUser.ID)
-	c.Set(string(middleware.ContextKeyCurrentUser), envUser)
 	ps := authz.EnvironmentPermissionSet(env.ID)
-	c.Set(string(middleware.ContextKeyUserPermissions), ps)
-	c.Set(string(middleware.ContextKeyAuthMethod), "environment_access_token")
+	setEchoAuthContext(c, envUser, ps, "", "environment_access_token")
 	return ps
 }

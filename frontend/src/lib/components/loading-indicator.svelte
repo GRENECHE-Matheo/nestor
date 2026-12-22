@@ -10,43 +10,24 @@
 	let { active = false, thickness = 'h-2', class: className = '' }: Props = $props();
 </script>
 
-<div
-	class={`loading pointer-events-none fixed inset-x-0 top-0 z-(--arcane-z-loading) ${thickness} ${className}`}
-	class:active
-	role="progressbar"
-	aria-hidden={!active}
-	aria-busy={active}
-	aria-label={m.common_loading()}
->
-	<div class="track absolute inset-0"></div>
-	<div class="wave absolute inset-0"></div>
-	<div class="wave absolute inset-0"></div>
-	<div class="wave absolute inset-0"></div>
-	{#if active}
+{#if active}
+	<div
+		class={`pointer-events-none fixed inset-x-0 top-0 z-(--arcane-z-loading) ${thickness} ${className}`}
+		role="progressbar"
+		aria-busy="true"
+		aria-label={m.common_loading()}
+	>
+		<div class="track absolute inset-0"></div>
+		<div class="wave absolute inset-0"></div>
+		<div class="wave absolute inset-0"></div>
+		<div class="wave absolute inset-0"></div>
 		<span class="sr-only">{m.common_loading()}</span>
-	{/if}
-</div>
+	</div>
+{/if}
 
 <style>
-	.loading {
-		opacity: 0;
-		visibility: hidden;
-		transition:
-			opacity 250ms ease-out 100ms,
-			visibility 0s linear 350ms;
-	}
-
-	.loading.active {
-		opacity: 1;
-		visibility: visible;
-		transition:
-			opacity 120ms ease-out,
-			visibility 0s;
-	}
-
 	.track {
 		background: color-mix(in oklab, var(--primary) 18%, transparent);
-		backdrop-filter: blur(6px);
 	}
 
 	.wave {
@@ -60,12 +41,10 @@
 			color-mix(in oklab, var(--primary) 0%, transparent) 26%,
 			color-mix(in oklab, var(--primary) 0%, transparent) 74%,
 			color-mix(in oklab, var(--primary) 90%, transparent) 92%,
-			color-mix(in oklab, var(--primary) 0%, transparent)
+			color-mix(in oklab, var(--primary) 0%, transparent) 100%
 		);
-		filter: drop-shadow(0 0 6px color-mix(in oklab, var(--primary) 55%, transparent));
 		will-change: transform, opacity;
 		animation: arcane-wave 1.8s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
-		animation-play-state: paused;
 	}
 
 	.wave:nth-of-type(3) {
@@ -74,10 +53,6 @@
 
 	.wave:nth-of-type(4) {
 		animation-delay: 1.2s;
-	}
-
-	.loading.active .wave {
-		animation-play-state: running;
 	}
 
 	@keyframes arcane-wave {
@@ -99,7 +74,9 @@
 
 	@media (prefers-reduced-motion: reduce) {
 		.wave {
-			animation-duration: 3.6s;
+			animation: none;
+			transform: scaleX(1);
+			opacity: 0.7;
 		}
 	}
 </style>

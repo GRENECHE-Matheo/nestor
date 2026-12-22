@@ -24,6 +24,10 @@ func TestNormalize(t *testing.T) {
 		{Name: "  ", MAC: "AA:BB:CC:DD:EE:FF"},
 		{Name: "PC", MAC: "AA:BB"},
 		{Name: "PC", MAC: "AA:BB:CC:DD:EE:FF", Address: "pas une adresse"},
+		{Name: "PC", MAC: "AA:BB:CC:DD:EE:FF", Address: "127.0.0.1"},
+		{Name: "PC", MAC: "AA:BB:CC:DD:EE:FF", Address: "169.254.169.254"},
+		{Name: "PC", MAC: "AA:BB:CC:DD:EE:FF", Address: "8.8.8.8"},
+		{Name: "PC", MAC: "AA:BB:CC:DD:EE:FF", Address: "localhost"},
 	} {
 		if _, badErr := normalize(bad); badErr == nil {
 			t.Errorf("normalize(%+v) should fail", bad)

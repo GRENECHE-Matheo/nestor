@@ -2,8 +2,13 @@ package computer
 
 import (
 	"context"
+	"log/slog"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2/sse"
 
 	"getarcane.dev/arcane/v3/pkg/handlerutil"
+	"getarcane.dev/arcane/v3/pkg/httpx"
 	"getarcane.dev/types/v3"
 )
 
@@ -38,6 +43,16 @@ type (
 		Key  string `header:"X-Nestor-PC-Key" required:"true" doc:"Secret key the app received when it was linked"`
 		Body types.ComputerAgentReport
 	}
+
+	ComputerStreamEvent struct {
+		Type      string                `json:"type"`
+		Computers []types.ComputerState `json:"computers,omitempty"`
+	}
+)
+
+const (
+	computerStreamHeartbeatInterval = 15 * time.Second
+	computerStreamDeadPeerTimeout   = 45 * time.Second
 )
 
 func (h *ComputerHandler) ListComputers(ctx context.Context, _ *struct{}) (*handlerutil.Out[types.ComputerList], error) {
@@ -103,7 +118,8 @@ func (h *ComputerHandler) CreateLinkCode(_ context.Context, _ *struct{}) (*handl
 }
 
 func (h *ComputerHandler) LinkAgent(ctx context.Context, input *LinkAgentInput) (*handlerutil.Out[types.ComputerAgentLink], error) {
-	link, err := h.service.LinkAgent(ctx, input.Body)
+	clientIP := handlerutil.SessionMetaFromContext(ctx, "").IPAddress
+	link, err := h.service.LinkAgent(WithLinkClientIP(ctx, clientIP), input.Body)
 	if err != nil {
 		return nil, handlerutil.APIError(err)
 	}
@@ -134,4 +150,38 @@ func (h *ComputerHandler) UnlinkAgent(ctx context.Context, input *ComputerIDInpu
 	return &handlerutil.Out[types.MessageResponse]{
 		Body: types.ApiResponse[types.MessageResponse]{Success: true, Data: types.MessageResponse{Message: "App unlinked"}},
 	}, nil
+}
+
+// StreamComputers pushes « Mes PC » state changes in real time over Server-Sent Events.
+func (h *ComputerHandler) StreamComputers(ctx context.Context, _ *struct{}, send sse.Sender) {
+	releaseDeadPeerTimeout, timeoutErr := httpx.AcquireDeadPeerTimeout(ctx, computerStreamDeadPeerTimeout)
+	if timeoutErr != nil {
+		slog.DebugContext(ctx, "could not bound computer stream dead-peer timeout", "error", timeoutErr)
+	}
+	defer releaseDeadPeerTimeout()
+
+	updates, unsubscribe := h.service.Subscribe(ctx)
+	defer unsubscribe()
+
+	heartbeat := time.NewTicker(computerStreamHeartbeatInterval)
+	defer heartbeat.Stop()
+
+	for {
+		var event ComputerStreamEvent
+		select {
+		case <-ctx.Done():
+			return
+		case states := <-updates:
+			event = ComputerStreamEvent{Type: "snapshot", Computers: states}
+		case <-heartbeat.C:
+			event = ComputerStreamEvent{Type: "heartbeat"}
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		if err := send.Data(event); err != nil {
+			slog.DebugContext(ctx, "computer stream disconnected", "error", err)
+			return
+		}
+	}
 }

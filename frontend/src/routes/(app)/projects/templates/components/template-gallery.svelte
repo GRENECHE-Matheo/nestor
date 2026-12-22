@@ -1,20 +1,27 @@
 <script lang="ts">
-	import { useQueryClient } from '@tanstack/svelte-query';
+	import { resolve } from '$app/paths';
+	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	import ArcaneTablePagination from '#lib/components/arcane-table/arcane-table-pagination.svelte';
 	import { templateTypeFilters } from '#lib/components/arcane-table/data.js';
 	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
+	import AppChange from '#lib/components/install/app-change.svelte';
 	import InstallDialog from '#lib/components/install/install-dialog.svelte';
 	import EmptyState from '#lib/components/states/empty-state.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
-	import { SearchIcon, TemplateIcon } from '#lib/icons/index.js';
+	import { BackupIcon, SearchIcon, TemplateIcon, TrashIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { appReferencesQuery } from '#lib/query/projects.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { templateService } from '#lib/services/template-service.js';
+	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
+	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { Paginated } from '#lib/types/base.js';
+	import type { AppReference } from '#lib/types/install.js';
 	import type { Template } from '#lib/types/template.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
@@ -132,12 +139,74 @@
 		});
 	}
 
-	// The app being added: its window stays until closed, the install going on in the background.
+	const refs = createQuery(() => appReferencesQuery(LOCAL_DOCKER_ENVIRONMENT_ID));
+	const saved = $derived((refs.data ?? []).filter((project) => project.isArchived));
+	const installed = $derived(
+		(refs.data ?? []).filter((p) => !p.isArchived && !['nestor', 'nestor-packs'].includes(p.composeProjectName || p.name))
+	);
+	let selected = $state<AppReference>();
+	let changeOpen = $state(false);
+	function review(app: AppReference) {
+		selected = app;
+		changeOpen = true;
+	}
+
 	let installing = $state<Template | null>(null);
 	let installOpen = $state(false);
 </script>
 
 <div class="space-y-4">
+	{#if userStore.current?.isGlobalAdmin && refs.isError}
+		<div
+			role="alert"
+			class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-warning/40 bg-card p-3 text-sm"
+		>
+			<p>{m.installed_list_unavailable()}</p>
+			<Button size="sm" variant="outline" onclick={() => void refs.refetch()}>{m.common_retry()}</Button>
+		</div>
+	{:else if userStore.current?.isGlobalAdmin && installed.length}
+		<details class="rounded-2xl border bg-card px-4 py-3">
+			<summary class="cursor-pointer text-sm font-medium">{m.installed_list({ count: installed.length })}</summary>
+			<p class="mt-1 mb-2 text-xs text-muted-foreground">{m.installed_list_hint()}</p>
+			<div class="max-h-72 divide-y overflow-y-auto">
+				{#each installed as app (app.id)}
+					<div class="flex min-w-0 flex-wrap items-center gap-2 py-2">
+						<span class="mr-auto min-w-0 text-sm font-medium break-all">{app.name}</span>
+						<div class="flex flex-wrap gap-2">
+							<Button
+								size="sm"
+								variant="outline"
+								href={resolve(`/(app)/projects/[projectId]?env=${LOCAL_DOCKER_ENVIRONMENT_ID}&tab=compose`, {
+									projectId: app.id
+								})}>{m.installation_settings()}</Button
+							>
+							<Button size="sm" variant="ghost" onclick={() => review(app)}
+								><TrashIcon class="size-4 text-destructive" />{m.uninstall()}</Button
+							>
+						</div>
+					</div>
+				{/each}
+			</div>
+		</details>
+	{/if}
+	{#if userStore.current?.isGlobalAdmin && saved.length}
+		<section class="grid gap-3 rounded-2xl border bg-card p-4">
+			<div class="flex items-center gap-3">
+				<BackupIcon class="size-5 shrink-0 text-primary" />
+				<div class="grid gap-1">
+					<h2 class="text-sm font-semibold">{m.reinstall_saved()}</h2>
+					<p class="text-xs text-muted-foreground">{m.saved_apps_hint()}</p>
+				</div>
+			</div>
+			<div class="flex flex-wrap gap-2">
+				{#each saved as app (app.id)}
+					<Button variant="outline" class="max-w-full" onclick={() => review(app)}
+						><span class="truncate">{app.name}</span></Button
+					>
+				{/each}
+			</div>
+		</section>
+	{/if}
 	<div class="flex flex-wrap items-center gap-2">
 		<InputGroup.Root class="min-w-0 flex-1 md:w-64 md:flex-none">
 			<InputGroup.Addon>
@@ -208,8 +277,9 @@
 	{/if}
 </div>
 
-{#if installing}
-	{#key installing.id}
-		<InstallDialog template={installing} bind:open={installOpen} />
-	{/key}
+{#if installing && installOpen}
+	<InstallDialog template={installing} bind:open={installOpen} onRestore={review} />
+{/if}
+{#if selected && changeOpen}
+	<AppChange app={selected} bind:open={changeOpen} onDone={() => (selected = undefined)} />
 {/if}

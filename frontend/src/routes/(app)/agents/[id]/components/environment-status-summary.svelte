@@ -51,8 +51,30 @@
 	// lastHeartbeat stops changing (e.g. a silent agent); otherwise it would
 	// freeze at the value from the last fetch. Invalidate its consumer on a timer.
 	const subscribeToHeartbeatClock = createSubscriber((update) => {
-		const interval = setInterval(update, 30_000);
-		return () => clearInterval(interval);
+		let interval: ReturnType<typeof setInterval> | null = null;
+		const start = () => {
+			if (interval || document.hidden) return;
+			interval = setInterval(update, 30_000);
+		};
+		const stop = () => {
+			if (!interval) return;
+			clearInterval(interval);
+			interval = null;
+		};
+		const onVisibility = () => {
+			if (document.hidden) {
+				stop();
+			} else {
+				update();
+				start();
+			}
+		};
+		start();
+		document.addEventListener('visibilitychange', onVisibility);
+		return () => {
+			document.removeEventListener('visibilitychange', onVisibility);
+			stop();
+		};
 	});
 
 	let heartbeatRelative = $derived.by(() => {

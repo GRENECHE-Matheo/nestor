@@ -6,6 +6,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"getarcane.dev/arcane/v3/internal/middleware"
+	"getarcane.dev/arcane/v3/pkg/authz"
 	"getarcane.dev/arcane/v3/pkg/handlerutil"
 	"getarcane.dev/types/v3"
 )
@@ -211,6 +213,16 @@ func (h *MinecraftHandler) GetPackSharing(ctx context.Context, _ *struct{}) (*ha
 }
 
 func (h *MinecraftHandler) SetPackSharing(ctx context.Context, input *PackSharingInput) (*handlerutil.Out[types.MinecraftPackSharing], error) {
+	permissions, _ := middleware.PermissionsFromContext(ctx)
+	required := []string{authz.PermContainersUpdate}
+	if input.Body.StopOther {
+		required = append(required, authz.PermContainersStop)
+	}
+	for _, perm := range required {
+		if !permissions.AllowsRoute(perm, "") {
+			return nil, huma.Error403Forbidden("permission denied: " + perm)
+		}
+	}
 	return sharingOut(h.service.SetPackSharing(ctx, handlerutil.CurrentActor(ctx), input.Body))
 }
 

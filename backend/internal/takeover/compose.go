@@ -247,15 +247,19 @@ func defaultsOf(inspected mobyImage.InspectResponse) imageDefaults {
 	return defaults
 }
 
-// serviceNameOf is the service a container belongs to: its compose service, or its own name.
+// serviceNameOf is the service a container belongs to: its compose service (sanitised), or its own name.
 func serviceNameOf(inspected mobyContainer.InspectResponse) string {
+	raw := containerName(inspected)
 	if inspected.Config != nil {
-		if service := inspected.Config.Labels[composeLabelPrefix+"service"]; service != "" {
-			return service
+		if service := strings.TrimSpace(inspected.Config.Labels[composeLabelPrefix+"service"]); service != "" {
+			raw = service
 		}
 	}
-	name := strings.Trim(serviceNameCharacters.ReplaceAllString(containerName(inspected), "-"), "-.")
-	return cmp.Or(name, "app")
+	name := strings.Trim(serviceNameCharacters.ReplaceAllString(raw, "-"), "-.")
+	if name == "" || name == "." || name == ".." {
+		return "app"
+	}
+	return name
 }
 
 func containerName(inspected mobyContainer.InspectResponse) string {
@@ -306,9 +310,16 @@ func keepStackFiles(service string, built *composeService, files []stackFile, fi
 		file.Configs = map[string]composeConfigFile{}
 	}
 	folder := path.Join(stackFilesDir, service)
+	if !strings.HasPrefix(folder, stackFilesDir+"/") || slices.Contains(strings.Split(folder, "/"), "..") {
+		return nil
+	}
 	targets := make([]string, 0, len(files))
 	for _, kept := range files {
-		kept.Path = path.Join(folder, strings.TrimPrefix(path.Clean(kept.Target), "/"))
+		cleanTarget := strings.TrimPrefix(path.Clean("/"+kept.Target), "/")
+		kept.Path = path.Clean(path.Join(folder, cleanTarget))
+		if !strings.HasPrefix(kept.Path, folder+"/") || slices.Contains(strings.Split(kept.Path, "/"), "..") {
+			continue
+		}
 		key := strings.Trim(serviceNameCharacters.ReplaceAllString(service+kept.Target, "-"), "-")
 		for base, n := key, 2; ; n++ {
 			if _, taken := file.Configs[key]; !taken {
@@ -316,8 +327,9 @@ func keepStackFiles(service string, built *composeService, files []stackFile, fi
 			}
 			key = base + "-" + strconv.Itoa(n)
 		}
-		file.Configs[key] = composeConfigFile{File: "./" + kept.Path}
-		built.Configs = append(built.Configs, composeConfigRef{Source: key, Target: kept.Target})
+		// Both paths come from inside the container: as literals, compose never reads « ${…} » in them as a variable.
+		file.Configs[key] = composeConfigFile{File: "./" + literal(kept.Path)}
+		built.Configs = append(built.Configs, composeConfigRef{Source: key, Target: literal(kept.Target)})
 		file.Files = append(file.Files, kept)
 		targets = append(targets, kept.Target)
 	}

@@ -41,6 +41,7 @@ func TestPruneVolumesSkipsBackupVolume(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = fmt.Fprint(w, `{"Volumes":[`+
 				`{"Name":"orphan","Driver":"local","UsageData":{"RefCount":0,"Size":100}},`+
+				`{"Name":"saved_data","Labels":{"com.docker.compose.project":"saved"},"Driver":"local","UsageData":{"RefCount":0,"Size":150}},`+
 				`{"Name":"arcane-backups","Driver":"local","UsageData":{"RefCount":0,"Size":200}}]}`)
 		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/containers/json"):
 			w.Header().Set("Content-Type", "application/json")
@@ -86,9 +87,10 @@ func TestPruneVolumesSkipsBackupVolume(t *testing.T) {
 		Repository:    backup.NewVolumeRepository(backup.VolumeRepositoryDependencies{Docker: dockerService, BackupVolumeName: "arcane-backups"}),
 	})
 	service := NewService(ServiceParams{
-		Location:      time.UTC,
-		DockerService: dockerService,
-		VolumeService: volumeService,
+		ArchivedProjects: func(context.Context) (map[string]bool, error) { return map[string]bool{"saved": true}, nil },
+		Location:         time.UTC,
+		DockerService:    dockerService,
+		VolumeService:    volumeService,
 	})
 
 	result, err := service.pruneVolumes(t.Context(), types.PruneVolumesOptions{Mode: types.PruneVolumeModeAll})
@@ -117,6 +119,7 @@ func TestGetDiskUsageSumsReclaimableResources(t *testing.T) {
 				`{"Id":"sha256:used","Containers":1,"Size":900,"SharedSize":0}],`+
 				`"Volumes":[`+
 				`{"Name":"orphan","Driver":"local","UsageData":{"RefCount":0,"Size":100}},`+
+				`{"Name":"saved_data","Labels":{"com.docker.compose.project":"saved"},"Driver":"local","UsageData":{"RefCount":0,"Size":150}},`+
 				`{"Name":"mounted","Driver":"local","UsageData":{"RefCount":1,"Size":50}},`+
 				`{"Name":"arcane-backups","Driver":"local","UsageData":{"RefCount":0,"Size":200}}],`+
 				`"BuildCache":[`+
@@ -129,7 +132,7 @@ func TestGetDiskUsageSumsReclaimableResources(t *testing.T) {
 				mu.Unlock()
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = fmt.Fprint(w, `[{"Id":"stopped","State":"exited","SizeRw":30}]`)
+			_, _ = fmt.Fprint(w, `[{"Id":"stopped","State":"exited","SizeRw":30},{"Id":"held","State":"exited","SizeRw":120,"Labels":{"com.docker.compose.project":"saved"}}]`)
 		default:
 			http.Error(w, "unexpected request "+r.Method+" "+r.URL.Path, http.StatusNotFound)
 		}
@@ -163,9 +166,10 @@ func TestGetDiskUsageSumsReclaimableResources(t *testing.T) {
 		Repository:    backup.NewVolumeRepository(backup.VolumeRepositoryDependencies{Docker: dockerService, BackupVolumeName: "arcane-backups"}),
 	})
 	service := NewService(ServiceParams{
-		Location:      time.UTC,
-		DockerService: dockerService,
-		VolumeService: volumeService,
+		ArchivedProjects: func(context.Context) (map[string]bool, error) { return map[string]bool{"saved": true}, nil },
+		Location:         time.UTC,
+		DockerService:    dockerService,
+		VolumeService:    volumeService,
 	})
 
 	usage, err := service.GetDiskUsage(t.Context())
@@ -267,8 +271,9 @@ func newPruneTestService(t *testing.T, handler http.Handler) *Service {
 	t.Cleanup(func() { _ = dockerClient.Close() })
 
 	return NewService(ServiceParams{
-		Location:      time.UTC,
-		DockerService: newSettingsDockerService(t, dockerClient),
+		ArchivedProjects: func(context.Context) (map[string]bool, error) { return map[string]bool{"saved": true}, nil },
+		Location:         time.UTC,
+		DockerService:    newSettingsDockerService(t, dockerClient),
 	})
 }
 
@@ -352,9 +357,10 @@ func newVolumeFallbackService(t *testing.T) (*Service, func() []string) {
 
 	dockerService := newSettingsDockerService(t, dockerClient)
 	service := NewService(ServiceParams{
-		Location:        time.UTC,
-		DockerService:   dockerService,
-		ActivityService: activity.NewActivityService(db, nil),
+		ArchivedProjects: func(context.Context) (map[string]bool, error) { return map[string]bool{"saved": true}, nil },
+		Location:         time.UTC,
+		DockerService:    dockerService,
+		ActivityService:  activity.NewActivityService(db, nil),
 		VolumeService: volume.NewVolumeService(volume.VolumeServiceParams{
 			Config:        &config.Config{},
 			DB:            db,

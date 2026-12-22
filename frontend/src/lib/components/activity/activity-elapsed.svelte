@@ -7,11 +7,27 @@
 
 	let { activity }: { activity: Activity } = $props();
 
-	// Re-render once a second; only mounted for running work, so the cost is bounded.
+	// Re-render once a second while visible; pause in background tabs.
 	let tick = $state(0);
 	onMount(() => {
-		const interval = setInterval(() => (tick += 1), 1000);
-		return () => clearInterval(interval);
+		let interval: ReturnType<typeof setInterval> | null = null;
+		const start = () => {
+			if (interval || document.hidden) return;
+			tick += 1;
+			interval = setInterval(() => (tick += 1), 1000);
+		};
+		const stop = () => {
+			if (!interval) return;
+			clearInterval(interval);
+			interval = null;
+		};
+		const onVisibility = () => (document.hidden ? stop() : start());
+		start();
+		document.addEventListener('visibilitychange', onVisibility);
+		return () => {
+			document.removeEventListener('visibilitychange', onVisibility);
+			stop();
+		};
 	});
 
 	const label = $derived.by(() => {

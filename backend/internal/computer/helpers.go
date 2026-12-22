@@ -15,7 +15,8 @@ import (
 	"getarcane.dev/types/v3"
 )
 
-const probeTimeout = 800 * time.Millisecond
+// LAN TCP SYN/RST completes in a few milliseconds; 350ms stays tolerant on Wi-Fi without stalling offline checks.
+const probeTimeout = 350 * time.Millisecond
 
 var (
 	// Ports a PC commonly answers on: Windows file sharing and remote desktop, SSH, web. A port that refuses the
@@ -36,8 +37,15 @@ func normalize(input types.ComputerInput) (types.Computer, error) {
 		return types.Computer{}, common.Classify(common.ErrValidation, err)
 	}
 	address := strings.TrimSpace(input.Address)
-	if address != "" && net.ParseIP(address) == nil && (len(address) > 253 || !hostName.MatchString(address)) {
-		return types.Computer{}, common.Classify(common.ErrValidation, fmt.Errorf("invalid address %q", address))
+	if address != "" {
+		if ip := net.ParseIP(address); ip != nil {
+			if ip.To4() == nil || !ip.IsPrivate() {
+				return types.Computer{}, common.Classify(common.ErrValidation, fmt.Errorf("address %q must be on the local network", address))
+			}
+			address = ip.String()
+		} else if len(address) > 253 || !hostName.MatchString(address) || strings.EqualFold(address, "localhost") {
+			return types.Computer{}, common.Classify(common.ErrValidation, fmt.Errorf("invalid address %q", address))
+		}
 	}
 	return types.Computer{Name: name, MAC: wol.Format(mac), Address: address}, nil
 }

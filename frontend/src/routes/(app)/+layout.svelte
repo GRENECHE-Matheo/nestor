@@ -9,6 +9,7 @@
 	import DesktopUpdateButton from '#lib/components/desktop-update-button.svelte';
 	import FeedbackButton from '#lib/components/feedback-button.svelte';
 	import MobileNav from '#lib/components/mobile-nav/mobile-nav.svelte';
+	import MobileTopBar from '#lib/components/mobile-nav/mobile-top-bar.svelte';
 	import AskNestor from '#lib/components/nestor/ask-nestor.svelte';
 	import OperationWatchDialog from '#lib/components/operation-watch-dialog.svelte';
 	import ReleaseNotesWatcher from '#lib/components/release-notes/release-notes-watcher.svelte';
@@ -25,6 +26,7 @@
 	import { upgradeJobStore } from '#lib/stores/upgrade-job.store.svelte.js';
 	import userStore, { userHasPermissionInAnyEnvironment } from '#lib/stores/user-store.svelte.js';
 	import { versionStore } from '#lib/stores/version.store.svelte.js';
+	import { installMobileBackHandler } from '#lib/utils/mobile-back.js';
 	import { getEffectiveNavigationSettings, setMobileNavigation } from '#lib/utils/navigation.js';
 	import { isEditableTarget, matchesShortcutEvent } from '#lib/utils/navigation.js';
 
@@ -33,6 +35,8 @@
 	let { data, children }: LayoutProps = $props();
 
 	let quickSearchOpen = $state(false);
+	let mobileMenuOpen = $state(false);
+	let mobileAccountExpanded = $state(false);
 
 	const versionInformation = $derived(versionStore.current ?? data.versionInformation);
 	const user = $derived(data.user);
@@ -65,6 +69,13 @@
 	const shortcutItems = $derived.by(() => {
 		const items: NavigationItem[] = [...mainItems, ...overviewItems, ...deployItems, ...resourceItems, ...adminItems];
 		return flattenNavigationItems(items).filter((item) => item.shortcut?.length);
+	});
+
+	$effect(() => {
+		if (!browser || !isMobile.current) {
+			return;
+		}
+		return installMobileBackHandler();
 	});
 
 	$effect(() => {
@@ -136,15 +147,31 @@
 	{/key}
 {/snippet}
 
-<Sidebar.Provider class={isMobile.current ? 'h-auto min-h-dvh' : 'isolate'}>
+<Sidebar.Provider class={isMobile.current ? 'h-auto min-h-dvh flex-col' : 'isolate'}>
 	{#if isMobile.current}
+		<MobileTopBar
+			{user}
+			onOpenSearch={() => (quickSearchOpen = true)}
+			onOpenAccount={() => {
+				mobileAccountExpanded = true;
+				mobileMenuOpen = true;
+			}}
+		/>
 		<main class="relative z-(--arcane-z-content) flex-1">
-			<section class="px-3 pt-5 pb-(--mobile-floating-nav-offset,6rem)">
+			<section class="px-4 pt-3 pb-mobile-content">
 				{@render page()}
 			</section>
 		</main>
 
-		<MobileNav {user} {versionInformation} {swarmEnabled} {podmanStatuses} {permissionsManifest} />
+		<MobileNav
+			bind:menuOpen={mobileMenuOpen}
+			bind:expandAccount={mobileAccountExpanded}
+			{user}
+			{versionInformation}
+			{swarmEnabled}
+			{podmanStatuses}
+			{permissionsManifest}
+		/>
 		{#if user && hiddenNavigationSettings !== navigationSettings}
 			{#key user.id}
 				<AskNestor {user} {permissionsManifest} mobile />

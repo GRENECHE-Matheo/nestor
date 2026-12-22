@@ -6,13 +6,24 @@ set -eu
 
 DOMAINE="${1:-${NESTOR_DOMAIN:-}}"
 DOSSIER=/opt/nestor
-SOURCE=https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install
+VERSION="${NESTOR_VERSION:-}"
 
 if [ -z "$DOMAINE" ]; then
 	echo "Indiquez le nom de domaine qui pointe vers ce serveur, par exemple :"
 	echo "  sh install.sh nestor.mondomaine.fr"
 	exit 1
 fi
+case "$DOMAINE" in
+	*[!A-Za-z0-9.-]*|-*|*-|*..*|.*)
+		echo "Nom de domaine invalide : $DOMAINE"
+		exit 1
+		;;
+	*.*) ;;
+	*)
+		echo "Indiquez un nom de domaine complet (ex. nestor.mondomaine.fr) : $DOMAINE"
+		exit 1
+		;;
+esac
 if [ "$(id -u)" -ne 0 ]; then
 	echo "Lancez ce script en administrateur (avec sudo)."
 	exit 1
@@ -23,16 +34,46 @@ if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>
 	exit 1
 fi
 
+if [ -z "$VERSION" ]; then
+	VERSION=$(curl -fsSL -H 'Accept: application/vnd.github+json' \
+		https://api.github.com/repos/GRENECHE-Matheo/nestor/releases/latest \
+		| sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v*\([0-9][0-9.]*\)".*/\1/p' | head -n 1)
+fi
+VERSION="${VERSION#v}"
+case "$VERSION" in
+	[0-9]*.[0-9]*.[0-9]*)
+		case "$VERSION" in
+			*[!0-9.]*|*..*)
+				echo "Version Nestor invalide : $VERSION"
+				exit 1
+				;;
+		esac
+		;;
+	*)
+		echo "Impossible de déterminer la dernière version publiée de Nestor."
+		echo "Vous pouvez la préciser explicitement : NESTOR_VERSION=0.4.22 sh install.sh $DOMAINE"
+		exit 1
+		;;
+esac
+
+SOURCE="https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/v$VERSION/install"
+
 mkdir -p "$DOSSIER/projets"
 cd "$DOSSIER"
 curl -fsSL "$SOURCE/compose.yaml" -o compose.yaml
 
-# The domain and a random encryption key, readable by root only; kept on later runs.
+# The domain, pinned version and random encryption key, readable by root only; key kept on later runs.
+umask 077
 if [ ! -f .env ]; then
-	umask 077
 	CLE="hex:$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
-	printf 'NESTOR_DOMAIN=%s\nNESTOR_ENCRYPTION_KEY=%s\n' "$DOMAINE" "$CLE" >.env
+	printf 'NESTOR_DOMAIN=%s\nNESTOR_VERSION=%s\nNESTOR_ENCRYPTION_KEY=%s\n' "$DOMAINE" "$VERSION" "$CLE" >.env
+else
+	TMP_ENV=$(mktemp .env.XXXXXX)
+	grep -v '^NESTOR_VERSION=' .env >"$TMP_ENV" || true
+	printf 'NESTOR_VERSION=%s\n' "$VERSION" >>"$TMP_ENV"
+	mv "$TMP_ENV" .env
 fi
+chmod 600 .env
 
 docker compose pull
 docker compose up -d

@@ -44,14 +44,28 @@ pub fn oublier(app: &AppHandle) {
     }
 }
 
-/// Écrit à côté puis renomme : un fichier à moitié écrit n'est jamais pris pour un fichier complet.
+/// Écrit à côté dans un fichier temporaire unique puis renomme : un fichier à moitié écrit n'est jamais pris pour un fichier complet.
 fn ecrire(fichier: &PathBuf, contenu: &[u8]) -> std::io::Result<()> {
     if let Some(d) = fichier.parent() {
         std::fs::create_dir_all(d)?;
     }
-    let partiel = fichier.with_extension("partiel");
-    std::fs::write(&partiel, contenu)?;
-    std::fs::rename(&partiel, fichier)
+    let suffixe = format!(
+        "partiel-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    );
+    let partiel = fichier.with_extension(suffixe);
+    std::fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&partiel)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, contenu))?;
+    std::fs::rename(&partiel, fichier).inspect_err(|_| {
+        let _ = std::fs::remove_file(&partiel);
+    })
 }
 
 /// Vérifie qu'un fichier est bien signé par la clé de Nestor (celle de tauri.conf.json), sans réseau : c'est ce qui
@@ -74,15 +88,34 @@ fn signature_valide(app: &AppHandle, octets: &[u8], signature: &str) -> bool {
 }
 
 /// Installateur Windows téléchargé d'avance et prêt : signature vérifiée, version plus récente, jamais essayé.
+/// Le handle `_verrou` reste ouvert en lecture seule (FILE_SHARE_READ uniquement) jusqu'au lancement de l'exécutable,
+/// empêchant tout remplacement ou suppression entre la vérification de signature et l'exécution (TOCTOU).
 #[cfg(windows)]
 struct Prete {
     version: Version,
     installateur: PathBuf,
+    _verrou: std::fs::File,
+}
+
+#[cfg(windows)]
+fn est_lien_ou_jonction(chemin: &std::path::Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+    std::fs::symlink_metadata(chemin)
+        .map(|m| m.file_type().is_symlink() || (m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+        .unwrap_or(true)
 }
 
 #[cfg(windows)]
 fn prete(app: &AppHandle) -> Option<Prete> {
+    use std::io::Read;
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_READ: u32 = 0x0000_0001;
+
     let d = dossier(app)?;
+    if est_lien_ou_jonction(&d) {
+        return None;
+    }
     let version = std::fs::read_dir(&d)
         .ok()?
         .filter_map(|e| e.ok()?.file_name().to_str()?.strip_prefix("nestor-")?.strip_suffix(".exe").map(str::to_owned))
@@ -95,13 +128,24 @@ fn prete(app: &AppHandle) -> Option<Prete> {
         return None;
     }
     let installateur = d.join(format!("nestor-{version}.exe"));
-    let signature = std::fs::read_to_string(d.join(format!("nestor-{version}.sig"))).ok()?;
-    let octets = std::fs::read(&installateur).ok()?;
-    if !signature_valide(app, &octets, &signature) {
+    if est_lien_ou_jonction(&installateur) {
         oublier(app);
         return None;
     }
-    Some(Prete { version, installateur })
+    let signature = std::fs::read_to_string(d.join(format!("nestor-{version}.sig"))).ok()?;
+    // Verrouille le fichier contre toute écriture ou suppression le temps de vérifier sa signature et de le lancer.
+    let mut verrou = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(&installateur)
+        .ok()?;
+    let mut octets = Vec::new();
+    if verrou.read_to_end(&mut octets).is_err() || !signature_valide(app, &octets, &signature) {
+        drop(verrou);
+        oublier(app);
+        return None;
+    }
+    Some(Prete { version, installateur, _verrou: verrou })
 }
 
 /// Lance l'installateur sans fenêtre (/S), en gardant le dossier et les raccourcis (/UPDATE) ; avec `relancer`, il
@@ -207,6 +251,7 @@ pub fn signaler_page(app: &AppHandle) {
         "versionAppli": app.package_info().version.to_string(),
         "majPrete": prete,
         "assistant": crate::page_locale("assistant=1").as_str(),
+        "appli": crate::page_locale("appli=ouvrir").as_str(),
         "installer": crate::page_locale("maj=1").as_str(),
     });
     let script = format!("window.nestorBureau = Object.assign(window.nestorBureau || {{}}, {infos});");

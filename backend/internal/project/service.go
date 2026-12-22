@@ -1360,6 +1360,10 @@ func (s *ProjectService) ArchiveProject(ctx context.Context, projectID string, u
 	}
 	defer unlock()
 
+	return s.archiveProject(ctx, projectID, user)
+}
+
+func (s *ProjectService) archiveProject(ctx context.Context, projectID string, user types.Actor) error {
 	proj, err := s.GetProjectFromDatabaseByID(ctx, projectID)
 	if err != nil {
 		return err
@@ -1402,6 +1406,10 @@ func (s *ProjectService) UnarchiveProject(ctx context.Context, projectID string,
 	}
 	defer unlock()
 
+	return s.unarchiveProject(ctx, projectID, user)
+}
+
+func (s *ProjectService) unarchiveProject(ctx context.Context, projectID string, user types.Actor) error {
 	proj, err := s.GetProjectFromDatabaseByID(ctx, projectID)
 	if err != nil {
 		return err
@@ -1960,6 +1968,12 @@ func (s *ProjectService) destroyProject(ctx context.Context, projectID string, o
 		Path: proj.Path,
 	}); soleErr != nil {
 		return soleErr
+	}
+
+	if opts.RemoveFiles {
+		if accessErr := projects.CheckDirectoryRemoval(ctx, proj.Path); accessErr != nil {
+			return common.Classify(common.ErrConflict, fmt.Errorf("cannot safely remove all project files, keep files or check directory permissions before stopping the app: %w", accessErr))
+		}
 	}
 
 	// Stops at the first real failure; missing Docker resources or compose file leave nothing to tear down.
@@ -4741,7 +4755,7 @@ func (s *ProjectService) ListProjectReferences(ctx context.Context) ([]types.Pro
 		query = query.Where("id IN ?", allowedIDs)
 	}
 	references := []types.ProjectReference{}
-	if err := query.Select("id", "name").Order("name").Find(&references).Error; err != nil {
+	if err := query.Select("id", "name", "is_archived", "compose_project_name").Order("name").Find(&references).Error; err != nil {
 		return nil, fmt.Errorf("list project references: %w", err)
 	}
 	return references, nil

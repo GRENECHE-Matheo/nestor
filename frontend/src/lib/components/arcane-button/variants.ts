@@ -36,9 +36,9 @@ import { m } from '#lib/paraglide/messages.js';
 import { tv } from '#lib/utils.js';
 
 const neutralOutlineTone =
-	'border-border/80 bg-background/90 text-foreground shadow-button backdrop-blur-sm ' +
+	'border-border/80 bg-background/95 text-foreground shadow-button ' +
 	'hover:border-border hover:bg-accent/60 hover:text-accent-foreground hover:shadow-button-hover ' +
-	'dark:bg-card/70 dark:hover:bg-accent/40';
+	'dark:bg-card/85 dark:hover:bg-accent/40';
 
 export const arcaneButtonVariants = tv({
 	base:
@@ -52,12 +52,12 @@ export const arcaneButtonVariants = tv({
 	variants: {
 		tone: {
 			'outline-primary':
-				'border-primary-tint/35 bg-primary-tint/12 text-foreground shadow-button backdrop-blur-sm ' +
+				'border-primary-tint/35 bg-primary-tint/12 text-foreground shadow-button ' +
 				'hover:border-primary-tint/55 hover:bg-primary-tint/18 hover:shadow-button-hover ' +
 				'dark:border-primary-tint/45 dark:bg-primary-tint/20 dark:text-foreground ' +
 				'dark:hover:border-primary-tint/65 dark:hover:bg-primary-tint/28',
 			'outline-primary-login':
-				'w-full border-primary-tint/35 bg-primary-tint/12 text-foreground shadow-button backdrop-blur-sm ' +
+				'w-full border-primary-tint/35 bg-primary-tint/12 text-foreground shadow-button ' +
 				'hover:border-primary-tint/55 hover:bg-primary-tint/18 hover:shadow-button-hover ' +
 				'dark:border-primary-tint/45 dark:bg-primary-tint/20 dark:text-foreground ' +
 				'dark:hover:border-primary-tint/65 dark:hover:bg-primary-tint/28',

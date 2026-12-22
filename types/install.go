@@ -3,6 +3,16 @@ package types
 import "time"
 
 type (
+	AdGuardSetup struct {
+		Action   string `json:"action" enum:"check,configure"`
+		Username string `json:"username,omitempty" maxLength:"32"`
+		Language string `json:"language,omitempty" enum:"fr,en"`
+	}
+	AdGuardState struct {
+		Credentials *InstallCredentials `json:"credentials,omitempty"`
+		Configured  bool                `json:"configured"`
+	}
+
 	// InstallContext is what Nestor cannot know on the server: how the person reaches it and who they are. It fills
 	// an app's addresses, time zone and admin account.
 	InstallContext struct {
@@ -18,6 +28,9 @@ type (
 
 	// InstallPlan is what installing a catalogue app does: Nestor fills everything it can, and asks the rest.
 	InstallPlan struct {
+		Account   *InstallAccount   `json:"account,omitempty"`
+		Base      string            `json:"base" doc:"Name shared by installations of this template"`
+		Settings  []InstallSetting  `json:"settings" doc:"Optional template inputs without secret values"`
 		IconURL   string            `json:"iconUrl,omitempty" doc:"Icon of the app"`
 		Name      string            `json:"name" doc:"Name of the app"`
 		Project   string            `json:"project" doc:"Name of the project Nestor will make"`
@@ -44,7 +57,21 @@ type (
 		Moved     bool   `json:"moved,omitempty" doc:"Whether Nestor moved it off a port already taken"`
 	}
 
+	InstallAccount struct {
+		Login    string `json:"login,omitempty"`
+		Secret   string `json:"secret"`
+		Username string `json:"username,omitempty"`
+		Email    bool   `json:"email"`
+	}
+
+	InstallSetting struct {
+		Key   string `json:"key"`
+		Kind  string `json:"kind" enum:"folder,secret,text,toggle"`
+		Value string `json:"value,omitempty"`
+	}
+
 	InstallInput struct {
+		Ports   map[string]int    `json:"ports,omitempty" doc:"Requested host ports by service and internal port"`
 		Answers map[string]string `json:"answers,omitempty" doc:"Answers to the questions, by name"`
 		InstallContext
 	}

@@ -8,8 +8,24 @@
 	let clock = $state(nowInstantString());
 
 	$effect(() => {
-		const ticker = setInterval(() => (clock = nowInstantString()), 1000);
-		return () => clearInterval(ticker);
+		let ticker: ReturnType<typeof setInterval> | null = null;
+		const start = () => {
+			if (ticker || document.hidden) return;
+			clock = nowInstantString();
+			ticker = setInterval(() => (clock = nowInstantString()), 1000);
+		};
+		const stop = () => {
+			if (!ticker) return;
+			clearInterval(ticker);
+			ticker = null;
+		};
+		const onVisibility = () => (document.hidden ? stop() : start());
+		start();
+		document.addEventListener('visibilitychange', onVisibility);
+		return () => {
+			document.removeEventListener('visibilitychange', onVisibility);
+			stop();
+		};
 	});
 </script>
 

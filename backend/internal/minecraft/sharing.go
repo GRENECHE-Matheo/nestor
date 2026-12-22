@@ -532,13 +532,16 @@ func (s *MinecraftService) ConfiguredPack(ctx context.Context, inspected mobyCon
 	if address == "" {
 		return nil
 	}
+	parsed, err := url.Parse(address)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return nil
+	}
 	pack := &types.TakeoverPack{URL: address, Required: strings.EqualFold(values["RESOURCE_PACK_ENFORCE"], "true")}
-	if sharing, err := s.loadSharing(ctx); err == nil && sharing.Enabled {
+	if sharing, loadErr := s.loadSharing(ctx); loadErr == nil && sharing.Enabled {
 		pack.Shared = true
 		return pack
 	}
-	parsed, err := url.Parse(address)
-	if err != nil || parsed.Scheme != "http" || !reachableFromInternet(address) {
+	if parsed.Scheme != "http" || !reachableFromInternet(address) {
 		return pack
 	}
 	port, _ := strconv.Atoi(parsed.Port())

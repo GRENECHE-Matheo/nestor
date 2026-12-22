@@ -35,7 +35,6 @@ import (
 	"getarcane.dev/arcane/v3/internal/template"
 	"getarcane.dev/arcane/v3/internal/user"
 	"getarcane.dev/arcane/v3/internal/webhook"
-	"getarcane.dev/arcane/v3/pkg/authz"
 	"getarcane.dev/arcane/v3/resources"
 )
 
@@ -127,8 +126,6 @@ func registerManagerRoutes(api huma.API, p SetupParams) {
 		Path:        "/docs",
 		Tags:        []string{"Docs"},
 		Hidden:      true,
-		Security:    []map[string][]string{},
-		Metadata:    map[string]any{authz.MetaAccess: authz.EndpointAccessPublic},
 	}, middleware.EchoHandler(func(c *echo.Context) error {
 		return c.HTML(http.StatusOK, scalarDocsHTML)
 	}))
@@ -138,8 +135,6 @@ func registerManagerRoutes(api huma.API, p SetupParams) {
 		Path:        "/docs/scalar.js",
 		Tags:        []string{"Docs"},
 		Hidden:      true,
-		Security:    []map[string][]string{},
-		Metadata:    map[string]any{authz.MetaAccess: authz.EndpointAccessPublic},
 	}, middleware.EchoHandler(func(c *echo.Context) error {
 		if _, err := fs.Stat(resources.FS, "scalar/standalone.js"); err == nil {
 			return c.FileFS("scalar/standalone.js", resources.FS)
