@@ -38,6 +38,8 @@ type (
 		error
 
 		code types.ProjectBackupErrorCode
+		// about is the folder or volume the error is about.
+		about string
 	}
 
 	// survey is what a look at a project's data found: the size of each part, without the listed folders it holds, and the
@@ -72,14 +74,15 @@ const (
 
 func (e *codedError) Unwrap() error { return e.error }
 
-func errorCode(err error) types.ProjectBackupErrorCode {
+// reason tells which of the known reasons an error comes down to, if any, and what it is about.
+func reason(err error) (code types.ProjectBackupErrorCode, about string) {
 	if coded, ok := errors.AsType[*codedError](err); ok {
-		return coded.code
+		return coded.code, coded.about
 	}
 	if err != nil && strings.Contains(strings.ToLower(err.Error()), "no space left on device") {
-		return types.ProjectBackupErrorDiskFull
+		return types.ProjectBackupErrorDiskFull, ""
 	}
-	return ""
+	return "", ""
 }
 
 // settle looks at the project's data while the app still runs, and decides what the copy holds.
@@ -452,7 +455,7 @@ func (p plan) decide(found survey, held ProjectBackup) (plan, error) {
 			before := slices.IndexFunc(held.Volumes, func(kept types.ProjectBackupVolume) bool { return kept.Key == volume.Key && kept.Included })
 			skipped = skip(chosen, decided, before >= 0, size)
 			if before >= 0 && skipped == "" {
-				if err := p.vanished(found, "volume "+volume.Name, held.Volumes[before].Size, size); err != nil {
+				if err := p.vanished(found, volume.Name, held.Volumes[before].Size, size); err != nil {
 					return plan{}, err
 				}
 			}
@@ -501,7 +504,7 @@ func (p plan) decideFolders(found survey, held ProjectBackup) (plan, error) {
 		apart, keep := p.Keep[folder.Path]
 		skipped := p.skipFolder(folder, kind, size, inside, holds(held.Files, held.Folders, folder))
 		if skipped == "" || skipped == types.ProjectBackupSkipMissing {
-			if err := p.vanished(found, "folder "+folder.Path, sizeIn(held.Folders, folder.Key), size); err != nil {
+			if err := p.vanished(found, folder.Path, sizeIn(held.Folders, folder.Key), size); err != nil {
 				return plan{}, err
 			}
 		}
@@ -531,7 +534,7 @@ func (p plan) vanished(found survey, name string, held, size int64) error {
 	if held == 0 || size > 0 || found.partial || p.Safety || p.AllowMissing {
 		return nil
 	}
-	return &codedError{code: types.ProjectBackupErrorMissing, error: common.Classify(common.ErrConflict, fmt.Errorf(
+	return &codedError{code: types.ProjectBackupErrorMissing, about: name, error: common.Classify(common.ErrConflict, fmt.Errorf(
 		"%s, which the latest backup holds, is empty or gone now: a disk may be unplugged", name,
 	))}
 }

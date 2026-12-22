@@ -2151,10 +2151,10 @@ func TestMigration00135_ProjectBackupFoldersUpDown(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 135))
-	var folders, code string
-	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT folders, error_code FROM project_backups WHERE id = 'old'`).Scan(&folders, &code))
+	var folders, code, about string
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT folders, error_code, error_about FROM project_backups WHERE id = 'old'`).Scan(&folders, &code, &about))
 	assert.Equal(t, "[]", folders, "a backup made before folders were copied lists none")
-	assert.Empty(t, code)
+	assert.Empty(t, code+about)
 
 	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{AllowDowngrade: true}, 134))
 	var count int

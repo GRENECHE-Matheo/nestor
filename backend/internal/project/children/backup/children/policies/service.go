@@ -17,6 +17,7 @@ import (
 
 	"github.com/italypaleale/francis/actor"
 	"github.com/italypaleale/francis/builtin/workflow"
+	"github.com/robfig/cron/v3"
 	"golang.org/x/sync/errgroup"
 
 	kit "kit.getarcane.app"
@@ -66,6 +67,14 @@ type (
 		Requester *types.BackupRequester
 		ProjectID string
 		SeriesID  string
+	}
+
+	// NextRun is when a schedule backs a project up next, and how long after that it does it again.
+	NextRun struct {
+		At    time.Time
+		Every time.Duration
+		// Own tells that the schedule is the project's, not the one of every project.
+		Own bool
 	}
 
 	Service struct {
@@ -478,6 +487,37 @@ func matchesProjectSelection(policy backup.Policy, envID, projectID string) bool
 		return entryEnv == envID || (entryEnv == "" && (envID == "" || envID == environment.LocalEnvironmentID))
 	})
 	return policy.Options.SelectionMode.Selects(listed)
+}
+
+// NextRuns tells when a schedule backs each project up next; a project no schedule covers is left out.
+func (s *Service) NextRuns(ctx context.Context, projectIDs []string) (map[string]NextRun, error) {
+	enabled, err := s.deps.Policies.AllEnabled(ctx, backup.PolicyProject)
+	if err != nil {
+		return nil, err
+	}
+	location := s.deps.Config.GetLocation()
+	next := make(map[string]NextRun, len(projectIDs))
+	// A project's own schedules come first, as they replace those of every project.
+	slices.SortStableFunc(enabled, func(a, b backup.Policy) int { return cmp.Compare(b.SubjectID, a.SubjectID) })
+	for _, policy := range enabled {
+		schedule, parseErr := cron.ParseStandard(policy.Schedule)
+		if parseErr != nil {
+			slog.WarnContext(ctx, "Could not read when a backup policy runs", "policyId", policy.ID, "error", parseErr)
+			continue
+		}
+		at := schedule.Next(time.Now().In(location))
+		for _, projectID := range projectIDs {
+			own := policy.SubjectID == projectID
+			current, planned := next[projectID]
+			if !own && (policy.SubjectID != "" || current.Own || !matchesProjectSelection(policy, s.localEnvironmentID(), projectID)) {
+				continue
+			}
+			if !planned || at.Before(current.At) {
+				next[projectID] = NextRun{At: at, Every: schedule.Next(at).Sub(at), Own: own}
+			}
+		}
+	}
+	return next, nil
 }
 
 func selectProjects(policy backup.Policy, envID string, references []types.ProjectReference) []types.ProjectReference {

@@ -32,11 +32,20 @@ export function extractApiErrorMessage(error: unknown): string {
 	}
 }
 
-export function extractApiErrorField(error: unknown): string | undefined {
+function apiErrorDetail(error: unknown, name: 'field' | 'value'): string | undefined {
 	if (!(error instanceof APIError)) return undefined;
-	const data = error.response?.data as { details?: { field?: unknown } } | undefined;
-	const field = data?.details?.field;
-	return typeof field === 'string' ? field : undefined;
+	const data = error.response?.data as { details?: Record<string, unknown> } | undefined;
+	const detail = data?.details?.[name];
+	return typeof detail === 'string' ? detail : undefined;
+}
+
+export function extractApiErrorField(error: unknown): string | undefined {
+	return apiErrorDetail(error, 'field');
+}
+
+/** Names what is in the way, when the server says it along with the field. */
+export function extractApiErrorValue(error: unknown): string | undefined {
+	return apiErrorDetail(error, 'value');
 }
 
 export function applyApiFieldError(inputs: Record<string, { error: string | null }>, error: unknown): boolean {

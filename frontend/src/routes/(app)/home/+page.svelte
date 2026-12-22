@@ -13,14 +13,16 @@
 	import { Kbd } from '#lib/components/ui/kbd/index.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import { isTouchDevice } from '#lib/hooks/is-touch-device.svelte.js';
+	import { appFace } from '#lib/hooks/use-app-faces.svelte.js';
 	import { useHomeGroups } from '#lib/hooks/use-home-groups.svelte.js';
 	import { AddIcon, EditIcon, ExternalLinkIcon, SearchIcon, WidgetAddIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { containerInventoryQuery } from '#lib/query/containers.js';
-	import { appReferencesQuery } from '#lib/query/projects.js';
+	import { appReferencesQuery, projectBackupsOverviewQuery } from '#lib/query/projects.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { HomeBoard, HomeWidgetType } from '#lib/types/user.js';
+	import { appBackupLabel, needsAttention } from '#lib/utils/app-backups.js';
 	import { canReachAccessSurfaceUrl, hasPermission } from '#lib/utils/auth.js';
 	import {
 		buildHome,
@@ -92,9 +94,22 @@
 			(tile) => !tile.hidden && tile.detected?.container.health === 'unhealthy' && tile.detected.container.state === 'running'
 		)
 	);
+	const backupsPage = resolve('/(app)/backups');
+	const backups = createQuery(() => ({
+		...projectBackupsOverviewQuery(LOCAL_DOCKER_ENVIRONMENT_ID),
+		enabled: interfaceMode.simple && canReachAccessSurfaceUrl(page.data['permissionsManifest'], backupsPage, userStore.current),
+		refetchInterval: 60_000
+	}));
+	const unsaved = $derived.by(() => {
+		const app = backups.data?.apps.find(needsAttention);
+		const project = app && references.data?.find((p) => p.id === app.projectId);
+		const composeName = project?.composeProjectName || project?.name || app?.projectName;
+		const tiles = layout.tiles.filter((tile) => tile.detected?.project === composeName);
+		return app && { app, name: appFace(tiles, app.projectName).name };
+	});
 	const guidePose = $derived.by(() => {
 		if (editing) return 'take';
-		if (attention) return 'oops';
+		if (attention || unsaved) return 'oops';
 		return 'wave';
 	});
 	const unavailable = $derived(canSeeContainers && containersQuery.isError);
@@ -512,6 +527,12 @@
 					<p class="font-medium">{m.app_reports_trouble({ name: attention.name })}</p>
 					<Button size="inline" variant="link" onclick={() => attention && manage(attention)}
 						>{m.home_manage_app({ name: attention.name })}</Button
+					>
+				{:else if unsaved}
+					<p class="font-medium">{unsaved.name}</p>
+					<p class="text-muted-foreground">{appBackupLabel(unsaved.app)}</p>
+					<Button size="inline" variant="link" href={resolve(`/(app)/backups?app=${encodeURIComponent(unsaved.app.projectId)}`)}
+						>{m.app_backups_see()}</Button
 					>
 				{:else}
 					<p class="font-medium">{m.shortcut_guide()}</p>

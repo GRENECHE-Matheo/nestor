@@ -118,6 +118,7 @@
 	let restoreItem = $state<ProjectBackup | null>(null);
 	let restoreFiles = $state(true);
 	let restoreOverrides = $state<Record<string, boolean>>({});
+	let restoreFolderOverrides = $state<Record<string, boolean>>({});
 	let redeploy = $state(true);
 	let restoring = $state(false);
 
@@ -149,6 +150,9 @@
 	const needsS3Destination = $derived(destination !== 'local');
 	const restoreVolumes = $derived(restorableVolumes(restoreItem?.volumes ?? []));
 	const selectedRestoreVolumes = $derived(restoreVolumes.filter((volume) => restoreOverrides[volume.key] ?? true));
+	// The folders of the server the backup keeps apart from the project files.
+	const restoreFolders = $derived((restoreItem?.folders ?? []).filter((folder) => folder.apart));
+	const selectedRestoreFolders = $derived(restoreFolders.filter((folder) => restoreFolderOverrides[folder.key] ?? true));
 
 	const queryClient = useQueryClient();
 	const backupsQuery = createQuery(() => ({
@@ -334,6 +338,7 @@
 		restoreItem = backup;
 		restoreFiles = backup.files && canRestoreFiles;
 		restoreOverrides = {};
+		restoreFolderOverrides = {};
 		redeploy = true;
 	}
 
@@ -358,6 +363,7 @@
 					{
 						files: restoreFiles,
 						volumes: selectedRestoreVolumes.map((volume) => volume.key),
+						folders: selectedRestoreFolders.map((folder) => folder.key),
 						redeploy: running ? redeploy : undefined
 					},
 					environmentId
@@ -829,6 +835,19 @@
 				idPrefix="project-restore-volume"
 				disabled={restoring}
 			/>
+			{#each restoreFolders as folder (folder.key)}
+				<div class="flex min-w-0 items-start gap-3 rounded-xl border bg-card/10 p-3">
+					<Checkbox
+						id="project-restore-folder-{folder.key}"
+						class="mt-0.5"
+						checked={restoreFolderOverrides[folder.key] ?? true}
+						disabled={restoring}
+						onCheckedChange={(checked) =>
+							(restoreFolderOverrides = { ...restoreFolderOverrides, [folder.key]: checked === true })}
+					/>
+					<Label for="project-restore-folder-{folder.key}" class="mb-0 break-all">{folder.path}</Label>
+				</div>
+			{/each}
 		</div>
 		{#if running}
 			<LabeledSwitch
@@ -849,7 +868,7 @@
 			customLabel={m.volumes_backups_restore()}
 			onclick={handleRestore}
 			loading={restoring}
-			disabled={restoring || (!restoreFiles && selectedRestoreVolumes.length === 0)}
+			disabled={restoring || (!restoreFiles && selectedRestoreVolumes.length + selectedRestoreFolders.length === 0)}
 			data-testid="project-restore-submit"
 		/>
 	{/snippet}

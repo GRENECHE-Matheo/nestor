@@ -1,4 +1,4 @@
-import type { SystemBackupDestination, SystemVolumeSelectionMode, UpdateBackupPolicy } from './backup';
+import type { BackupStatus, SystemBackupDestination, SystemVolumeSelectionMode, UpdateBackupPolicy } from './backup';
 import type { ImageUpdateInfo } from './image';
 import type { BackupRun } from './ui/backup';
 import type { WorkspaceFileChange } from './workspace';
@@ -277,19 +277,110 @@ export interface CreateProjectBackupRequest {
 	stopContainers?: boolean;
 	destination?: SystemBackupDestination;
 	s3DestinationId?: string;
+	/** Go on without data the latest backup holds and that is gone now. */
+	allowMissing?: boolean;
 }
+
+/** Why a backup leaves some data out. */
+export type ProjectBackupSkip = 'readOnly' | 'tooBig' | 'missing' | 'excluded' | 'protected';
 
 export interface ProjectBackupVolume {
 	key: string;
 	name: string;
 	kind?: ProjectVolumeKind;
+	skipped?: ProjectBackupSkip;
+	size?: number;
 	included: boolean;
+}
+
+/** A folder, or a single file, of the server that the project's services mount. */
+export interface ProjectBackupFolder {
+	key: string;
+	path: string;
+	/** Path inside the project's own folder, for a folder it holds. */
+	projectPath?: string;
+	skipped?: ProjectBackupSkip;
+	/** Containers of other apps that write to it too. */
+	sharedWith?: string[];
+	size?: number;
+	file?: boolean;
+	included: boolean;
+	/** The backup keeps it on its own, so it can be restored without the project files. */
+	apart?: boolean;
 }
 
 export interface RestoreProjectBackupRequest {
 	files?: boolean;
 	volumes?: string[];
+	/** Keys of the folders kept apart to restore; omitted means every one the project uses, or none when volumes are listed. */
+	folders?: string[];
 	redeploy?: boolean;
+}
+
+/** What someone decided about a project's data; the backup decides for the rest. */
+export interface ProjectBackupChoices {
+	/** Whether to copy a folder of the server, by path. */
+	folders?: Record<string, boolean>;
+	/** Whether to copy a volume, by compose key. */
+	volumes?: Record<string, boolean>;
+	/** Copy the project's own folder however big it is. */
+	files?: boolean;
+}
+
+/** How the latest return of a project to one of its backups went. */
+export interface ProjectRestoreStatus {
+	backedUpAt: string;
+	startedAt: string;
+	endedAt?: string;
+	status: BackupStatus;
+	error?: string;
+	/** What was in the way, when it is one of the known reasons, and its name. */
+	obstacle?: string;
+	obstacleBy?: string;
+	/** It went back to how the project was before an earlier restore. */
+	undo: boolean;
+	/** It failed and the project could not be put back as it was. */
+	unsettled: boolean;
+}
+
+export interface ProjectBackupStatus {
+	projectId: string;
+	projectName: string;
+	/** Newest backup that can be restored, safety backups aside. */
+	lastGood?: ProjectBackup;
+	/** Newest backup when it is still running or failed. */
+	lastRun?: ProjectBackup;
+	lastRestore?: ProjectRestoreStatus;
+	/** Safety backup the latest restore took, to go back to how things were before it. */
+	undo?: ProjectBackup;
+	/** When a schedule backs the project up next; missing when none does. */
+	nextRun?: string;
+	/** The project has a schedule of its own, which replaces those of every project. */
+	ownSchedule: boolean;
+	/** Its schedule went by twice since its latest backup. */
+	late: boolean;
+	/** What the latest backup could not start again and still is not: the app, or the saves of its Minecraft server. */
+	asleep?: 'restart' | 'saving';
+	choices: ProjectBackupChoices;
+	/** Backups that can be restored, safety backups aside. */
+	count: number;
+}
+
+export interface ProjectBackupStore {
+	/** Bytes the backups take on this server, bytes left on the disk that holds them, and its size. */
+	used: number;
+	free: number;
+	total: number;
+	/** They sit on the same disk as Docker's data, and are lost with it. */
+	sameDisk: boolean;
+}
+
+export interface ProjectBackupsOverview {
+	apps: ProjectBackupStatus[];
+	/** Missing for an account that only sees some of the apps. */
+	store?: ProjectBackupStore;
+	/** Minutes the clock the schedules follow is ahead of UTC. */
+	clockOffset: number;
 }
 
 export interface RestoreProjectBackupAsNewRequest {
@@ -304,10 +395,16 @@ export type ProjectBackup = BackupRun & {
 	projectName: string;
 	composeName: string;
 	completedAt?: string;
+	/** What went wrong, when it is one of the known reasons, and the folder or volume it is about. */
+	errorCode?: ProjectBackupErrorCode;
+	errorAbout?: string;
 	volumes: ProjectBackupVolume[];
+	folders: ProjectBackupFolder[];
 	stoppedContainers: boolean;
 	files: boolean;
 };
+
+export type ProjectBackupErrorCode = 'diskFull' | 'tooBig' | 'missing' | 'compose' | 'interrupted' | 'restart' | 'saving';
 
 export interface ProjectBackupPolicy {
 	lastRun?: ProjectBackup;

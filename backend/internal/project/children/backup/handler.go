@@ -100,7 +100,7 @@ func (h *Handler) Create(ctx context.Context, input *CreateInput) (*handlerutil.
 		Request:       kit.FromPtr(input.Body),
 	})
 	if err != nil {
-		return nil, huma.NewError(common.ToAPIError(err).HTTPStatus(), err.Error())
+		return nil, handlerutil.APIError(err)
 	}
 	return &handlerutil.Out[types.ProjectBackup]{Body: types.ApiResponse[types.ProjectBackup]{Success: true, Data: entry}}, nil
 }
@@ -133,7 +133,7 @@ func (h *Handler) Restore(ctx context.Context, input *RestoreInput) (*handleruti
 		Request:       kit.FromPtr(input.Body),
 	})
 	if err != nil {
-		return nil, huma.NewError(common.ToAPIError(err).HTTPStatus(), err.Error())
+		return nil, handlerutil.APIError(err)
 	}
 	return handlerutil.MessageOutput("Project restore started", activityID), nil
 }

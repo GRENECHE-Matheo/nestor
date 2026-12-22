@@ -26,6 +26,7 @@ type (
 		PolicyID          string                        `gorm:"column:policy_id;index"`
 		Error             string                        `gorm:"column:error"`
 		ErrorCode         types.ProjectBackupErrorCode  `gorm:"column:error_code"`
+		ErrorAbout        string                        `gorm:"column:error_about"`
 		Volumes           []types.ProjectBackupVolume   `gorm:"column:volumes;serializer:json"`
 		Folders           []types.ProjectFolder         `gorm:"column:folders;serializer:json"`
 		Size              int64                         `gorm:"column:size"`
@@ -62,6 +63,7 @@ func (b *ProjectBackup) DTO(opts DTOOptions) types.ProjectBackup {
 		PolicyID:          b.PolicyID,
 		Error:             b.Error,
 		ErrorCode:         b.ErrorCode,
+		ErrorAbout:        b.ErrorAbout,
 		Volumes:           b.Volumes,
 		Folders:           b.Folders,
 		Size:              b.Size,

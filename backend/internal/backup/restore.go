@@ -68,7 +68,11 @@ type (
 
 const RestoreRoot = "/dest"
 
-var ErrRestoreUnchanged = errors.New("no files were replaced")
+var (
+	ErrRestoreUnchanged = errors.New("no files were replaced")
+	// ErrNotUndone marks a failed restore that could not put everything back as it was.
+	ErrNotUndone = errors.New("the restore could not be undone")
+)
 
 func (r RestoreSteps) Apply(ctx context.Context, state RestoreState) error {
 	held, release, err := r.hold(ctx)
@@ -169,22 +173,26 @@ func (r RestoreSteps) Rollback(ctx context.Context, state RestoreState, cause er
 			}
 		}
 		if len(leftovers) > 0 {
-			return fmt.Errorf("%w; the restore was not finished and could not be fully undone: %s; any volume listed here may hold partial data", cause, strings.Join(leftovers, ", "))
+			return common.Classify(ErrNotUndone, fmt.Errorf(
+				"%w; the restore was not finished and could not be fully undone: %s; any volume listed here may hold partial data", cause, strings.Join(leftovers, ", "),
+			))
 		}
 		return fmt.Errorf("%w; nothing was restored", cause)
 	}
 	r.report(ctx, "Rolling back to the safety backup")
 	held, release, err := r.hold(ctx)
 	if err != nil {
-		return fmt.Errorf("%w; the rollback could not start (%w); restore the safety backup %s by hand to undo the restore", cause, err, state.SafetyID)
+		return common.Classify(ErrNotUndone, fmt.Errorf("%w; the rollback could not start (%w); restore the safety backup %s by hand to undo the restore", cause, err, state.SafetyID))
 	}
 	defer release()
 	if err = r.Stop(held, state); err != nil {
-		return fmt.Errorf("%w; %s could not be stopped for the rollback (%w), so it was left as is; restore the safety backup %s by hand to undo the restore", cause, subject, err, state.SafetyID)
+		return common.Classify(ErrNotUndone, fmt.Errorf(
+			"%w; %s could not be stopped for the rollback (%w), so it was left as is; restore the safety backup %s by hand to undo the restore", cause, subject, err, state.SafetyID,
+		))
 	}
 	if r.InUse != nil {
 		if err = r.InUse(held); err != nil {
-			return fmt.Errorf("%w; the rollback was not written because %w; restore the safety backup %s by hand to undo the restore", cause, err, state.SafetyID)
+			return common.Classify(ErrNotUndone, fmt.Errorf("%w; the rollback was not written because %w; restore the safety backup %s by hand to undo the restore", cause, err, state.SafetyID))
 		}
 	}
 	undoErr := r.Write(held, state.SafetyID)
@@ -194,14 +202,16 @@ func (r RestoreSteps) Rollback(ctx context.Context, state RestoreState, cause er
 	}
 	release()
 	if undoErr != nil {
-		return fmt.Errorf("%w; the rollback failed too (%w), so %s was left down; restore the safety backup %s to undo the restore", cause, errors.Join(undoErr, removeErr), subject, state.SafetyID)
+		return common.Classify(ErrNotUndone, fmt.Errorf(
+			"%w; the rollback failed too (%w), so %s was left down; restore the safety backup %s to undo the restore", cause, errors.Join(undoErr, removeErr), subject, state.SafetyID,
+		))
 	}
 	var deployErr error
 	if state.Running {
 		deployErr = r.Deploy(ctx)
 	}
 	if failed := errors.Join(removeErr, deployErr); failed != nil {
-		return fmt.Errorf("%w; %s was rolled back to the safety backup %s, but the rollback hit errors: %w", cause, subject, state.SafetyID, failed)
+		return common.Classify(ErrNotUndone, fmt.Errorf("%w; %s was rolled back to the safety backup %s, but the rollback hit errors: %w", cause, subject, state.SafetyID, failed))
 	}
 	return fmt.Errorf("%w; %s was rolled back to the safety backup %s", cause, subject, state.SafetyID)
 }

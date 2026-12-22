@@ -140,14 +140,32 @@ type (
 		Files   bool            `json:"files,omitempty" doc:"Copy the project's own folder however big it is"`
 	}
 
+	// ProjectRestoreStatus is how the latest return of a project to one of its backups went.
+	ProjectRestoreStatus struct {
+		BackedUpAt time.Time  `json:"backedUpAt" doc:"When the backup it went back to was taken"`
+		StartedAt  time.Time  `json:"startedAt"`
+		EndedAt    *time.Time `json:"endedAt,omitempty"`
+		Status     string     `json:"status" enum:"running,succeeded,failed"`
+		Error      string     `json:"error,omitempty"`
+		Obstacle   string     `json:"obstacle,omitempty" doc:"What was in the way, when it is one of the known reasons"`
+		ObstacleBy string     `json:"obstacleBy,omitempty" doc:"Name of what was in the way"`
+		Undo       bool       `json:"undo" doc:"True when it went back to how the project was before an earlier restore"`
+		Unsettled  bool       `json:"unsettled" doc:"True when it failed and the project could not be put back as it was"`
+	}
+
 	ProjectBackupStatus struct {
-		LastGood    *ProjectBackup       `json:"lastGood,omitempty" doc:"Newest backup that can be restored, safety backups aside"`
-		LastRun     *ProjectBackup       `json:"lastRun,omitempty" doc:"Newest backup when it is still running or failed"`
-		Undo        *ProjectBackup       `json:"undo,omitempty" doc:"Safety backup the latest restore took, to go back to how things were before it"`
-		Choices     ProjectBackupChoices `json:"choices"`
-		ProjectID   string               `json:"projectId"`
-		ProjectName string               `json:"projectName"`
-		Count       int                  `json:"count" doc:"Backups that can be restored, safety backups aside"`
+		LastGood    *ProjectBackup         `json:"lastGood,omitempty" doc:"Newest backup that can be restored, safety backups aside"`
+		LastRun     *ProjectBackup         `json:"lastRun,omitempty" doc:"Newest backup when it is still running or failed"`
+		LastRestore *ProjectRestoreStatus  `json:"lastRestore,omitempty"`
+		Undo        *ProjectBackup         `json:"undo,omitempty" doc:"Safety backup the latest restore took, to go back to how things were before it"`
+		NextRun     *time.Time             `json:"nextRun,omitempty" doc:"When a schedule backs the project up next; missing when none does"`
+		ProjectID   string                 `json:"projectId"`
+		ProjectName string                 `json:"projectName"`
+		Asleep      ProjectBackupErrorCode `json:"asleep,omitempty" enum:"restart,saving" doc:"What the latest backup could not start again and still is not: the app, or the saves of its Minecraft server"`
+		Choices     ProjectBackupChoices   `json:"choices"`
+		Count       int                    `json:"count" doc:"Backups that can be restored, safety backups aside"`
+		OwnSchedule bool                   `json:"ownSchedule" doc:"True when the project has a schedule of its own, which replaces those of every project"`
+		Late        bool                   `json:"late" doc:"True when its schedule went by twice since its latest backup"`
 	}
 
 	ProjectBackupStore struct {
@@ -158,8 +176,9 @@ type (
 	}
 
 	ProjectBackupsOverview struct {
-		Store *ProjectBackupStore   `json:"store,omitempty"`
-		Apps  []ProjectBackupStatus `json:"apps"`
+		Store       *ProjectBackupStore   `json:"store,omitempty"`
+		Apps        []ProjectBackupStatus `json:"apps"`
+		ClockOffset int                   `json:"clockOffset" doc:"Minutes the clock the schedules follow is ahead of UTC"`
 	}
 
 	ProjectBackupVolume struct {
@@ -192,6 +211,7 @@ type (
 		PolicyID          string                  `json:"policyId,omitempty" doc:"Backup policy that scheduled the backup"`
 		Error             string                  `json:"error,omitempty"`
 		ErrorCode         ProjectBackupErrorCode  `json:"errorCode,omitempty" enum:"diskFull,tooBig,missing,compose,interrupted,restart,saving" doc:"What went wrong, when it is one of the known reasons"`
+		ErrorAbout        string                  `json:"errorAbout,omitempty" doc:"The folder or volume that is missing"`
 		Volumes           []ProjectBackupVolume   `json:"volumes"`
 		Folders           []ProjectFolder         `json:"folders" doc:"Folders of the server the project's services mount"`
 		Size              int64                   `json:"size" doc:"Total size of the captured files"`

@@ -4,18 +4,29 @@ import (
 	"cmp"
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/containerd/errdefs"
+	"github.com/docker/compose/v5/pkg/api"
+	"github.com/italypaleale/francis/actor"
+	mobyContainer "github.com/moby/moby/api/types/container"
+	mobyClient "github.com/moby/moby/client"
 	"github.com/shirou/gopsutil/v4/disk"
+
+	kit "kit.getarcane.app"
 
 	"getarcane.dev/arcane/v3/internal/backup"
 	"getarcane.dev/arcane/v3/internal/common"
+	"getarcane.dev/arcane/v3/internal/kv"
 	"getarcane.dev/arcane/v3/internal/middleware"
 	"getarcane.dev/arcane/v3/pkg/authz"
+	"getarcane.dev/arcane/v3/pkg/mcserver"
 	"getarcane.dev/types/v3"
 )
 
@@ -27,6 +38,7 @@ type standing struct {
 
 const (
 	choicesPrefix = "project-backup-choices:"
+	restorePrefix = "project-restore:"
 	// undoWindow is how long a restore can be undone from the overview.
 	undoWindow = 7 * 24 * time.Hour
 )
@@ -55,21 +67,37 @@ func (s *Service) Overview(ctx context.Context) (types.ProjectBackupsOverview, e
 	if err != nil {
 		return types.ProjectBackupsOverview{}, err
 	}
-	choices, err := s.allChoices(ctx)
+	choices, err := remembered[types.ProjectBackupChoices](ctx, s.deps.KV, choicesPrefix)
 	if err != nil {
 		return types.ProjectBackupsOverview{}, err
 	}
-	overview := types.ProjectBackupsOverview{Apps: make([]types.ProjectBackupStatus, 0, len(references))}
+	restores, err := remembered[*types.ProjectRestoreStatus](ctx, s.deps.KV, restorePrefix)
+	if err != nil {
+		return types.ProjectBackupsOverview{}, err
+	}
+	next, err := s.policies.NextRuns(ctx, ids)
+	if err != nil {
+		return types.ProjectBackupsOverview{}, err
+	}
+	_, offset := time.Now().In(s.deps.Config.GetLocation()).Zone()
+	overview := types.ProjectBackupsOverview{Apps: make([]types.ProjectBackupStatus, 0, len(references)), ClockOffset: offset / 60}
 	if allowed == nil {
 		overview.Store = s.store(ctx)
 	}
 	for _, project := range references {
 		at := standings[project.ID]
+		run, planned := next[project.ID]
+		lastGood := entries[at.good]
 		overview.Apps = append(overview.Apps, types.ProjectBackupStatus{ //exhaustruct:enforce
-			LastGood:    entries[at.good],
+			LastGood:    lastGood,
 			LastRun:     entries[at.run],
+			LastRestore: restores[project.ID],
 			Undo:        entries[at.undo],
-			Choices:     choices[choicesPrefix+project.ID],
+			NextRun:     kit.Ternary(planned, &run.At, nil),
+			OwnSchedule: run.Own,
+			Late:        planned && lastGood != nil && time.Since(lastGood.CreatedAt) > 2*run.Every,
+			Asleep:      s.asleep(ctx, cmp.Or(entries[at.run], lastGood)),
+			Choices:     choices[project.ID],
 			ProjectID:   project.ID,
 			ProjectName: project.Name,
 			Count:       at.count,
@@ -118,6 +146,60 @@ func (s *Service) shown(ctx context.Context, standings map[string]standing) (map
 		shown[entry.ID] = new(entry.DTO(DTOOptions{}))
 	}
 	return shown, nil
+}
+
+// asleep tells what a backup could not wake up, if that is still so.
+func (s *Service) asleep(ctx context.Context, latest *types.ProjectBackup) types.ProjectBackupErrorCode {
+	if latest == nil || latest.CompletedAt == nil || (latest.ErrorCode != types.ProjectBackupErrorRestart && latest.ErrorCode != types.ProjectBackupErrorSaving) {
+		return ""
+	}
+	containers, err := s.containersOf(ctx, latest.ComposeName)
+	if err != nil {
+		slog.WarnContext(ctx, "Could not check that an app is up after its backup", "projectId", latest.ProjectID, "error", err)
+		return latest.ErrorCode
+	}
+	var holding bool
+	for _, container := range containers {
+		if stopped, parseErr := time.Parse(time.RFC3339Nano, container.State.FinishedAt); parseErr == nil && !container.State.Running &&
+			stopped.After(latest.CreatedAt) && stopped.Before(*latest.CompletedAt) {
+			return types.ProjectBackupErrorRestart
+		}
+		server := mcserver.Running(container)
+		if server == nil || latest.ErrorCode != types.ProjectBackupErrorSaving {
+			continue
+		}
+		started, parseErr := time.Parse(time.RFC3339Nano, server.StartedAt)
+		holding = holding || parseErr != nil || started.Before(*latest.CompletedAt)
+	}
+	return kit.Ternary(holding, types.ProjectBackupErrorSaving, "")
+}
+
+// containersOf reads the containers of an app, stopped ones included.
+func (s *Service) containersOf(ctx context.Context, composeName string) ([]mobyContainer.InspectResponse, error) {
+	dockerClient, err := s.deps.Docker.GetClient(ctx)
+	if err != nil {
+		return nil, err
+	}
+	listed, err := dockerClient.ContainerList(ctx, mobyClient.ContainerListOptions{
+		All: true, Filters: make(mobyClient.Filters).Add("label", api.ProjectLabel+"="+composeName),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list the containers of %s: %w", composeName, err)
+	}
+	containers := make([]mobyContainer.InspectResponse, 0, len(listed.Items))
+	for _, item := range listed.Items {
+		inspected, inspectErr := dockerClient.ContainerInspect(ctx, item.ID, mobyClient.ContainerInspectOptions{})
+		if errdefs.IsNotFound(inspectErr) {
+			continue
+		}
+		if inspectErr != nil {
+			return nil, fmt.Errorf("inspect container %s: %w", item.ID, inspectErr)
+		}
+		if inspected.Container.State != nil {
+			containers = append(containers, inspected.Container)
+		}
+	}
+	return containers, nil
 }
 
 func (s *Service) store(ctx context.Context) *types.ProjectBackupStore {
@@ -174,30 +256,81 @@ func (s *Service) Choose(ctx context.Context, projectID string, choices types.Pr
 }
 
 func (s *Service) choices(ctx context.Context, projectID string) (types.ProjectBackupChoices, error) {
-	choices, err := s.deps.KV.GetTyped(ctx, choicesPrefix+projectID, types.ProjectBackupChoices{}, decodeChoices)
+	choices, err := s.deps.KV.GetTyped(ctx, choicesPrefix+projectID, types.ProjectBackupChoices{}, decode[types.ProjectBackupChoices])
 	if err != nil {
 		return types.ProjectBackupChoices{}, fmt.Errorf("read what the project's backups hold: %w", err)
 	}
 	return choices, nil
 }
 
-// allChoices returns the choices made for every project, by key.
-func (s *Service) allChoices(ctx context.Context) (map[string]types.ProjectBackupChoices, error) {
-	saved, err := s.deps.KV.ListByPrefix(ctx, choicesPrefix)
+// noteRestore keeps how the latest restore of a project goes; the restore itself does not depend on it.
+func (s *Service) noteRestore(ctx context.Context, projectID string, status types.ProjectRestoreStatus) {
+	encoded, err := json.Marshal(status)
+	if err == nil {
+		err = s.deps.KV.Set(ctx, restorePrefix+projectID, string(encoded))
+	}
 	if err != nil {
-		return nil, fmt.Errorf("read what the projects' backups hold: %w", err)
+		slog.WarnContext(ctx, "Could not note how a project restore goes", "projectId", projectID, "error", err)
 	}
-	choices := make(map[string]types.ProjectBackupChoices, len(saved))
-	for _, entry := range saved {
-		if choices[entry.Key], err = decodeChoices(entry.Value); err != nil {
-			return nil, fmt.Errorf("read what the backups of %s hold: %w", entry.Key, err)
-		}
-	}
-	return choices, nil
 }
 
-func decodeChoices(saved string) (types.ProjectBackupChoices, error) {
-	var choices types.ProjectBackupChoices
-	err := json.Unmarshal([]byte(saved), &choices)
-	return choices, err
+// endRestore notes how a restore ended, unless it is to be tried again.
+func (s *Service) endRestore(ctx context.Context, projectID string, cause error) {
+	if errors.Is(cause, actor.ErrJobRejected) {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	status, err := s.deps.KV.GetTyped(ctx, restorePrefix+projectID, types.ProjectRestoreStatus{}, decode[types.ProjectRestoreStatus])
+	if err != nil {
+		slog.WarnContext(ctx, "Could not read how a project restore goes", "projectId", projectID, "error", err)
+		return
+	}
+	status.EndedAt = new(time.Now())
+	status.Status = types.VolumeBackupStatusSucceeded
+	if cause != nil {
+		status.Status = types.VolumeBackupStatusFailed
+		status.Error = cause.Error()
+		status.Unsettled = errors.Is(cause, backup.ErrNotUndone)
+		if obstacle, ok := errors.AsType[*types.FieldError](cause); ok {
+			status.Obstacle, status.ObstacleBy = obstacle.Field, obstacle.Value
+		}
+	}
+	s.noteRestore(ctx, projectID, status)
+}
+
+// endInterruptedRestores closes the notes of the restores a restart cut; one that resumes writes its own end.
+func (s *Service) endInterruptedRestores(ctx context.Context) {
+	restores, err := remembered[types.ProjectRestoreStatus](ctx, s.deps.KV, restorePrefix)
+	if err != nil {
+		slog.WarnContext(ctx, "Could not read how the project restores went", "error", err)
+		return
+	}
+	for projectID, status := range restores {
+		if status.Status == types.VolumeBackupStatusRunning {
+			s.endRestore(ctx, projectID, errRestoreInterrupted)
+		}
+	}
+}
+
+// remembered returns what is saved under a prefix for each project, by project ID.
+func remembered[T any](ctx context.Context, store *kv.KVService, prefix string) (map[string]T, error) {
+	saved, err := store.ListByPrefix(ctx, prefix)
+	if err != nil {
+		return nil, fmt.Errorf("read the backup state of the projects: %w", err)
+	}
+	values := make(map[string]T, len(saved))
+	for _, entry := range saved {
+		value, decodeErr := decode[T](entry.Value)
+		if decodeErr != nil {
+			return nil, fmt.Errorf("read %s: %w", entry.Key, decodeErr)
+		}
+		values[strings.TrimPrefix(entry.Key, prefix)] = value
+	}
+	return values, nil
+}
+
+func decode[T any](saved string) (T, error) {
+	var value T
+	err := json.Unmarshal([]byte(saved), &value)
+	return value, err
 }

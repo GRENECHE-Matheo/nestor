@@ -69,6 +69,11 @@ func slashed(folder string) string {
 	if disk, found := strings.CutPrefix(folder, desktopDisks+"/"); found && (len(disk) == 1 || strings.Index(disk, "/") == 1) {
 		folder = disk[:1] + ":/" + disk[min(2, len(disk)):]
 	}
+	return cleaned(folder)
+}
+
+// cleaned writes a folder with one kind of slash: Compose gives those of a Windows PC with either.
+func cleaned(folder string) string {
 	if projects.IsWindowsDrivePath(folder) {
 		folder = strings.ReplaceAll(folder, `\`, "/")
 	}
@@ -123,7 +128,7 @@ func projectFolders(project types.Project, root string, keep map[string]bool) []
 		// Apps read the server's clock and name in files such as /etc/localtime.
 		clock := readOnly && path.Dir(slashed(source)) == "/etc"
 		if source != "" && !sameFolder(source, root) && !isSystemFolder(source) && !clock {
-			written[source] = written[source] || !readOnly
+			written[cleaned(source)] = written[cleaned(source)] || !readOnly
 		}
 	}
 	for i := range project.Services {
@@ -240,7 +245,7 @@ func apartFolders(folders []types.ProjectFolder) []types.ProjectFolder {
 
 // locate returns where a backup's folder is on the server now: the project may have moved since.
 func locate(folder types.ProjectFolder, root string) string {
-	return kit.Ternary(folder.ProjectPath != "", strings.TrimSuffix(root, "/")+"/"+folder.ProjectPath, folder.Path)
+	return cleaned(kit.Ternary(folder.ProjectPath != "", strings.TrimSuffix(root, "/")+"/"+folder.ProjectPath, folder.Path))
 }
 
 // chosenFolders returns the keys of the folders a restore writes besides the project's own.

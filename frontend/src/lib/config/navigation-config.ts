@@ -116,6 +116,12 @@ export const navigationItems: NavigationSections = {
 			accessSurfaceId: 'route.updates'
 		},
 		{
+			title: m.backups(),
+			url: resolve('/(app)/backups'),
+			icon: BackupIcon,
+			accessSurfaceId: 'route.backups'
+		},
+		{
 			title: m.settings(),
 			url: resolve('/(app)/settings'),
 			icon: SettingsIcon,
