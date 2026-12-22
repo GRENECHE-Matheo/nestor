@@ -63,12 +63,12 @@ Hosting additionne les plafonds déclarés de tous les conteneurs, arrêtés com
 | État observé                                                                          | Résultat Hosting                              |
 | ------------------------------------------------------------------------------------- | --------------------------------------------- |
 | NanoCPUs positif et inférieur à la capacité hôte, RAM positive et inférieure au total | Somme exacte dans la réserve externe          |
-| CPU absent, nul, négatif, égal ou supérieur au total                                  | `container_cpu_unbounded`                     |
-| RAM absente, nulle, négative, égale ou supérieure au total                            | `container_memory_unbounded`                  |
-| CPU annoncé seulement en quota/période                                                | `container_cpu_limit_unsupported`             |
-| Conteneur arrêté ou marqué interne                                                    | Même comptabilité, aucune exemption par label |
+| CPU annoncé seulement en quota/période                                                | Quota divisé par la période                   |
+| CPU ou RAM absent, nul, négatif, égal ou supérieur au total, conteneur en marche      | Usage mesuré plus marge, `external_estimated` |
+| Même cas, conteneur arrêté                                                            | Non compté, `external_uncounted`              |
+| Conteneur marqué interne                                                              | Même comptabilité, aucune exemption par label |
 
-La lecture de politique reste disponible avec une observation nulle et `admissionReady=false`. Les mutations de configuration/réservation échouent avant modification du registre.
+L'usage mesuré est un relevé à un instant donné, avec une marge ; il n'est pas imposé par Docker et peut être dépassé. Seules les limites relues sur le moteur sont présentées comme des plafonds.
 
 ## Périmètre H03 en lecture seule
 
@@ -80,7 +80,7 @@ Le conteneur candidat reste compté dans l'inventaire externe et la réservation
 
 Le journal de préparation décrit ci-dessous est ajouté à ce plan. L'écriture du Compose, la modification Docker, la vérification d'un état appliqué, le retrait et la reprise entre ces effets restent à construire et à qualifier. Les parcours de Nestor 0.4.14 élargissent les points à coordonner : ressources ordinaires, édition/redéploiement/suppression, écritures de workspace, GitOps, sauvegardes, transferts et « Confier à Nestor ». Protéger seulement le service de conteneurs ne couvrirait pas tous ces chemins.
 
-Le partage de packs Minecraft crée un assistant avec 128 MiB de mémoire, sans plafond CPU explicite. Cet assistant reste donc refusé par l'admission stricte ; le cacher grâce à son label fausserait le bilan. Les assistants temporaires et les répliques forment les tranches suivantes de H03.
+Le partage de packs Minecraft crée un assistant avec 128 MiB de mémoire, sans plafond CPU explicite. Son CPU est compté par son usage mesuré ; le cacher grâce à son label fausserait le bilan. Les assistants temporaires et les répliques forment les tranches suivantes de H03.
 
 ## Journal de préparation
 

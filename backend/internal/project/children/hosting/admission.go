@@ -410,15 +410,13 @@ func capacityResponse(policy Capacity, observation *types.HostingCapacityObserva
 			Code: "policy_unconfigured", Resource: "admission", Message: "Configure an explicit hosting envelope and reserves before admitting spaces.",
 		})
 	}
+	if observation != nil {
+		reasons = append(reasons, estimateReasons(*observation)...)
+	}
 	if observationErr != nil {
-		var limitErr *inventoryLimitError
-		if errors.As(observationErr, &limitErr) {
-			reasons = append(reasons, limitErr.reason)
-		} else {
-			reasons = append(reasons, types.HostingCapabilityReason{ //exhaustruct:enforce
-				Code: "observation_unavailable", Resource: "engine", Message: observationErr.Error(),
-			})
-		}
+		reasons = append(reasons, types.HostingCapabilityReason{ //exhaustruct:enforce
+			Code: "observation_unavailable", Resource: "engine", Message: observationErr.Error(),
+		})
 	} else if observation != nil && policy.Configured {
 		if reason := capacityObservationReason(policy, *observation); reason != nil {
 			reasons = append(reasons, *reason)
@@ -465,10 +463,28 @@ func capacityObservationReason(policy Capacity, observation types.HostingCapacit
 		}
 	case policy.ExternalCPUReserveNano < observation.ExternalCPUNano || policy.ExternalMemoryReserveBytes < observation.ExternalMemoryBytes:
 		return &types.HostingCapabilityReason{ //exhaustruct:enforce
-			Code: "external_reserve_insufficient", Resource: "admission", Message: "The external reserve does not cover all observed container limits.",
+			Code: "external_reserve_insufficient", Resource: "admission", Message: "The external reserve does not cover the limits and measured use of existing containers.",
 		}
 	}
 	return nil
+}
+
+// estimateReasons says which existing containers are counted from what they use rather than from a limit.
+func estimateReasons(observation types.HostingCapacityObservation) []types.HostingCapabilityReason {
+	var reasons []types.HostingCapabilityReason
+	if observation.MeasuredCount > 0 {
+		reasons = append(reasons, types.HostingCapabilityReason{ //exhaustruct:enforce
+			Code: "external_estimated", Resource: "admission",
+			Message: fmt.Sprintf("%d running containers have no limit: each counts as what it uses now plus a margin, which Docker does not enforce.", observation.MeasuredCount),
+		})
+	}
+	if observation.UncountedCount > 0 {
+		reasons = append(reasons, types.HostingCapabilityReason{ //exhaustruct:enforce
+			Code: "external_uncounted", Resource: "admission",
+			Message: fmt.Sprintf("%d stopped containers have no limit: they use nothing now and are not counted until they run.", observation.UncountedCount),
+		})
+	}
+	return reasons
 }
 
 func normalizeCapacity(request types.ConfigureHostingCapacity) (capacityValues, error) {

@@ -3,11 +3,5 @@
 	"identifier": "assistant",
 	"description": "Chat personnel dans la vue locale isolée, sans permission sur les pages du serveur.",
 	"webviews": ["assistant"],
-	"permissions": [
-		"allow-coffre",
-		"allow-discuter",
-		"allow-obtenir-cle",
-		"allow-modeles",
-		"allow-fermer-assistant"
-	]
+	"permissions": ["allow-coffre", "allow-discuter", "allow-obtenir-cle", "allow-modeles", "allow-fermer-assistant"]
 }

@@ -41,36 +41,44 @@ def admission(runtime):
     space = runtime.request("POST", BASE + "/spaces", {"name": "integration-space"}, expected=201)
     reserve = {"revision": space["revision"], "policyRevision": policy["revision"], "cpuBudget": 1, "memoryBudgetMiB": 1024}
     policy_request["revision"] = policy["revision"]
+    # A running container without a limit counts as what it uses (0.16 CPU, 300 MiB in the fixture) plus a margin:
+    # twice its CPU and a quarter more memory plus 32 MiB.
+    estimated_cpu, estimated_memory = 320_000_000, 407 * MIB
     cases = [
-        ("zero CPU", 0, 512 * MIB, {}, "container_cpu_unbounded"),
-        ("host-total CPU", 8 * CPU, 512 * MIB, {}, "container_cpu_unbounded"),
-        ("above-host CPU", 9 * CPU, 512 * MIB, {}, "container_cpu_unbounded"),
-        ("quota-only CPU", 0, 512 * MIB, {"CpuPeriod": 100000, "CpuQuota": 50000}, "container_cpu_limit_unsupported"),
-        ("zero memory", CPU // 2, 0, {}, "container_memory_unbounded"),
-        ("host-total memory", CPU // 2, 16384 * MIB, {}, "container_memory_unbounded"),
-        ("above-host memory", CPU // 2, 17408 * MIB, {}, "container_memory_unbounded"),
+        ("zero CPU", 0, 512 * MIB, {}, estimated_cpu, 512 * MIB, "external_estimated"),
+        ("host-total CPU", 8 * CPU, 512 * MIB, {}, estimated_cpu, 512 * MIB, "external_estimated"),
+        ("above-host CPU", 9 * CPU, 512 * MIB, {}, estimated_cpu, 512 * MIB, "external_estimated"),
+        ("quota-only CPU", 0, 512 * MIB, {"CpuPeriod": 100000, "CpuQuota": 50000}, CPU // 2, 512 * MIB, None),
+        ("zero memory", CPU // 2, 0, {}, CPU // 2, estimated_memory, "external_estimated"),
+        ("host-total memory", CPU // 2, 16384 * MIB, {}, CPU // 2, estimated_memory, "external_estimated"),
+        ("above-host memory", CPU // 2, 17408 * MIB, {}, CPU // 2, estimated_memory, "external_estimated"),
     ]
-    for label, cpu, memory, extra, code in cases:
+    for label, cpu, memory, extra, counted_cpu, counted_memory, code in cases:
         runtime.fixture.limits(cpu, memory, **extra)
-        before = runtime.ledger()
         observed = runtime.request("GET", BASE + "/capacity")
-        runtime.check(label + " has a precise unavailable admission diagnostic", not observed["admissionReady"]
-                      and observed["observation"] is None and code in [reason["code"] for reason in observed["reasons"]])
-        runtime.request("PUT", BASE + "/capacity", policy_request, expected=409)
-        runtime.request("PUT", BASE + f"/spaces/{space['id']}/reservation", reserve, expected=409)
-        runtime.check(label + " refuses configure/reserve without ledger writes", before == runtime.ledger())
-    runtime.fixture.limits(0, 128 * MIB)
+        codes = [reason["code"] for reason in observed["reasons"]]
+        runtime.check(label + " is counted from its limit or measured use", observed["admissionReady"]
+                      and observed["observation"]["externalCpuNano"] == counted_cpu
+                      and observed["observation"]["externalMemoryBytes"] == counted_memory
+                      and (code in codes if code else "external_estimated" not in codes))
+    runtime.fixture.limits(0, 0)
     with runtime.fixture.lock:
         runtime.fixture.containers[CONTAINER_ID]["Config"]["Labels"] = {"com.getarcaneapp.internal.resource": "true"}
     observed = runtime.request("GET", BASE + "/capacity")
-    runtime.check("an internal temporary helper receives no admission exemption", not observed["admissionReady"])
+    runtime.check("an internal temporary helper receives no admission exemption",
+                  observed["observation"]["externalCpuNano"] == estimated_cpu
+                  and observed["observation"]["externalMemoryBytes"] == estimated_memory)
     with runtime.fixture.lock:
         item = runtime.fixture.containers[CONTAINER_ID]
         item["Config"]["Labels"] = {}
         item["State"] = {**item["State"], "Status": "exited", "Running": False}
+    observed = runtime.request("GET", BASE + "/capacity")
+    runtime.check("a stopped container without a limit is reported and not counted",
+                  observed["observation"]["externalCpuNano"] == 0 and observed["observation"]["uncountedCount"] == 1
+                  and "external_uncounted" in [reason["code"] for reason in observed["reasons"]])
     runtime.fixture.limits()
     observed = runtime.request("GET", BASE + "/capacity")
-    runtime.check("stopped containers remain fully accounted", observed["observation"]["externalCpuNano"] == CPU // 2
+    runtime.check("stopped containers keep their limits accounted", observed["observation"]["externalCpuNano"] == CPU // 2
                   and observed["observation"]["externalMemoryBytes"] == 512 * MIB)
     reservation = runtime.request("PUT", BASE + f"/spaces/{space['id']}/reservation", reserve)
     runtime.check("bounded capacity admits the exact requested reservation", reservation["reservation"]["cpuNano"] == CPU

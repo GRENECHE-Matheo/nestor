@@ -101,13 +101,17 @@ type (
 	}
 
 	HostingCapacityObservation struct {
-		ObservedAt          time.Time `json:"observedAt"`
-		EngineFingerprint   string    `json:"engineFingerprint"`
-		CPUCount            int64     `json:"cpuCount" minimum:"1"`
-		MemoryTotalBytes    int64     `json:"memoryTotalBytes" minimum:"1"`
-		ExternalCPUNano     int64     `json:"externalCpuNano" minimum:"0" doc:"Sum of announced NanoCPUs for all existing containers, including stopped containers"`
-		ExternalMemoryBytes int64     `json:"externalMemoryBytes" minimum:"0" doc:"Sum of announced memory limits for all existing containers"`
-		ContainerCount      int64     `json:"containerCount" minimum:"0" maximum:"256"`
+		ObservedAt           time.Time `json:"observedAt"`
+		EngineFingerprint    string    `json:"engineFingerprint"`
+		CPUCount             int64     `json:"cpuCount" minimum:"1"`
+		MemoryTotalBytes     int64     `json:"memoryTotalBytes" minimum:"1"`
+		ExternalCPUNano      int64     `json:"externalCpuNano" minimum:"0" doc:"CPU limits of existing containers, stopped ones included, plus the estimate for running containers without a CPU limit"`
+		ExternalMemoryBytes  int64     `json:"externalMemoryBytes" minimum:"0" doc:"Memory limits of existing containers, plus the estimate for running containers without a memory limit"`
+		EstimatedCPUNano     int64     `json:"estimatedCpuNano" minimum:"0" doc:"Part of externalCpuNano estimated from measured use plus a margin, not enforced by Docker"`
+		EstimatedMemoryBytes int64     `json:"estimatedMemoryBytes" minimum:"0" doc:"Part of externalMemoryBytes estimated from measured use plus a margin, not enforced by Docker"`
+		ContainerCount       int64     `json:"containerCount" minimum:"0" maximum:"256"`
+		MeasuredCount        int64     `json:"measuredCount" minimum:"0" doc:"Running containers without a limit, counted from their measured use"`
+		UncountedCount       int64     `json:"uncountedCount" minimum:"0" doc:"Stopped containers without a limit, not counted until they run"`
 	}
 
 	ConfigureHostingCapacity struct {

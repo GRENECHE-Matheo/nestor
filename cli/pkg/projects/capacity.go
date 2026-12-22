@@ -130,8 +130,12 @@ func renderHostingCapacity(data types.HostingCapacity) error {
 		output.KeyValue("Host CPU Total", data.Observation.CPUCount)
 		output.KeyValue("Host RAM Total", output.Bytes(data.Observation.MemoryTotalBytes))
 		output.KeyValue("Existing Containers", data.Observation.ContainerCount)
-		output.KeyValue("Container CPU Limits", formatHostingCPU(data.Observation.ExternalCPUNano))
-		output.KeyValue("Container RAM Limits", output.Bytes(data.Observation.ExternalMemoryBytes))
+		output.KeyValue("Existing Containers CPU", formatHostingCPU(data.Observation.ExternalCPUNano))
+		output.KeyValue("Existing Containers RAM", output.Bytes(data.Observation.ExternalMemoryBytes))
+		if data.Observation.MeasuredCount > 0 {
+			output.KeyValue("Estimated From Use", fmt.Sprintf("%d containers: %s CPU, %s", data.Observation.MeasuredCount,
+				formatHostingCPU(data.Observation.EstimatedCPUNano), output.Bytes(data.Observation.EstimatedMemoryBytes)))
+		}
 	} else {
 		output.KeyValue("Observation", "unavailable")
 	}

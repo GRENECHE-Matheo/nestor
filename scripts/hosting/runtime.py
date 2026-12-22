@@ -289,6 +289,17 @@ class DockerFixture:
                 reference = urllib.parse.unquote(match[1])
                 found = self._resolve_container(reference)
                 return (200, found) if found else (404, {"message": "No such container"})
+            match = re.fullmatch(r"/containers/([^/]+)/stats", path)
+            if match:
+                if self._resolve_container(urllib.parse.unquote(match[1])) is None:
+                    return 404, {"message": "No such container"}
+                # 2 % of the host CPU and 300 MiB in use once the inactive page cache is left out.
+                return 200, {
+                    "read": "2026-01-01T00:00:01Z", "preread": "2026-01-01T00:00:00Z",
+                    "cpu_stats": {"cpu_usage": {"total_usage": 2_000_000_000}, "system_cpu_usage": 100_000_000_000},
+                    "precpu_stats": {"cpu_usage": {"total_usage": 1_000_000_000}, "system_cpu_usage": 50_000_000_000},
+                    "memory_stats": {"usage": 400 * MIB, "stats": {"inactive_file": 100 * MIB}},
+                }
         match = re.fullmatch(r"/containers/([^/]+)/update", path)
         if method == "POST" and match:
             found = self._resolve_container(urllib.parse.unquote(match[1]))
