@@ -5805,5 +5805,11 @@
   "computers_restart_sent": "{name} is restarting",
   "computers_tip_fast_startup": "On Windows: turn off “Fast startup” in Power Options if the PC does not wake after a normal shutdown.",
   "computers_empty_phone": "Add your PCs from a computer: they will show here, ready to turn on with one tap.",
-  "network_hint_phone": "Tap a PC to turn it on, off or restart it."
+  "network_hint_phone": "Tap a PC to turn it on, off or restart it.",
+  "install_already_title": "“{name}” is already on your server",
+  "install_already_text": "No need to install it twice: open it, start it again or reinstall it.",
+  "install_start_again": "Start again",
+  "install_reinstall_hint": "Reinstall brings the app back to its latest version, without touching your data or settings.",
+  "install_copy_started": "“{name}” is started again.",
+  "install_copy_reinstalled": "“{name}” is reinstalled."
 }

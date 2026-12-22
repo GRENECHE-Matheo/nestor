@@ -10,7 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -74,6 +76,7 @@ var (
 	projectChars   = regexp.MustCompile(`[^a-z0-9-]+`)
 
 	errMissingAnswers = errors.New("some settings are missing")
+	errInstalled      = errors.New("this app is already on the server: open it, start it again, or ask for another copy")
 )
 
 func NewInstallerService(docker *dockerInternal.DockerClientService, projects *project.ProjectService, templates *template.TemplateService) *InstallerService {
@@ -96,6 +99,10 @@ func (s *InstallerService) Prepare(ctx context.Context, templateID string, perso
 	if err != nil {
 		return types.InstallPlan{}, common.Classify(common.ErrValidation, err)
 	}
+	installed, err := s.copies(ctx, base, used)
+	if err != nil {
+		return types.InstallPlan{}, err
+	}
 	icon := ""
 	if tpl.Metadata != nil && tpl.Metadata.IconURL != nil {
 		icon = *tpl.Metadata.IconURL
@@ -111,6 +118,7 @@ func (s *InstallerService) Prepare(ctx context.Context, templateID string, perso
 		Questions: orEmpty(app.questions),
 		Ports:     orEmpty(app.ports),
 		Filled:    orEmpty(app.filled),
+		Installed: installed,
 	}, nil
 }
 
@@ -125,6 +133,16 @@ func (s *InstallerService) Install(ctx context.Context, actor types.Actor, templ
 		return types.InstallJob{}, err
 	}
 	base := projectBase(tpl)
+	// A second copy of an app is a choice, never the result of clicking « Install » twice.
+	if !input.AnotherCopy {
+		installed, copiesErr := s.copies(ctx, base, used)
+		if copiesErr != nil {
+			return types.InstallJob{}, copiesErr
+		}
+		if len(installed) > 0 {
+			return types.InstallJob{}, common.Classify(common.ErrConflict, errInstalled)
+		}
+	}
 	f := newFillerFor(base, input.InstallContext, input.Answers, used)
 	f.requested = input.Ports
 	app, err := f.fill(compose, env)
@@ -338,6 +356,39 @@ func projectBase(tpl *template.ComposeTemplate) string {
 		name += "-app"
 	}
 	return cmp.Or(name, "app")
+}
+
+// copies lists the projects of an app already on the server, saved, stopped or running: base, base-2 and so on.
+func (s *InstallerService) copies(ctx context.Context, base string, used inUse) ([]string, error) {
+	projects, err := s.projects.ListAllProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	found := map[string]bool{}
+	for _, item := range projects {
+		if isCopy(item.Name, base) {
+			found[item.Name] = true
+		}
+	}
+	for name := range used.projects {
+		if isCopy(name, base) {
+			found[name] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(found)), nil
+}
+
+// isCopy tells whether a project is an install of the app named base: base itself, or base-2, base-3…
+func isCopy(name, base string) bool {
+	if name == base {
+		return true
+	}
+	number, found := strings.CutPrefix(name, base+"-")
+	if !found || number == "" {
+		return false
+	}
+	_, err := strconv.Atoi(number)
+	return err == nil
 }
 
 // freeName is the name the project will likely get, for the plan.
