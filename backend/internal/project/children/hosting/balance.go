@@ -2,6 +2,7 @@ package hosting
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -30,6 +31,8 @@ type (
 const (
 	// An app whose limits cannot be set, because its files come from Git for example, is not tried every round.
 	refusedRetryDelay = 15 * time.Minute
+	// A round holds up the changes someone makes on the spaces screen, so it does not wait long for an app.
+	busyAppTimeout = 10 * time.Second
 )
 
 // Rebalance keeps the running apps of the spaces to their parts. When the containers of an app changed, or one of them
@@ -71,7 +74,11 @@ func (p *Placement) Rebalance(ctx context.Context) error {
 			continue
 		}
 		delete(p.rounds.refused, app.id)
-		if applyErr := p.applyAll(ctx, rebalanceApp(app, previous), types.SystemUser); applyErr != nil {
+		applyCtx, cancel := context.WithTimeout(ctx, busyAppTimeout)
+		applyErr := p.applyAll(applyCtx, rebalanceApp(app, previous), types.SystemUser)
+		cancel()
+		// An app that is being deployed is busy: the next round tries again.
+		if applyErr != nil && !errors.Is(applyErr, context.DeadlineExceeded) {
 			slog.WarnContext(ctx, "could not keep an app to its part of a space", "projectId", app.id, "error", applyErr)
 			p.rounds.refused[app.id] = time.Now()
 		}
