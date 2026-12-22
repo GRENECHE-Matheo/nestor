@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sync"
 	"time"
@@ -46,6 +47,8 @@ type (
 		name       string
 		container  string
 		reason     string
+		// The memory the app uses now; zero when it is stopped.
+		used int64
 	}
 
 	// placementChange is a limit to set on an app's container once the ledger holds it.
@@ -107,13 +110,13 @@ func (p *Placement) Overview(ctx context.Context) (types.HostingOverview, error)
 	others := make([]types.HostingOverviewApp, 0, len(apps))
 	for _, app := range apps {
 		if app.membership == nil {
-			others = append(others, types.HostingOverviewApp{ProjectID: app.id, Name: app.name, Reason: app.reason}) //exhaustruct:enforce
+			others = append(others, types.HostingOverviewApp{ProjectID: app.id, Name: app.name, Reason: app.reason, UsedMemoryBytes: app.used}) //exhaustruct:enforce
 			continue
 		}
 		share := hostingShare{cpu: app.membership.CPUNano, memory: app.membership.MemoryBytes}
 		members[app.membership.SpaceID] = append(members[app.membership.SpaceID], types.HostingOverviewSpaceApp{ //exhaustruct:enforce
 			ProjectID: app.id, Name: app.name, CPUNano: share.cpu, MemoryBytes: share.memory,
-			Limited: app.resources != nil && holdsShare(*app.resources, share),
+			Limited: app.resources != nil && holdsShare(*app.resources, share), UsedMemoryBytes: app.used,
 		})
 	}
 	result := make([]types.HostingOverviewSpace, 0, len(spaces))
@@ -291,6 +294,11 @@ func (p *Placement) settle(
 		if app.membership != nil && member.CPUNano == part.cpu && member.MemoryBytes == part.memory && app.resources != nil && holdsShare(*app.resources, part) {
 			continue
 		}
+		// Docker stops an app whose memory limit drops below what it uses.
+		if part.memory < app.used && (app.membership == nil || part.memory < member.MemoryBytes) {
+			return nil, common.Classify(common.ErrConflict, fmt.Errorf("%s uses %d MiB of memory now, more than the %d MiB it would get: give the space a bigger share",
+				app.name, roundUp(app.used, bytesPerMiB)/bytesPerMiB, part.memory/bytesPerMiB))
+		}
 		member.CPUNano, member.MemoryBytes = part.cpu, part.memory
 		if saveErr := tx.Save(&member).Error; saveErr != nil {
 			return nil, fmt.Errorf("record the app's part of the space: %w", saveErr)
@@ -457,7 +465,7 @@ func (p *Placement) readApps(ctx context.Context) ([]placementApp, error) {
 		apps := make([]placementApp, 0, len(records))
 		for _, record := range records {
 			app := placementApp{ //exhaustruct:enforce
-				resources: nil, membership: nil, id: record.ID, name: record.Name, container: "", reason: "",
+				resources: nil, membership: nil, id: record.ID, name: record.Name, container: "", reason: "", used: 0,
 			}
 			if membership, placed := byProject[record.ID]; placed {
 				app.membership = &membership
@@ -477,6 +485,12 @@ func (p *Placement) readApps(ctx context.Context) ([]placementApp, error) {
 					break
 				}
 				app.container, app.resources = ids[0], &inspected.Container.HostConfig.Resources
+				if inspected.Container.State == nil || !inspected.Container.State.Running {
+					break
+				}
+				if sample, sampleErr := sampleContainer(ctx, cli, ids[0], mobyClient.ContainerStatsOptions{Stream: false, IncludePreviousSample: false}); sampleErr == nil {
+					app.used = int64(min(sample.MemoryUsageBytes, math.MaxInt64))
+				}
 			}
 			apps = append(apps, app)
 		}

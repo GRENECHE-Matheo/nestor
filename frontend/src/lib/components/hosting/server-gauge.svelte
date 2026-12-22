@@ -82,7 +82,7 @@
 	{/each}
 
 	<ul class="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
-		{#each parts as part (part.key)}
+		{#each parts.filter((part) => part.cpuNano > 0 || part.memoryBytes > 0) as part (part.key)}
 			<li class="flex items-center gap-1.5">
 				<span class="size-2.5 shrink-0 rounded-full {part.color}"></span>
 				<span class="font-medium text-foreground">{part.label}</span>

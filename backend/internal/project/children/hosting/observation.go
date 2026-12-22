@@ -54,9 +54,10 @@ const (
 	hostingInventoryLimit    = 256
 	// A running container without a limit counts as what it uses now plus a margin: twice its CPU (at least
 	// 0.05 CPU) and a quarter more memory plus 32 MiB. It is an estimate, not a limit Docker enforces.
-	estimatedCPUFloorNano   = nanoCPUsPerCPU / 20
-	estimatedMemoryMargin   = 32 * bytesPerMiB
-	hostingStatsConcurrency = 8
+	estimatedCPUFloorNano = nanoCPUsPerCPU / 20
+	estimatedMemoryMargin = 32 * bytesPerMiB
+	// Docker takes a second to measure a container's CPU, so a server's containers are measured together.
+	hostingStatsConcurrency = 64
 	// Compose reads CPU limits as 32-bit floats: after a redeploy a limit can differ from its share by a few billionths.
 	shareCPUTolerance = int64(1_000_000)
 	memberShares      = `SELECT p.name, p.compose_project_name, m.cpu_nano, m.memory_bytes
@@ -246,7 +247,7 @@ func estimateUnlimited(ctx context.Context, cli *mobyClient.Client, info mobySys
 	group.SetLimit(hostingStatsConcurrency)
 	for index, container := range containers {
 		group.Go(func() error {
-			sample, sampleErr := sampleContainer(groupCtx, cli, container.id)
+			sample, sampleErr := sampleContainer(groupCtx, cli, container.id, mobyClient.ContainerStatsOptions{Stream: false, IncludePreviousSample: true})
 			if sampleErr != nil {
 				return sampleErr
 			}
@@ -270,8 +271,8 @@ func estimateUnlimited(ctx context.Context, cli *mobyClient.Client, info mobySys
 	return cpu, memory, nil
 }
 
-func sampleContainer(ctx context.Context, cli *mobyClient.Client, id string) (stats.StatsHistorySample, error) {
-	response, err := cli.ContainerStats(ctx, id, mobyClient.ContainerStatsOptions{Stream: false, IncludePreviousSample: true})
+func sampleContainer(ctx context.Context, cli *mobyClient.Client, id string, options mobyClient.ContainerStatsOptions) (stats.StatsHistorySample, error) {
+	response, err := cli.ContainerStats(ctx, id, options)
 	if err != nil {
 		return stats.StatsHistorySample{}, err
 	}

@@ -6,6 +6,8 @@ export interface HostingOverviewApp {
 	projectId: string;
 	name: string;
 	reason?: HostingAppReason;
+	/** Memory the app uses now; zero when it is stopped. */
+	usedMemoryBytes: number;
 }
 
 /** An app in a space, with its part of the space's share. */
@@ -16,6 +18,8 @@ export interface HostingSpaceApp {
 	memoryBytes: number;
 	/** Docker holds the app to its part right now. */
 	limited: boolean;
+	/** Memory the app uses now; zero when it is stopped. */
+	usedMemoryBytes: number;
 }
 
 export interface HostingSpace {

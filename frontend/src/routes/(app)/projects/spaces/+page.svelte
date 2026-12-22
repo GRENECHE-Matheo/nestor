@@ -3,7 +3,15 @@
 	import { toast } from 'svelte-sonner';
 
 	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
-	import { APP_DRAG_TYPE, type AppDrag, MIB, NANO_PER_CPU, spaceColor } from '#lib/components/hosting/amounts.js';
+	import {
+		APP_DRAG_TYPE,
+		type AppDrag,
+		MIB,
+		NANO_PER_CPU,
+		memory,
+		memoryNeeded,
+		spaceColor
+	} from '#lib/components/hosting/amounts.js';
 	import { reasonText } from '#lib/components/hosting/reasons.js';
 	import ServerGauge from '#lib/components/hosting/server-gauge.svelte';
 	import SpaceCard from '#lib/components/hosting/space-card.svelte';
@@ -47,8 +55,16 @@
 	}
 
 	function place(target: HostingSpace, drag: AppDrag) {
+		const source = spaceOf(drag.from);
+		const joining = (source?.apps ?? overview?.apps ?? []).find((app) => app.projectId === drag.projectId);
+		const needed = memoryNeeded([...target.apps, ...(joining ? [joining] : [])]);
+		if (needed * MIB > target.memoryBytes) {
+			toast.error(m.spaces_app_needs_more({ space: target.name }), {
+				description: m.spaces_app_needs_more_hint({ memory: memory(needed * MIB) })
+			});
+			return;
+		}
 		change.mutate(async () => {
-			const source = spaceOf(drag.from);
 			const latest = source ? await hostingService.removeApp(env, source.id, source.revision, drag.projectId) : overview;
 			const current = latest?.spaces.find((space) => space.id === target.id) ?? target;
 			return hostingService.placeApp(env, current.id, current.revision, drag.projectId);
@@ -120,7 +136,7 @@
 <div class="flex flex-col gap-6">
 	<header class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 		<div class="flex flex-col gap-1">
-			<h1 class="text-2xl font-semibold tracking-tight md:text-3xl">{m.spaces_title()}</h1>
+			<h1 class="text-2xl font-semibold tracking-tight md:text-3xl mobile-layout:hidden">{m.spaces_title()}</h1>
 			<p class="max-w-2xl text-sm text-muted-foreground">{m.spaces_subtitle()}</p>
 		</div>
 		<Button disabled={!overview || busy} onclick={() => (createOpen = true)}>

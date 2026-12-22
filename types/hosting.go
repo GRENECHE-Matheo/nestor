@@ -260,12 +260,16 @@ type (
 		CPUNano     int64  `json:"cpuNano" doc:"This app's part of the space's share"`
 		MemoryBytes int64  `json:"memoryBytes"`
 		Limited     bool   `json:"limited" doc:"Docker enforces this part on the app's container right now"`
+
+		UsedMemoryBytes int64 `json:"usedMemoryBytes" doc:"Memory the app uses now; zero when it is stopped"`
 	}
 
 	HostingOverviewApp struct {
 		ProjectID string `json:"projectId"`
 		Name      string `json:"name"`
 		Reason    string `json:"reason,omitempty" enum:"not-running,several-containers,nestor" doc:"Why the app cannot join a space; empty when it can"`
+
+		UsedMemoryBytes int64 `json:"usedMemoryBytes" doc:"Memory the app uses now; zero when it is stopped"`
 	}
 
 	SetHostingSpaceShare struct {

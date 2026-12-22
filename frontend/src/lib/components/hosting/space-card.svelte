@@ -7,7 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { HostingOverviewApp, HostingSpace } from '#lib/types/hosting.js';
 
-	import { APP_DRAG_TYPE, type AppDrag, MIB, NANO_PER_CPU, cpu, memory } from './amounts.js';
+	import { APP_DRAG_TYPE, type AppDrag, MIB, NANO_PER_CPU, cpu, memory, memoryNeeded } from './amounts.js';
 	import { reasonText } from './reasons.js';
 
 	type Props = {
@@ -28,37 +28,36 @@
 
 	let { space, color, maxCpuNano, maxMemoryBytes, apps, busy, onShare, onPlace, onRemove, onRename, onDelete }: Props = $props();
 
-	// The smallest share that still gives each app 16 MiB and 0.01 CPU.
-	const count = $derived(Math.max(1, space.apps.length));
-	const memoryMin = $derived(16 * count);
-	const cpuMin = $derived(0.01 * count);
-	const memoryMax = $derived(Math.max(memoryMin, Math.floor(maxMemoryBytes / MIB)));
-	const cpuMax = $derived(Math.max(cpuMin, Math.floor(maxCpuNano / (NANO_PER_CPU / 100)) / 100));
-	const memoryStep = $derived(memoryMax >= 4096 ? 64 : 16);
-	const cpuStep = $derived(cpuMax >= 2 ? 0.05 : 0.01);
+	// Steps of the sliders: 64 MiB and 5 hundredths of a core.
+	const MEMORY_STEP = 64;
+	const CPU_STEP = 5;
+	const HUNDREDTH = NANO_PER_CPU / 100;
 
-	let draft = $state<{ revision: number; memoryMiB: number; cpus: number } | null>(null);
+	// The smallest share that still gives each app 0.01 CPU and the memory it uses now, but never more than the
+	// space already has.
+	const count = $derived(Math.max(1, space.apps.length));
+	const memoryNow = $derived(Math.round(space.memoryBytes / MIB));
+	const cpuNow = $derived(Math.round(space.cpuNano / HUNDREDTH));
+	const memoryMin = $derived(Math.min(Math.ceil(memoryNeeded(space.apps) / MEMORY_STEP) * MEMORY_STEP, memoryNow || Infinity));
+	const cpuMin = $derived(Math.min(Math.ceil(count / CPU_STEP) * CPU_STEP, cpuNow || Infinity));
+	const memoryMax = $derived(Math.max(memoryMin, Math.floor(maxMemoryBytes / MIB)));
+	const cpuMax = $derived(Math.max(cpuMin, Math.floor(maxCpuNano / HUNDREDTH)));
+
+	let draft = $state<{ revision: number; memoryMiB: number; cpu: number } | null>(null);
 	const shown = $derived(
-		draft && draft.revision === space.revision
-			? draft
-			: { revision: space.revision, memoryMiB: Math.round(space.memoryBytes / MIB), cpus: space.cpuNano / NANO_PER_CPU }
+		draft && draft.revision === space.revision ? draft : { revision: space.revision, memoryMiB: memoryNow, cpu: cpuNow }
 	);
 	const hasShare = $derived(space.cpuNano > 0);
 
-	function setDraft(change: Partial<{ memoryMiB: number; cpus: number }>) {
+	function setDraft(change: Partial<{ memoryMiB: number; cpu: number }>) {
 		draft = { ...shown, ...change };
 	}
 
 	function commit() {
 		if (!draft || draft.revision !== space.revision) return;
-		const memoryMiB = Math.min(memoryMax, Math.max(memoryMin, Math.round(draft.memoryMiB)));
-		const cpus = Math.min(cpuMax, Math.max(cpuMin, Math.round(draft.cpus * 100) / 100));
-		if (
-			memoryMiB === Math.round(space.memoryBytes / MIB) &&
-			Math.round(cpus * 100) === Math.round(space.cpuNano / (NANO_PER_CPU / 100))
-		)
-			return;
-		onShare({ cpus, memoryMiB });
+		const memoryMiB = Math.min(memoryMax, Math.max(memoryMin, draft.memoryMiB));
+		const hundredths = Math.min(cpuMax, Math.max(cpuMin, draft.cpu));
+		if (memoryMiB !== memoryNow || hundredths !== cpuNow) onShare({ cpus: hundredths / 100, memoryMiB });
 	}
 
 	const addable = $derived(apps.filter((app) => !app.reason));
@@ -136,7 +135,14 @@
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
-					<Button {...props} variant="ghost" size="icon" class="size-8 shrink-0" disabled={busy} aria-label={space.name}>
+					<Button
+						{...props}
+						variant="ghost"
+						size="icon"
+						class="size-8 shrink-0 mobile-layout:size-10"
+						disabled={busy}
+						aria-label={space.name}
+					>
 						<EllipsisIcon class="size-4" />
 					</Button>
 				{/snippet}
@@ -165,32 +171,35 @@
 				value={Math.max(memoryMin, shown.memoryMiB)}
 				min={memoryMin}
 				max={memoryMax}
-				step={memoryStep}
+				step={MEMORY_STEP}
 				aria-label={m.resources_memory()}
 				onValueChange={(value: number) => setDraft({ memoryMiB: value })}
 				onValueCommit={commit}
 			/>
+			{#if space.apps.length > 0 && shown.memoryMiB <= memoryMin}
+				<p class="text-xs text-muted-foreground">{m.spaces_memory_floor()}</p>
+			{/if}
 		</div>
 		<div class="flex flex-col gap-2.5">
 			<div class="flex items-baseline justify-between gap-2 text-sm">
 				<span class="font-medium">{m.resources_cpu()}</span>
-				<span class="text-muted-foreground tabular-nums">{cpu(shown.cpus * NANO_PER_CPU)}</span>
+				<span class="text-muted-foreground tabular-nums">{cpu(shown.cpu * HUNDREDTH)}</span>
 			</div>
 			<Slider
 				type="single"
 				disabled={busy}
-				value={Math.max(cpuMin, shown.cpus)}
+				value={Math.max(cpuMin, shown.cpu)}
 				min={cpuMin}
 				max={cpuMax}
-				step={cpuStep}
+				step={CPU_STEP}
 				aria-label={m.resources_cpu()}
-				onValueChange={(value: number) => setDraft({ cpus: value })}
+				onValueChange={(value: number) => setDraft({ cpu: value })}
 				onValueCommit={commit}
 			/>
 		</div>
 		{#if !hasShare}
 			<p class="text-sm text-muted-foreground">{m.spaces_no_share()}</p>
-		{:else if space.apps.length > 0}
+		{:else if space.apps.length > 1}
 			<p class="text-xs text-muted-foreground">{m.spaces_each_app({ memory: memory(eachMemory), cpu: cpu(eachCpu) })}</p>
 		{/if}
 	</fieldset>
@@ -202,7 +211,8 @@
 					? 'border-primary text-primary'
 					: ''}"
 			>
-				{dragOver ? m.spaces_drop_here() : m.spaces_apps_empty()}
+				<span class="pointer-coarse:hidden">{dragOver ? m.spaces_drop_here() : m.spaces_apps_empty()}</span>
+				<span class="hidden pointer-coarse:inline">{m.spaces_apps_empty_touch()}</span>
 			</p>
 		{:else}
 			<ul class="flex flex-col gap-1.5">
@@ -230,7 +240,7 @@
 						<Button
 							variant="ghost"
 							size="icon"
-							class="size-7 shrink-0"
+							class="size-7 shrink-0 mobile-layout:size-10"
 							disabled={busy}
 							aria-label={m.spaces_remove_app()}
 							title={m.spaces_remove_app()}
@@ -246,7 +256,7 @@
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
-					<Button {...props} variant="outline" size="sm" class="self-start" disabled={busy || !hasShare}>
+					<Button {...props} variant="outline" size="sm" class="self-start mobile-layout:h-10" disabled={busy || !hasShare}>
 						<AddIcon class="size-4" />{m.spaces_add_app()}
 					</Button>
 				{/snippet}

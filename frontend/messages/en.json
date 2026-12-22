@@ -5843,5 +5843,11 @@
   "spaces_server_full": "The server has no room left for a new space.",
   "spaces_action_failed": "Nestor could not do it",
   "spaces_unavailable": "Nestor cannot read the server right now.",
-  "spaces_free_left": "{value} free"
+  "spaces_free_left": "{value} free",
+  "spaces_memory_floor": "This is the least its apps can have: what they use right now.",
+  "spaces_app_needs_more": "Not enough memory in “{space}”",
+  "spaces_app_needs_more_hint": "Raise its memory to at least {memory}, then add the app.",
+  "spaces_core": "{count} core",
+  "spaces_cores": "{count} cores",
+  "spaces_apps_empty_touch": "No app here yet: tap “Add an app”."
 }
