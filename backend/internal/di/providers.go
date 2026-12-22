@@ -138,6 +138,7 @@ type (
 		Policies       *backup.Policies
 		Containers     *backup.Containers
 		S3Destinations *s3.S3DestinationService
+		Container      *container.ContainerService
 	}
 
 	filesystemWatcherJobParams struct {
@@ -269,6 +270,7 @@ func provideProjectModule(p projectModuleParams) (*project.Module, error) {
 			S3Destinations: p.S3Destinations,
 			LockVolumes:    p.Volumes.LockVolumes,
 		},
+		ApplyLimits: p.Container.UpdateContainerResources,
 	})
 	if err := module.RegisterWorkflows(p.Engine); err != nil {
 		return nil, err

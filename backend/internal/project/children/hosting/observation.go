@@ -1,26 +1,31 @@
 package hosting
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/docker/compose/v5/pkg/api"
 	mobyContainer "github.com/moby/moby/api/types/container"
 	mobySystem "github.com/moby/moby/api/types/system"
 	mobyClient "github.com/moby/moby/client"
 	"golang.org/x/sync/errgroup"
 
 	kit "kit.getarcane.app"
+	"kit.getarcane.app/docker"
 	"kit.getarcane.app/docker/compat"
 	"kit.getarcane.app/docker/streams/stats"
 
 	"getarcane.dev/arcane/v3/internal/common"
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
+	"getarcane.dev/arcane/v3/pkg/projects"
 	"getarcane.dev/types/v3"
 )
 
@@ -31,6 +36,22 @@ type (
 		// The part of cpu and memory estimated from what running containers without a limit use now.
 		estimatedCPU, estimatedMemory int64
 		measured, uncounted           int64
+	}
+
+	// hostingShare is the part of a space an app holds, keyed by its Compose project name.
+	hostingShare struct {
+		cpu, memory int64
+	}
+
+	// observedContainer is a container as the inventory counts it, with its Compose project if an app owns it.
+	observedContainer struct {
+		project string
+		placementContainer
+	}
+
+	// containerUse is the CPU and memory a container used when it was measured.
+	containerUse struct {
+		cpu, memory int64
 	}
 
 	// unlimitedContainer is a running container with no CPU or memory limit below the engine totals.
@@ -45,9 +66,14 @@ const (
 	hostingInventoryLimit    = 256
 	// A running container without a limit counts as what it uses now plus a margin: twice its CPU (at least
 	// 0.05 CPU) and a quarter more memory plus 32 MiB. It is an estimate, not a limit Docker enforces.
-	estimatedCPUFloorNano   = nanoCPUsPerCPU / 20
-	estimatedMemoryMargin   = 32 * bytesPerMiB
-	hostingStatsConcurrency = 8
+	estimatedCPUFloorNano = nanoCPUsPerCPU / 20
+	estimatedMemoryMargin = 32 * bytesPerMiB
+	// Docker takes a second to measure a container's CPU, so a server's containers are measured together.
+	hostingStatsConcurrency = 64
+	// Compose reads CPU limits as 32-bit floats: after a redeploy a limit can differ from its share by a few billionths.
+	shareCPUTolerance = int64(1_000_000)
+	memberShares      = `SELECT p.name, p.compose_project_name, m.cpu_nano, m.memory_bytes
+FROM hosting_space_projects m JOIN projects p ON p.id = m.project_id WHERE m.cpu_nano > 0 AND m.memory_bytes > 0`
 )
 
 func (s *Spaces) observeCapacity(ctx context.Context) (types.HostingCapacityObservation, error) {
@@ -57,6 +83,10 @@ func (s *Spaces) observeCapacity(ctx context.Context) (types.HostingCapacityObse
 	ctx, cancel := context.WithTimeout(ctx, min(hostingObservationMaxAge, s.docker.CallTimeout(dockerInternal.TimeoutDockerAPI)))
 	defer cancel()
 	observedAt := time.Now().UTC()
+	shares, err := s.memberShares(ctx)
+	if err != nil {
+		return types.HostingCapacityObservation{}, err
+	}
 	observation, err := s.docker.Call(ctx, dockerInternal.TimeoutDockerAPI, func(ctx context.Context, cli *mobyClient.Client) (types.HostingCapacityObservation, error) {
 		before, infoErr := cli.Info(ctx, mobyClient.InfoOptions{})
 		if infoErr != nil {
@@ -65,7 +95,7 @@ func (s *Spaces) observeCapacity(ctx context.Context) (types.HostingCapacityObse
 		if capabilityErr := validateAdmissionEngine(before.Info); capabilityErr != nil {
 			return types.HostingCapacityObservation{}, capabilityErr
 		}
-		inventory, inventoryErr := observeHostingInventory(ctx, cli, before.Info)
+		inventory, inventoryErr := s.observeInventory(ctx, cli, before.Info, shares)
 		if inventoryErr != nil {
 			return types.HostingCapacityObservation{}, inventoryErr
 		}
@@ -102,7 +132,26 @@ func (s *Spaces) observeCapacity(ctx context.Context) (types.HostingCapacityObse
 	return observation, nil
 }
 
-func observeHostingInventory(ctx context.Context, cli *mobyClient.Client, info mobySystem.Info) (hostingInventory, error) {
+// memberShares returns the share of every app placed in a space. The containers of an app that holds its share are
+// counted in its space's reservation, not with the other apps.
+func (s *Spaces) memberShares(ctx context.Context) (map[string]hostingShare, error) {
+	var rows []struct {
+		ComposeProjectName *string
+		Name               string
+		CPUNano            int64
+		MemoryBytes        int64
+	}
+	if err := s.db.WithContext(ctx).Raw(memberShares).Scan(&rows).Error; err != nil {
+		return nil, fmt.Errorf("read hosting app shares: %w", err)
+	}
+	shares := make(map[string]hostingShare, len(rows))
+	for _, row := range rows {
+		shares[cmp.Or(kit.FromPtr(row.ComposeProjectName), projects.NormalizeProjectName(row.Name))] = hostingShare{cpu: row.CPUNano, memory: row.MemoryBytes}
+	}
+	return shares, nil
+}
+
+func (s *Spaces) observeInventory(ctx context.Context, cli *mobyClient.Client, info mobySystem.Info, shares map[string]hostingShare) (hostingInventory, error) {
 	listed, listErr := cli.ContainerList(ctx, mobyClient.ContainerListOptions{All: true, Limit: hostingInventoryLimit + 1})
 	if listErr != nil {
 		return hostingInventory{}, listErr
@@ -115,7 +164,8 @@ func observeHostingInventory(ctx context.Context, cli *mobyClient.Client, info m
 	}
 	cpuTotal := int64(info.NCPU) * nanoCPUsPerCPU
 	inventory := hostingInventory{ids: make([]string, 0, len(listed.Items))}
-	var unlimited []unlimitedContainer
+	containers := make([]observedContainer, 0, len(listed.Items))
+	placed := make(map[string][]placementContainer, len(shares))
 	for _, container := range listed.Items {
 		if container.ID == "" {
 			return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("the hosting container inventory has an unknown identity"))
@@ -127,7 +177,27 @@ func observeHostingInventory(ctx context.Context, cli *mobyClient.Client, info m
 		if inspected.Container.ID != container.ID || inspected.Container.HostConfig == nil {
 			return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("the hosting container inventory could not be established"))
 		}
+		inventory.ids = append(inventory.ids, container.ID)
+		project, service := appContainer(kit.FromPtr(inspected.Container.Config).Labels)
 		cpu, memory := containerLimits(inspected.Container.HostConfig.Resources, cpuTotal, info.MemTotal)
+		observed := observedContainer{ //exhaustruct:enforce
+			project: project,
+			placementContainer: placementContainer{ //exhaustruct:enforce
+				id: container.ID, service: service, limits: hostingShare{cpu: cpu, memory: memory}, used: 0,
+				running: inspected.Container.State != nil && inspected.Container.State.Running,
+			},
+		}
+		containers = append(containers, observed)
+		if _, member := shares[project]; member {
+			placed[project] = append(placed[project], observed.placementContainer)
+		}
+	}
+	var unlimited []unlimitedContainer
+	for _, container := range containers {
+		if held, _ := holdsShare(placed[container.project], shares[container.project]); held {
+			continue
+		}
+		cpu, memory := container.limits.cpu, container.limits.memory
 		if cpu > math.MaxInt64-inventory.cpu || memory > math.MaxInt64-inventory.memory {
 			return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("existing container resource limits exceed the accounting range"))
 		}
@@ -135,19 +205,18 @@ func observeHostingInventory(ctx context.Context, cli *mobyClient.Client, info m
 		inventory.memory += memory
 		// Nestor's "No limit" uses the engine totals: like no limit at all, it is counted from what the container uses.
 		if cpu == 0 || memory == 0 {
-			if inspected.Container.State != nil && inspected.Container.State.Running {
-				unlimited = append(unlimited, unlimitedContainer{id: container.ID, cpu: cpu == 0, memory: memory == 0})
+			if container.running {
+				unlimited = append(unlimited, unlimitedContainer{id: container.id, cpu: cpu == 0, memory: memory == 0})
 			} else {
 				inventory.uncounted++
 			}
 		}
-		inventory.ids = append(inventory.ids, container.ID)
 	}
 	slices.Sort(inventory.ids)
 	if len(slices.Compact(slices.Clone(inventory.ids))) != len(inventory.ids) {
 		return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("the hosting container inventory contains duplicate identities"))
 	}
-	estimatedCPU, estimatedMemory, estimateErr := estimateUnlimited(ctx, cli, info, unlimited)
+	estimatedCPU, estimatedMemory, estimateErr := s.estimateUnlimited(ctx, cli, info, unlimited)
 	if estimateErr != nil {
 		return hostingInventory{}, estimateErr
 	}
@@ -176,6 +245,15 @@ func observeHostingInventory(ctx context.Context, cli *mobyClient.Client, info m
 	return inventory, nil
 }
 
+// appContainer returns the Compose project and service a container runs for, or nothing for a container of no app and
+// for one started for a single task.
+func appContainer(labels map[string]string) (project, service string) {
+	if labels[api.HookLabel] != "" || labels[projects.JobRunLabel] != "" || labels[api.OneoffLabel] == "True" {
+		return "", ""
+	}
+	return docker.ComposeProjectLabel(labels), docker.ComposeServiceLabel(labels)
+}
+
 // containerLimits returns the CPU and memory limits Docker enforces on a container, or zero for a resource
 // without a limit below the engine totals.
 func containerLimits(resources mobyContainer.Resources, cpuTotal, memoryTotal int64) (cpu, memory int64) {
@@ -194,23 +272,31 @@ func containerLimits(resources mobyContainer.Resources, cpuTotal, memoryTotal in
 }
 
 // estimateUnlimited measures what the running containers without a limit use now and adds the margin.
-func estimateUnlimited(ctx context.Context, cli *mobyClient.Client, info mobySystem.Info, containers []unlimitedContainer) (cpu, memory int64, err error) {
+func (s *Spaces) estimateUnlimited(ctx context.Context, cli *mobyClient.Client, info mobySystem.Info, containers []unlimitedContainer) (cpu, memory int64, err error) {
 	cpus := make([]int64, len(containers))
 	memories := make([]int64, len(containers))
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(hostingStatsConcurrency)
 	for index, container := range containers {
 		group.Go(func() error {
-			sample, sampleErr := sampleContainer(groupCtx, cli, container.id)
-			if sampleErr != nil {
-				return sampleErr
+			use, _, useErr := s.uses.GetOrLoad(container.id, func(id string) (containerUse, bool, error) {
+				// Other requests may wait for this measure: it outlives the one that started it.
+				measureCtx, cancel := context.WithTimeout(context.WithoutCancel(groupCtx), hostingObservationMaxAge)
+				defer cancel()
+				sample, sampleErr := sampleContainer(measureCtx, cli, id, mobyClient.ContainerStatsOptions{Stream: false, IncludePreviousSample: true})
+				return containerUse{
+					cpu:    int64(sample.CPUTenths) * int64(info.NCPU) * nanoCPUsPerCPU / 1000,
+					memory: int64(min(sample.MemoryUsageBytes, uint64(info.MemTotal))),
+				}, true, sampleErr
+			})
+			if useErr != nil {
+				return useErr
 			}
 			if container.cpu {
-				used := int64(sample.CPUTenths) * int64(info.NCPU) * nanoCPUsPerCPU / 1000
-				cpus[index] = max(2*used, estimatedCPUFloorNano)
+				cpus[index] = max(2*use.cpu, estimatedCPUFloorNano)
 			}
 			if container.memory {
-				memories[index] = int64(min(sample.MemoryUsageBytes, uint64(info.MemTotal)))*5/4 + estimatedMemoryMargin
+				memories[index] = use.memory*5/4 + estimatedMemoryMargin
 			}
 			return nil
 		})
@@ -225,8 +311,8 @@ func estimateUnlimited(ctx context.Context, cli *mobyClient.Client, info mobySys
 	return cpu, memory, nil
 }
 
-func sampleContainer(ctx context.Context, cli *mobyClient.Client, id string) (stats.StatsHistorySample, error) {
-	response, err := cli.ContainerStats(ctx, id, mobyClient.ContainerStatsOptions{Stream: false, IncludePreviousSample: true})
+func sampleContainer(ctx context.Context, cli *mobyClient.Client, id string, options mobyClient.ContainerStatsOptions) (stats.StatsHistorySample, error) {
+	response, err := cli.ContainerStats(ctx, id, options)
 	if err != nil {
 		return stats.StatsHistorySample{}, err
 	}

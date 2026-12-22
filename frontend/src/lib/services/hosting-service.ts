@@ -1,0 +1,65 @@
+import type { HostingOverview } from '#lib/types/hosting.js';
+
+import BaseAPIService from './api-service';
+
+// Spaces: shares of the server that their apps split between them, held by Docker limits on each app.
+class HostingService extends BaseAPIService {
+	private base(environmentId: string) {
+		return `/agents/${environmentId}/projects/hosting`;
+	}
+
+	async overview(environmentId: string): Promise<HostingOverview> {
+		return this.handleResponse(this.api.get(`${this.base(environmentId)}/overview`));
+	}
+
+	async createSpace(environmentId: string, name: string): Promise<{ id: string; revision: number }> {
+		return this.handleResponse(this.api.post(`${this.base(environmentId)}/spaces`, { name }));
+	}
+
+	async renameSpace(environmentId: string, id: string, revision: number, name: string): Promise<void> {
+		await this.handleResponse(this.api.patch(`${this.base(environmentId)}/spaces/${encodeURIComponent(id)}`, { name, revision }));
+	}
+
+	async setShare(
+		environmentId: string,
+		id: string,
+		share: { revision: number; cpus: number; memoryMiB: number }
+	): Promise<HostingOverview> {
+		return this.handleResponse(this.api.put(`${this.base(environmentId)}/spaces/${encodeURIComponent(id)}/share`, share));
+	}
+
+	/** Splits the space's share between its apps following their weights; every app of the space must be given one. */
+	async setParts(
+		environmentId: string,
+		id: string,
+		revision: number,
+		parts: { projectId: string; weight: number }[]
+	): Promise<HostingOverview> {
+		return this.handleResponse(
+			this.api.put(`${this.base(environmentId)}/spaces/${encodeURIComponent(id)}/parts`, { revision, parts })
+		);
+	}
+
+	async placeApp(environmentId: string, id: string, revision: number, projectId: string): Promise<HostingOverview> {
+		return this.handleResponse(
+			this.api.post(`${this.base(environmentId)}/spaces/${encodeURIComponent(id)}/apps`, { projectId, revision })
+		);
+	}
+
+	async removeApp(environmentId: string, id: string, revision: number, projectId: string): Promise<HostingOverview> {
+		return this.handleResponse(
+			this.api.delete(`${this.base(environmentId)}/spaces/${encodeURIComponent(id)}/apps/${encodeURIComponent(projectId)}`, {
+				params: { revision }
+			})
+		);
+	}
+
+	/** Frees every app of the space (they get their former limits back), then deletes it. */
+	async deleteSpace(environmentId: string, id: string, revision: number): Promise<HostingOverview> {
+		return this.handleResponse(
+			this.api.delete(`${this.base(environmentId)}/spaces/${encodeURIComponent(id)}/apps`, { params: { revision } })
+		);
+	}
+}
+
+export const hostingService = new HostingService();

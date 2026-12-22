@@ -84,6 +84,7 @@ func TestHostingAdmissionCountsUnlimitedContainersFromTheirUse(t *testing.T) {
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
 	require.NoError(t, gdb.AutoMigrate(&settings.SettingVariable{}, &Capacity{}, &Reservation{}, &Space{}, &Membership{}, &Application{}))
+	require.NoError(t, gdb.Exec(`CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, compose_project_name TEXT)`).Error)
 	db := &database.DB{DB: gdb}
 	settingsService, err := settings.NewSettingsService(settings.SettingsServiceParams{
 		Ctx: t.Context(), DB: db, Config: &config.Config{}, Env: settings.Env{},
