@@ -1,4 +1,5 @@
 import { browser } from '$app/env';
+import { resolve } from '$app/paths';
 import type { ResolvedPathname } from '$app/types';
 import { createContext } from 'svelte';
 
@@ -8,7 +9,9 @@ import {
 	getLandingPageNavItems,
 	type MobileNavigationSettings
 } from '#lib/config/navigation-config.js';
+import { getLayoutMode } from '#lib/stores/layout-mode.store.svelte.js';
 import userStore from '#lib/stores/user-store.svelte.js';
+import { moduleEnabled } from '#lib/utils/interface-mode.svelte.js';
 
 export const [getMobileNavigation, setMobileNavigation] = createContext<{
 	readonly settings: MobileNavigationSettings;
@@ -22,8 +25,19 @@ export function getEffectiveNavigationSettings(): MobileNavigationSettings {
 	};
 }
 
+// On a phone Nestor opens on « Mes PC »: turning a PC on or off is what a phone is for.
+const PHONE_LANDING_PAGE = resolve('/(app)/pc');
+
+function onPhone(): boolean {
+	if (!browser) return false;
+	const mode = getLayoutMode();
+	return mode === 'mobile' || (mode === 'auto' && window.matchMedia('(max-width: 767px)').matches);
+}
+
 export function getEffectiveLandingPage(): ResolvedPathname {
-	const candidate = userStore.current?.preferences?.defaultLandingPage ?? DEFAULT_LANDING_PAGE;
+	const preferences = userStore.current?.preferences;
+	const phone = onPhone() && moduleEnabled(preferences?.disabledModules, 'computers');
+	const candidate = phone ? PHONE_LANDING_PAGE : (preferences?.defaultLandingPage ?? DEFAULT_LANDING_PAGE);
 
 	return getLandingPageNavItems().find((item) => item.url === candidate)?.url ?? DEFAULT_LANDING_PAGE;
 }
