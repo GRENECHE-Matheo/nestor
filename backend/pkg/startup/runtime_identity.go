@@ -97,6 +97,9 @@ func ApplyRequestedRuntimeIdentity(ctx context.Context, cfg *RuntimeIdentityConf
 		if prepareErr := prepareWritablePathsWithRoots(ctx, req.UID, req.GID, parseMountpoints(string(mountInfo)), projectsDir, defaultDataDirectory, defaultBuildsDirectory); prepareErr != nil {
 			return prepareErr
 		}
+		if ownErr := ownProjectsDirectory(ctx, req.UID, projectsDir); ownErr != nil {
+			slog.WarnContext(ctx, "Could not take over the projects directory", "path", projectsDir, "error", ownErr)
+		}
 	}
 
 	if dropErr := dropRuntimeIdentity(ctx, req); dropErr != nil {
@@ -299,6 +302,25 @@ func prepareWritablePathsWithRoots(ctx context.Context, uid, gid int, mountpoint
 	}
 
 	return nil
+}
+
+// ownProjectsDirectory takes over a projects directory that root made, as Docker and the installer do: the runtime user
+// could not add a project to it. One that belongs to someone else keeps its owner, and so does everything inside.
+func ownProjectsDirectory(ctx context.Context, uid int, projectsDir string) error {
+	if projectsDir == "" {
+		return nil
+	}
+	entry, err := acfs.Host{}.Stat(ctx, projectsDir, types.StatOptions{})
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("stat projects directory: %w", err)
+	}
+	if !entry.IsDirectory || entry.UID != 0 {
+		return nil
+	}
+	return lchownFn(ctx, projectsDir, uid, -1)
 }
 
 func ensureSQLiteFilesExist(ctx context.Context, databaseURL string) error {
