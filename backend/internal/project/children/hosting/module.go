@@ -12,6 +12,66 @@ import (
 
 func RegisterRoutes(api huma.API, h *Handler) {
 	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "get-hosting-overview",
+		Method:      http.MethodGet,
+		Path:        "/agents/{id}/projects/hosting/overview",
+		Summary:     "The server, its spaces and their apps",
+		Description: "What the server holds, what is kept for the system and for apps in no space, each space's share and the part of it each app holds.",
+		Tags:        []string{"Hosting Spaces"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsList, h.Overview)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "set-hosting-space-share",
+		Method:      http.MethodPut,
+		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/share",
+		Summary:     "Set a space's share of the server",
+		Description: "Its apps split it following their weights, as CPU and memory limits on their containers, without a restart.",
+		Tags:        []string{"Hosting Spaces"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsUpdate, h.SetShare)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "set-hosting-space-parts",
+		Method:      http.MethodPut,
+		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/parts",
+		Summary:     "Set how the apps of a space split its share",
+		Description: "Gives every app of the space a weight; equal weights split the share equally. No app gets less memory than it uses now.",
+		Tags:        []string{"Hosting Spaces"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsUpdate, h.SetParts)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "place-hosting-space-app",
+		Method:      http.MethodPost,
+		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/apps",
+		Summary:     "Put an app in a space",
+		Description: "The space's share is split again between its apps, and the app keeps its former limits to get them back when it leaves.",
+		Tags:        []string{"Hosting Spaces"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsUpdate, h.PlaceApp)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "remove-hosting-space-app",
+		Method:      http.MethodDelete,
+		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/apps/{projectId}",
+		Summary:     "Take an app out of a space",
+		Description: "The app gets back the limits it had before joining, and the space's share is split again between the others.",
+		Tags:        []string{"Hosting Spaces"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsUpdate, h.RemoveApp)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "delete-hosting-space-with-apps",
+		Method:      http.MethodDelete,
+		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/apps",
+		Summary:     "Delete a space and free its apps",
+		Description: "Every app gets back the limits it had before joining, the share is freed and the space is deleted.",
+		Tags:        []string{"Hosting Spaces"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsUpdate, h.DeleteWithApps)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "get-hosting-capacity",
 		Method:      http.MethodGet,
 		Path:        "/agents/{id}/projects/hosting/capacity",

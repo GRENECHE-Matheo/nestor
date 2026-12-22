@@ -8,12 +8,13 @@ import (
 	"math"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
-	"github.com/compose-spec/compose-go/v2/loader"
 	"gorm.io/gorm"
 
 	kit "kit.getarcane.app"
+	"kit.getarcane.app/cache"
 
 	"getarcane.dev/arcane/v3/internal/common"
 	"getarcane.dev/arcane/v3/internal/database"
@@ -26,6 +27,9 @@ type (
 	Spaces struct {
 		db     *database.DB
 		docker *dockerInternal.DockerClientService
+		// What containers without a limit use, by container ID. Docker takes over a second to measure one, so changes
+		// that follow each other reuse the measures.
+		uses *cache.Cache[string, containerUse]
 	}
 )
 
@@ -40,7 +44,10 @@ var (
 )
 
 func NewSpaces(db *database.DB, docker *dockerInternal.DockerClientService) *Spaces {
-	return &Spaces{db: db, docker: docker}
+	return &Spaces{
+		db: db, docker: docker,
+		uses: &cache.Cache[string, containerUse]{Capacity: hostingInventoryLimit, TTL: hostingObservationMaxAge},
+	}
 }
 
 func (s *Spaces) Create(ctx context.Context, request types.CreateHostingSpace, ownerID string) (types.HostingSpace, error) {
@@ -196,9 +203,13 @@ func (s *Spaces) Attach(ctx context.Context, id, projectID string, revision int6
 			return false, fmt.Errorf("read hosting project attachment: %w", err)
 		}
 		membership := Membership{ //exhaustruct:enforce
-			ProjectID:  projectID,
-			SpaceID:    id,
-			AttachedAt: time.Now().UTC(),
+			ProjectID:      projectID,
+			SpaceID:        id,
+			AttachedAt:     time.Now().UTC(),
+			CPUNano:        0,
+			MemoryBytes:    0,
+			Weight:         defaultAppWeight,
+			PreviousLimits: map[string]ServiceLimits{},
 		}
 		if createErr := tx.Create(&membership).Error; createErr != nil {
 			if database.IsDuplicateKeyError(tx, createErr) {
@@ -376,8 +387,9 @@ func validateSpace(input types.CreateHostingSpace) error {
 		invalid bool
 	}{
 		{
-			field: "name", message: "name must contain 1 to 63 lowercase letters, digits, hyphens or underscores and start with a letter or digit",
-			invalid: input.Name == "" || len(input.Name) > 63 || loader.NormalizeProjectName(input.Name) != input.Name,
+			field: "name", message: "name must contain 1 to 63 characters, without control characters or surrounding spaces",
+			invalid: input.Name == "" || !utf8.ValidString(input.Name) || utf8.RuneCountInString(input.Name) > 63 ||
+				strings.TrimSpace(input.Name) != input.Name || strings.ContainsFunc(input.Name, unicode.IsControl),
 		},
 		{
 			field: "description", message: "description must contain at most 2000 characters without null bytes",

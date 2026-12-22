@@ -208,6 +208,12 @@ export const navigationItems: NavigationSections = {
 					url: resolve('/(app)/projects/variables'),
 					icon: VariableIcon,
 					accessSurfaceId: 'route.projects.variables'
+				},
+				{
+					title: m.spaces_title(),
+					url: resolve('/(app)/projects/spaces'),
+					icon: LayersIcon,
+					accessSurfaceId: 'route.projects.spaces'
 				}
 			]
 		},
@@ -242,7 +248,12 @@ export const navigationItems: NavigationSections = {
 			shortcut: ['mod', '6'],
 			accessSurfaceId: 'route.images',
 			items: [
-				{ title: m.builds(), url: resolve('/(app)/images/builds'), icon: HammerIcon, accessSurfaceId: 'route.images.builds' },
+				{
+					title: m.builds(),
+					url: resolve('/(app)/images/builds'),
+					icon: HammerIcon,
+					accessSurfaceId: 'route.images.builds'
+				},
 				{
 					title: m.registries_title(),
 					url: resolve('/(app)/images/registries'),
@@ -258,7 +269,12 @@ export const navigationItems: NavigationSections = {
 			shortcut: ['mod', '7'],
 			accessSurfaceId: 'route.networks',
 			items: [
-				{ title: m.common_ports(), url: resolve('/(app)/networks/ports'), icon: HashIcon, accessSurfaceId: 'route.ports' },
+				{
+					title: m.common_ports(),
+					url: resolve('/(app)/networks/ports'),
+					icon: HashIcon,
+					accessSurfaceId: 'route.ports'
+				},
 				{
 					title: m.networks_topology_button(),
 					url: resolve('/(app)/networks/topology'),
@@ -276,23 +292,68 @@ export const navigationItems: NavigationSections = {
 		}
 	],
 	swarmItems: [
-		{ title: 'Services', url: resolve('/(app)/swarm/services'), icon: ContainersIcon, accessSurfaceId: 'route.swarm.services' },
-		{ title: 'Nodes', url: resolve('/(app)/swarm/nodes'), icon: UsersIcon, accessSurfaceId: 'route.swarm.nodes' },
-		{ title: 'Tasks', url: resolve('/(app)/swarm/tasks'), icon: JobsIcon, accessSurfaceId: 'route.swarm.tasks' },
-		{ title: 'Stacks', url: resolve('/(app)/swarm/stacks'), icon: LayersIcon, accessSurfaceId: 'route.swarm.stacks' },
-		{ title: 'Cluster', url: resolve('/(app)/swarm/cluster'), icon: SettingsIcon, accessSurfaceId: 'route.swarm.cluster' },
-		{ title: 'Configs', url: resolve('/(app)/swarm/configs'), icon: TemplateIcon, accessSurfaceId: 'route.swarm.configs' },
-		{ title: 'Secrets', url: resolve('/(app)/swarm/secrets'), icon: LockIcon, accessSurfaceId: 'route.swarm.secrets' }
+		{
+			title: 'Services',
+			url: resolve('/(app)/swarm/services'),
+			icon: ContainersIcon,
+			accessSurfaceId: 'route.swarm.services'
+		},
+		{
+			title: 'Nodes',
+			url: resolve('/(app)/swarm/nodes'),
+			icon: UsersIcon,
+			accessSurfaceId: 'route.swarm.nodes'
+		},
+		{
+			title: 'Tasks',
+			url: resolve('/(app)/swarm/tasks'),
+			icon: JobsIcon,
+			accessSurfaceId: 'route.swarm.tasks'
+		},
+		{
+			title: 'Stacks',
+			url: resolve('/(app)/swarm/stacks'),
+			icon: LayersIcon,
+			accessSurfaceId: 'route.swarm.stacks'
+		},
+		{
+			title: 'Cluster',
+			url: resolve('/(app)/swarm/cluster'),
+			icon: SettingsIcon,
+			accessSurfaceId: 'route.swarm.cluster'
+		},
+		{
+			title: 'Configs',
+			url: resolve('/(app)/swarm/configs'),
+			icon: TemplateIcon,
+			accessSurfaceId: 'route.swarm.configs'
+		},
+		{
+			title: 'Secrets',
+			url: resolve('/(app)/swarm/secrets'),
+			icon: LockIcon,
+			accessSurfaceId: 'route.swarm.secrets'
+		}
 	],
 	podmanItems: [
-		{ title: m.podman_pods_title(), url: resolve('/(app)/podman/pods'), icon: ContainersIcon, accessSurfaceId: 'route.podman' },
+		{
+			title: m.podman_pods_title(),
+			url: resolve('/(app)/podman/pods'),
+			icon: ContainersIcon,
+			accessSurfaceId: 'route.podman'
+		},
 		{
 			title: m.podman_quadlets_title(),
 			url: resolve('/(app)/podman/quadlets'),
 			icon: FileTextIcon,
 			accessSurfaceId: 'route.podman.quadlets'
 		},
-		{ title: m.podman_kube_title(), url: resolve('/(app)/podman/kube'), icon: LayersIcon, accessSurfaceId: 'route.podman.kube' },
+		{
+			title: m.podman_kube_title(),
+			url: resolve('/(app)/podman/kube'),
+			icon: LayersIcon,
+			accessSurfaceId: 'route.podman.kube'
+		},
 		{
 			title: m.podman_secrets_title(),
 			url: resolve('/(app)/podman/secrets'),

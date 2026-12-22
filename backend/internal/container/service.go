@@ -1775,17 +1775,17 @@ func (s *ContainerService) containerResources(ctx context.Context, containerInfo
 	}, nil
 }
 
-// memorySwapFor keeps a container's swap allowance when its memory limit changes: Docker refuses a memory limit above the current swap limit.
+// memorySwapFor keeps a container's own swap allowance when its memory limit changes, since Docker refuses a memory limit above the
+// current swap limit. Docker's default allowance, as much swap as memory, follows the new limit instead.
 func memorySwapFor(hostConfig mobyContainer.HostConfig, memory int64) int64 {
 	switch {
 	case memory == 0:
 		return 0
 	case hostConfig.MemorySwap < 0:
 		return -1
-	case hostConfig.Memory > 0 && hostConfig.MemorySwap > 0:
+	case hostConfig.Memory > 0 && hostConfig.MemorySwap > 0 && hostConfig.MemorySwap != 2*hostConfig.Memory:
 		return memory + hostConfig.MemorySwap - hostConfig.Memory
 	default:
-		// Docker's own default for a memory limit given alone: as much swap as memory.
 		return 2 * memory
 	}
 }
