@@ -304,10 +304,10 @@ func (s *VersionService) normalizeVersion(ver string) string {
 
 func (s *VersionService) ReleaseURL(localVersion string) string {
 	if strings.TrimSpace(localVersion) == "" {
-		return repoURL + "/releases/latest"
+		return RepositoryURL + "/releases/latest"
 	}
 
-	return repoURL + "/releases/tag/" + kit.EnsurePrefix(localVersion, "v")
+	return RepositoryURL + "/releases/tag/" + kit.EnsurePrefix(localVersion, "v")
 }
 
 func (s *VersionService) GetVersionInformation(ctx context.Context, currentVersion string) (*types.VersionCheck, error) {
@@ -423,7 +423,7 @@ func (s *VersionService) GetAppVersionInfo(ctx context.Context) *types.VersionIn
 				NewestDigest:    info.NewestDigest,
 				NewestVersion:   info.NewestVersion,
 				UpdateAvailable: info.UpdateAvailable,
-				ReleaseURL:      (repoURL + "/compare/" + s.revision + "..." + next.Revision),
+				ReleaseURL:      (RepositoryURL + "/compare/" + s.revision + "..." + next.Revision),
 				ReleaseNotes:    s.commitNotes(ctx, s.revision, next.Revision),
 			}
 		case isSemver:
