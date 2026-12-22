@@ -9,7 +9,9 @@
 	import TakeoverDialog from '#lib/components/takeover/takeover-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { CopyButton } from '#lib/components/ui/copy-button/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { EditIcon, FileTextIcon, PlayIcon, RestartIcon, StopIcon, SettingsIcon, TrashIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
@@ -19,7 +21,7 @@
 	import type { AppReference } from '#lib/types/install.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
-	import type { HomeTile } from '#lib/utils/home-board.svelte.js';
+	import type { HomeGroup, HomeTile } from '#lib/utils/home-board.svelte.js';
 	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 
 	import AppIcon from './app-icon.svelte';
@@ -32,6 +34,10 @@
 		references,
 		referenceError,
 		environmentId,
+		groups,
+		moving,
+		onMove,
+		onNewGroup,
 		onHide,
 		onEditTile
 	}: {
@@ -41,6 +47,11 @@
 		referenceError: boolean;
 		status?: { status: TileStatus; label?: string };
 		environmentId: string;
+		groups: HomeGroup[];
+		/** The app is changing group on the server. */
+		moving: boolean;
+		onMove: (groupId: string) => void;
+		onNewGroup: () => void;
 		onHide: () => void;
 		onEditTile: () => void;
 	} = $props();
@@ -91,7 +102,35 @@
 	}));
 
 	const can = (permission: string) => hasPermission(permission, environmentId);
+	const NEW_GROUP = 'new';
+
+	function pickGroup(select: HTMLSelectElement) {
+		const picked = select.value;
+		if (picked === NEW_GROUP) {
+			select.value = tile?.section ?? '';
+			onNewGroup();
+		} else onMove(picked);
+	}
 </script>
+
+{#snippet groupPicker(section: string)}
+	<div class="flex items-center gap-3">
+		<Label for="app-group" class="mr-auto">{m.home_app_group()}</Label>
+		{#if moving}<Spinner tone="primary" />{/if}
+		<select
+			id="app-group"
+			value={section}
+			disabled={moving}
+			onchange={(event) => pickGroup(event.currentTarget)}
+			class="h-10 max-w-3/5 min-w-0 rounded-md border border-input bg-background/60 px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+		>
+			{#each groups as group (group.id)}
+				<option value={group.id}>{group.name}</option>
+			{/each}
+			<option value={NEW_GROUP}>+ {m.home_add_group()}</option>
+		</select>
+	</div>
+{/snippet}
 
 <Sheet.Root bind:open>
 	<Sheet.Content class="flex w-full flex-col overflow-y-auto sm:max-w-md">
@@ -220,6 +259,8 @@
 					</details>
 				{/if}
 
+				{@render groupPicker(tile.section)}
+
 				<div class="flex flex-wrap gap-2 border-t pt-4">
 					<Button
 						size="sm"
@@ -263,6 +304,7 @@
 			</Sheet.Header>
 			<div class="grid min-w-0 gap-4 px-4 pb-6">
 				{#if open}<AppAccess name={tile.name} url={tile.url} />{/if}
+				{@render groupPicker(tile.section)}
 				<Button variant="outline" onclick={onEditTile}>
 					<EditIcon class="size-4" />{m.home_edit_app()}
 				</Button>

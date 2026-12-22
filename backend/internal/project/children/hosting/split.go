@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"getarcane.dev/arcane/v3/internal/common"
+	"getarcane.dev/types/v3"
 )
 
 type (
@@ -96,8 +97,10 @@ func splitShare(share hostingShare, members []Membership, apps map[string]placem
 		needed.memory += floor.memory
 	}
 	if needed.cpu > share.cpu || needed.memory > share.memory {
-		return nil, common.Classify(common.ErrConflict, fmt.Errorf("the apps of this space need at least %.2f CPU and %d MiB now: give the space a bigger share",
-			float64(needed.cpu)/float64(nanoCPUsPerCPU), needed.memory/bytesPerMiB))
+		return nil, common.Classify(common.ErrConflict, &types.FieldError{ //exhaustruct:enforce
+			Field: "share", Err: fmt.Errorf("the apps of this space need at least %.2f CPU and %d MiB now: give the space a bigger share",
+				float64(needed.cpu)/float64(nanoCPUsPerCPU), needed.memory/bytesPerMiB),
+		})
 	}
 	memories := spread(share.memory, bytesPerMiB, memoryFloors, weights)
 	cpus := spread(share.cpu, shareCPUStep, cpuFloors, memories)

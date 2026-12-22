@@ -1,7 +1,10 @@
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import type { HostingAppNeeds, HostingOverview, HostingSpace } from '#lib/types/hosting.js';
 
 export const NANO_PER_CPU = 1_000_000_000;
+/** The finest processor share. */
+export const NANO_PER_CPU_HUNDREDTH = NANO_PER_CPU / 100;
 export const MIB = 1024 * 1024;
 /** What dragging an app carries: the app and the space it comes from, if any. */
 export const APP_DRAG_TYPE = 'application/x-nestor-app';
@@ -35,6 +38,45 @@ export type AppDrag = { projectId: string; from?: string };
 /** The smallest memory share, in MiB, that keeps these apps running. */
 export function memoryNeeded(apps: { minMemoryBytes: number }[]): number {
 	return apps.reduce((total, app) => total + Math.ceil(app.minMemoryBytes / MIB), 0);
+}
+
+/**
+ * The most a space can have once it holds these apps, in MiB and hundredths of a core: they then no longer count among
+ * the others. It can always keep what it has.
+ */
+export function roomFor(
+	overview: HostingOverview,
+	spaceId: string | undefined,
+	apps: HostingAppNeeds[]
+): { memory: number; cpu: number } {
+	const room = (
+		unit: number,
+		usable: number,
+		others: number,
+		counted: (app: HostingAppNeeds) => number,
+		share: (space: HostingSpace) => number
+	) => {
+		const taken = overview.spaces.reduce((total, space) => total + (space.id === spaceId ? 0 : share(space)), 0);
+		const outside = apps.reduce((total, app) => total - counted(app), others);
+		const present = overview.spaces.find((space) => space.id === spaceId);
+		return Math.max(present ? share(present) / unit : 0, Math.floor((usable - taken) / unit - Math.ceil(outside / unit)));
+	};
+	return {
+		memory: room(
+			MIB,
+			overview.memoryTotalBytes - overview.systemMemoryBytes,
+			overview.othersMemoryBytes,
+			(app) => app.countedMemoryBytes,
+			(space) => space.memoryBytes
+		),
+		cpu: room(
+			NANO_PER_CPU_HUNDREDTH,
+			overview.cpuCount * NANO_PER_CPU - overview.systemCpuNano,
+			overview.othersCpuNano,
+			(app) => app.countedCpuNano,
+			(space) => space.cpuNano
+		)
+	};
 }
 
 /** How the server splits a total: following the weights, but never under anyone's floor. */

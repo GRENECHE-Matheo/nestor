@@ -89,6 +89,61 @@ def admission(runtime):
     return space["id"], reservation["spaceRevision"], policy["revision"]
 
 
+def busy_container(runtime):
+    busy = "d" * 64
+    with runtime.fixture.lock:
+        item = copy.deepcopy(runtime.fixture.containers[CONTAINER_ID])
+        item.update({"Id": busy, "Name": "/hosting-busy", "HostConfig": {"NanoCpus": 0, "Memory": 512 * MIB, "MemorySwap": 512 * MIB}})
+        runtime.fixture.containers[busy] = item
+        runtime.fixture.processor_use[busy] = 90
+    try:
+        observed = runtime.request("GET", BASE + "/capacity")
+        runtime.check("a busy container without a limit leaves half the processor to share",
+                      observed["observation"]["externalCpuNano"] == CPU // 2 + 4 * CPU)
+    finally:
+        with runtime.fixture.lock:
+            runtime.fixture.containers.pop(busy)
+
+
+def groups(runtime, project_id):
+    path = BASE + "/groups"
+
+    def limits():
+        with runtime.fixture.lock:
+            return copy.deepcopy(runtime.fixture.containers[CONTAINER_ID]["HostConfig"])
+
+    def named(name):
+        return next((group for group in runtime.request("GET", path) if group["name"] == name), None)
+
+    before = limits()
+    created = runtime.request("POST", path, {"name": "Games", "projectIds": [project_id], "cpus": 1.5, "memoryMiB": 1024}, expected=201)
+    runtime.check("a new group gives its share to its app at once", limits()["NanoCpus"] == 3 * CPU // 2
+                  and limits()["Memory"] == 1024 * MIB and not created.get("problem"))
+    runtime.check("the group is listed with its share and its app", named("Games")["cpuNano"] == 3 * CPU // 2
+                  and named("Games")["memoryBytes"] == 1024 * MIB
+                  and [app["projectId"] for app in named("Games")["apps"]] == [project_id])
+    applied = limits()
+    for label, name, memory, field in [("a name already used", "Games", 64, "name"),
+                                       ("a share bigger than the server", "Huge", 1 << 20, "server")]:
+        refused = runtime.request("POST", path, {"name": name, "projectIds": [], "cpus": 0.1, "memoryMiB": memory}, expected=409)
+        runtime.check(label + " is refused with its reason and changes nothing", refused["details"]["field"] == field
+                      and named("Huge") is None and limits() == applied)
+    listing = [{"permission": "projects:list", "environmentId": "0"}]
+    key = runtime.request("POST", "/api/apikeys", {"name": "groups-read-only", "permissions": listing})
+    change = {"name": "Taken", "projectIds": [], "cpus": 0.1, "memoryMiB": 64}
+    runtime.check("reading the groups does not allow changing them", runtime.api("GET", path, api_key=key["key"])[0] == 200
+                  and runtime.api("POST", path, change, api_key=key["key"])[0] == 403
+                  and runtime.api("PUT", f"{path}/{created['id']}", {**change, "revision": created["revision"]}, api_key=key["key"])[0] == 403)
+    renamed = runtime.request("PUT", f"{path}/{created['id']}", {"name": "Renamed", "projectIds": [], "cpus": 1, "memoryMiB": 512,
+                                                               "revision": created["revision"]})
+    runtime.check("an app that leaves a group gets its former limits back", limits()["NanoCpus"] == before["NanoCpus"]
+                  and limits()["Memory"] == before["Memory"] and named("Renamed")["memoryBytes"] == 512 * MIB)
+    runtime.request("PUT", f"{path}/{created['id']}", {"name": "Late", "projectIds": [], "cpus": 1, "memoryMiB": 512,
+                                                      "revision": created["revision"]}, expected=409)
+    runtime.request("DELETE", BASE + f"/spaces/{created['id']}/apps?revision={renamed['revision']}")
+    runtime.check("a change based on an old state is refused, and a deleted group is gone", named("Late") is None and named("Renamed") is None)
+
+
 def unlimited_ordinary(runtime):
     with runtime.fixture.lock:
         original = copy.deepcopy(runtime.fixture.containers[CONTAINER_ID])
@@ -367,6 +422,7 @@ def plan(runtime, space_id, space_revision, policy_revision):
         fractional_plan(runtime, project_id, policy_revision, "deploy")
     finally:
         source.write_bytes(original)
+    return project_id
 
 
 def main():
@@ -403,8 +459,9 @@ def main():
         runtime.start()
         identity = admission(runtime)
         unlimited_ordinary(runtime)
+        busy_container(runtime)
         if not args.admission_only:
-            plan(runtime, *identity)
+            groups(runtime, plan(runtime, *identity))
         runtime.check("Docker fixture received no unsupported operation", not runtime.fixture.unhandled)
         success = True
     except BaseException as error:

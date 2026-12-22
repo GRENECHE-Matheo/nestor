@@ -255,23 +255,55 @@ type (
 	}
 
 	HostingOverviewSpaceApp struct {
-		ProjectID   string `json:"projectId"`
-		Name        string `json:"name"`
-		CPUNano     int64  `json:"cpuNano" doc:"This app's part of the space's share"`
-		MemoryBytes int64  `json:"memoryBytes"`
-		Weight      int64  `json:"weight" doc:"How much of the share the app gets, compared with the other apps' weights"`
-		Running     bool   `json:"running"`
-		Limited     bool   `json:"limited" doc:"Docker keeps the app's containers within this part right now"`
-
-		MinMemoryBytes int64 `json:"minMemoryBytes" doc:"The least memory the app can be given: what it uses now, and a margin"`
+		ProjectID string `json:"projectId"`
+		Name      string `json:"name"`
+		HostingAppNeeds
+		CPUNano     int64 `json:"cpuNano" doc:"This app's part of the space's share"`
+		MemoryBytes int64 `json:"memoryBytes"`
+		Weight      int64 `json:"weight" doc:"How much of the share the app gets, compared with the other apps' weights"`
+		Running     bool  `json:"running"`
+		Limited     bool  `json:"limited" doc:"Docker keeps the app's containers within this part right now"`
 	}
 
 	HostingOverviewApp struct {
 		ProjectID string `json:"projectId"`
 		Name      string `json:"name"`
 		Reason    string `json:"reason,omitempty" enum:"not-running,nestor" doc:"Why the app cannot join a space; empty when it can"`
+		HostingAppNeeds
+	}
 
-		MinMemoryBytes int64 `json:"minMemoryBytes" doc:"The least memory the app can be given: what it uses now, and a margin"`
+	// HostingAppNeeds is what an app asks of the space it joins.
+	HostingAppNeeds struct {
+		ComposeProject     string `json:"composeProject" doc:"Name of the app's Compose project, as its containers carry it"`
+		MinCPUNano         int64  `json:"minCpuNano" doc:"The least CPU the app can be given"`
+		MinMemoryBytes     int64  `json:"minMemoryBytes" doc:"The least memory the app can be given: what it uses now, and a margin"`
+		CountedCPUNano     int64  `json:"countedCpuNano" doc:"What the app counts for in othersCpuNano, which it frees by joining a space"`
+		CountedMemoryBytes int64  `json:"countedMemoryBytes" doc:"What the app counts for in othersMemoryBytes, which it frees by joining a space"`
+	}
+
+	// HostingGroup is a space as the home page shows it, read from Nestor's records without measuring the server.
+	HostingGroup struct {
+		ID          string            `json:"id"`
+		Name        string            `json:"name"`
+		Problem     string            `json:"problem,omitempty" doc:"After a change: why some limits could not be set yet; Nestor keeps trying"`
+		Apps        []HostingGroupApp `json:"apps"`
+		Revision    int64             `json:"revision"`
+		CPUNano     int64             `json:"cpuNano" doc:"The space's share; zero before one is set"`
+		MemoryBytes int64             `json:"memoryBytes"`
+	}
+
+	HostingGroupApp struct {
+		ProjectID      string `json:"projectId"`
+		Name           string `json:"name"`
+		ComposeProject string `json:"composeProject"`
+	}
+
+	SaveHostingGroup struct {
+		Name       string   `json:"name" minLength:"1" maxLength:"63"`
+		ProjectIDs []string `json:"projectIds" maxItems:"256" doc:"Every app of the space; those that are in another space leave it"`
+		CPUs       float64  `json:"cpus" minimum:"0.01" maximum:"9223372036" doc:"CPU share in cores"`
+		MemoryMiB  int64    `json:"memoryMiB" minimum:"16" maximum:"8796093022207"`
+		Revision   int64    `json:"revision,omitempty" minimum:"0" doc:"Current revision of the space; not used to create one"`
 	}
 
 	SetHostingSpaceShare struct {

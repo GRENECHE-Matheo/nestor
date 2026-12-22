@@ -76,12 +76,17 @@ func (s *Spaces) Create(ctx context.Context, request types.CreateHostingSpace, o
 		ProjectCount:     0,
 	}
 	if err := s.db.WithContext(ctx).Create(&record).Error; err != nil {
-		if database.IsDuplicateKeyError(s.db.DB, err) {
-			return types.HostingSpace{}, common.Classify(common.ErrConflict, errors.New("hosting space name is already in use"))
-		}
-		return types.HostingSpace{}, fmt.Errorf("create hosting space: %w", err)
+		return types.HostingSpace{}, spaceNameError(s.db.DB, err)
 	}
 	return record.DTO(), nil
+}
+
+// spaceNameError says when a space could not be written because another one has its name.
+func spaceNameError(db *gorm.DB, err error) error {
+	if database.IsDuplicateKeyError(db, err) {
+		return common.Classify(common.ErrConflict, &types.FieldError{Field: "name", Err: errors.New("hosting space name is already in use")})
+	}
+	return fmt.Errorf("write hosting space: %w", err)
 }
 
 func (s *Spaces) List(ctx context.Context, params pagination.Params, archived string) ([]types.HostingSpace, pagination.Response, error) {
@@ -170,8 +175,8 @@ func (s *Spaces) Update(ctx context.Context, id string, request types.UpdateHost
 			"name": input.Name, "description": input.Description, "usage": input.Usage,
 			"cpu_budget": input.CPUBudget, "memory_budget_mib": input.MemoryBudgetMiB, "storage_budget_mib": input.StorageBudgetMiB,
 		}).Error
-		if err != nil && database.IsDuplicateKeyError(tx, err) {
-			return false, common.Classify(common.ErrConflict, errors.New("hosting space name is already in use"))
+		if err != nil {
+			return false, spaceNameError(tx, err)
 		}
 		return true, err
 	})

@@ -236,6 +236,8 @@ export interface ContainerSummary {
 	iconDarkUrl?: string;
 	updateStrategy?: string;
 	ports: ContainerPort[];
+	/** Ports a stopped container publishes once started; absent on older agents. */
+	stoppedPorts?: ContainerPort[];
 	hostConfig: ContainerHostConfig;
 	networkSettings: ContainerNetworkSettings;
 	mounts: ContainerMount[];

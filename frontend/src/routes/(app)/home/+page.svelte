@@ -10,19 +10,11 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card } from '#lib/components/ui/card/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import { Kbd } from '#lib/components/ui/kbd/index.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
-	import {
-		AddIcon,
-		ArrowDownIcon,
-		ArrowUpIcon,
-		EditIcon,
-		ExternalLinkIcon,
-		SearchIcon,
-		TrashIcon,
-		WidgetAddIcon
-	} from '#lib/icons/index.js';
+	import { isTouchDevice } from '#lib/hooks/is-touch-device.svelte.js';
+	import { useHomeGroups } from '#lib/hooks/use-home-groups.svelte.js';
+	import { AddIcon, EditIcon, ExternalLinkIcon, SearchIcon, WidgetAddIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { containerInventoryQuery } from '#lib/query/containers.js';
 	import { appReferencesQuery } from '#lib/query/projects.js';
@@ -31,7 +23,6 @@
 	import type { HomeBoard, HomeWidgetType } from '#lib/types/user.js';
 	import { canReachAccessSurfaceUrl, hasPermission } from '#lib/utils/auth.js';
 	import {
-		addSection,
 		buildHome,
 		changeApp,
 		changeSection,
@@ -40,11 +31,9 @@
 		forgetApp,
 		homeWidgets,
 		iconCatalog,
-		moveSection,
 		newId,
-		placeTiles,
 		probe,
-		removeSection,
+		swapSections,
 		type HomeGroup,
 		type HomeTile
 	} from '#lib/utils/home-board.svelte.js';
@@ -57,6 +46,8 @@
 	import AppTile, { type TileStatus } from './components/app-tile.svelte';
 	import ClockWidget from './components/clock-widget.svelte';
 	import ContainersWidget from './components/containers-widget.svelte';
+	import GroupDialog from './components/group-dialog.svelte';
+	import GroupHeader from './components/group-header.svelte';
 	import NotesWidget from './components/notes-widget.svelte';
 	import SystemWidget from './components/system-widget.svelte';
 	import WeatherWidget from './components/weather-widget.svelte';
@@ -87,7 +78,12 @@
 			(app) => !app.project || !archived.has(app.project)
 		)
 	);
-	const layout = $derived(buildHome(detected, board, m.home_apps_group()));
+	const homeGroups = useHomeGroups({
+		layout: () => layout,
+		apps: () => references.data,
+		onTooSmall: (group, tile) => openGroup(group, [tile.id], m.home_group_too_small({ group: group.name, app: tile.name }))
+	});
+	const layout = $derived(buildHome(homeGroups.loading ? [] : detected, board, m.home_apps_group(), homeGroups.spaces));
 	const widgets = $derived(homeWidgets(board));
 	const shownWidgets = $derived(widgets.filter((widget) => !widget.hidden && (widget.type !== 'containers' || canSeeContainers)));
 
@@ -246,7 +242,6 @@
 	let dialogOpen = $state(false);
 	let dialogTile = $state<HomeTile | null>(null);
 	let dialogSection = $state(DEFAULT_SECTION_ID);
-	let renaming = $state<string | null>(null);
 
 	function openApp(tile: HomeTile) {
 		dialogTile = tile;
@@ -262,7 +257,7 @@
 	}
 
 	function dropLink(event: DragEvent) {
-		if (dragId || !event.dataTransfer) return;
+		if (pickedUp || !event.dataTransfer) return;
 		event.preventDefault();
 		const uri = event.dataTransfer
 			.getData('text/uri-list')
@@ -272,87 +267,144 @@
 		if (/^https?:\/\//i.test(text)) newApp(DEFAULT_SECTION_ID, text);
 	}
 
-	function saveApp(result: AppDialogResult) {
-		if (dialogTile) {
-			save(changeApp(board, dialogTile.id, { ...result, hidden: false }));
-		} else {
-			save(changeApp(board, newId('m-'), { ...result, manual: true }));
+	function saveApp({ section, ...change }: AppDialogResult) {
+		if (!dialogTile) {
+			save(changeApp(board, newId('m-'), { ...change, section, manual: true }));
+			return;
 		}
-	}
-
-	function addGroup() {
-		const id = newId('s-');
-		save(addSection(board, layout.groups, id, m.home_add_group()));
-		renaming = id;
-	}
-
-	function renameGroup(group: HomeGroup, name: string) {
-		renaming = null;
-		const trimmed = name.trim();
-		if (trimmed && trimmed !== group.name) save(changeSection(board, layout.groups, group.id, { name: trimmed }));
+		save(changeApp(board, dialogTile.id, { ...change, hidden: false }));
+		if (section && section !== dialogTile.section) moveTo(dialogTile, section);
 	}
 
 	function toggleWidget(type: HomeWidgetType) {
 		save({ ...board, widgets: widgets.map((widget) => (widget.type === type ? { ...widget, hidden: !widget.hidden } : widget)) });
 	}
 
+	// --- Groups -------------------------------------------------------------------------------------
+
+	let groupWindow = $state.raw<{ group: HomeGroup | null; preset: string[]; notice?: string }>();
+	let groupWindowOpen = $state(false);
+	let newGroupId = $state('');
+
+	function openGroup(group: HomeGroup | null, preset: string[] = [], notice?: string) {
+		groupWindow = { group, preset, notice };
+		groupWindowOpen = true;
+	}
+
+	function moveTo(tile: HomeTile, groupId: string) {
+		const target = layout.groups.find((group) => group.id === groupId);
+		if (target) void homeGroups.move(tile, target);
+	}
+
 	// --- Drag and drop ------------------------------------------------------------------------------
 
+	const NEW_GROUP = 'new';
 	let dragId = $state<string | null>(null);
 	let dropTarget = $state<{ section: string; index: number } | null>(null);
+	// The tile picked up, known before the page shows the drag: a quick flick is over an instant later.
+	let pickedUp: string | null = null;
+	const dragged = $derived(dragId ? layout.tiles.find((tile) => tile.id === dragId) : undefined);
 
-	// While dragging, tiles make room live where the dragged tile would land.
+	/** Where a tile is now: nowhere if it is hidden. */
+	function placeOf(tile: HomeTile) {
+		const index = layout.groups.find((group) => group.id === tile.section)?.tiles.findIndex((item) => item.id === tile.id) ?? -1;
+		return index < 0 ? null : { section: tile.section, index };
+	}
+
+	/** The tiles of a group once this one has landed in it. */
+	function landed(group: HomeGroup, tile: HomeTile, index: number): HomeTile[] {
+		const tiles = group.tiles.filter((other) => other.id !== tile.id);
+		tiles.splice(Math.min(index, tiles.length), 0, tile);
+		return tiles;
+	}
+
 	const shownGroups = $derived.by(() => {
-		const dragged = dragId ? layout.tiles.find((tile) => tile.id === dragId) : undefined;
-		if (!dragged || !dropTarget) return layout.groups;
-		return layout.groups.map((group) => {
-			const tiles = group.tiles.filter((tile) => tile.id !== dragged.id);
-			if (group.id === dropTarget!.section) tiles.splice(Math.min(dropTarget!.index, tiles.length), 0, dragged);
-			return { ...group, tiles };
-		});
+		const tile = dragged;
+		const target = dropTarget;
+		const shown = layout.groups.filter((group) => editing || group.made || group.tiles.length > 0);
+		if (!tile) return shown;
+		// An app can always be taken out of its group.
+		const outside = layout.groups.find((group) => group.id === DEFAULT_SECTION_ID)!;
+		if (!shown.includes(outside)) shown.push(outside);
+		// The dragged tile keeps its place, dimmed, and also shows where it would land. An empty group only lights up: a drop
+		// is lost when what is under the pointer goes away.
+		return shown.map((group) =>
+			group.id === target?.section && (editing || group.tiles.length > 0)
+				? { ...group, tiles: landed(group, tile, target.index) }
+				: group
+		);
+	});
+
+	const newGroupVariant = $derived.by(() => {
+		if (dropTarget?.section === NEW_GROUP) return 'default';
+		return dragged ? 'outline' : 'ghost';
 	});
 
 	function dragStart(event: DragEvent, tile: HomeTile) {
-		dragId = tile.id;
 		event.dataTransfer?.setData('text/plain', tile.id);
 		if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+		pickedUp = tile.id;
+		dropTarget = null;
+		// A page that changes before the browser has started the drag cancels it.
+		setTimeout(() => {
+			if (pickedUp !== tile.id) return;
+			dragId = tile.id;
+			dropTarget ??= placeOf(tile);
+		});
 	}
 
 	function dragOverTile(event: DragEvent, group: HomeGroup, tile: HomeTile) {
-		if (!dragId) return;
+		if (!pickedUp) return;
 		event.preventDefault();
-		if (tile.id === dragId) return;
-		const others =
-			layout.groups.find((candidate) => candidate.id === group.id)?.tiles.filter((other) => other.id !== dragId) ?? [];
+		event.stopPropagation();
+		if (tile.id === pickedUp) {
+			// Over where it would land already, or back over its own place.
+			if (dropTarget?.section !== group.id) dropTarget = placeOf(tile);
+			return;
+		}
+		const others = group.tiles.filter((other) => other.id !== pickedUp);
 		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
 		const index = others.findIndex((other) => other.id === tile.id) + (event.clientX > rect.left + rect.width / 2 ? 1 : 0);
 		if (dropTarget?.section !== group.id || dropTarget.index !== index) dropTarget = { section: group.id, index };
 	}
 
+	/** Anywhere else in a group is its end, except between two tiles: the place found over them still holds. */
 	function dragOverGroup(event: DragEvent, group: HomeGroup) {
-		if (!dragId) return;
+		if (!pickedUp) return;
 		event.preventDefault();
-		if (event.target !== event.currentTarget) return;
-		const count = group.tiles.filter((tile) => tile.id !== dragId).length;
+		const last = (event.currentTarget as HTMLElement).querySelector('[role="listitem"]:last-of-type')?.getBoundingClientRect();
+		const past = last && (event.clientY > last.bottom || (event.clientY > last.top && event.clientX > last.right));
+		if (dropTarget?.section === group.id && !past) return;
+		const count = group.tiles.filter((tile) => tile.id !== pickedUp).length;
 		if (dropTarget?.section !== group.id || dropTarget.index !== count) dropTarget = { section: group.id, index: count };
 	}
 
-	function drop(event: DragEvent) {
+	function dragOverNewGroup(event: DragEvent) {
+		if (!pickedUp) return;
 		event.preventDefault();
-		const target = dropTarget && shownGroups.find((group) => group.id === dropTarget!.section);
-		if (dragId && target) {
-			let next = placeTiles(
-				board,
-				target.id,
-				target.tiles.map((tile) => tile.id)
-			);
-			next = changeApp(next, dragId, { hidden: false });
-			save(next);
-		}
+		event.stopPropagation();
+		if (dropTarget?.section !== NEW_GROUP) dropTarget = { section: NEW_GROUP, index: 0 };
+	}
+
+	function drop(event: DragEvent) {
+		if (!pickedUp) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const tile = layout.tiles.find((item) => item.id === pickedUp);
+		const place = dropTarget;
 		dragEnd();
+		if (!tile || !place) return;
+		if (place.section === NEW_GROUP) {
+			openGroup(null, [tile.id]);
+			return;
+		}
+		const target = layout.groups.find((group) => group.id === place.section);
+		const order = target && landed(target, tile, place.index).map((item) => item.id);
+		if (order && order.join() !== target.tiles.map((item) => item.id).join()) void homeGroups.move(tile, target, order);
 	}
 
 	function dragEnd() {
+		pickedUp = null;
 		dragId = null;
 		dropTarget = null;
 	}
@@ -362,7 +414,8 @@
 	const tileGrid = 'grid grid-cols-3 gap-3 @md:grid-cols-4 @2xl:grid-cols-6 @4xl:grid-cols-8 @6xl:grid-cols-10';
 </script>
 
-<svelte:window onkeydown={onWindowKey} />
+<!-- The pointer only moves again once a drag is over: some browsers do not say so when the dragged tile has changed places. -->
+<svelte:window onkeydown={onWindowKey} onpointermove={() => dragId && dragEnd()} />
 
 <div class="@container flex w-full flex-col gap-6 p-4 pb-16 md:p-6 lg:p-8 mobile-layout:gap-5 mobile-layout:p-0">
 	<header class="flex flex-col gap-4 @6xl:flex-row @6xl:items-center @6xl:justify-between mobile-layout:gap-3">
@@ -473,7 +526,7 @@
 				type="button"
 				class="flex min-h-11 items-center gap-2 rounded-xl border border-dashed border-primary/50 bg-background/50 px-4 text-sm font-medium hover:bg-primary/10 mobile-layout:w-full mobile-layout:justify-center mobile-layout:rounded-full mobile-layout:border-0 mobile-layout:bg-(--m3-active-pill) mobile-layout:text-primary"
 				ondragover={(event) => {
-					if (!dragId) event.preventDefault();
+					if (!pickedUp) event.preventDefault();
 				}}
 				ondrop={dropLink}
 				onclick={() => newApp()}
@@ -588,88 +641,46 @@
 		{/if}
 
 		{#each shownGroups as group, groupIndex (group.id)}
-			{#if editing || group.tiles.length > 0}
-				<section class="flex flex-col gap-3" aria-label={group.name}>
-					<div class="flex items-center gap-2">
-						{#if renaming === group.id}
-							<!-- svelte-ignore a11y_autofocus -->
-							<Input
-								value={group.name}
-								maxlength={64}
-								autofocus
-								class="h-8 w-64"
-								aria-label={m.home_rename_group()}
-								onblur={(event) => renameGroup(group, event.currentTarget.value)}
-								onkeydown={(event) => {
-									if (event.key === 'Enter') renameGroup(group, event.currentTarget.value);
-									if (event.key === 'Escape') renaming = null;
-								}}
-							/>
-						{:else}
-							<button
-								type="button"
-								class="flex items-center gap-1.5 text-sm font-semibold tracking-wide text-muted-foreground uppercase transition-colors hover:text-foreground"
-								aria-expanded={!group.collapsed}
-								onclick={() => save(changeSection(board, layout.groups, group.id, { collapsed: !group.collapsed }))}
-							>
-								<ArrowDownIcon class="size-3.5 transition-transform {group.collapsed ? '-rotate-90' : ''}" />
-								{group.name}
-								<span class="text-xs font-normal normal-case">{group.tiles.length}</span>
-							</button>
-						{/if}
-						{#if editing && renaming !== group.id}
-							<div class="ml-1 flex items-center gap-0.5">
-								<Button
-									variant="ghost"
-									size="icon"
-									class="size-7"
-									title={m.home_rename_group()}
-									onclick={() => (renaming = group.id)}
-								>
-									<EditIcon class="size-3.5" />
-								</Button>
-								<Button
-									variant="ghost"
-									size="icon"
-									class="size-7"
-									title={m.home_move_group_up()}
-									disabled={groupIndex === 0}
-									onclick={() => save(moveSection(board, layout.groups, group.id, -1))}
-								>
-									<ArrowUpIcon class="size-3.5" />
-								</Button>
-								<Button
-									variant="ghost"
-									size="icon"
-									class="size-7"
-									title={m.home_move_group_down()}
-									disabled={groupIndex === shownGroups.length - 1}
-									onclick={() => save(moveSection(board, layout.groups, group.id, 1))}
-								>
-									<ArrowDownIcon class="size-3.5" />
-								</Button>
-								{#if group.id !== DEFAULT_SECTION_ID}
-									<Button
-										variant="ghost"
-										size="icon"
-										class="size-7"
-										title={m.home_delete_group()}
-										onclick={() => save(removeSection(board, layout.groups, group.id))}
-									>
-										<TrashIcon class="size-3.5" />
-									</Button>
-								{/if}
-							</div>
-						{/if}
-					</div>
-
-					{#if !group.collapsed || editing}
-						<div
-							class="{tileGrid} {editing ? 'min-h-28 rounded-2xl border border-dashed border-border/50 p-2' : ''}"
-							role="list"
-							ondragover={(event) => dragOverGroup(event, group)}
+			{@const editable = homeGroups.canEdit(group)}
+			{@const landing = !!dragId && dropTarget?.section === group.id}
+			<section
+				class="flex flex-col gap-3 {homeGroups.managed && group.space
+					? 'rounded-2xl border border-primary/25 bg-primary/5 p-3'
+					: ''}"
+				aria-label={group.name}
+				{@attach group.id === newGroupId && ((section) => section.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))}
+				ondragover={(event) => dragOverGroup(event, group)}
+				ondrop={drop}
+			>
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<GroupHeader
+						{group}
+						{editable}
+						first={groupIndex === 0}
+						last={groupIndex === shownGroups.length - 1}
+						busy={homeGroups.isBusy(group.id)}
+						onToggle={() => save(changeSection(board, layout.groups, group.id, { collapsed: !group.collapsed }))}
+						onEdit={() => openGroup(group)}
+						onMove={(step) => save(swapSections(board, layout.groups, group.id, shownGroups[groupIndex + step]!.id))}
+						onRemove={() => homeGroups.remove(group)}
+					/>
+					{#if groupIndex === 0}
+						<Button
+							size="sm"
+							variant={newGroupVariant}
+							class="ml-auto mobile-layout:h-10"
+							onclick={() => openGroup(null)}
+							ondragover={dragOverNewGroup}
 							ondrop={drop}
 						>
+							<AddIcon class="size-4" />{m.home_add_group()}
+						</Button>
+					{/if}
+				</div>
+
+				{#if !group.collapsed || editing || landing}
+					{#if editing || group.tiles.length > 0}
+						<div class="{tileGrid} {editing ? 'min-h-28 rounded-2xl border border-dashed border-border/50 p-2' : ''}" role="list">
 							{#each group.tiles as tile (tile.id)}
 								{@const dot = tileStatus(tile)}
 								<div role="listitem" animate:flip={{ duration: 180 }} ondragover={(event) => dragOverTile(event, group, tile)}>
@@ -679,6 +690,7 @@
 										status={dot.status}
 										statusLabel={dot.label}
 										dragging={dragId === tile.id}
+										draggable={editing || !isTouchDevice.current}
 										onEdit={() => (!editing && tile.url ? manage(tile) : openApp(tile))}
 										onManage={tile.detected ? () => manage(tile) : undefined}
 										ondragstart={(event: DragEvent) => dragStart(event, tile)}
@@ -697,16 +709,27 @@
 								</button>
 							{/if}
 						</div>
+					{:else}
+						<div
+							class="flex min-h-20 flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl border border-dashed p-4 text-sm transition-colors {landing
+								? 'border-primary bg-primary/10 text-primary-text'
+								: 'border-border/70 text-muted-foreground'}"
+						>
+							{#if dragged}
+								{m.spaces_drop_here()}
+							{:else}
+								{m.home_group_empty()}
+								{#if editable}
+									<Button size="inline" variant="link" onclick={() => openGroup(group)}>{m.home_group_choose_apps()}</Button>
+								{/if}
+							{/if}
+						</div>
 					{/if}
-				</section>
-			{/if}
+				{/if}
+			</section>
 		{/each}
 
 		{#if editing}
-			<div class="flex">
-				<Button variant="outline" onclick={addGroup}><AddIcon class="size-4" />{m.home_add_group()}</Button>
-			</div>
-
 			{#if layout.hidden.length > 0}
 				<Card variant="glass">
 					<div class="flex flex-col gap-3 p-4">
@@ -746,6 +769,14 @@
 	tile={manageTile}
 	status={manageTile ? tileStatus(manageTile) : undefined}
 	environmentId={LOCAL_DOCKER_ENVIRONMENT_ID}
+	groups={layout.groups}
+	moving={!!manageTile && homeGroups.isBusy(manageTile.section)}
+	onMove={(groupId) => manageTile && moveTo(manageTile, groupId)}
+	onNewGroup={() => {
+		if (!manageTile) return;
+		manageOpen = false;
+		openGroup(null, [manageTile.id]);
+	}}
 	onHide={() => {
 		if (!manageTile) return;
 		manageOpen = false;
@@ -768,3 +799,21 @@
 	onReset={() => dialogTile && save(forgetApp(board, dialogTile.id))}
 	onDelete={() => dialogTile && save(forgetApp(board, dialogTile.id))}
 />
+
+{#key groupWindow}
+	{#if groupWindow}
+		{@const { group, preset, notice } = groupWindow}
+		<GroupDialog
+			bind:open={groupWindowOpen}
+			{group}
+			{layout}
+			{preset}
+			{notice}
+			canShare={homeGroups.canShare(group)}
+			onSave={async (draft) => {
+				const id = await homeGroups.update(group, draft);
+				if (!group) newGroupId = id;
+			}}
+		/>
+	{/if}
+{/key}

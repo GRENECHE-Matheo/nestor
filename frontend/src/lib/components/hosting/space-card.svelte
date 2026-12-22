@@ -207,7 +207,7 @@
 					<EditIcon class="size-4" />{m.rename()}
 				</DropdownMenu.Item>
 				<DropdownMenu.Item variant="destructive" onclick={onDelete}>
-					<TrashIcon class="size-4" />{m.spaces_delete()}
+					<TrashIcon class="size-4" />{m.home_delete_group()}
 				</DropdownMenu.Item>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>

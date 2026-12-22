@@ -46,8 +46,18 @@ type (
 		membership *Membership
 		id         string
 		name       string
+		// Its Compose project, as its containers are labeled.
+		compose    string
 		reason     string
 		containers []placementContainer
+	}
+
+	// placementState is the server and its apps as they are when a change starts.
+	placementState struct {
+		apps map[string]placementApp
+		// What each Compose project counts for among the apps in no space.
+		counted     map[string]hostingShare
+		observation types.HostingCapacityObservation
 	}
 
 	// placementChange is a limit to set on a container of an app once the ledger holds it.
@@ -67,9 +77,11 @@ const (
 )
 
 var (
-	errShareMissing   = common.Classify(common.ErrConflict, errors.New("give the space a share before adding apps to it"))
-	errServerFull     = common.Classify(common.ErrConflict, errors.New("the server does not have room for this share"))
-	errAppUnplaceable = common.Classify(common.ErrConflict, errors.New("this app cannot join a space"))
+	errShareMissing = common.Classify(common.ErrConflict, errors.New("give the space a share before adding apps to it"))
+	errServerFull   = common.Classify(common.ErrConflict, &types.FieldError{
+		Field: "server", Err: errors.New("the server does not have room for this share"),
+	})
+	errAppUnplaceable = common.Classify(common.ErrConflict, &types.FieldError{Field: "app", Err: errors.New("this app cannot join a space")})
 )
 
 func NewPlacement(spaces *Spaces, apply ApplyLimits) *Placement {
@@ -81,7 +93,7 @@ func NewPlacement(spaces *Spaces, apply ApplyLimits) *Placement {
 
 // Overview reads the server, what is set aside for the system and the other apps, and every space with its apps.
 func (p *Placement) Overview(ctx context.Context) (types.HostingOverview, error) {
-	observation, err := p.spaces.observeCapacity(ctx)
+	observation, counted, err := p.spaces.observeCapacity(ctx)
 	if err != nil {
 		return types.HostingOverview{}, err
 	}
@@ -108,16 +120,20 @@ func (p *Placement) Overview(ctx context.Context) (types.HostingOverview, error)
 	members := make(map[string][]types.HostingOverviewSpaceApp, len(spaces))
 	others := make([]types.HostingOverviewApp, 0, len(apps))
 	for _, app := range apps {
+		floor, counts := appFloor(app.containers), counted[app.compose]
+		needs := types.HostingAppNeeds{ //exhaustruct:enforce
+			ComposeProject: app.compose, MinCPUNano: floor.cpu, MinMemoryBytes: floor.memory,
+			CountedCPUNano: counts.cpu, CountedMemoryBytes: counts.memory,
+		}
 		if app.membership == nil {
-			others = append(others, types.HostingOverviewApp{ProjectID: app.id, Name: app.name, Reason: app.reason, MinMemoryBytes: appFloor(app.containers).memory}) //exhaustruct:enforce
+			others = append(others, types.HostingOverviewApp{HostingAppNeeds: needs, ProjectID: app.id, Name: app.name, Reason: app.reason}) //exhaustruct:enforce
 			continue
 		}
 		share := hostingShare{cpu: app.membership.CPUNano, memory: app.membership.MemoryBytes}
 		held, _ := holdsShare(app.containers, share)
 		members[app.membership.SpaceID] = append(members[app.membership.SpaceID], types.HostingOverviewSpaceApp{ //exhaustruct:enforce
-			ProjectID: app.id, Name: app.name, CPUNano: share.cpu, MemoryBytes: share.memory, Weight: app.membership.Weight,
-			Running: slices.ContainsFunc(app.containers, func(container placementContainer) bool { return container.running }),
-			Limited: held, MinMemoryBytes: appFloor(app.containers).memory,
+			HostingAppNeeds: needs, ProjectID: app.id, Name: app.name, CPUNano: share.cpu, MemoryBytes: share.memory, Weight: app.membership.Weight,
+			Running: slices.ContainsFunc(app.containers, func(container placementContainer) bool { return container.running }), Limited: held,
 		})
 	}
 	result := make([]types.HostingOverviewSpace, 0, len(spaces))
@@ -141,16 +157,11 @@ func (p *Placement) Overview(ctx context.Context) (types.HostingOverview, error)
 
 // SetShare sets how much of the server a space keeps, and gives each of its apps its part of it.
 func (p *Placement) SetShare(ctx context.Context, spaceID string, request types.SetHostingSpaceShare, user types.Actor) (types.HostingOverview, error) {
-	cpu, err := hostingCPUNano(request.CPUs, "cpus", 0.01, false)
+	share, err := requestedShare(request.CPUs, request.MemoryMiB)
 	if err != nil {
 		return types.HostingOverview{}, err
 	}
-	memory, err := hostingMemoryBytes(request.MemoryMiB, "memoryMiB", shareMemoryMinimum/bytesPerMiB)
-	if err != nil {
-		return types.HostingOverview{}, err
-	}
-	share := hostingShare{cpu: cpu / shareCPUStep * shareCPUStep, memory: memory}
-	return p.change(ctx, spaceID, request.Revision, user, nil, func(_ hostingShare, members []Membership) (hostingShare, []Membership, error) {
+	return p.change(ctx, spaceID, request.Revision, user, false, func(_ hostingShare, members []Membership) (hostingShare, []Membership, error) {
 		return share, members, nil
 	})
 }
@@ -161,7 +172,7 @@ func (p *Placement) SetParts(ctx context.Context, spaceID string, request types.
 	for _, part := range request.Parts {
 		weights[part.ProjectID] = part.Weight
 	}
-	return p.change(ctx, spaceID, request.Revision, user, nil, func(share hostingShare, members []Membership) (hostingShare, []Membership, error) {
+	return p.change(ctx, spaceID, request.Revision, user, false, func(share hostingShare, members []Membership) (hostingShare, []Membership, error) {
 		weighted := slices.Clone(members)
 		for index := range weighted {
 			weight, given := weights[weighted[index].ProjectID]
@@ -177,31 +188,45 @@ func (p *Placement) SetParts(ctx context.Context, spaceID string, request types.
 // Place puts an app in a space, with an average part of it. The app's current limits are kept, to come back when it
 // leaves.
 func (p *Placement) Place(ctx context.Context, spaceID string, request types.PlaceHostingApp, user types.Actor) (types.HostingOverview, error) {
-	return p.change(ctx, spaceID, request.Revision, user, nil, func(share hostingShare, members []Membership) (hostingShare, []Membership, error) {
+	return p.change(ctx, spaceID, request.Revision, user, false, func(share hostingShare, members []Membership) (hostingShare, []Membership, error) {
 		if share.cpu == 0 {
 			return hostingShare{}, nil, errShareMissing
 		}
 		if slices.ContainsFunc(members, func(member Membership) bool { return member.ProjectID == request.ProjectID }) {
 			return share, members, nil
 		}
-		joining := Membership{ //exhaustruct:enforce
-			ProjectID: request.ProjectID, SpaceID: spaceID, AttachedAt: time.Now().UTC(),
-			CPUNano: 0, MemoryBytes: 0, Weight: defaultAppWeight, PreviousLimits: map[string]ServiceLimits{},
-		}
-		if len(members) > 0 {
-			var weight int64
-			for _, member := range members {
-				weight += member.Weight
-			}
-			joining.Weight = max(1, weight/int64(len(members)))
-		}
-		return share, append(members, joining), nil
+		return share, append(members, joiningMember(spaceID, request.ProjectID, members)), nil
 	})
+}
+
+// joiningMember is an app about to get an average part of a space.
+func joiningMember(spaceID, projectID string, members []Membership) Membership {
+	joining := Membership{ //exhaustruct:enforce
+		ProjectID: projectID, SpaceID: spaceID, AttachedAt: time.Now().UTC(),
+		CPUNano: 0, MemoryBytes: 0, Weight: defaultAppWeight, PreviousLimits: map[string]ServiceLimits{},
+	}
+	if len(members) > 0 {
+		var weight int64
+		for _, member := range members {
+			weight += member.Weight
+		}
+		joining.Weight = max(1, weight/int64(len(members)))
+	}
+	return joining
+}
+
+func requestedShare(cpus float64, memoryMiB int64) (hostingShare, error) {
+	cpu, err := hostingCPUNano(cpus, "cpus", 0.01, false)
+	if err != nil {
+		return hostingShare{}, err
+	}
+	memory, err := hostingMemoryBytes(memoryMiB, "memoryMiB", shareMemoryMinimum/bytesPerMiB)
+	return hostingShare{cpu: cpu / shareCPUStep * shareCPUStep, memory: memory}, err
 }
 
 // Remove takes an app out of a space and gives it back the limits it had before joining.
 func (p *Placement) Remove(ctx context.Context, spaceID, projectID string, revision int64, user types.Actor) (types.HostingOverview, error) {
-	return p.change(ctx, spaceID, revision, user, nil, func(share hostingShare, members []Membership) (hostingShare, []Membership, error) {
+	return p.change(ctx, spaceID, revision, user, false, func(share hostingShare, members []Membership) (hostingShare, []Membership, error) {
 		staying := slices.DeleteFunc(slices.Clone(members), func(member Membership) bool { return member.ProjectID == projectID })
 		if len(staying) == len(members) {
 			return hostingShare{}, nil, common.Classify(common.ErrNotFound, errors.New("this app is not in the space"))
@@ -212,45 +237,48 @@ func (p *Placement) Remove(ctx context.Context, spaceID, projectID string, revis
 
 // Delete takes every app out of a space, gives them back their limits, frees the space's share and deletes it.
 func (p *Placement) Delete(ctx context.Context, spaceID string, revision int64, user types.Actor) (types.HostingOverview, error) {
-	return p.change(ctx, spaceID, revision, user, &spaceID, func(hostingShare, []Membership) (hostingShare, []Membership, error) {
+	return p.change(ctx, spaceID, revision, user, true, func(hostingShare, []Membership) (hostingShare, []Membership, error) {
 		return hostingShare{}, nil, nil
 	})
 }
 
 // change records a space's new share and apps in one transaction, then sets the limits of the apps whose part
 // changed. A limit Docker refuses leaves the app shown as not limited; setting the share again retries it.
-func (p *Placement) change(ctx context.Context, spaceID string, revision int64, user types.Actor, deleting *string, edit placementEdit) (types.HostingOverview, error) {
+func (p *Placement) change(ctx context.Context, spaceID string, revision int64, user types.Actor, deleting bool, edit placementEdit) (types.HostingOverview, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	observation, err := p.spaces.observeCapacity(ctx)
-	if err != nil {
-		return types.HostingOverview{}, err
-	}
-	apps, err := p.readApps(ctx, serverTotal(observation))
-	if err != nil {
-		return types.HostingOverview{}, err
-	}
-	byID := make(map[string]placementApp, len(apps))
-	for _, app := range apps {
-		byID[app.id] = app
-	}
-	var changes []placementChange
-	err = p.spaces.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		changes, err = p.settle(tx, spaceID, revision, observation, byID, deleting != nil, edit)
-		return err
+	changes, err := p.record(ctx, func(tx *gorm.DB, state placementState) ([]placementChange, error) {
+		return p.settle(tx, spaceID, revision, state, deleting, edit)
 	})
 	if err != nil {
 		return types.HostingOverview{}, err
 	}
-	applyErr := p.applyAll(ctx, changes, user)
-	overview, err := p.Overview(ctx)
+	if applyErr := p.applyAll(ctx, changes, user); applyErr != nil {
+		return types.HostingOverview{}, common.Classify(common.ErrConflict, fmt.Errorf("some limits could not be set: %w", applyErr))
+	}
+	return p.Overview(ctx)
+}
+
+// record reads the server and its apps, then records a change in one transaction. It returns the limits left to set.
+func (p *Placement) record(ctx context.Context, write func(tx *gorm.DB, state placementState) ([]placementChange, error)) ([]placementChange, error) {
+	observation, counted, err := p.spaces.observeCapacity(ctx)
 	if err != nil {
-		return types.HostingOverview{}, err
+		return nil, err
 	}
-	if applyErr != nil {
-		return overview, common.Classify(common.ErrConflict, fmt.Errorf("some limits could not be set: %w", applyErr))
+	apps, err := p.readApps(ctx, serverTotal(observation))
+	if err != nil {
+		return nil, err
 	}
-	return overview, nil
+	state := placementState{apps: make(map[string]placementApp, len(apps)), counted: counted, observation: observation} //exhaustruct:enforce
+	for _, app := range apps {
+		state.apps[app.id] = app
+	}
+	var changes []placementChange
+	err = p.spaces.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		changes, err = write(tx, state)
+		return err
+	})
+	return changes, err
 }
 
 // applyAll sets every limit it can, and returns why the others could not be set.
@@ -266,10 +294,7 @@ func (p *Placement) applyAll(ctx context.Context, changes []placementChange, use
 }
 
 // settle writes the space's share, the parts of its apps and the server policy they fit in.
-func (p *Placement) settle(
-	tx *gorm.DB, spaceID string, revision int64, observation types.HostingCapacityObservation,
-	apps map[string]placementApp, deleting bool, edit placementEdit,
-) ([]placementChange, error) {
+func (p *Placement) settle(tx *gorm.DB, spaceID string, revision int64, state placementState, deleting bool, edit placementEdit) ([]placementChange, error) {
 	policy, err := lockCapacity(tx)
 	if err != nil {
 		return nil, err
@@ -300,9 +325,16 @@ func (p *Placement) settle(
 	if err != nil {
 		return nil, err
 	}
-	parts, err := splitShare(share, kept, apps)
+	parts, err := splitShare(share, kept, state.apps)
 	if err != nil {
 		return nil, err
+	}
+	// Once they hold their part, the apps of the space no longer count among the others.
+	observation := state.observation
+	for _, member := range kept {
+		counted := state.counted[state.apps[member.ProjectID].compose]
+		observation.ExternalCPUNano -= counted.cpu
+		observation.ExternalMemoryBytes -= counted.memory
 	}
 	if policy, err = p.fitPolicy(tx, policy, observation, share.cpu-oldCPU, share.memory-oldMemory); err != nil {
 		return nil, err
@@ -314,7 +346,7 @@ func (p *Placement) settle(
 	keptIDs := make(map[string]bool, len(kept))
 	for index, member := range kept {
 		keptIDs[member.ProjectID] = true
-		app := apps[member.ProjectID]
+		app := state.apps[member.ProjectID]
 		switch {
 		case app.membership != nil && app.membership.SpaceID != spaceID:
 			return nil, errProjectLinked
@@ -334,7 +366,7 @@ func (p *Placement) settle(
 		if deleteErr := tx.Delete(&member).Error; deleteErr != nil {
 			return nil, fmt.Errorf("take the app out of the space: %w", deleteErr)
 		}
-		changes = append(changes, formerLimits(member, apps[member.ProjectID])...)
+		changes = append(changes, formerLimits(member, state.apps[member.ProjectID])...)
 	}
 	if deleting {
 		if deleteErr := tx.Where("id = ?", spaceID).Delete(&Space{}).Error; deleteErr != nil {
@@ -518,9 +550,9 @@ func (p *Placement) readApps(ctx context.Context, server hostingShare) ([]placem
 	self, selfErr := cgroup.CurrentContainerID()
 	apps := make([]placementApp, 0, len(records))
 	for _, record := range records {
+		compose := cmp.Or(kit.FromPtr(record.ComposeProjectName), projects.NormalizeProjectName(record.Name))
 		app := placementApp{ //exhaustruct:enforce
-			membership: nil, id: record.ID, name: record.Name, reason: "",
-			containers: containers[cmp.Or(kit.FromPtr(record.ComposeProjectName), projects.NormalizeProjectName(record.Name))],
+			membership: nil, id: record.ID, name: record.Name, compose: compose, reason: "", containers: containers[compose],
 		}
 		if membership, placed := byProject[record.ID]; placed {
 			app.membership = &membership

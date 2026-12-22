@@ -12,7 +12,7 @@
 		memoryNeeded,
 		spaceColor
 	} from '#lib/components/hosting/amounts.js';
-	import { reasonText } from '#lib/components/hosting/reasons.js';
+	import { reasonText, refusalText } from '#lib/components/hosting/reasons.js';
 	import ServerGauge from '#lib/components/hosting/server-gauge.svelte';
 	import SpaceCard from '#lib/components/hosting/space-card.svelte';
 	import Nestor from '#lib/components/nestor/nestor.svelte';
@@ -44,9 +44,11 @@
 			else await queryClient.invalidateQueries({ queryKey: queryKeys.hostingOverview(env) });
 		},
 		onError: async (error: Error) => {
-			toast.error(m.spaces_action_failed(), { description: extractApiErrorMessage(error) });
+			toast.error(m.spaces_action_failed(), { description: refusalText(error) });
 			await queryClient.invalidateQueries({ queryKey: queryKeys.hostingOverview(env) });
-		}
+		},
+		// The home page shows the same groups.
+		onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.hostingGroups(env) })
 	}));
 	const busy = $derived(change.isPending);
 
@@ -140,7 +142,7 @@
 			<p class="max-w-2xl text-sm text-muted-foreground">{m.spaces_subtitle()}</p>
 		</div>
 		<Button disabled={!overview || busy} onclick={() => (createOpen = true)}>
-			<AddIcon class="size-4" />{m.spaces_new()}
+			<AddIcon class="size-4" />{m.home_add_group()}
 		</Button>
 	</header>
 
@@ -166,7 +168,7 @@
 				<p class="font-medium">{m.spaces_empty_title()}</p>
 				<p class="max-w-md text-sm text-muted-foreground">{m.spaces_empty_text()}</p>
 				<Button disabled={busy} onclick={() => (createOpen = true)}>
-					<AddIcon class="size-4" />{m.spaces_new()}
+					<AddIcon class="size-4" />{m.home_add_group()}
 				</Button>
 			</div>
 		{:else}
@@ -241,7 +243,7 @@
 	{/if}
 </div>
 
-<ResponsiveDialog.Root bind:open={createOpen} title={m.spaces_new()} contentClass="sm:max-w-md">
+<ResponsiveDialog.Root bind:open={createOpen} title={m.home_add_group()} contentClass="sm:max-w-md">
 	<form id="space-form" onsubmit={create} class="grid gap-2 py-4">
 		<Label for="space-name">{m.common_name()}</Label>
 		<Input id="space-name" bind:value={newName} placeholder={m.spaces_name_placeholder()} maxlength={63} required />

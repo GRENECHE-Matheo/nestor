@@ -1,6 +1,7 @@
 // Home page (Homarr-style board): apps are found in Docker with no setup, then the user may rename,
 // move, hide or add apps by hand. Only the user's changes are stored, in their preferences.
 import type { ContainerPort, ContainerSummary } from '#lib/types/container.js';
+import type { HostingGroup } from '#lib/types/hosting.js';
 import type { HomeApp, HomeBoard, HomeSection, HomeWidget, HomeWidgetType } from '#lib/types/user.js';
 
 export const DEFAULT_SECTION_ID = 'apps';
@@ -296,7 +297,8 @@ export function detectApps(
 		const containerName = (container.names?.[0] ?? container.id.slice(0, 12)).replace(/^\//, '');
 		const service = labels['com.docker.compose.service'];
 		const project = labels['com.docker.compose.project'];
-		const ports = container.ports ?? [];
+		// Docker forgets the ports of a stopped app: without them its tile would leave the page.
+		const ports = container.ports?.length ? container.ports : (container.stoppedPorts ?? []);
 		const endpoint = portUrl(ports, host, container.image) ?? hostAppUrl(container, host);
 		const url = label(labels, 'url', 'href') ?? traefikUrl(labels) ?? endpoint;
 		// Nestor itself is already open.
@@ -384,6 +386,8 @@ export type HomeTile = {
 	icon?: string;
 	description?: string;
 	section: string;
+	/** The group with a share that has the app, wherever this user shows its tile. */
+	space?: string;
 	order: number;
 	hidden: boolean;
 	manual: boolean;
@@ -392,14 +396,52 @@ export type HomeTile = {
 	detected?: DetectedApp;
 };
 
-export type HomeGroup = { id: string; name: string; collapsed: boolean; tiles: HomeTile[] };
+export type HomeGroup = {
+	id: string;
+	name: string;
+	collapsed: boolean;
+	tiles: HomeTile[];
+	/** Someone made it, so it shows even when empty; the other groups only exist through their apps. */
+	made: boolean;
+	/** The group's share of the server, if it has one. */
+	space?: HostingGroup;
+};
+
+/** The groups that have a share of the server belong to the server, not to one user. */
+export type HomeSpaces = {
+	/** Unknown until they are read. */
+	groups?: HostingGroup[];
+	/**
+	 * The user can change them: their tiles then always follow them. For the others they are only a first arrangement of
+	 * their own page.
+	 */
+	managed: boolean;
+	/** The group each tile is going to while the server moves its app. */
+	moving?: Record<string, string>;
+};
 
 export type HomeLayout = { groups: HomeGroup[]; hidden: HomeTile[]; tiles: HomeTile[] };
 
-export function buildHome(detected: DetectedApp[], board: HomeBoard | undefined, defaultSectionName: string): HomeLayout {
+export function spaceSectionId(spaceId: string): string {
+	return `space:${spaceId}`;
+}
+
+export function buildHome(
+	detected: DetectedApp[],
+	board: HomeBoard | undefined,
+	defaultSectionName: string,
+	shared: HomeSpaces = { managed: false }
+): HomeLayout {
 	const saved = new Map((board?.apps ?? []).map((app) => [app.id, app]));
-	const sections: HomeSection[] = [...(board?.sections ?? [])];
+	const spaces = new Map((shared.groups ?? []).map((space) => [spaceSectionId(space.id), space]));
+	const holders = new Map([...spaces].flatMap(([id, space]) => space.apps.map((app) => [app.composeProject, id] as const)));
+	const sections: HomeSection[] = (board?.sections ?? []).filter(
+		(section) => !section.id.startsWith('space:') || spaces.has(section.id)
+	);
 	if (!sections.some((section) => section.id === DEFAULT_SECTION_ID)) sections.unshift({ id: DEFAULT_SECTION_ID });
+	for (const id of spaces.keys()) {
+		if (!sections.some((section) => section.id === id)) sections.push({ id });
+	}
 	for (const app of detected) {
 		if (app.section && !sections.some((section) => section.id === app.section!.id)) {
 			sections.push({ id: app.section.id, name: app.section.name });
@@ -411,13 +453,17 @@ export function buildHome(detected: DetectedApp[], board: HomeBoard | undefined,
 	for (const app of detected.toSorted((a, b) => a.name.localeCompare(b.name))) {
 		const change = saved.get(app.id);
 		const url = safeLink(change?.url || app.url);
+		const holder = app.project ? holders.get(app.project) : undefined;
+		const section =
+			shared.moving?.[app.id] ?? (shared.managed ? (holder ?? change?.section) : (change?.section ?? holder)) ?? app.section?.id;
 		tiles.push({
 			id: app.id,
 			name: change?.name || app.name,
 			url,
 			icon: change?.icon || app.icon || iconCatalog.guess(app.iconCandidates),
 			description: change?.description || app.description,
-			section: pickSection(change?.section ?? app.section?.id, sectionIds),
+			section: pickSection(section, sectionIds),
+			space: holder && spaces.get(holder)?.id,
 			order: change?.order ?? Number.MAX_SAFE_INTEGER,
 			// Services with neither a web page nor a game address (databases, tunnels…) start hidden.
 			hidden: change?.hidden ?? !(board?.showAll || url || app.game),
@@ -442,12 +488,17 @@ export function buildHome(detected: DetectedApp[], board: HomeBoard | undefined,
 	}
 
 	const byOrder = (a: HomeTile, b: HomeTile) => a.order - b.order || a.name.localeCompare(b.name);
-	const groups = sections.map((section) => ({
-		id: section.id,
-		name: section.name || (section.id === DEFAULT_SECTION_ID ? defaultSectionName : section.id),
-		collapsed: !!section.collapsed,
-		tiles: tiles.filter((tile) => !tile.hidden && tile.section === section.id).toSorted(byOrder)
-	}));
+	const groups = sections.map((section) => {
+		const space = spaces.get(section.id);
+		return {
+			id: section.id,
+			name: space?.name || section.name || (section.id === DEFAULT_SECTION_ID ? defaultSectionName : section.id),
+			collapsed: !!section.collapsed,
+			tiles: tiles.filter((tile) => !tile.hidden && tile.section === section.id).toSorted(byOrder),
+			made: (shared.managed && !!space) || section.id.startsWith('s-'),
+			space
+		};
+	});
 	return { groups, hidden: tiles.filter((tile) => tile.hidden).toSorted(byOrder), tiles };
 }
 
@@ -481,15 +532,23 @@ export function changeApp(board: HomeBoard | undefined, id: string, change: Part
 	return { ...board, apps: existing ? apps.map((app) => (app.id === id ? next : app)) : [...apps, next] };
 }
 
+/** Puts tiles in a group, after its others; without a group, this page no longer says where they go. */
+export function moveTiles(board: HomeBoard | undefined, ids: string[], section: string | undefined): HomeBoard {
+	const stored = new Set(board?.apps?.map((app) => app.id));
+	return ids
+		.filter((id) => section || stored.has(id))
+		.reduce<HomeBoard>((next, id) => changeApp(next, id, { section, order: undefined }), board ?? {});
+}
+
 export function forgetApp(board: HomeBoard | undefined, id: string): HomeBoard {
 	return { ...board, apps: (board?.apps ?? []).filter((app) => app.id !== id) };
 }
 
-/** Saves the order of a group after a drag, moving the dragged tile into it. */
-export function placeTiles(board: HomeBoard | undefined, sectionId: string, orderedIds: string[]): HomeBoard {
+/** Saves the order of a group. */
+export function orderTiles(board: HomeBoard | undefined, orderedIds: string[]): HomeBoard {
 	const apps = new Map(board?.apps?.map((app) => [app.id, app]));
 	orderedIds.forEach((id, index) => {
-		apps.set(id, { ...apps.get(id), id, section: sectionId, order: index * 10 });
+		apps.set(id, { ...apps.get(id), id, order: index * 10 });
 	});
 	return { ...board, apps: [...apps.values()] };
 }
@@ -498,11 +557,13 @@ export function newId(prefix: string): string {
 	return `${prefix}${crypto.getRandomValues(new Uint32Array(1))[0]!.toString(16).padStart(8, '0')}`;
 }
 
-/** The groups as shown, in the stored form; the default group keeps its translated name unless renamed. */
+/** The groups as shown, in the stored form. */
 function storedSections(board: HomeBoard | undefined, current: HomeGroup[]): HomeSection[] {
 	return current.map((group) => {
-		const savedName = board?.sections?.find((section) => section.id === group.id)?.name;
-		const name = group.id === DEFAULT_SECTION_ID ? savedName : group.name;
+		let name: string | undefined = group.name;
+		// The default group keeps its translated name unless renamed, and a group with a share has its own on the server.
+		if (group.id === DEFAULT_SECTION_ID) name = board?.sections?.find((section) => section.id === group.id)?.name;
+		else if (group.space) name = undefined;
 		return { id: group.id, ...(name ? { name } : {}), ...(group.collapsed ? { collapsed: true } : {}) };
 	});
 }
@@ -523,19 +584,48 @@ export function changeSection(
 	};
 }
 
+/** Where the tiles taken out of a group go: back where they were found, unless that is this very group. */
+export function sectionAfter(id: string): string | undefined {
+	return id === GAMES_SECTION_ID || id.startsWith('label:') ? DEFAULT_SECTION_ID : undefined;
+}
+
 export function removeSection(board: HomeBoard | undefined, current: HomeGroup[], id: string): HomeBoard {
+	const tiles = current.find((group) => group.id === id)?.tiles ?? [];
+	const section = sectionAfter(id);
+	const emptied = moveTiles(
+		board,
+		tiles.map((tile) => tile.id),
+		section
+	);
 	return {
-		...board,
-		sections: storedSections(board, current).filter((section) => section.id !== id),
-		apps: (board?.apps ?? []).map((app) => (app.section === id ? { ...app, section: undefined } : app))
+		...emptied,
+		sections: storedSections(board, current).filter((stored) => stored.id !== id),
+		apps: (emptied.apps ?? []).map((app) => (app.section === id ? { ...app, section } : app))
 	};
 }
 
-export function moveSection(board: HomeBoard | undefined, current: HomeGroup[], id: string, step: -1 | 1): HomeBoard {
+/** Gives a group another ID, in the same place on the page: it got a share of the server, or lost it. */
+export function replaceSection(
+	board: HomeBoard | undefined,
+	current: HomeGroup[],
+	id: string,
+	next: { id: string; name?: string }
+): HomeBoard {
+	return {
+		...board,
+		sections: storedSections(board, current).map((section) =>
+			section.id === id ? { ...next, ...(section.collapsed ? { collapsed: true } : {}) } : section
+		),
+		apps: (board?.apps ?? []).map((app) => (app.section === id ? { ...app, section: next.id } : app))
+	};
+}
+
+/** Makes two groups change places. */
+export function swapSections(board: HomeBoard | undefined, current: HomeGroup[], id: string, other: string): HomeBoard {
 	const sections = storedSections(board, current);
 	const from = sections.findIndex((section) => section.id === id);
-	const to = from + step;
-	if (from < 0 || to < 0 || to >= sections.length) return board ?? {};
+	const to = sections.findIndex((section) => section.id === other);
+	if (from < 0 || to < 0) return board ?? {};
 	[sections[from], sections[to]] = [sections[to]!, sections[from]!];
 	return { ...board, sections };
 }

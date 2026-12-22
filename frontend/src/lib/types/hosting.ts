@@ -1,17 +1,27 @@
 /** Why an app cannot join a space. */
 export type HostingAppReason = 'not-running' | 'nestor';
 
+/** What an app asks of the space it joins. */
+export interface HostingAppNeeds {
+	/** The app's Compose project, as its containers carry it. */
+	composeProject: string;
+	/** The least the app can be given: what it uses now, and a margin. */
+	minCpuNano: number;
+	minMemoryBytes: number;
+	/** What the app counts for among the apps in no space, which it frees by joining one. */
+	countedCpuNano: number;
+	countedMemoryBytes: number;
+}
+
 /** An app in no space. */
-export interface HostingOverviewApp {
+export interface HostingOverviewApp extends HostingAppNeeds {
 	projectId: string;
 	name: string;
 	reason?: HostingAppReason;
-	/** The least memory the app can be given: what it uses now, and a margin. */
-	minMemoryBytes: number;
 }
 
 /** An app in a space, with its part of the space's share. */
-export interface HostingSpaceApp {
+export interface HostingSpaceApp extends HostingAppNeeds {
 	projectId: string;
 	name: string;
 	cpuNano: number;
@@ -21,8 +31,6 @@ export interface HostingSpaceApp {
 	running: boolean;
 	/** Docker holds the app to its part right now. */
 	limited: boolean;
-	/** The least memory the app can be given: what it uses now, and a margin. */
-	minMemoryBytes: number;
 }
 
 export interface HostingSpace {
@@ -57,4 +65,26 @@ export interface HostingOverview {
 	estimatedMemoryBytes: number;
 	freeCpuNano: number;
 	freeMemoryBytes: number;
+}
+
+/** A space as the home page shows it: a group that has a share of the server. */
+export interface HostingGroup {
+	id: string;
+	name: string;
+	apps: { projectId: string; name: string; composeProject: string }[];
+	revision: number;
+	/** The group's share of the server; zero before one is set. */
+	cpuNano: number;
+	memoryBytes: number;
+	/** After a change: why some limits could not be set yet. */
+	problem?: string;
+}
+
+/** Everything a group with a share is made of, saved at once. */
+export interface SaveHostingGroup {
+	name: string;
+	projectIds: string[];
+	cpus: number;
+	memoryMiB: number;
+	revision?: number;
 }
