@@ -38,13 +38,15 @@
 	</span>
 	{#if showLabels}
 		<span
+			aria-hidden={item.shortTitle ? 'true' : undefined}
 			class={cn(
 				'w-full truncate px-1 text-center text-2xs leading-tight transition-colors',
 				active ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'
 			)}
 		>
-			{item.title}
+			{item.shortTitle ?? item.title}
 		</span>
+		{#if item.shortTitle}<span class="sr-only">{item.title}</span>{/if}
 	{:else}
 		<span class="sr-only">{item.title}</span>
 	{/if}
