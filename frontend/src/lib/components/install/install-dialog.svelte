@@ -468,7 +468,7 @@
 							projectId: job.projectId
 						})}
 					>
-						{m.install_view_project()}
+						{m.app_details()}
 					</Button>
 				{/if}
 			</div>
