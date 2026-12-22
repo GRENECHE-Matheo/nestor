@@ -21,6 +21,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Template } from '#lib/types/template.js';
 	import { hasShownPermission } from '#lib/utils/environments.js';
+	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 
 	let {
 		template,
@@ -48,6 +49,8 @@
 		template.registry?.name ?? (template.isRemote ? m.templates_unknown_registry() : m.templates_local_templates())
 	);
 	const tags = $derived(template.metadata?.tags ?? []);
+	// The simple interface keeps a card to one gesture: a click adds the app, with no catalogue or file details.
+	const simple = $derived(interfaceMode.simple && canInstall);
 </script>
 
 <div
@@ -62,17 +65,27 @@
 			containerClass="size-9"
 		/>
 		<div class="min-w-0 flex-1">
-			<a
-				href={resolve('/(app)/projects/templates/[id]', { id: template.id })}
-				class="block truncate font-medium after:absolute after:inset-0 hover:underline"
-			>
-				{template.name}
-			</a>
-			<p class="truncate text-xs text-muted-foreground">
-				{template.isRemote ? m.templates_remote() : m.local()} · {registryName}
-			</p>
+			{#if simple}
+				<button
+					type="button"
+					onclick={() => onInstall?.(template)}
+					class="block w-full cursor-pointer truncate text-left font-medium after:absolute after:inset-0 hover:underline"
+				>
+					{template.name}
+				</button>
+			{:else}
+				<a
+					href={resolve('/(app)/projects/templates/[id]', { id: template.id })}
+					class="block truncate font-medium after:absolute after:inset-0 hover:underline"
+				>
+					{template.name}
+				</a>
+				<p class="truncate text-xs text-muted-foreground">
+					{template.isRemote ? m.templates_remote() : m.local()} · {registryName}
+				</p>
+			{/if}
 		</div>
-		<div class="relative z-10 -mt-1 -mr-1 shrink-0">
+		<div class="relative z-10 -mt-1 -mr-1 shrink-0" hidden={simple}>
 			<RowActionsMenu name={template.name}>
 				<DropdownMenu.Item onclick={() => goto(resolve('/(app)/projects/templates/[id]', { id: template.id }))}>
 					<InspectIcon class="size-4" />
@@ -122,10 +135,10 @@
 	{#if tags.length > 0 || canInstall}
 		<div class="mt-auto flex items-end justify-between gap-2">
 			<div class="flex flex-wrap gap-1">
-				{#each tags.slice(0, MAX_TAGS) as tag (tag)}
+				{#each simple ? [] : tags.slice(0, MAX_TAGS) as tag (tag)}
 					<Badge variant="outline">{tag}</Badge>
 				{/each}
-				{#if tags.length > MAX_TAGS}
+				{#if !simple && tags.length > MAX_TAGS}
 					<Badge variant="outline">+{tags.length - MAX_TAGS}</Badge>
 				{/if}
 			</div>
