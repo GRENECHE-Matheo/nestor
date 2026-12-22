@@ -297,7 +297,8 @@ export function detectApps(
 		const containerName = (container.names?.[0] ?? container.id.slice(0, 12)).replace(/^\//, '');
 		const service = labels['com.docker.compose.service'];
 		const project = labels['com.docker.compose.project'];
-		const ports = container.ports ?? [];
+		// Docker forgets the ports of a stopped app: without them its tile would leave the page.
+		const ports = container.ports?.length ? container.ports : (container.stoppedPorts ?? []);
 		const endpoint = portUrl(ports, host, container.image) ?? hostAppUrl(container, host);
 		const url = label(labels, 'url', 'href') ?? traefikUrl(labels) ?? endpoint;
 		// Nestor itself is already open.
@@ -410,7 +411,10 @@ export type HomeGroup = {
 export type HomeSpaces = {
 	/** Unknown until they are read. */
 	groups?: HostingGroup[];
-	/** The user can change them: their tiles then always follow them. The others arrange their own page as they like. */
+	/**
+	 * The user can change them: their tiles then always follow them. For the others they are only a first arrangement of
+	 * their own page.
+	 */
 	managed: boolean;
 	/** The group each tile is going to while the server moves its app. */
 	moving?: Record<string, string>;
@@ -491,7 +495,7 @@ export function buildHome(
 			name: space?.name || section.name || (section.id === DEFAULT_SECTION_ID ? defaultSectionName : section.id),
 			collapsed: !!section.collapsed,
 			tiles: tiles.filter((tile) => !tile.hidden && tile.section === section.id).toSorted(byOrder),
-			made: !!space || section.id.startsWith('s-'),
+			made: (shared.managed && !!space) || section.id.startsWith('s-'),
 			space
 		};
 	});

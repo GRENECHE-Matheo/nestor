@@ -67,7 +67,8 @@ const (
 	hostingObservationMaxAge = 30 * time.Second
 	hostingInventoryLimit    = 256
 	// A running container without a limit counts as what it uses now plus a margin: twice its CPU (at least
-	// 0.05 CPU) and a quarter more memory plus 32 MiB. It is an estimate, not a limit Docker enforces.
+	// 0.05 CPU, and half the server for all of them at most) and a quarter more memory plus 32 MiB. It is an
+	// estimate, not a limit Docker enforces.
 	estimatedCPUFloorNano = nanoCPUsPerCPU / 20
 	estimatedMemoryMargin = 32 * bytesPerMiB
 	// Docker takes a second to measure a container's CPU, so a server's containers are measured together.
@@ -314,7 +315,26 @@ func (s *Spaces) estimateUnlimited(ctx context.Context, cli *mobyClient.Client, 
 			return nil
 		})
 	}
-	return estimates, group.Wait()
+	if err := group.Wait(); err != nil {
+		return nil, err
+	}
+	shareProcessor(estimates, int64(info.NCPU)*nanoCPUsPerCPU/2)
+	return estimates, nil
+}
+
+// shareProcessor brings the CPU of all the estimates down to the given amount. Docker divides the processor between the
+// containers that ask for it, so a busy moment, such as a build, is no reason to find the server full.
+func shareProcessor(estimates []hostingShare, most int64) {
+	var total int64
+	for _, estimate := range estimates {
+		total += estimate.cpu
+	}
+	if total <= most {
+		return
+	}
+	for index := range estimates {
+		estimates[index].cpu = int64(float64(estimates[index].cpu) / float64(total) * float64(most))
+	}
 }
 
 func readStats(ctx context.Context, cli *mobyClient.Client, id string, options mobyClient.ContainerStatsOptions) (mobyContainer.StatsResponse, error) {

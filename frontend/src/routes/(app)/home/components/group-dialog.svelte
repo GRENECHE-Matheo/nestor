@@ -3,7 +3,14 @@
 	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 
-	import { MIB, NANO_PER_CPU, cpu, memory, memoryNeeded } from '#lib/components/hosting/amounts.js';
+	import {
+		MIB,
+		NANO_PER_CPU_HUNDREDTH as HUNDREDTH,
+		cpu,
+		memory,
+		memoryNeeded,
+		roomFor
+	} from '#lib/components/hosting/amounts.js';
 	import { refusalText } from '#lib/components/hosting/reasons.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -48,7 +55,6 @@
 
 	const MEMORY_STEP = 64;
 	const CPU_STEP = 5;
-	const HUNDREDTH = NANO_PER_CPU / 100;
 
 	const nearest = (value: number, step: number) => Math.round(value / step) * step;
 	/** The slider starts on a whole step, unless there is just enough room left. */
@@ -127,16 +133,7 @@
 
 	const range = $derived.by(() => {
 		if (!overview) return undefined;
-		const present = overview.spaces.find((space) => space.id === group?.space?.id);
-		// An app that joins frees what it counted for outside.
-		const room = held.reduce(
-			(total, app) => ({ memory: total.memory + app.countedMemoryBytes, cpu: total.cpu + app.countedCpuNano }),
-			{
-				memory: overview.freeMemoryBytes + (present?.memoryBytes ?? 0),
-				cpu: overview.freeCpuNano + (present?.cpuNano ?? 0)
-			}
-		);
-		const max = { memory: Math.floor(room.memory / MIB), cpu: Math.floor(room.cpu / HUNDREDTH) };
+		const max = roomFor(overview, group?.space?.id, held);
 		const min = {
 			memory: lowest(Math.max(MEMORY_STEP, memoryNeeded(held)), MEMORY_STEP, max.memory),
 			cpu: lowest(
@@ -157,8 +154,10 @@
 			memory: nearest(roomy.memory, roomy.memory < 1024 ? MEMORY_STEP : 512),
 			cpu: nearest(roomy.cpu, roomy.cpu < 100 ? CPU_STEP : 50)
 		};
+		// Apps that have outgrown the share get some room too, not just what they use now.
+		const wanted = start.memory < min.memory ? nearest(min.memory * 1.25, MEMORY_STEP) : start.memory;
 		return {
-			memory: Math.min(max.memory, Math.max(min.memory, start.memory)),
+			memory: Math.min(max.memory, Math.max(min.memory, wanted)),
 			cpu: Math.min(max.cpu, Math.max(min.cpu, start.cpu))
 		};
 	});

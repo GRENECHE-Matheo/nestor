@@ -122,12 +122,12 @@ export function useHomeGroups(options: {
 
 	const projectIds = (space: HostingGroup) => space.apps.map((app) => app.projectId);
 
-	/** Moves a tile to a group, in this order if one is given. With a share on either side, its whole app moves. */
-	async function move(tile: HomeTile, target: HomeGroup, order?: string[]) {
-		const place = (ids: string[], section: string | undefined) => {
-			const next = moveTiles(board(), ids, section);
-			save(changeApp(order ? orderTiles(next, order) : next, tile.id, { hidden: false }));
-		};
+	const idsOf = (group: HomeGroup | undefined) => group?.tiles.map((item) => item.id) ?? [];
+
+	/** Moves a tile to a group, in this order: last if none is given. With a share on either side, its whole app moves. */
+	async function move(tile: HomeTile, target: HomeGroup, order = [...idsOf(target).filter((id) => id !== tile.id), tile.id]) {
+		const place = (ids: string[], section: string | undefined) =>
+			save(changeApp(orderTiles(moveTiles(board(), ids, section), order), tile.id, { hidden: false }));
 		const project = managed ? projectOf(tile) : undefined;
 		const to = target.space?.id;
 		if (!project || tile.space === to) {
@@ -143,6 +143,9 @@ export function useHomeGroups(options: {
 			.layout()
 			.tiles.filter((item) => item.detected?.project === tile.detected?.project)
 			.map((item) => item.id);
+		const before = idsOf(options.layout().groups.find((group) => group.id === tile.section));
+		// Shown at its new place at once, while the server works.
+		save(orderTiles(board(), order));
 		moving = { ...moving, ...Object.fromEntries(ids.map((id) => [id, target.id])) };
 		try {
 			await inTurn([target.id], async () => {
@@ -159,6 +162,7 @@ export function useHomeGroups(options: {
 			});
 			place(ids, to ? undefined : target.id);
 		} catch (error) {
+			save(orderTiles(board(), before));
 			if (extractApiErrorField(error) === 'share') options.onTooSmall(target, tile);
 			else toast.error(m.spaces_action_failed(), { description: refusalText(error) });
 		} finally {
@@ -166,10 +170,10 @@ export function useHomeGroups(options: {
 		}
 	}
 
-	/** Makes a group what its window says; throws when the server refuses, and then nothing has changed. */
-	async function update(group: HomeGroup | null, draft: GroupDraft): Promise<void> {
+	/** Makes a group what its window says, and returns its ID; throws when the server refuses, and then nothing has changed. */
+	async function update(group: HomeGroup | null, draft: GroupDraft): Promise<string> {
 		// Its translated name is not a name the user chose.
-		if (group?.id === DEFAULT_SECTION_ID && group.name === draft.name) return;
+		if (group?.id === DEFAULT_SECTION_ID && group.name === draft.name) return group.id;
 		const before = options.layout();
 		const chosen = before.tiles.filter((tile) => draft.tileIds.includes(tile.id));
 		let id = group?.id ?? newId('s-');
@@ -198,6 +202,7 @@ export function useHomeGroups(options: {
 		next = moveTiles(next, ids(left), sectionAfter(group?.id ?? ''));
 		// Those that were there already keep their places.
 		save(orderTiles(next, ids((group?.tiles ?? []).filter((tile) => draft.tileIds.includes(tile.id)))));
+		return id;
 	}
 
 	function saveShare(spaceId: string | undefined, name: string, share: NonNullable<GroupDraft['share']>): Promise<HostingGroup> {
@@ -242,7 +247,10 @@ export function useHomeGroups(options: {
 		if (!space) {
 			const previous = board() ?? {};
 			save(removeSection(previous, options.layout().groups, group.id));
-			toast(m.home_group_deleted({ name: group.name }), { action: { label: m.undo(), onClick: () => save(previous) } });
+			toast(m.home_group_deleted({ name: group.name }), {
+				duration: 10_000,
+				action: { label: m.undo(), onClick: () => save(previous) }
+			});
 			return;
 		}
 		openConfirmDialog({

@@ -291,6 +291,7 @@ type (
 		UpdateStrategy string              `json:"updateStrategy,omitempty"`
 		Names          []string            `json:"names"`
 		Ports          []ContainerPort     `json:"ports"`
+		StoppedPorts   []ContainerPort     `json:"stoppedPorts,omitempty" doc:"Ports a stopped container publishes once started; Docker leaves them out of its list"`
 		Mounts         []ContainerMount    `json:"mounts"`
 		HostConfig     ContainerHostConfig `json:"hostConfig"`
 

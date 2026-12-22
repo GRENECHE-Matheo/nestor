@@ -23,8 +23,9 @@
 					{running}<span class="text-lg text-muted-foreground">/{containers.length}</span>
 				</div>
 				<div class="text-xs text-muted-foreground">
-					{m.home_containers_running()}{#if stopped > 0}
-						· <span class="text-destructive">{stopped} {m.home_containers_stopped()}</span>{/if}
+					{m.home_containers_running()}{#if stopped > 0}{' · '}<span class="text-destructive"
+							>{stopped} {m.home_containers_stopped()}</span
+						>{/if}
 				</div>
 			</div>
 		</a>

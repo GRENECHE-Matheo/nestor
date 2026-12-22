@@ -132,10 +132,13 @@ func (h *Handler) Overview(ctx context.Context, input *CapacityInput) (*handleru
 	return &handlerutil.Out[types.HostingOverview]{Body: types.ApiResponse[types.HostingOverview]{Success: true, Data: overview}}, nil
 }
 
-func (h *Handler) Groups(ctx context.Context, _ *CapacityInput) (*handlerutil.Out[[]types.HostingGroup], error) {
+func (h *Handler) Groups(ctx context.Context, input *CapacityInput) (*handlerutil.Out[[]types.HostingGroup], error) {
 	groups, err := h.placement.Groups(ctx)
 	if err != nil {
 		return nil, handlerutil.APIError(err)
+	}
+	if allowed := middleware.AllowedProjectIDs(ctx, input.EnvironmentID, authz.PermProjectsList); allowed != nil {
+		groups = withOnly(groups, allowed)
 	}
 	return &handlerutil.Out[[]types.HostingGroup]{Body: types.ApiResponse[[]types.HostingGroup]{Success: true, Data: groups}}, nil
 }

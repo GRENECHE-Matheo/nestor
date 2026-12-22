@@ -284,6 +284,7 @@
 
 	let groupWindow = $state.raw<{ group: HomeGroup | null; preset: string[]; notice?: string }>();
 	let groupWindowOpen = $state(false);
+	let newGroupId = $state('');
 
 	function openGroup(group: HomeGroup | null, preset: string[] = [], notice?: string) {
 		groupWindow = { group, preset, notice };
@@ -302,18 +303,34 @@
 	let dropTarget = $state<{ section: string; index: number } | null>(null);
 	const dragged = $derived(dragId ? layout.tiles.find((tile) => tile.id === dragId) : undefined);
 
+	/** Where a tile is now: nowhere if it is hidden. */
+	function placeOf(tile: HomeTile) {
+		const index = layout.groups.find((group) => group.id === tile.section)?.tiles.findIndex((item) => item.id === tile.id) ?? -1;
+		return index < 0 ? null : { section: tile.section, index };
+	}
+
+	/** The tiles of a group once this one has landed in it. */
+	function landed(group: HomeGroup, tile: HomeTile, index: number): HomeTile[] {
+		const tiles = group.tiles.filter((other) => other.id !== tile.id);
+		tiles.splice(Math.min(index, tiles.length), 0, tile);
+		return tiles;
+	}
+
 	const shownGroups = $derived.by(() => {
-		const all = layout.groups.map((group) => {
-			// While dragging, tiles make room live where the dragged tile would land.
-			if (!dragged || !dropTarget) return group;
-			const tiles = group.tiles.filter((tile) => tile.id !== dragged.id);
-			if (group.id === dropTarget.section) tiles.splice(Math.min(dropTarget.index, tiles.length), 0, dragged);
-			return { ...group, tiles };
-		});
-		const shown = all.filter((group, index) => editing || group.made || layout.groups[index]!.tiles.length > 0);
+		const tile = dragged;
+		const target = dropTarget;
+		const shown = layout.groups.filter((group) => editing || group.made || group.tiles.length > 0);
+		if (!tile) return shown;
 		// An app can always be taken out of its group.
-		const outside = all.find((group) => group.id === DEFAULT_SECTION_ID)!;
-		return !dragged || shown.includes(outside) ? shown : [...shown, outside];
+		const outside = layout.groups.find((group) => group.id === DEFAULT_SECTION_ID)!;
+		if (!shown.includes(outside)) shown.push(outside);
+		// The dragged tile keeps its place, dimmed, and also shows where it would land. An empty group only lights up: a drop
+		// is lost when what is under the pointer goes away.
+		return shown.map((group) =>
+			group.id === target?.section && (editing || group.tiles.length > 0)
+				? { ...group, tiles: landed(group, tile, target.index) }
+				: group
+		);
 	});
 
 	const newGroupVariant = $derived.by(() => {
@@ -324,11 +341,10 @@
 	function dragStart(event: DragEvent, tile: HomeTile) {
 		event.dataTransfer?.setData('text/plain', tile.id);
 		if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
-		const index = layout.groups.find((group) => group.id === tile.section)?.tiles.findIndex((item) => item.id === tile.id) ?? -1;
 		// A page that changes before the browser has started the drag cancels it.
 		setTimeout(() => {
 			dragId = tile.id;
-			dropTarget = index < 0 ? null : { section: tile.section, index };
+			dropTarget = placeOf(tile);
 		});
 	}
 
@@ -336,9 +352,12 @@
 		if (!dragId) return;
 		event.preventDefault();
 		event.stopPropagation();
-		if (tile.id === dragId) return;
-		const others =
-			layout.groups.find((candidate) => candidate.id === group.id)?.tiles.filter((other) => other.id !== dragId) ?? [];
+		if (tile.id === dragId) {
+			// Over where it would land already, or back over its own place.
+			if (dropTarget?.section !== group.id) dropTarget = placeOf(tile);
+			return;
+		}
+		const others = group.tiles.filter((other) => other.id !== dragId);
 		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
 		const index = others.findIndex((other) => other.id === tile.id) + (event.clientX > rect.left + rect.width / 2 ? 1 : 0);
 		if (dropTarget?.section !== group.id || dropTarget.index !== index) dropTarget = { section: group.id, index };
@@ -367,15 +386,16 @@
 		event.preventDefault();
 		event.stopPropagation();
 		const tile = dragged;
-		const section = dropTarget?.section;
-		const target = layout.groups.find((group) => group.id === section);
-		const order = shownGroups.find((group) => group.id === section)?.tiles.map((item) => item.id);
+		const place = dropTarget;
 		dragEnd();
-		if (!tile) return;
-		if (section === NEW_GROUP) openGroup(null, [tile.id]);
-		else if (target && order && order.join() !== target.tiles.map((item) => item.id).join()) {
-			void homeGroups.move(tile, target, order);
+		if (!tile || !place) return;
+		if (place.section === NEW_GROUP) {
+			openGroup(null, [tile.id]);
+			return;
 		}
+		const target = layout.groups.find((group) => group.id === place.section);
+		const order = target && landed(target, tile, place.index).map((item) => item.id);
+		if (order && order.join() !== target.tiles.map((item) => item.id).join()) void homeGroups.move(tile, target, order);
 	}
 
 	function dragEnd() {
@@ -388,7 +408,7 @@
 	const tileGrid = 'grid grid-cols-3 gap-3 @md:grid-cols-4 @2xl:grid-cols-6 @4xl:grid-cols-8 @6xl:grid-cols-10';
 </script>
 
-<!-- The pointer only moves again once a drag is over: some browsers do not say so when the dragged tile changed group. -->
+<!-- The pointer only moves again once a drag is over: some browsers do not say so when the dragged tile has changed places. -->
 <svelte:window onkeydown={onWindowKey} onpointermove={() => dragId && dragEnd()} />
 
 <div class="@container flex w-full flex-col gap-6 p-4 pb-16 md:p-6 lg:p-8 mobile-layout:gap-5 mobile-layout:p-0">
@@ -618,8 +638,11 @@
 			{@const editable = homeGroups.canEdit(group)}
 			{@const landing = !!dragId && dropTarget?.section === group.id}
 			<section
-				class="flex flex-col gap-3 {group.space ? 'rounded-2xl border border-primary/25 bg-primary/5 p-3' : ''}"
+				class="flex flex-col gap-3 {homeGroups.managed && group.space
+					? 'rounded-2xl border border-primary/25 bg-primary/5 p-3'
+					: ''}"
 				aria-label={group.name}
+				{@attach group.id === newGroupId && ((section) => section.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))}
 				ondragover={(event) => dragOverGroup(event, group)}
 				ondrop={drop}
 			>
@@ -682,7 +705,9 @@
 						</div>
 					{:else}
 						<div
-							class="flex min-h-20 flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl border border-dashed border-border/70 p-4 text-sm text-muted-foreground"
+							class="flex min-h-20 flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl border border-dashed p-4 text-sm transition-colors {landing
+								? 'border-primary bg-primary/10 text-primary-text'
+								: 'border-border/70 text-muted-foreground'}"
 						>
 							{#if dragged}
 								{m.spaces_drop_here()}
@@ -779,7 +804,10 @@
 			{preset}
 			{notice}
 			canShare={homeGroups.canShare(group)}
-			onSave={(draft) => homeGroups.update(group, draft)}
+			onSave={async (draft) => {
+				const id = await homeGroups.update(group, draft);
+				if (!group) newGroupId = id;
+			}}
 		/>
 	{/if}
 {/key}

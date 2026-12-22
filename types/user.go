@@ -79,9 +79,9 @@ type (
 		URL         string `json:"url,omitempty" maxLength:"2048" doc:"Address opened by the tile; empty keeps the detected address"`
 		Icon        string `json:"icon,omitempty" maxLength:"2048" doc:"Icon name from dashboard-icons, or an http(s) image address"`
 		Description string `json:"description,omitempty" maxLength:"200" doc:"Short text shown under the name"`
+		Order       *int   `json:"order,omitempty" minimum:"0" maximum:"100000" doc:"Position of the app inside its group; without one it comes last"`
+		Hidden      *bool  `json:"hidden,omitempty" doc:"Whether the app is left off the home page; without an answer, an app with nothing to open is"`
 		Section     string `json:"section,omitempty" maxLength:"64" doc:"Group holding the app; empty uses the detected group"`
-		Order       int    `json:"order,omitempty" minimum:"0" maximum:"100000" doc:"Position of the app inside its group"`
-		Hidden      bool   `json:"hidden,omitempty" doc:"Whether the app is left off the home page"`
 		Manual      bool   `json:"manual,omitempty" doc:"Whether the app was added by hand rather than found in Docker"`
 	}
 

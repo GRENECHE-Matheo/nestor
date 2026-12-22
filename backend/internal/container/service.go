@@ -23,6 +23,7 @@ import (
 	"github.com/containerd/errdefs"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/docker/compose/v5/pkg/api"
+	"github.com/hashicorp/golang-lru/v2/expirable"
 	mobyStdCopy "github.com/moby/moby/api/pkg/stdcopy"
 	mobyContainer "github.com/moby/moby/api/types/container"
 	mobyMount "github.com/moby/moby/api/types/mount"
@@ -80,6 +81,8 @@ type (
 		buildService    *build.BuildService
 		backupRepo      *backupInternal.VolumeRepository
 		stats           *stats.Service
+		// stoppedPorts keeps the ports of stopped containers, by container ID: they never change during its life.
+		stoppedPorts *expirable.LRU[string, []types.ContainerPort]
 		// opLock serializes mutating operations on the same container.
 		opLock concurrency.KeyedMutex
 	}
@@ -206,6 +209,7 @@ func NewContainerService(p ContainerServiceParams) *ContainerService {
 			DockerHost: p.DockerService.DockerHost,
 			CacheTTL:   stats.ContainerResourceBaselineTTL,
 		}),
+		stoppedPorts: expirable.NewLRU[string, []types.ContainerPort](1024, nil, time.Hour),
 	}
 }
 
@@ -2380,6 +2384,7 @@ func (s *ContainerService) ListContainersPaginated(
 	}
 	currentContainerID, currentContainerErr := cgroup.CurrentContainerID()
 	items := s.BuildSummaries(ctx, dockerContainers, updateInfoMap, currentContainerID, currentContainerErr)
+	s.addStoppedPorts(ctx, items)
 
 	config := s.buildContainerPaginationConfig()
 	counts := s.CalculateStatusCounts(items)
@@ -2432,6 +2437,7 @@ func (s *ContainerService) ListContainersPaginated(
 				Command:           item.Command,
 				Created:           item.Created,
 				Ports:             item.Ports,
+				StoppedPorts:      item.StoppedPorts,
 				Labels:            item.Labels,
 				State:             item.State,
 				Status:            item.Status,
@@ -2729,6 +2735,7 @@ func (s *ContainerService) BuildSummaries(
 			Command:          summary.Command,
 			Created:          summary.Created,
 			Ports:            summary.Ports,
+			StoppedPorts:     summary.StoppedPorts,
 			Labels:           summary.Labels,
 			State:            summary.State,
 			Status:           summary.Status,
@@ -2753,6 +2760,64 @@ func (s *ContainerService) BuildSummaries(
 		})
 	}
 	return items
+}
+
+// addStoppedPorts tells which ports the stopped rows publish once started. A row that cannot be read stays without them.
+func (s *ContainerService) addStoppedPorts(ctx context.Context, items []types.ContainerSummary) {
+	var reads errgroup.Group
+	reads.SetLimit(8)
+	for index := range items {
+		if items[index].State == string(mobyContainer.StateRunning) || len(items[index].Ports) > 0 {
+			continue
+		}
+		reads.Go(func() error {
+			id := items[index].ID
+			ports, known := s.stoppedPorts.Get(id)
+			if !known {
+				inspected, err := s.dockerService.Call(ctx, dockerInternal.TimeoutContainer, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.ContainerInspectResult, error) {
+					return compat.ContainerInspectWithCompatibility(ctx, dockerClient, id, mobyClient.ContainerInspectOptions{})
+				})
+				if err != nil {
+					slog.DebugContext(ctx, "Failed to read the ports of a stopped container", "containerId", id, "error", err)
+					return nil
+				}
+				ports = boundPorts(inspected.Container.HostConfig)
+				s.stoppedPorts.Add(id, ports)
+			}
+			items[index].StoppedPorts = ports // keep: enriches caller-owned rows in place
+			return nil
+		})
+	}
+	_ = reads.Wait()
+}
+
+func boundPorts(hostConfig *mobyContainer.HostConfig) []types.ContainerPort {
+	if hostConfig == nil {
+		return nil
+	}
+	var ports []types.ContainerPort
+	for port, bindings := range hostConfig.PortBindings {
+		for _, binding := range bindings {
+			hostPort, err := strconv.Atoi(binding.HostPort)
+			if err != nil || hostPort == 0 {
+				continue // Docker picks this port at each start.
+			}
+			hostIP := ""
+			if binding.HostIP.IsValid() {
+				hostIP = binding.HostIP.String()
+			}
+			ports = append(ports, types.ContainerPort{
+				IP:          hostIP,
+				PrivatePort: int(port.Num()),
+				PublicPort:  hostPort,
+				Type:        string(port.Proto()),
+			})
+		}
+	}
+	slices.SortFunc(ports, func(a, b types.ContainerPort) int {
+		return cmp.Or(cmp.Compare(a.PrivatePort, b.PrivatePort), cmp.Compare(a.PublicPort, b.PublicPort), cmp.Compare(a.Type, b.Type))
+	})
+	return ports
 }
 
 // updateInfo degrades lookup failures to missing status rather than a failed list.

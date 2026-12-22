@@ -31,17 +31,13 @@
 		onRemove: () => void;
 	} = $props();
 
+	// For someone who cannot change it, the group only arranges their page: it may show other apps than those it limits.
 	const share = $derived(
-		group.space?.cpuNano
+		editable && group.space?.cpuNano
 			? m.spaces_app_part({ memory: memory(group.space.memoryBytes), cpu: cpu(group.space.cpuNano) })
 			: undefined
 	);
 </script>
-
-{#snippet shareLabel()}
-	<MemoryStickIcon class="size-3.5 shrink-0" aria-hidden="true" />
-	<span class="truncate tabular-nums">{share}</span>
-{/snippet}
 
 <div class="flex min-w-0 items-center gap-1.5">
 	<button
@@ -56,19 +52,16 @@
 	</button>
 
 	{#if share}
-		{@const shareClass =
-			'inline-flex min-w-0 items-center gap-1 rounded-full bg-primary/12 px-2.5 py-1 text-xs font-medium text-primary-text'}
-		{#if editable}
-			<button
-				type="button"
-				class="{shareClass} transition-colors hover:bg-primary/20"
-				title={m.spaces_share()}
-				aria-label="{m.spaces_share()} · {share}"
-				onclick={onEdit}>{@render shareLabel()}</button
-			>
-		{:else}
-			<span class={shareClass} title={m.spaces_share()}>{@render shareLabel()}</span>
-		{/if}
+		<button
+			type="button"
+			class="inline-flex min-w-0 items-center gap-1 rounded-full bg-primary/12 px-2.5 py-1 text-xs font-medium text-primary-text transition-colors hover:bg-primary/20"
+			title={m.spaces_share()}
+			aria-label="{m.spaces_share()} · {share}"
+			onclick={onEdit}
+		>
+			<MemoryStickIcon class="size-3.5 shrink-0" aria-hidden="true" />
+			<span class="truncate tabular-nums">{share}</span>
+		</button>
 	{/if}
 
 	{#if busy}

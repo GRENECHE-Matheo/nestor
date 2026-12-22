@@ -63,6 +63,25 @@ func (p *Placement) Groups(ctx context.Context) ([]types.HostingGroup, error) {
 	return groups, nil
 }
 
+// withOnly keeps what an account limited to the given projects may know: the groups that have one of them, without the
+// other apps.
+func withOnly(groups []types.HostingGroup, projectIDs []string) []types.HostingGroup {
+	kept := make([]types.HostingGroup, 0, len(groups))
+	for _, group := range groups {
+		apps := slices.DeleteFunc(slices.Clone(group.Apps), func(app types.HostingGroupApp) bool {
+			return !slices.Contains(projectIDs, app.ProjectID)
+		})
+		if len(apps) == 0 {
+			continue
+		}
+		kept = append(kept, types.HostingGroup{ //exhaustruct:enforce
+			ID: group.ID, Name: group.Name, Problem: group.Problem, Apps: apps, Revision: group.Revision,
+			CPUNano: group.CPUNano, MemoryBytes: group.MemoryBytes,
+		})
+	}
+	return kept
+}
+
 // SaveGroup creates a space, or changes the given one, with its name, its share and its apps at once: all of it is
 // recorded, or nothing is. An app that was in another space leaves it.
 func (p *Placement) SaveGroup(ctx context.Context, spaceID string, request types.SaveHostingGroup, user types.Actor) (types.HostingGroup, error) {
