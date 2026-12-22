@@ -38,13 +38,16 @@ const (
 	executorType        = "job-executor"
 	outcomePersistGrace = 30 * time.Second
 	coordinatorIdleWake = 2 * time.Minute
+	// Off the minute, so a job's actors never go idle at the minute its next run is due. With the 5-minute default,
+	// the 5-minute jobs were halted as their next run arrived: the run was put off to the next poll and logged a lost lease.
+	actorIdleTimeout = 7*time.Minute + 30*time.Second
 )
 
 func (q *Coordinator) Register(runtime *francis.Runtime) error {
 	q.runtime = runtime
 	if err := runtime.RegisterActor(coordinatorType, func(id string, _ *actor.Service) actor.Actor {
 		return &coordinatorActor{id: id, q: q}
-	}); err != nil {
+	}, local.WithIdleTimeout(actorIdleTimeout)); err != nil {
 		return err
 	}
 	return runtime.RegisterActor(
@@ -53,6 +56,7 @@ func (q *Coordinator) Register(runtime *francis.Runtime) error {
 			return &executorActor{q: q}
 		},
 		local.WithCompletedJobRetention(7*24*time.Hour),
+		local.WithIdleTimeout(actorIdleTimeout),
 	)
 }
 
