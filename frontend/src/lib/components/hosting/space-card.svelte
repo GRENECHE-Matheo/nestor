@@ -7,7 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { HostingOverviewApp, HostingSpace } from '#lib/types/hosting.js';
 
-	import { APP_DRAG_TYPE, type AppDrag, MIB, NANO_PER_CPU, cpu, memory, memoryNeeded } from './amounts.js';
+	import { APP_DRAG_TYPE, type AppDrag, MIB, NANO_PER_CPU, cpu, memory, memoryNeeded, percent, spread } from './amounts.js';
 	import { reasonText } from './reasons.js';
 
 	type Props = {
@@ -20,20 +20,22 @@
 		apps: HostingOverviewApp[];
 		busy: boolean;
 		onShare: (share: { cpus: number; memoryMiB: number }) => void;
+		onParts: (parts: { projectId: string; weight: number }[]) => void;
 		onPlace: (drag: AppDrag) => void;
 		onRemove: (projectId: string) => void;
 		onRename: (name: string) => void;
 		onDelete: () => void;
 	};
 
-	let { space, color, maxCpuNano, maxMemoryBytes, apps, busy, onShare, onPlace, onRemove, onRename, onDelete }: Props = $props();
+	let { space, color, maxCpuNano, maxMemoryBytes, apps, busy, onShare, onParts, onPlace, onRemove, onRename, onDelete }: Props =
+		$props();
 
 	// Steps of the sliders: 64 MiB and 5 hundredths of a core.
 	const MEMORY_STEP = 64;
 	const CPU_STEP = 5;
 	const HUNDREDTH = NANO_PER_CPU / 100;
 
-	// The smallest share that still gives each app 0.01 CPU and the memory it uses now, but never more than the
+	// The smallest share that still gives each app 0.01 CPU and the memory it needs now, but never more than the
 	// space already has.
 	const count = $derived(Math.max(1, space.apps.length));
 	const memoryNow = $derived(Math.round(space.memoryBytes / MIB));
@@ -62,8 +64,59 @@
 
 	const addable = $derived(apps.filter((app) => !app.reason));
 	const blocked = $derived(apps.filter((app) => app.reason));
-	const eachMemory = $derived(space.apps[0]?.memoryBytes ?? 0);
-	const eachCpu = $derived(space.apps[0]?.cpuNano ?? 0);
+
+	// The apps split the space equally until someone moves one's slider: the others then keep their proportions.
+	let adjusting = $state(false);
+	let partDraft = $state<{ projectId: string; percent: number } | null>(null);
+	const equalWeights = $derived(space.apps.every((app) => app.weight === space.apps[0]?.weight));
+	const weights = $derived(weightsFor(partDraft));
+	const parts = $derived.by(() => {
+		if (!partDraft) return space.apps.map((app) => ({ memoryBytes: app.memoryBytes, cpuNano: app.cpuNano }));
+		const floors = space.apps.map((app) => app.minMemoryBytes);
+		return spread(space.memoryBytes, floors, weights).map((memoryBytes) => ({
+			memoryBytes,
+			cpuNano: Math.floor((space.cpuNano * memoryBytes) / space.memoryBytes / HUNDREDTH) * HUNDREDTH
+		}));
+	});
+
+	function weightsFor(moved: { projectId: string; percent: number } | null): number[] {
+		if (!moved) return space.apps.map((app) => app.weight);
+		const others = space.apps.reduce((total, app) => total + (app.projectId === moved.projectId ? 0 : app.memoryBytes), 0);
+		return space.apps.map((app) => {
+			const share = app.projectId === moved.projectId ? moved.percent : ((100 - moved.percent) * app.memoryBytes) / others;
+			return Math.max(1, Math.round(share * 1000));
+		});
+	}
+
+	function percentOf(bytes: number): number {
+		return Math.round((bytes / space.memoryBytes) * 100);
+	}
+
+	/** An app's slider goes from what it needs now to what the others can leave it. */
+	function partRange(projectId: string): { min: number; max: number } {
+		const own = space.apps.find((app) => app.projectId === projectId)?.minMemoryBytes ?? 0;
+		const all = space.apps.reduce((total, app) => total + app.minMemoryBytes, 0);
+		const min = Math.max(1, Math.ceil((own / space.memoryBytes) * 100));
+		return { min, max: Math.max(min, Math.min(99, Math.floor((1 - (all - own) / space.memoryBytes) * 100))) };
+	}
+
+	function commitParts() {
+		const moved = partDraft;
+		if (!moved) return;
+		const app = space.apps.find((item) => item.projectId === moved.projectId);
+		if (!app || percentOf(app.memoryBytes) === moved.percent) {
+			partDraft = null;
+			return;
+		}
+		onParts(space.apps.map((item, index) => ({ projectId: item.projectId, weight: weights[index] ?? 1 })));
+	}
+
+	// Once a change is done, the sliders show what the server holds, whether it accepted the change or not.
+	$effect(() => {
+		if (busy) return;
+		draft = null;
+		partDraft = null;
+	});
 
 	let dragOver = $state(false);
 
@@ -201,8 +254,6 @@
 		</div>
 		{#if !hasShare}
 			<p class="text-sm text-muted-foreground">{m.spaces_no_share()}</p>
-		{:else if space.apps.length > 1}
-			<p class="text-xs text-muted-foreground">{m.spaces_each_app({ memory: memory(eachMemory), cpu: cpu(eachCpu) })}</p>
 		{/if}
 	</fieldset>
 
@@ -218,69 +269,126 @@
 			</p>
 		{:else}
 			<ul class="flex flex-col gap-1.5">
-				{#each space.apps as app (app.projectId)}
-					<li
-						class="flex cursor-grab items-center gap-2 rounded-xl bg-muted/50 px-3 py-2 active:cursor-grabbing"
-						draggable={!busy}
-						ondragstart={(event) => dragStart(event, app.projectId)}
-					>
-						<span class="min-w-0 flex-1">
-							<span class="block truncate text-sm font-medium">{app.name}</span>
-							<span class="block text-xs text-muted-foreground tabular-nums">
-								{m.spaces_app_part({ memory: memory(app.memoryBytes), cpu: cpu(app.cpuNano) })}
-							</span>
-						</span>
-						{#if app.limited}
-							<span class="text-primary" title={m.spaces_limited()}>
-								<CheckIcon class="size-4" aria-label={m.spaces_limited()} />
-							</span>
-						{:else}
-							<span class="text-warning" title={m.spaces_not_limited()}>
-								<AlertIcon class="size-4" aria-label={m.spaces_not_limited()} />
-							</span>
-						{/if}
-						<Button
-							variant="ghost"
-							size="icon"
-							class="size-7 shrink-0 mobile-layout:size-10"
-							disabled={busy}
-							aria-label={m.spaces_remove_app()}
-							title={m.spaces_remove_app()}
-							onclick={() => onRemove(app.projectId)}
+				{#each space.apps as app, index (app.projectId)}
+					{@const part = parts[index] ?? app}
+					<li class="rounded-xl bg-muted/50 px-3 py-2">
+						<div
+							role="group"
+							aria-label={app.name}
+							class="flex cursor-grab items-center gap-2 active:cursor-grabbing"
+							draggable={!busy}
+							ondragstart={(event) => dragStart(event, app.projectId)}
 						>
-							<CloseIcon class="size-3.5" />
-						</Button>
+							<span class="min-w-0 flex-1">
+								<span class="block truncate text-sm font-medium">{app.name}</span>
+								<span class="block text-xs text-muted-foreground tabular-nums">
+									{m.spaces_app_part({ memory: memory(part.memoryBytes), cpu: cpu(part.cpuNano) })}
+								</span>
+							</span>
+							{#if !app.running}
+								<span class="text-xs text-muted-foreground">{m.spaces_app_stopped()}</span>
+							{:else if app.limited}
+								<span class="text-primary" title={m.spaces_limited()}>
+									<CheckIcon class="size-4" aria-label={m.spaces_limited()} />
+								</span>
+							{:else}
+								<Button
+									variant="ghost"
+									size="icon"
+									class="size-7 shrink-0 mobile-layout:size-10"
+									disabled={busy}
+									aria-label={m.spaces_not_limited()}
+									title={m.spaces_not_limited()}
+									onclick={() => onShare({ cpus: cpuNow / 100, memoryMiB: memoryNow })}
+								>
+									<AlertIcon class="size-4 text-warning" />
+								</Button>
+							{/if}
+							<Button
+								variant="ghost"
+								size="icon"
+								class="size-7 shrink-0 mobile-layout:size-10"
+								disabled={busy}
+								aria-label={m.spaces_remove_app()}
+								title={m.spaces_remove_app()}
+								onclick={() => onRemove(app.projectId)}
+							>
+								<CloseIcon class="size-3.5" />
+							</Button>
+						</div>
+						{#if adjusting && space.apps.length > 1}
+							{@const range = partRange(app.projectId)}
+							<div class="flex items-center gap-3 py-1.5">
+								<Slider
+									type="single"
+									disabled={busy}
+									value={Math.min(range.max, Math.max(range.min, percentOf(part.memoryBytes)))}
+									min={range.min}
+									max={range.max}
+									step={1}
+									aria-label={m.spaces_part_of_app({ name: app.name })}
+									onValueChange={(value: number) => (partDraft = { projectId: app.projectId, percent: value })}
+									onValueCommit={commitParts}
+								/>
+								<span class="w-10 shrink-0 text-end text-xs text-muted-foreground tabular-nums">
+									{percent(percentOf(part.memoryBytes))}
+								</span>
+							</div>
+						{/if}
 					</li>
 				{/each}
 			</ul>
 		{/if}
 
-		<DropdownMenu.Root>
-			<DropdownMenu.Trigger>
-				{#snippet child({ props })}
-					<Button {...props} variant="outline" size="sm" class="self-start mobile-layout:h-10" disabled={busy || !hasShare}>
-						<AddIcon class="size-4" />{m.spaces_add_app()}
-					</Button>
-				{/snippet}
-			</DropdownMenu.Trigger>
-			<DropdownMenu.Content align="start" class="max-w-72">
-				{#each addable as app (app.projectId)}
-					<DropdownMenu.Item onclick={() => onPlace({ projectId: app.projectId })}>{app.name}</DropdownMenu.Item>
-				{:else}
-					<p class="px-2 py-1.5 text-sm text-muted-foreground">{m.spaces_no_app_to_add()}</p>
-				{/each}
-				{#if blocked.length > 0}
-					<DropdownMenu.Separator />
-					{#each blocked as app (app.projectId)}
-						<DropdownMenu.Item disabled>
-							<div class="flex flex-col">
-								<span>{app.name}</span>
-								<span class="text-xs text-muted-foreground">{reasonText(app.reason)}</span>
-							</div>
-						</DropdownMenu.Item>
+		<div class="flex flex-wrap gap-2">
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger>
+					{#snippet child({ props })}
+						<Button {...props} variant="outline" size="sm" class="mobile-layout:h-10" disabled={busy || !hasShare}>
+							<AddIcon class="size-4" />{m.spaces_add_app()}
+						</Button>
+					{/snippet}
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content align="start" class="max-w-72">
+					{#each addable as app (app.projectId)}
+						<DropdownMenu.Item onclick={() => onPlace({ projectId: app.projectId })}>{app.name}</DropdownMenu.Item>
+					{:else}
+						<p class="px-2 py-1.5 text-sm text-muted-foreground">{m.spaces_no_app_to_add()}</p>
 					{/each}
+					{#if blocked.length > 0}
+						<DropdownMenu.Separator />
+						{#each blocked as app (app.projectId)}
+							<DropdownMenu.Item disabled>
+								<div class="flex flex-col">
+									<span>{app.name}</span>
+									<span class="text-xs text-muted-foreground">{reasonText(app.reason)}</span>
+								</div>
+							</DropdownMenu.Item>
+						{/each}
+					{/if}
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+			{#if space.apps.length > 1}
+				<Button
+					variant={adjusting ? 'secondary' : 'ghost'}
+					size="sm"
+					class="mobile-layout:h-10"
+					onclick={() => (adjusting = !adjusting)}
+				>
+					{adjusting ? m.menu_done() : m.spaces_adjust_parts()}
+				</Button>
+				{#if adjusting && !equalWeights}
+					<Button
+						variant="ghost"
+						size="sm"
+						class="mobile-layout:h-10"
+						disabled={busy}
+						onclick={() => onParts(space.apps.map((app) => ({ projectId: app.projectId, weight: 1000 })))}
+					>
+						{m.spaces_equal_parts()}
+					</Button>
 				{/if}
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
+			{/if}
+		</div>
 	</div>
 </article>

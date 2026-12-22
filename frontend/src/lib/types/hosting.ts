@@ -1,13 +1,13 @@
 /** Why an app cannot join a space. */
-export type HostingAppReason = 'not-running' | 'several-containers' | 'nestor';
+export type HostingAppReason = 'not-running' | 'nestor';
 
 /** An app in no space. */
 export interface HostingOverviewApp {
 	projectId: string;
 	name: string;
 	reason?: HostingAppReason;
-	/** Memory the app uses now; zero when it is stopped. */
-	usedMemoryBytes: number;
+	/** The least memory the app can be given: what it uses now, and a margin. */
+	minMemoryBytes: number;
 }
 
 /** An app in a space, with its part of the space's share. */
@@ -16,10 +16,13 @@ export interface HostingSpaceApp {
 	name: string;
 	cpuNano: number;
 	memoryBytes: number;
+	/** How much of the share the app gets, compared with the other apps' weights. */
+	weight: number;
+	running: boolean;
 	/** Docker holds the app to its part right now. */
 	limited: boolean;
-	/** Memory the app uses now; zero when it is stopped. */
-	usedMemoryBytes: number;
+	/** The least memory the app can be given: what it uses now, and a margin. */
+	minMemoryBytes: number;
 }
 
 export interface HostingSpace {

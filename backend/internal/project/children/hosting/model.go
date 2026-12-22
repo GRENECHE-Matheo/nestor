@@ -23,14 +23,22 @@ type (
 	}
 
 	Membership struct {
-		AttachedAt time.Time `gorm:"column:attached_at"`
-		ProjectID  string    `gorm:"column:project_id;primaryKey"`
-		SpaceID    string    `gorm:"column:space_id"`
-		// The app's part of its space's share, and the limits it had before joining; zero means no limit.
-		CPUNano             int64 `gorm:"column:cpu_nano"`
-		MemoryBytes         int64 `gorm:"column:memory_bytes"`
-		PreviousCPUNano     int64 `gorm:"column:previous_cpu_nano"`
-		PreviousMemoryBytes int64 `gorm:"column:previous_memory_bytes"`
+		// The limits each of its Compose services had before the app got a part, to come back when it leaves.
+		PreviousLimits map[string]ServiceLimits `gorm:"column:previous_limits;type:text;not null;serializer:json"`
+		AttachedAt     time.Time                `gorm:"column:attached_at"`
+		ProjectID      string                   `gorm:"column:project_id;primaryKey"`
+		SpaceID        string                   `gorm:"column:space_id"`
+		// The app's part of its space's share; zero before it gets one.
+		CPUNano     int64 `gorm:"column:cpu_nano"`
+		MemoryBytes int64 `gorm:"column:memory_bytes"`
+		// How much of the share the app gets, compared with the other apps' weights.
+		Weight int64 `gorm:"column:weight"`
+	}
+
+	// ServiceLimits are the limits of a Compose service; zero means no limit.
+	ServiceLimits struct {
+		CPUNano     int64 `json:"cpuNano"`
+		MemoryBytes int64 `json:"memoryBytes"`
 	}
 
 	Capacity struct {

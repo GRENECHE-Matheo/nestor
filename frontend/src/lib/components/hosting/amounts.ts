@@ -26,10 +26,26 @@ export function cpu(nano: number): string {
 	return new Intl.PluralRules(getLocale()).select(cores) === 'one' ? m.spaces_core({ count }) : m.spaces_cores({ count });
 }
 
+export function percent(value: number): string {
+	return new Intl.NumberFormat(getLocale(), { style: 'percent' }).format(value / 100);
+}
+
 export type AppDrag = { projectId: string; from?: string };
 
-/** The smallest memory share, in MiB, that gives each of these apps what the hungriest one uses now. */
-export function memoryNeeded(apps: { usedMemoryBytes: number }[]): number {
-	const each = Math.max(16, ...apps.map((app) => Math.ceil(app.usedMemoryBytes / MIB)));
-	return each * Math.max(1, apps.length);
+/** The smallest memory share, in MiB, that keeps these apps running. */
+export function memoryNeeded(apps: { minMemoryBytes: number }[]): number {
+	return apps.reduce((total, app) => total + Math.ceil(app.minMemoryBytes / MIB), 0);
+}
+
+/** How the server splits a total: following the weights, but never under anyone's floor. */
+export function spread(total: number, floors: number[], weights: number[]): number[] {
+	const atFloor = floors.map(() => false);
+	for (;;) {
+		const left = total - floors.reduce((sum, floor, index) => sum + (atFloor[index] ? floor : 0), 0);
+		const weight = weights.reduce((sum, value, index) => sum + (atFloor[index] ? 0 : value), 0);
+		const parts = weights.map((value, index) => (atFloor[index] ? floors[index]! : (left * value) / weight));
+		const short = parts.findIndex((part, index) => !atFloor[index] && part < floors[index]!);
+		if (short === -1) return parts;
+		atFloor[short] = true;
+	}
 }

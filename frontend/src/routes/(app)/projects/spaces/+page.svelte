@@ -181,6 +181,7 @@
 						{busy}
 						onShare={(share) =>
 							change.mutate(() => hostingService.setShare(env, space.id, { revision: space.revision, ...share }))}
+						onParts={(parts) => change.mutate(() => hostingService.setParts(env, space.id, space.revision, parts))}
 						onPlace={(drag) => place(space, drag)}
 						onRemove={(projectId) => remove(space, projectId)}
 						onRename={(name) => change.mutate(() => hostingService.renameSpace(env, space.id, space.revision, name))}

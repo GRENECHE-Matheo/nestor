@@ -259,23 +259,35 @@ type (
 		Name        string `json:"name"`
 		CPUNano     int64  `json:"cpuNano" doc:"This app's part of the space's share"`
 		MemoryBytes int64  `json:"memoryBytes"`
-		Limited     bool   `json:"limited" doc:"Docker enforces this part on the app's container right now"`
+		Weight      int64  `json:"weight" doc:"How much of the share the app gets, compared with the other apps' weights"`
+		Running     bool   `json:"running"`
+		Limited     bool   `json:"limited" doc:"Docker keeps the app's containers within this part right now"`
 
-		UsedMemoryBytes int64 `json:"usedMemoryBytes" doc:"Memory the app uses now; zero when it is stopped"`
+		MinMemoryBytes int64 `json:"minMemoryBytes" doc:"The least memory the app can be given: what it uses now, and a margin"`
 	}
 
 	HostingOverviewApp struct {
 		ProjectID string `json:"projectId"`
 		Name      string `json:"name"`
-		Reason    string `json:"reason,omitempty" enum:"not-running,several-containers,nestor" doc:"Why the app cannot join a space; empty when it can"`
+		Reason    string `json:"reason,omitempty" enum:"not-running,nestor" doc:"Why the app cannot join a space; empty when it can"`
 
-		UsedMemoryBytes int64 `json:"usedMemoryBytes" doc:"Memory the app uses now; zero when it is stopped"`
+		MinMemoryBytes int64 `json:"minMemoryBytes" doc:"The least memory the app can be given: what it uses now, and a margin"`
 	}
 
 	SetHostingSpaceShare struct {
 		Revision  int64   `json:"revision" minimum:"1"`
 		CPUs      float64 `json:"cpus" minimum:"0.01" maximum:"9223372036" doc:"CPU share in cores"`
 		MemoryMiB int64   `json:"memoryMiB" minimum:"16" maximum:"8796093022207"`
+	}
+
+	SetHostingAppParts struct {
+		Parts    []HostingAppPart `json:"parts" minItems:"1" maxItems:"256" doc:"Every app of the space"`
+		Revision int64            `json:"revision" minimum:"1"`
+	}
+
+	HostingAppPart struct {
+		ProjectID string `json:"projectId" minLength:"1"`
+		Weight    int64  `json:"weight" minimum:"1" maximum:"1000000" doc:"How much of the share the app gets, compared with the other apps' weights"`
 	}
 
 	PlaceHostingApp struct {
