@@ -32,7 +32,13 @@ type (
 		EnvironmentID string `path:"id" doc:"Environment ID"`
 		SpaceID       string `path:"spaceId" doc:"Hosting space ID"`
 		ProjectID     string `path:"projectId" doc:"Project ID"`
-		Body          types.HostingSpaceRevision
+		Revision      int64  `query:"revision" minimum:"1" required:"true" doc:"Current space revision"`
+	}
+
+	EmptySpaceInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		SpaceID       string `path:"spaceId" doc:"Hosting space ID"`
+		Revision      int64  `query:"revision" minimum:"1" required:"true" doc:"Current space revision"`
 	}
 
 	CapacityInput struct {
@@ -123,13 +129,13 @@ func (h *Handler) PlaceApp(ctx context.Context, input *PlaceAppInput) (*handleru
 
 func (h *Handler) RemoveApp(ctx context.Context, input *RemoveAppInput) (*handlerutil.Out[types.HostingOverview], error) {
 	return h.placed(ctx, input.EnvironmentID, func(user types.Actor) (types.HostingOverview, error) {
-		return h.placement.Remove(ctx, input.SpaceID, input.ProjectID, input.Body.Revision, user)
+		return h.placement.Remove(ctx, input.SpaceID, input.ProjectID, input.Revision, user)
 	})
 }
 
-func (h *Handler) DeleteWithApps(ctx context.Context, input *SpaceRevisionInput) (*handlerutil.Out[types.HostingOverview], error) {
+func (h *Handler) DeleteWithApps(ctx context.Context, input *EmptySpaceInput) (*handlerutil.Out[types.HostingOverview], error) {
 	return h.placed(ctx, input.EnvironmentID, func(user types.Actor) (types.HostingOverview, error) {
-		return h.placement.Delete(ctx, input.SpaceID, input.Body.Revision, user)
+		return h.placement.Delete(ctx, input.SpaceID, input.Revision, user)
 	})
 }
 
