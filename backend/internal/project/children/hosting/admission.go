@@ -54,7 +54,7 @@ func (s *Spaces) GetCapacity(ctx context.Context) (types.HostingCapacity, error)
 	if err != nil {
 		return types.HostingCapacity{}, err
 	}
-	observation, observationErr := s.observeCapacity(ctx)
+	observation, _, observationErr := s.observeCapacity(ctx)
 	if observationErr != nil {
 		return capacityResponse(policy, nil, observationErr)
 	}
@@ -66,7 +66,7 @@ func (s *Spaces) ConfigureCapacity(ctx context.Context, request types.ConfigureH
 	if err != nil {
 		return types.HostingCapacity{}, err
 	}
-	observation, err := s.observeCapacity(ctx)
+	observation, _, err := s.observeCapacity(ctx)
 	if err != nil {
 		return types.HostingCapacity{}, err
 	}
@@ -158,7 +158,7 @@ func (s *Spaces) Reserve(ctx context.Context, id string, request types.ReserveHo
 	if err != nil {
 		return types.HostingSpaceReservation{}, err
 	}
-	observation, err := s.observeCapacity(ctx)
+	observation, _, err := s.observeCapacity(ctx)
 	if err != nil {
 		return types.HostingSpaceReservation{}, err
 	}

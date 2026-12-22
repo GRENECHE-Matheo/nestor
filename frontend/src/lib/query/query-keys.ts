@@ -18,6 +18,7 @@ export const queryKeys = {
 	computers: ['computers'] as const,
 	networkScan: ['network-scan'] as const,
 	hostingOverview: (environmentId: string) => ['hosting', 'overview', environmentId] as const,
+	hostingGroups: (environmentId: string) => ['hosting', 'groups', environmentId] as const,
 	takeover: {
 		apps: ['takeover', 'apps'] as const,
 		plan: (containerId: string) => ['takeover', 'plan', containerId] as const

@@ -1,4 +1,4 @@
-import type { HostingOverview } from '#lib/types/hosting.js';
+import type { HostingGroup, HostingOverview, SaveHostingGroup } from '#lib/types/hosting.js';
 
 import BaseAPIService from './api-service';
 
@@ -10,6 +10,17 @@ class HostingService extends BaseAPIService {
 
 	async overview(environmentId: string): Promise<HostingOverview> {
 		return this.handleResponse(this.api.get(`${this.base(environmentId)}/overview`));
+	}
+
+	/** The spaces with their share and apps, without measuring the server. */
+	async groups(environmentId: string): Promise<HostingGroup[]> {
+		return this.handleResponse(this.api.get(`${this.base(environmentId)}/groups`));
+	}
+
+	/** Saves a space's name, share and apps at once, and creates it when no ID is given. Apps of another space leave it. */
+	async saveGroup(environmentId: string, id: string | undefined, group: SaveHostingGroup): Promise<HostingGroup> {
+		if (!id) return this.handleResponse(this.api.post(`${this.base(environmentId)}/groups`, group));
+		return this.handleResponse(this.api.put(`${this.base(environmentId)}/groups/${encodeURIComponent(id)}`, group));
 	}
 
 	async createSpace(environmentId: string, name: string): Promise<{ id: string; revision: number }> {

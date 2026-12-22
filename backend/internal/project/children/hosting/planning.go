@@ -71,7 +71,7 @@ func (s *Spaces) PlanApplication(ctx context.Context, spaceID string, request ty
 	if uniqueErr := uniquePlanningProject(s.db.WithContext(ctx), request.ProjectID, model.Name); uniqueErr != nil {
 		return types.HostingApplicationPlan{}, uniqueErr
 	}
-	observation, err := s.observeCapacity(ctx)
+	observation, _, err := s.observeCapacity(ctx)
 	if err != nil {
 		return types.HostingApplicationPlan{}, err
 	}
@@ -90,7 +90,7 @@ func (s *Spaces) PlanApplication(ctx context.Context, spaceID string, request ty
 		latest.reservation.MemoryBytes != allocation.reservation.MemoryBytes || latest.reservation.EngineFingerprint != allocation.reservation.EngineFingerprint {
 		return types.HostingApplicationPlan{}, common.Classify(common.ErrConflict, errors.New("hosting reservation changed while planning; refresh and retry"))
 	}
-	finalObservation, err := s.observeCapacity(ctx)
+	finalObservation, _, err := s.observeCapacity(ctx)
 	if err != nil {
 		return types.HostingApplicationPlan{}, err
 	}

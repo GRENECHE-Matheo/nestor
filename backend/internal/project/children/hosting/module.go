@@ -12,6 +12,38 @@ import (
 
 func RegisterRoutes(api huma.API, h *Handler) {
 	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "list-hosting-groups",
+		Method:      http.MethodGet,
+		Path:        "/agents/{id}/projects/hosting/groups",
+		Summary:     "Spaces with their share and their apps, for the home page",
+		Description: "Read from Nestor's records: unlike the overview, it does not measure the server.",
+		Tags:        []string{"Hosting Spaces"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsList, h.Groups)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID:   "create-hosting-group",
+		DefaultStatus: http.StatusCreated,
+		Method:        http.MethodPost,
+		Path:          "/agents/{id}/projects/hosting/groups",
+		Summary:       "Create a space with its name, its share and its apps at once",
+		Description:   "Apps that are in another space leave it. All of it is recorded, or nothing is.",
+		Tags:          []string{"Hosting Spaces"},
+		Security:      handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsCreate, h.CreateGroup)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "save-hosting-group",
+		Method:      http.MethodPut,
+		Path:        "/agents/{id}/projects/hosting/groups/{spaceId}",
+		Summary:     "Set a space's name, share and apps at once",
+		Description: "Apps left out of the list get back the limits they had before joining, and apps that are in another space leave it. " +
+			"All of it is recorded, or nothing is.",
+		Tags:     []string{"Hosting Spaces"},
+		Security: handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsUpdate, h.SaveGroup)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "get-hosting-overview",
 		Method:      http.MethodGet,
 		Path:        "/agents/{id}/projects/hosting/overview",
