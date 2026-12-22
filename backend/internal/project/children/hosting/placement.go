@@ -16,6 +16,7 @@ import (
 
 	kit "kit.getarcane.app"
 	"kit.getarcane.app/docker/compat"
+	"kit.getarcane.app/docker/streams/stats"
 	"kit.getarcane.app/sys/cgroup"
 
 	"getarcane.dev/arcane/v3/internal/common"
@@ -35,6 +36,8 @@ type (
 	Placement struct {
 		spaces *Spaces
 		apply  ApplyLimits
+		// What Rebalance keeps from one round to the next.
+		rounds balanceRounds
 		mu     sync.Mutex
 	}
 
@@ -70,7 +73,10 @@ var (
 )
 
 func NewPlacement(spaces *Spaces, apply ApplyLimits) *Placement {
-	return &Placement{spaces: spaces, apply: apply, mu: sync.Mutex{}}
+	return &Placement{ //exhaustruct:enforce
+		spaces: spaces, apply: apply, mu: sync.Mutex{},
+		rounds: balanceRounds{cpu: map[string]cpuReading{}, refused: map[string]time.Time{}},
+	}
 }
 
 // Overview reads the server, what is set aside for the system and the other apps, and every space with its apps.
@@ -79,7 +85,7 @@ func (p *Placement) Overview(ctx context.Context) (types.HostingOverview, error)
 	if err != nil {
 		return types.HostingOverview{}, err
 	}
-	apps, err := p.readApps(ctx, observation)
+	apps, err := p.readApps(ctx, serverTotal(observation))
 	if err != nil {
 		return types.HostingOverview{}, err
 	}
@@ -220,7 +226,7 @@ func (p *Placement) change(ctx context.Context, spaceID string, revision int64, 
 	if err != nil {
 		return types.HostingOverview{}, err
 	}
-	apps, err := p.readApps(ctx, observation)
+	apps, err := p.readApps(ctx, serverTotal(observation))
 	if err != nil {
 		return types.HostingOverview{}, err
 	}
@@ -236,21 +242,27 @@ func (p *Placement) change(ctx context.Context, spaceID string, revision int64, 
 	if err != nil {
 		return types.HostingOverview{}, err
 	}
-	var failures []error
-	for _, change := range changes {
-		limits := types.ContainerResourceLimits{MemoryMB: change.limits.memory / bytesPerMiB, CPUs: float64(change.limits.cpu) / float64(nanoCPUsPerCPU)} //exhaustruct:enforce
-		if _, applyErr := p.apply(ctx, change.container, limits, user); applyErr != nil {
-			failures = append(failures, fmt.Errorf("%s: %w", change.app, applyErr))
-		}
-	}
+	applyErr := p.applyAll(ctx, changes, user)
 	overview, err := p.Overview(ctx)
 	if err != nil {
 		return types.HostingOverview{}, err
 	}
-	if len(failures) > 0 {
-		return overview, common.Classify(common.ErrConflict, fmt.Errorf("some limits could not be set: %w", errors.Join(failures...)))
+	if applyErr != nil {
+		return overview, common.Classify(common.ErrConflict, fmt.Errorf("some limits could not be set: %w", applyErr))
 	}
 	return overview, nil
+}
+
+// applyAll sets every limit it can, and returns why the others could not be set.
+func (p *Placement) applyAll(ctx context.Context, changes []placementChange, user types.Actor) error {
+	var failures []error
+	for _, change := range changes {
+		limits := types.ContainerResourceLimits{MemoryMB: change.limits.memory / bytesPerMiB, CPUs: float64(change.limits.cpu) / float64(nanoCPUsPerCPU)} //exhaustruct:enforce
+		if _, err := p.apply(ctx, change.container, limits, user); err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", change.app, err))
+		}
+	}
+	return errors.Join(failures...)
 }
 
 // settle writes the space's share, the parts of its apps and the server policy they fit in.
@@ -357,14 +369,24 @@ func givePart(tx *gorm.DB, member Membership, app placementApp, part hostingShar
 	if settled || len(app.containers) == 0 {
 		return nil, nil
 	}
-	var changes []placementChange
 	active := activeContainers(app.containers)
-	for index, limits := range splitPart(part, active) {
-		if active[index].limits != limits {
-			changes = append(changes, placementChange{app: app.name, container: active[index].id, limits: limits})
+	return limitChanges(app.name, active, splitPart(part, active)), nil
+}
+
+// limitChanges returns the limits to change on an app's containers, starting with those that give memory back.
+func limitChanges(app string, containers []placementContainer, limits []hostingShare) []placementChange {
+	var less, more []placementChange
+	for index, container := range containers {
+		change := placementChange{app: app, container: container.id, limits: limits[index]}
+		switch {
+		case container.limits == limits[index]:
+		case container.limits.memory == 0 || limits[index].memory < container.limits.memory:
+			less = append(less, change)
+		default:
+			more = append(more, change)
 		}
 	}
-	return changes, nil
+	return append(less, more...)
 }
 
 // formerLimits returns the limits to set for an app that leaves its space to be as it was before joining.
@@ -465,8 +487,13 @@ func automaticCapacity(observation types.HostingCapacityObservation) capacityVal
 	}
 }
 
+// serverTotal is all the CPU and memory of the server.
+func serverTotal(observation types.HostingCapacityObservation) hostingShare {
+	return hostingShare{cpu: observation.CPUCount * nanoCPUsPerCPU, memory: observation.MemoryTotalBytes}
+}
+
 // readApps lists Nestor's projects with their space and their containers.
-func (p *Placement) readApps(ctx context.Context, observation types.HostingCapacityObservation) ([]placementApp, error) {
+func (p *Placement) readApps(ctx context.Context, server hostingShare) ([]placementApp, error) {
 	db := p.spaces.db.WithContext(ctx)
 	var records []struct {
 		ComposeProjectName *string
@@ -484,7 +511,7 @@ func (p *Placement) readApps(ctx context.Context, observation types.HostingCapac
 	for _, membership := range memberships {
 		byProject[membership.ProjectID] = membership
 	}
-	containers, err := p.readContainers(ctx, observation)
+	containers, err := p.readContainers(ctx, server)
 	if err != nil {
 		return nil, err
 	}
@@ -510,7 +537,7 @@ func (p *Placement) readApps(ctx context.Context, observation types.HostingCapac
 }
 
 // readContainers reads the containers of every Compose project, with their limits and the memory they use now.
-func (p *Placement) readContainers(ctx context.Context, observation types.HostingCapacityObservation) (map[string][]placementContainer, error) {
+func (p *Placement) readContainers(ctx context.Context, server hostingShare) (map[string][]placementContainer, error) {
 	return p.spaces.docker.Call(ctx, dockerInternal.TimeoutDockerAPI, func(ctx context.Context, cli *mobyClient.Client) (map[string][]placementContainer, error) {
 		unreadable := common.Classify(common.ErrUnavailable, errors.New("the server's apps could not be read"))
 		listed, err := cli.ContainerList(ctx, mobyClient.ContainerListOptions{All: true, Filters: make(mobyClient.Filters).Add("label", "com.docker.compose.project")})
@@ -533,20 +560,22 @@ func (p *Placement) readContainers(ctx context.Context, observation types.Hostin
 				if inspectErr != nil || inspected.Container.HostConfig == nil {
 					return unreadable
 				}
-				cpu, memory := containerLimits(inspected.Container.HostConfig.Resources, observation.CPUCount*nanoCPUsPerCPU, observation.MemoryTotalBytes)
+				cpu, memory := containerLimits(inspected.Container.HostConfig.Resources, server.cpu, server.memory)
 				container := placementContainer{ //exhaustruct:enforce
-					id: item.ID, service: service, limits: hostingShare{cpu: cpu, memory: memory}, used: 0,
+					id: item.ID, service: service, limits: hostingShare{cpu: cpu, memory: memory},
+					used: hostingShare{cpu: 0, memory: 0}, cpuTime: 0, readAt: time.Time{},
 					running: inspected.Container.State != nil && inspected.Container.State.Running,
 				}
 				if container.running {
-					sample, sampleErr := sampleContainer(groupCtx, cli, item.ID, mobyClient.ContainerStatsOptions{Stream: false, IncludePreviousSample: false})
+					read, sampleErr := readStats(groupCtx, cli, item.ID, mobyClient.ContainerStatsOptions{Stream: false, IncludePreviousSample: false})
 					if errdefs.IsNotFound(sampleErr) {
 						return nil
 					}
 					if sampleErr != nil {
 						return unreadable
 					}
-					container.used = int64(min(sample.MemoryUsageBytes, uint64(observation.MemoryTotalBytes)))
+					container.used.memory = int64(min(stats.BuildSample(read).MemoryUsageBytes, uint64(server.memory)))
+					container.cpuTime, container.readAt = time.Duration(read.CPUStats.CPUUsage.TotalUsage), read.Read
 				}
 				read[index] = &container
 				return nil

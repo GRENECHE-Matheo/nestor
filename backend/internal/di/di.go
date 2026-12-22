@@ -307,6 +307,7 @@ var (
 			scheduler.NewGitCloneCleanupJob,
 			scheduler.NewBackupRepositoryPruneJob,
 			scheduler.NewProjectBackupDiscoveryJob,
+			scheduler.NewSpacesBalanceJob,
 			fx.Annotate(scheduler.NewUpgradeLogCleanupJob, fx.ResultTags(`name:"upgrade-log-cleanup"`)),
 		),
 		managerJobOptions,

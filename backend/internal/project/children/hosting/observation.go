@@ -183,7 +183,8 @@ func (s *Spaces) observeInventory(ctx context.Context, cli *mobyClient.Client, i
 		observed := observedContainer{ //exhaustruct:enforce
 			project: project,
 			placementContainer: placementContainer{ //exhaustruct:enforce
-				id: container.ID, service: service, limits: hostingShare{cpu: cpu, memory: memory}, used: 0,
+				id: container.ID, service: service, limits: hostingShare{cpu: cpu, memory: memory},
+				used: hostingShare{cpu: 0, memory: 0}, cpuTime: 0, readAt: time.Time{},
 				running: inspected.Container.State != nil && inspected.Container.State.Running,
 			},
 		}
@@ -283,7 +284,8 @@ func (s *Spaces) estimateUnlimited(ctx context.Context, cli *mobyClient.Client, 
 				// Other requests may wait for this measure: it outlives the one that started it.
 				measureCtx, cancel := context.WithTimeout(context.WithoutCancel(groupCtx), hostingObservationMaxAge)
 				defer cancel()
-				sample, sampleErr := sampleContainer(measureCtx, cli, id, mobyClient.ContainerStatsOptions{Stream: false, IncludePreviousSample: true})
+				read, sampleErr := readStats(measureCtx, cli, id, mobyClient.ContainerStatsOptions{Stream: false, IncludePreviousSample: true})
+				sample := stats.BuildSample(read)
 				return containerUse{
 					cpu:    int64(sample.CPUTenths) * int64(info.NCPU) * nanoCPUsPerCPU / 1000,
 					memory: int64(min(sample.MemoryUsageBytes, uint64(info.MemTotal))),
@@ -311,17 +313,17 @@ func (s *Spaces) estimateUnlimited(ctx context.Context, cli *mobyClient.Client, 
 	return cpu, memory, nil
 }
 
-func sampleContainer(ctx context.Context, cli *mobyClient.Client, id string, options mobyClient.ContainerStatsOptions) (stats.StatsHistorySample, error) {
+func readStats(ctx context.Context, cli *mobyClient.Client, id string, options mobyClient.ContainerStatsOptions) (mobyContainer.StatsResponse, error) {
 	response, err := cli.ContainerStats(ctx, id, options)
 	if err != nil {
-		return stats.StatsHistorySample{}, err
+		return mobyContainer.StatsResponse{}, err
 	}
 	defer func() { _ = response.Body.Close() }()
-	var sample mobyContainer.StatsResponse
-	if decodeErr := json.UnmarshalDecode(jsontext.NewDecoder(response.Body), &sample); decodeErr != nil {
-		return stats.StatsHistorySample{}, decodeErr
+	var read mobyContainer.StatsResponse
+	if decodeErr := json.UnmarshalDecode(jsontext.NewDecoder(response.Body), &read); decodeErr != nil {
+		return mobyContainer.StatsResponse{}, decodeErr
 	}
-	return stats.BuildSample(sample), nil
+	return read, nil
 }
 
 func validateAdmissionEngine(info mobySystem.Info) error {

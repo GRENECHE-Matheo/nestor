@@ -469,6 +469,10 @@ const (
 	ContainerSortCPUUsage    = "cpuUsage"
 	ContainerSortMemoryUsage = "memoryUsage"
 
+	// UnlimitedMemoryBytes is the limit a running container gets for "no memory limit", since Docker cannot remove
+	// one: more than any server has, so it stays no limit when the server's memory changes.
+	UnlimitedMemoryBytes int64 = 1 << 50
+
 	// Where a container's resource limits are kept (ContainerResources.Owner).
 	ResourceOwnerContainer = "container"
 	ResourceOwnerProject   = "project"
@@ -635,13 +639,22 @@ func mapInspectHostConfig(hostConfig *mobyContainer.HostConfig) ContainerHostCon
 		return ContainerHostConfig{}
 	}
 
+	memory, _ := shownMemoryLimits(hostConfig.Resources)
 	return ContainerHostConfig{
 		RestartPolicy: string(hostConfig.RestartPolicy.Name),
 		Privileged:    hostConfig.Privileged,
 		AutoRemove:    hostConfig.AutoRemove,
 		NanoCPUs:      hostConfig.NanoCPUs,
-		Memory:        hostConfig.Memory,
+		Memory:        memory,
 	}
+}
+
+// shownMemoryLimits returns a container's memory and swap limits, or none when it has "no limit" kept as one.
+func shownMemoryLimits(resources mobyContainer.Resources) (memory, swap int64) {
+	if resources.Memory >= UnlimitedMemoryBytes {
+		return 0, 0
+	}
+	return resources.Memory, resources.MemorySwap
 }
 
 func mapInspectConfig(config *mobyContainer.Config) (ContainerConfig, map[string]string, string) {
@@ -850,6 +863,7 @@ func mapEditHostConfig(hc *mobyContainer.HostConfig) ContainerEditConfigHostConf
 		return ContainerEditConfigHostConfig{}
 	}
 
+	memory, memorySwap := shownMemoryLimits(hc.Resources)
 	out := ContainerEditConfigHostConfig{
 		Binds: append([]string{}, hc.Binds...),
 		RestartPolicy: ContainerRestartPolicyCreate{
@@ -862,8 +876,8 @@ func mapEditHostConfig(hc *mobyContainer.HostConfig) ContainerEditConfigHostConf
 		CapDrop:        append([]string{}, hc.CapDrop...),
 		AutoRemove:     hc.AutoRemove,
 		ReadonlyRootfs: hc.ReadonlyRootfs,
-		Memory:         hc.Memory,
-		MemorySwap:     hc.MemorySwap,
+		Memory:         memory,
+		MemorySwap:     memorySwap,
 		NanoCPUs:       hc.NanoCPUs,
 		CPUShares:      hc.CPUShares,
 	}

@@ -943,6 +943,10 @@ func prepareRecreateHostConfigs(ctx context.Context, dockerClient *mobyClient.Cl
 	if err != nil {
 		return recreateHostConfigs{}, err
 	}
+	// A new container can really have no memory limit.
+	if createHostConfig.Memory >= types.UnlimitedMemoryBytes {
+		createHostConfig.Memory, createHostConfig.MemorySwap = 0, 0 // keep: ~70-field HostConfig
+	}
 	create, sanitized, engine, err := compat.PrepareRecreateHostConfigForEngine(ctx, dockerClient, containerID, createHostConfig)
 	return recreateHostConfigs{
 		restore:   restore,
@@ -1616,7 +1620,8 @@ func (s *ContainerService) GetContainerResources(ctx context.Context, containerI
 
 // UpdateContainerResources changes memory and CPU limits on the running container, so the app keeps running; a Nestor
 // project also gets them in its Compose file. Docker cannot remove a limit from a running container, so "no limit"
-// raises it to the whole machine: the app gets the same room without a restart, and is reported as having no limit.
+// raises it to all the machine's CPUs and more memory than any has: the app gets the same room without a restart, and
+// is reported as having no limit.
 func (s *ContainerService) UpdateContainerResources(ctx context.Context, containerID string, limits types.ContainerResourceLimits, user types.Actor) (types.ContainerResources, error) {
 	if limits.MemoryMB != 0 && limits.MemoryMB < minMemoryLimitMiB {
 		return types.ContainerResources{}, common.Classify(common.ErrValidation, fmt.Errorf("memory limit must be at least %d MiB", minMemoryLimitMiB))
@@ -1663,7 +1668,7 @@ func (s *ContainerService) UpdateContainerResources(ctx context.Context, contain
 		if guardErr := s.podmanService.GuardQuadletManaged(ctx, containerLabels); guardErr != nil {
 			return guardErr
 		}
-		hostMemory, hostCPUs, hostErr := s.hostResources(ctx)
+		_, hostCPUs, hostErr := s.hostResources(ctx)
 		if hostErr != nil {
 			return hostErr
 		}
@@ -1672,7 +1677,7 @@ func (s *ContainerService) UpdateContainerResources(ctx context.Context, contain
 		memory := limits.MemoryMB * bytesPerMiB
 		nanoCPUs := int64(math.Round(limits.CPUs * 1e9))
 		if memory == 0 && hostConfig.Memory > 0 {
-			memory = hostMemory
+			memory = types.UnlimitedMemoryBytes
 		}
 		if nanoCPUs == 0 && hostConfig.NanoCPUs > 0 {
 			nanoCPUs = int64(hostCPUs) * nanoCPUsPerCore
