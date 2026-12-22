@@ -257,7 +257,7 @@
 	}
 
 	function dropLink(event: DragEvent) {
-		if (dragId || !event.dataTransfer) return;
+		if (pickedUp || !event.dataTransfer) return;
 		event.preventDefault();
 		const uri = event.dataTransfer
 			.getData('text/uri-list')
@@ -301,6 +301,8 @@
 	const NEW_GROUP = 'new';
 	let dragId = $state<string | null>(null);
 	let dropTarget = $state<{ section: string; index: number } | null>(null);
+	// The tile picked up, known before the page shows the drag: a quick flick is over an instant later.
+	let pickedUp: string | null = null;
 	const dragged = $derived(dragId ? layout.tiles.find((tile) => tile.id === dragId) : undefined);
 
 	/** Where a tile is now: nowhere if it is hidden. */
@@ -341,23 +343,26 @@
 	function dragStart(event: DragEvent, tile: HomeTile) {
 		event.dataTransfer?.setData('text/plain', tile.id);
 		if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+		pickedUp = tile.id;
+		dropTarget = null;
 		// A page that changes before the browser has started the drag cancels it.
 		setTimeout(() => {
+			if (pickedUp !== tile.id) return;
 			dragId = tile.id;
-			dropTarget = placeOf(tile);
+			dropTarget ??= placeOf(tile);
 		});
 	}
 
 	function dragOverTile(event: DragEvent, group: HomeGroup, tile: HomeTile) {
-		if (!dragId) return;
+		if (!pickedUp) return;
 		event.preventDefault();
 		event.stopPropagation();
-		if (tile.id === dragId) {
+		if (tile.id === pickedUp) {
 			// Over where it would land already, or back over its own place.
 			if (dropTarget?.section !== group.id) dropTarget = placeOf(tile);
 			return;
 		}
-		const others = group.tiles.filter((other) => other.id !== dragId);
+		const others = group.tiles.filter((other) => other.id !== pickedUp);
 		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
 		const index = others.findIndex((other) => other.id === tile.id) + (event.clientX > rect.left + rect.width / 2 ? 1 : 0);
 		if (dropTarget?.section !== group.id || dropTarget.index !== index) dropTarget = { section: group.id, index };
@@ -365,27 +370,27 @@
 
 	/** Anywhere else in a group is its end, except between two tiles: the place found over them still holds. */
 	function dragOverGroup(event: DragEvent, group: HomeGroup) {
-		if (!dragId) return;
+		if (!pickedUp) return;
 		event.preventDefault();
 		const last = (event.currentTarget as HTMLElement).querySelector('[role="listitem"]:last-of-type')?.getBoundingClientRect();
 		const past = last && (event.clientY > last.bottom || (event.clientY > last.top && event.clientX > last.right));
 		if (dropTarget?.section === group.id && !past) return;
-		const count = group.tiles.filter((tile) => tile.id !== dragId).length;
+		const count = group.tiles.filter((tile) => tile.id !== pickedUp).length;
 		if (dropTarget?.section !== group.id || dropTarget.index !== count) dropTarget = { section: group.id, index: count };
 	}
 
 	function dragOverNewGroup(event: DragEvent) {
-		if (!dragId) return;
+		if (!pickedUp) return;
 		event.preventDefault();
 		event.stopPropagation();
 		if (dropTarget?.section !== NEW_GROUP) dropTarget = { section: NEW_GROUP, index: 0 };
 	}
 
 	function drop(event: DragEvent) {
-		if (!dragId) return;
+		if (!pickedUp) return;
 		event.preventDefault();
 		event.stopPropagation();
-		const tile = dragged;
+		const tile = layout.tiles.find((item) => item.id === pickedUp);
 		const place = dropTarget;
 		dragEnd();
 		if (!tile || !place) return;
@@ -399,6 +404,7 @@
 	}
 
 	function dragEnd() {
+		pickedUp = null;
 		dragId = null;
 		dropTarget = null;
 	}
@@ -520,7 +526,7 @@
 				type="button"
 				class="flex min-h-11 items-center gap-2 rounded-xl border border-dashed border-primary/50 bg-background/50 px-4 text-sm font-medium hover:bg-primary/10 mobile-layout:w-full mobile-layout:justify-center mobile-layout:rounded-full mobile-layout:border-0 mobile-layout:bg-(--m3-active-pill) mobile-layout:text-primary"
 				ondragover={(event) => {
-					if (!dragId) event.preventDefault();
+					if (!pickedUp) event.preventDefault();
 				}}
 				ondrop={dropLink}
 				onclick={() => newApp()}
