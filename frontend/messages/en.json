@@ -5803,5 +5803,7 @@
   "computers_restart_title": "Restart {name}?",
   "computers_restart_message": "The PC will restart immediately. Open programs will be closed.",
   "computers_restart_sent": "{name} is restarting",
-  "computers_tip_fast_startup": "On Windows: turn off “Fast startup” in Power Options if the PC does not wake after a normal shutdown."
+  "computers_tip_fast_startup": "On Windows: turn off “Fast startup” in Power Options if the PC does not wake after a normal shutdown.",
+  "computers_empty_phone": "Add your PCs from a computer: they will show here, ready to turn on with one tap.",
+  "network_hint_phone": "Tap a PC to turn it on, off or restart it."
 }

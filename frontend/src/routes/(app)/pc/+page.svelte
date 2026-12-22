@@ -222,7 +222,12 @@
 	const entryOf = (id: string) => mapEntries.find((entry) => entry.node.id === id);
 
 	// On the page, everything is on the map; to add a PC, only the devices found, the PCs already added greyed.
-	const pageNodes = $derived(mapEntries.map((entry) => entry.node));
+	// On a phone the map stays calm: the box, the server and your PCs, nothing else of the network.
+	const pageNodes = $derived(
+		mapEntries
+			.filter((entry) => !isMobile.current || entry.computer || entry.node.router || entry.node.self)
+			.map((entry) => entry.node)
+	);
 	const pickNodes = $derived(
 		mapEntries
 			.filter((entry) => entry.device)
@@ -407,11 +412,14 @@
 			{#if ordering}<Spinner />{:else}<PowerIcon class="size-4" />{/if}
 			{m.computers_shutdown()}
 		</Button>
-		{#if computer.agent?.restart}
+		{#if computer.agent?.restart && isMobile.current}
+			<Button variant="secondary" class="h-11 flex-1" disabled={ordering} onclick={() => confirmOrder(computer, 'restart')}>
+				<RestartIcon class="size-4" />{m.computers_restart()}
+			</Button>
+		{:else if computer.agent?.restart}
 			<Button
 				variant="outline"
 				size="icon"
-				class="mobile-layout:size-11"
 				title={m.computers_restart()}
 				aria-label={m.computers_restart()}
 				disabled={ordering}
@@ -420,17 +428,18 @@
 				<RestartIcon class="size-4" />
 			</Button>
 		{/if}
-		<Button
-			variant="outline"
-			size="icon"
-			class="mobile-layout:size-11"
-			title={m.computers_sleep()}
-			aria-label={m.computers_sleep()}
-			disabled={ordering}
-			onclick={() => confirmOrder(computer, 'sleep')}
-		>
-			<MoonIcon class="size-4" />
-		</Button>
+		{#if !isMobile.current}
+			<Button
+				variant="outline"
+				size="icon"
+				title={m.computers_sleep()}
+				aria-label={m.computers_sleep()}
+				disabled={ordering}
+				onclick={() => confirmOrder(computer, 'sleep')}
+			>
+				<MoonIcon class="size-4" />
+			</Button>
+		{/if}
 	{:else}
 		{@const isWaking = status(computer) === 'waking'}
 		<Button
@@ -487,23 +496,25 @@
 				<div class="min-w-0">
 					<p class="truncate font-medium">{computer.name}</p>
 					<p class="truncate text-xs {STATUS[status(computer)].text}">
-						{STATUS[status(computer)].label()}<span class="font-mono text-muted-foreground">
-							· {computer.address || computer.mac}</span
-						>
+						{STATUS[status(computer)].label()}{#if !isMobile.current}<span class="font-mono text-muted-foreground">
+								· {computer.address || computer.mac}</span
+							>{/if}
 					</p>
 				</div>
 			</div>
 			<div class="flex items-center gap-2">
 				{@render power(computer)}
-				<Button
-					variant="outline"
-					size="icon"
-					title={m.computers_edit()}
-					aria-label={m.computers_edit()}
-					onclick={() => openEditor(computer)}
-				>
-					<EditIcon class="size-4" />
-				</Button>
+				{#if !isMobile.current}
+					<Button
+						variant="outline"
+						size="icon"
+						title={m.computers_edit()}
+						aria-label={m.computers_edit()}
+						onclick={() => openEditor(computer)}
+					>
+						<EditIcon class="size-4" />
+					</Button>
+				{/if}
 			</div>
 		</div>
 	{:else if entry?.device?.self}
@@ -543,9 +554,11 @@
 			<h1 class="text-2xl font-semibold tracking-tight md:text-3xl mobile-layout:hidden">{m.computers_title()}</h1>
 			<p class="text-sm text-muted-foreground">{m.computers_subtitle()}</p>
 		</div>
-		<Button class="shrink-0 mobile-layout:h-11" onclick={() => openEditor(null)}>
-			<AddIcon class="size-4" />{m.computers_add()}
-		</Button>
+		{#if !isMobile.current}
+			<Button class="shrink-0" onclick={() => openEditor(null)}>
+				<AddIcon class="size-4" />{m.computers_add()}
+			</Button>
+		{/if}
 	</header>
 
 	{#if thisPC && (!thisPC.linked || !thisPCListed)}
@@ -600,7 +613,7 @@
 		<div class="mobile-layout:order-2">
 			<NetworkMap
 				title={m.network_title()}
-				hint={m.network_hint()}
+				hint={isMobile.current ? m.network_hint_phone() : m.network_hint()}
 				nodes={pageNodes}
 				scanning={scanQuery.isFetching}
 				error={scanQuery.isError ? m.computers_scan_failed() : undefined}
@@ -624,10 +637,14 @@
 				>
 					<Nestor pose="idle" size={96} animate="hover" />
 					<p class="font-medium">{m.computers_empty_title()}</p>
-					<p class="max-w-md text-sm text-muted-foreground">{m.computers_empty_text()}</p>
-					<Button class="mobile-layout:h-11" onclick={() => openEditor(null)}>
-						<AddIcon class="size-4" />{m.computers_add()}
-					</Button>
+					{#if isMobile.current}
+						<p class="max-w-md text-sm text-muted-foreground">{m.computers_empty_phone()}</p>
+					{:else}
+						<p class="max-w-md text-sm text-muted-foreground">{m.computers_empty_text()}</p>
+						<Button onclick={() => openEditor(null)}>
+							<AddIcon class="size-4" />{m.computers_add()}
+						</Button>
+					{/if}
 				</div>
 			{:else}
 				<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 mobile-layout:gap-3">
@@ -651,9 +668,11 @@
 											>
 										{/if}
 									</div>
-									<p class="truncate font-mono text-xs text-muted-foreground">
-										{computer.address ? `${computer.address} · ${computer.mac}` : computer.mac}
-									</p>
+									{#if !isMobile.current}
+										<p class="truncate font-mono text-xs text-muted-foreground">
+											{computer.address ? `${computer.address} · ${computer.mac}` : computer.mac}
+										</p>
+									{/if}
 									{#if computer.agent}
 										<p class="truncate text-xs text-muted-foreground">{m.computers_app_linked()}</p>
 									{/if}
@@ -668,26 +687,26 @@
 							</div>
 							<div class="flex items-center gap-2">
 								{@render power(computer)}
-								<Button
-									variant="outline"
-									size="icon"
-									class="mobile-layout:size-11"
-									title={m.computers_edit()}
-									aria-label={m.computers_edit()}
-									onclick={() => openEditor(computer)}
-								>
-									<EditIcon class="size-4" />
-								</Button>
-								<Button
-									variant="outline"
-									size="icon"
-									class="mobile-layout:size-11"
-									title={m.computers_delete()}
-									aria-label={m.computers_delete()}
-									onclick={() => confirmRemove(computer)}
-								>
-									<TrashIcon class="size-4" />
-								</Button>
+								{#if !isMobile.current}
+									<Button
+										variant="outline"
+										size="icon"
+										title={m.computers_edit()}
+										aria-label={m.computers_edit()}
+										onclick={() => openEditor(computer)}
+									>
+										<EditIcon class="size-4" />
+									</Button>
+									<Button
+										variant="outline"
+										size="icon"
+										title={m.computers_delete()}
+										aria-label={m.computers_delete()}
+										onclick={() => confirmRemove(computer)}
+									>
+										<TrashIcon class="size-4" />
+									</Button>
+								{/if}
 							</div>
 						</article>
 					{/each}
@@ -696,7 +715,9 @@
 		</div>
 	</div>
 
-	{@render tips()}
+	{#if !isMobile.current}
+		{@render tips()}
+	{/if}
 </div>
 
 <ResponsiveDialog.Root

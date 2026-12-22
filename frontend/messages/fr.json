@@ -5803,5 +5803,7 @@
   "computers_restart_title": "Redémarrer {name} ?",
   "computers_restart_message": "Le PC va redémarrer immédiatement. Les programmes ouverts seront fermés.",
   "computers_restart_sent": "{name} va redémarrer",
-  "computers_tip_fast_startup": "Sous Windows : désactivez « Activer le démarrage rapide » dans les options d’alimentation si le PC ne s’allume pas après un arrêt classique."
+  "computers_tip_fast_startup": "Sous Windows : désactivez « Activer le démarrage rapide » dans les options d’alimentation si le PC ne s’allume pas après un arrêt classique.",
+  "computers_empty_phone": "Ajoutez vos PC depuis un ordinateur : ils apparaîtront ici, prêts à être allumés d'un geste.",
+  "network_hint_phone": "Touchez un PC pour l'allumer, l'éteindre ou le redémarrer."
 }
