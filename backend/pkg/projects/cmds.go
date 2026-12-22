@@ -111,7 +111,10 @@ func ComposeUp(ctx context.Context, opts types.ComposeUpOptions) error {
 	}
 	defer done()
 
-	return c.svc.Up(composeCtx, selected, composeUpOptions(opts, waitTimeout, envOpts))
+	if upErr := c.svc.Up(composeCtx, selected, composeUpOptions(opts, waitTimeout, envOpts)); upErr != nil {
+		return upErr
+	}
+	return waitReady(composeCtx, c.dockerCli.Client(), selected, waitTimeout, c.progress())
 }
 
 func ComposeCreate(ctx context.Context, opts types.ComposeCreateOptions) error {
@@ -148,8 +151,9 @@ func composeUpOptions(opts types.ComposeUpOptions, waitTimeout time.Duration, en
 			IgnoreOrphans: envOpts.IgnoreOrphans,
 		},
 		Start: api.StartOptions{
-			Services:    opts.Services,
-			Wait:        true,
+			Services: opts.Services,
+			// waitReady does the final wait; the timeout still bounds the waits between services.
+			Wait:        false,
 			WaitTimeout: waitTimeout,
 		},
 	}

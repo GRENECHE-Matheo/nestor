@@ -26,10 +26,20 @@ func RegisterRoutes(api huma.API, h *Handler) {
 		Method:      http.MethodPut,
 		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/share",
 		Summary:     "Set a space's share of the server",
-		Description: "Each app of the space gets an equal part of it, set as CPU and memory limits on its container without a restart.",
+		Description: "Its apps split it following their weights, as CPU and memory limits on their containers, without a restart.",
 		Tags:        []string{"Hosting Spaces"},
 		Security:    handlerutil.DefaultOperationSecurity(),
 	}, authz.PermProjectsUpdate, h.SetShare)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "set-hosting-space-parts",
+		Method:      http.MethodPut,
+		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/parts",
+		Summary:     "Set how the apps of a space split its share",
+		Description: "Gives every app of the space a weight; equal weights split the share equally. No app gets less memory than it uses now.",
+		Tags:        []string{"Hosting Spaces"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsUpdate, h.SetParts)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "place-hosting-space-app",

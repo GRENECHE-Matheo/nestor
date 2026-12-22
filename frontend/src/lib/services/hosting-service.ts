@@ -28,6 +28,18 @@ class HostingService extends BaseAPIService {
 		return this.handleResponse(this.api.put(`${this.base(environmentId)}/spaces/${encodeURIComponent(id)}/share`, share));
 	}
 
+	/** Splits the space's share between its apps following their weights; every app of the space must be given one. */
+	async setParts(
+		environmentId: string,
+		id: string,
+		revision: number,
+		parts: { projectId: string; weight: number }[]
+	): Promise<HostingOverview> {
+		return this.handleResponse(
+			this.api.put(`${this.base(environmentId)}/spaces/${encodeURIComponent(id)}/parts`, { revision, parts })
+		);
+	}
+
 	async placeApp(environmentId: string, id: string, revision: number, projectId: string): Promise<HostingOverview> {
 		return this.handleResponse(
 			this.api.post(`${this.base(environmentId)}/spaces/${encodeURIComponent(id)}/apps`, { projectId, revision })

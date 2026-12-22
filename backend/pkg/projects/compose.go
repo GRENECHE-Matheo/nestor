@@ -118,6 +118,14 @@ func NewClient(ctx context.Context, config ClientConfig) (*Client, error) {
 	return &Client{svc: svc, dockerCli: composeCLI, logWriter: logWriter}, nil
 }
 
+// progress is where the client reports what it does, for the activity log.
+func (c *Client) progress() io.Writer {
+	if c.logWriter == nil {
+		return io.Discard
+	}
+	return c.logWriter
+}
+
 func declinePrompt(ctx context.Context, logWriter io.Writer) compose.Prompt {
 	return func(message string, defaultValue bool) (bool, error) {
 		slog.WarnContext(ctx, "compose prompt declined by default", "message", message)

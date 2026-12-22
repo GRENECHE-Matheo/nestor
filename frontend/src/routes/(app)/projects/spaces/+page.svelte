@@ -181,6 +181,7 @@
 						{busy}
 						onShare={(share) =>
 							change.mutate(() => hostingService.setShare(env, space.id, { revision: space.revision, ...share }))}
+						onParts={(parts) => change.mutate(() => hostingService.setParts(env, space.id, space.revision, parts))}
 						onPlace={(drag) => place(space, drag)}
 						onRemove={(projectId) => remove(space, projectId)}
 						onRename={(name) => change.mutate(() => hostingService.renameSpace(env, space.id, space.revision, name))}
@@ -223,7 +224,7 @@
 							</li>
 						{:else}
 							<li
-								class="cursor-grab rounded-xl border bg-card px-3 py-1.5 text-sm font-medium active:cursor-grabbing"
+								class="cursor-grab rounded-xl border bg-card px-3 py-1.5 text-sm font-medium select-none active:cursor-grabbing"
 								draggable={!busy}
 								ondragstart={(event) => {
 									event.dataTransfer?.setData(APP_DRAG_TYPE, JSON.stringify({ projectId: app.projectId } satisfies AppDrag));

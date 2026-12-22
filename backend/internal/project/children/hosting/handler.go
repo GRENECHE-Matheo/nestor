@@ -22,6 +22,12 @@ type (
 		Body          types.SetHostingSpaceShare
 	}
 
+	PartsInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		SpaceID       string `path:"spaceId" doc:"Hosting space ID"`
+		Body          types.SetHostingAppParts
+	}
+
 	PlaceAppInput struct {
 		EnvironmentID string `path:"id" doc:"Environment ID"`
 		SpaceID       string `path:"spaceId" doc:"Hosting space ID"`
@@ -118,6 +124,12 @@ func (h *Handler) Overview(ctx context.Context, input *CapacityInput) (*handleru
 func (h *Handler) SetShare(ctx context.Context, input *ShareInput) (*handlerutil.Out[types.HostingOverview], error) {
 	return h.placed(ctx, input.EnvironmentID, func(user types.Actor) (types.HostingOverview, error) {
 		return h.placement.SetShare(ctx, input.SpaceID, input.Body, user)
+	})
+}
+
+func (h *Handler) SetParts(ctx context.Context, input *PartsInput) (*handlerutil.Out[types.HostingOverview], error) {
+	return h.placed(ctx, input.EnvironmentID, func(user types.Actor) (types.HostingOverview, error) {
+		return h.placement.SetParts(ctx, input.SpaceID, input.Body, user)
 	})
 }
 
