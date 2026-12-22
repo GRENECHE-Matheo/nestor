@@ -309,6 +309,7 @@ var (
 			scheduler.NewProjectBackupDiscoveryJob,
 			scheduler.NewSpacesBalanceJob,
 			fx.Annotate(scheduler.NewUpgradeLogCleanupJob, fx.ResultTags(`name:"upgrade-log-cleanup"`)),
+			fx.Annotate(scheduler.NewOldVersionsCleanupJob, fx.ResultTags(`name:"old-versions-cleanup"`)),
 		),
 		managerJobOptions,
 	)

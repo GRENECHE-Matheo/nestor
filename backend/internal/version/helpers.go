@@ -47,7 +47,7 @@ type (
 
 const (
 	// Nestor's releases and commits; the server checks them for updates.
-	repoURL              = "https://github.com/GRENECHE-Matheo/nestor"
+	RepositoryURL        = "https://github.com/GRENECHE-Matheo/nestor"
 	commitCompareURLBase = "https://api.github.com/repos/GRENECHE-Matheo/nestor/compare/"
 	releasesURL          = "https://api.github.com/repos/GRENECHE-Matheo/nestor/releases?per_page=50"
 )
@@ -92,7 +92,7 @@ func (s *VersionService) commitNotes(ctx context.Context, base, head string) str
 		if fetchErr != nil {
 			return "", false, fetchErr
 		}
-		return formatCommitNotes(comparison, (repoURL + "/compare/" + base + "..." + head)), true, nil
+		return formatCommitNotes(comparison, (RepositoryURL + "/compare/" + base + "..." + head)), true, nil
 	})
 	if err != nil || !found {
 		slog.WarnContext(ctx, "Failed to build commit release notes", "range", key, "error", err)
@@ -158,9 +158,9 @@ func formatCommitNotes(comparison commitComparison, diffURL string) string {
 
 func commitLink(pr []string, sha string) string {
 	if pr != nil {
-		return fmt.Sprintf("[#%s](%s/pull/%s)", pr[2], repoURL, pr[2])
+		return fmt.Sprintf("[#%s](%s/pull/%s)", pr[2], RepositoryURL, pr[2])
 	}
-	return fmt.Sprintf("[%s](%s/commit/%s)", sha[:min(7, len(sha))], repoURL, sha)
+	return fmt.Sprintf("[%s](%s/commit/%s)", sha[:min(7, len(sha))], RepositoryURL, sha)
 }
 
 // releaseNoteKind sorts a heading of the release notes: lines under « Nouveau », « Amélioré » or « Corrigé » (or their

@@ -37,6 +37,7 @@ import (
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
 	"getarcane.dev/arcane/v3/internal/environment"
 	"getarcane.dev/arcane/v3/internal/event"
+	"getarcane.dev/arcane/v3/internal/image"
 	"getarcane.dev/arcane/v3/internal/imageupdate"
 	"getarcane.dev/arcane/v3/internal/network"
 	"getarcane.dev/arcane/v3/internal/project"
@@ -79,6 +80,7 @@ type (
 		DB                 *database.DB
 		DockerService      *dockerInternal.DockerClientService
 		ContainerService   *container.ContainerService
+		ImageService       *image.ImageService
 		ImageUpdateService *imageupdate.ImageUpdateService
 		VolumeService      *volume.VolumeService
 		NetworkService     *network.NetworkService
@@ -159,6 +161,7 @@ func NewSystemService(p SystemServiceParams) *SystemService {
 			EventService:          p.EventService,
 			SettingsService:       p.SettingsService,
 			ProjectService:        p.ProjectService,
+			ImageService:          p.ImageService,
 			RegistryService:       p.RegistryService,
 			ResolveRuntimeOptions: resolveUpgraderRuntimeOptions,
 			KeepUpgrader:          p.Config.UpgradeKeepContainer,
@@ -234,6 +237,10 @@ func (s *SystemService) RunUpgradeStreamProducer(ctx context.Context, events cha
 
 func (s *SystemService) PruneUpgradeLogs(ctx context.Context, dataDir string, now time.Time) (int, error) {
 	return s.upgrade.PruneUpgradeLogs(ctx, dataDir, now)
+}
+
+func (s *SystemService) RemoveOldVersions(ctx context.Context) (int, error) {
+	return s.upgrade.RemoveOldVersions(ctx)
 }
 
 func (s *SystemService) StartAllContainers(ctx context.Context, environmentID string) (*types.ContainerActionResult, error) {

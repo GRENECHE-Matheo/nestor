@@ -43,6 +43,7 @@ import (
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
 	"getarcane.dev/arcane/v3/internal/environment"
 	"getarcane.dev/arcane/v3/internal/event"
+	"getarcane.dev/arcane/v3/internal/image"
 	"getarcane.dev/arcane/v3/internal/middleware"
 	"getarcane.dev/arcane/v3/internal/project"
 	registryInternal "getarcane.dev/arcane/v3/internal/registry"
@@ -78,6 +79,7 @@ type (
 		eventService          *event.EventService
 		settingsService       *settings.SettingsService
 		projectService        *project.ProjectService
+		imageService          *image.ImageService
 		registryService       *registryInternal.ContainerRegistryService
 		resolveRuntimeOptions func(
 			ctx context.Context,
@@ -132,6 +134,7 @@ type (
 		EventService          *event.EventService
 		SettingsService       *settings.SettingsService
 		ProjectService        *project.ProjectService
+		ImageService          *image.ImageService
 		RegistryService       *registryInternal.ContainerRegistryService
 		ResolveRuntimeOptions func(
 			ctx context.Context,
@@ -190,6 +193,7 @@ func NewService(p ServiceParams) *Service {
 		eventService:          p.EventService,
 		settingsService:       p.SettingsService,
 		projectService:        p.ProjectService,
+		imageService:          p.ImageService,
 		registryService:       p.RegistryService,
 		resolveRuntimeOptions: p.ResolveRuntimeOptions,
 		keepUpgrader:          p.KeepUpgrader,

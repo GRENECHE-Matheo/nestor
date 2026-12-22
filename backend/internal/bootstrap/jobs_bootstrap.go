@@ -50,6 +50,7 @@ type (
 		DockerClientRefresh   *scheduler.DockerClientRefreshJob
 		Analytics             *scheduler.AnalyticsJob
 		UpgradeLogCleanup     types.SchedulerJob `name:"upgrade-log-cleanup"`
+		OldVersionsCleanup    types.SchedulerJob `name:"old-versions-cleanup"`
 		EventCleanup          *scheduler.EventCleanupJob
 		PruningVolumeHelper   *scheduler.PruningVolumeHelperJob
 		ScheduledPrune        *scheduler.ScheduledPruneJob
@@ -283,7 +284,7 @@ func registerJobs(params registerJobsParams) error {
 		params.UpgradeLogCleanup,
 	}
 	if params.Config.LocalDockerEnabled {
-		jobs = append(jobs, params.PruningVolumeHelper, params.BackupRepositoryPrune, params.ProjectDiscovery, params.SpacesBalance)
+		jobs = append(jobs, params.PruningVolumeHelper, params.BackupRepositoryPrune, params.ProjectDiscovery, params.SpacesBalance, params.OldVersionsCleanup)
 	}
 	for _, job := range jobs {
 		if err := params.Scheduler.RegisterJob(job); err != nil {
