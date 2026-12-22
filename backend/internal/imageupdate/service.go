@@ -606,6 +606,11 @@ func isLocalBuildImageRef(imageRef string, composeBuildRefs map[string]struct{})
 	return ok
 }
 
+// isUnknownTag tells whether the registry knows the repository but not this tag.
+func isUnknownTag(err error) bool {
+	return strings.Contains(strings.ToLower(err.Error()), "manifest unknown")
+}
+
 func (s *ImageUpdateService) parseImageReference(imageRef string) *ImageParts {
 	if named, err := reference.ParseNormalizedNamed(imageRef); err == nil {
 		return &ImageParts{
@@ -1447,6 +1452,17 @@ func (s *ImageUpdateService) checkSingleImageInBatch(
 	digestResult, digestErr := s.registryService.InspectImageDigest(registryCtx, imageRef, externalCreds)
 	registryCancel()
 	s.registryLimiter.Release(parts.Registry)
+	// A tag made on this server, such as a copy kept before an update, is not in the registry: nothing to check.
+	if digestErr != nil && ldErr == nil && isUnknownTag(digestErr) {
+		return &types.ImageUpdateResponse{
+			UpdateType:     UpdateTypeLocal,
+			CurrentVersion: snapshot.Tag,
+			CurrentDigest:  snapshot.PrimaryDigest,
+			CheckTime:      time.Now(),
+			ResponseTimeMs: int(time.Since(start).Milliseconds()),
+			ActivityID:     mo.EmptyableToOption(strings.TrimSpace(activityID)).ToPointer(),
+		}, snapshot, nil
+	}
 	if digestErr != nil {
 		return &types.ImageUpdateResponse{
 			Error:          digestErr.Error(),

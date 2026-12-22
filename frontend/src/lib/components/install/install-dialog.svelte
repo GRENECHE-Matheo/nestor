@@ -2,17 +2,20 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import { toast } from 'svelte-sonner';
 
 	import Nestor from '#lib/components/nestor/nestor.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as ResponsiveDialog from '#lib/components/ui/responsive-dialog/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { containerInventoryQuery } from '#lib/query/containers.js';
 	import { appReferencesQuery } from '#lib/query/projects.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { installService } from '#lib/services/install-service.js';
+	import { projectService } from '#lib/services/project-service.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { AppReference, InstallContext, InstallQuestion } from '#lib/types/install.js';
@@ -77,15 +80,14 @@
 	let ports = $state<Record<string, number>>({});
 	const login = $derived(plan?.account?.login);
 	const questions = $derived((plan?.questions ?? []).filter((q) => q.key !== login));
-	const previous = $derived.by(() => {
-		if (!plan?.base || !userStore.current?.isGlobalAdmin) return [];
-		const base = plan.base;
-		return (references.data ?? []).filter(
-			(ref) => ref.name === base || (ref.name.startsWith(base + '-') && /^[0-9]+$/.test(ref.name.slice(base.length + 1)))
-		);
-	});
-	const saved = $derived(previous.filter((ref) => ref.isArchived));
-	const duplicate = $derived(previous.length > 0 || (!!plan?.base && plan.project !== plan.base));
+	// The copies of this app already on the server: installing it again is a choice, made with « Install another copy ».
+	const copies = $derived(
+		(plan?.installed ?? []).map((copyName) => ({
+			name: copyName,
+			ref: (references.data ?? []).find((ref) => ref.name === copyName)
+		}))
+	);
+	let anotherCopy = $state(false);
 	$effect(() => {
 		if (plan && answersFor !== template.id) {
 			answersFor = template.id;
@@ -102,7 +104,7 @@
 	const startMutation = createMutation(() => ({
 		mutationFn: () => {
 			const given = Object.fromEntries(Object.entries(answers).filter(([, value]) => value.trim() !== ''));
-			return installService.install(template.id, context(), given, { ...ports });
+			return installService.install(template.id, context(), given, { ...ports }, anotherCopy);
 		},
 		onMutate: () => {
 			failure = null;
@@ -134,10 +136,23 @@
 		}
 	});
 
+	// Start or reinstall a copy already there: its data stays.
+	const copyMutation = createMutation(() => ({
+		mutationFn: ({ ref, mode }: { ref: AppReference; mode: 'up' | 'redeploy' }) =>
+			projectService.deployProject(ref.id, mode, undefined, env),
+		onSuccess: (_, { ref, mode }) => {
+			toast.success(mode === 'up' ? m.install_copy_started({ name: ref.name }) : m.install_copy_reinstalled({ name: ref.name }));
+			void client.invalidateQueries({ queryKey: queryKeys.projects.listPrefix(env) });
+			void client.invalidateQueries({ queryKey: queryKeys.containers.listPrefix(env) });
+			open = false;
+		}
+	}));
+
 	const stage = $derived.by(() => {
 		if (job?.state === 'done') return 'done';
 		if (job?.state === 'failed' || (planQuery.isError && !jobId)) return 'failed';
 		if (jobId || startMutation.isPending) return 'installing';
+		if (plan && copies.length > 0 && !anotherCopy) return 'installed';
 		if (plan) return 'questions';
 		return 'preparing';
 	});
@@ -266,6 +281,56 @@
 				<Nestor pose="work" size={104} />
 				<p class="font-medium">{m.install_preparing({ name })}</p>
 			</div>
+		{:else if stage === 'installed'}
+			<div class="flex items-center gap-3">
+				<Nestor pose="idle" size={64} class="shrink-0" />
+				<div class="flex flex-col gap-0.5">
+					<p class="font-medium">{m.install_already_title({ name })}</p>
+					<p class="text-xs text-muted-foreground">{m.install_already_text()}</p>
+				</div>
+			</div>
+			{#each copies as copy (copy.name)}
+				{@const ref = copy.ref}
+				{@const busy = copyMutation.isPending && copyMutation.variables?.ref.id === ref?.id}
+				<section class="grid min-w-0 gap-3 rounded-xl border bg-card p-3">
+					<p class="truncate text-sm font-medium">{copy.name}</p>
+					{#if ref?.isArchived}
+						<Button
+							variant="outline"
+							onclick={() => {
+								open = false;
+								onRestore(ref);
+							}}>{m.restore_instead({ name: ref.name })}</Button
+						>
+					{:else if ref}
+						<div class="grid gap-2 sm:grid-cols-3">
+							<Button
+								variant="outline"
+								href={resolve(`/(app)/projects/[projectId]?env=${encodeURIComponent(env)}&tab=services`, { projectId: ref.id })}
+								>{m.open()}</Button
+							>
+							<Button
+								variant="outline"
+								disabled={copyMutation.isPending}
+								onclick={() => copyMutation.mutate({ ref, mode: 'up' })}
+							>
+								{#if busy && copyMutation.variables?.mode === 'up'}<Spinner />{/if}{m.install_start_again()}
+							</Button>
+							<Button
+								variant="outline"
+								disabled={copyMutation.isPending}
+								onclick={() => copyMutation.mutate({ ref, mode: 'redeploy' })}
+							>
+								{#if busy && copyMutation.variables?.mode === 'redeploy'}<Spinner />{/if}{m.reinstall()}
+							</Button>
+						</div>
+						<p class="text-xs text-muted-foreground">{m.install_reinstall_hint()}</p>
+					{/if}
+				</section>
+			{/each}
+			{#if copyMutation.isError}
+				<p role="alert" class="text-sm break-words text-destructive">{extractApiErrorMessage(copyMutation.error)}</p>
+			{/if}
 		{:else if stage === 'questions' && plan}
 			<div class="flex items-center gap-3">
 				<Nestor pose="idle" size={64} class="shrink-0" />
@@ -274,27 +339,10 @@
 					<p class="text-xs text-muted-foreground">{m.before_install()}</p>
 				</div>
 			</div>
-			{#if duplicate}
-				<section class="grid min-w-0 gap-2 rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm">
-					<p class="font-medium">{m.another_installation({ name: plan.project })}</p>
-					{#each previous.filter((ref) => !ref.isArchived) as app (app.id)}
-						<Button
-							variant="outline"
-							href={resolve(`/(app)/projects/[projectId]?env=${encodeURIComponent(env)}&tab=services`, { projectId: app.id })}
-						>
-							<span class="truncate">{m.open_existing_installation({ name: app.name })}</span>
-						</Button>
-					{/each}
-					{#each saved as app (app.id)}
-						<Button
-							variant="outline"
-							onclick={() => {
-								open = false;
-								onRestore(app);
-							}}>{m.restore_instead({ name: app.name })}</Button
-						>
-					{/each}
-				</section>
+			{#if anotherCopy}
+				<p class="rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm">
+					{m.another_installation({ name: plan.project })}
+				</p>
 			{/if}
 			<form
 				id="install-form"
@@ -420,15 +468,20 @@
 							projectId: job.projectId
 						})}
 					>
-						{m.install_view_project()}
+						{m.app_details()}
 					</Button>
 				{/if}
 			</div>
 			<div class="flex gap-2">
-				{#if stage === 'questions'}
+				{#if stage === 'installed'}
+					<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+					<Button variant="outline" disabled={copyMutation.isPending} onclick={() => (anotherCopy = true)}>
+						{m.install_copy()}
+					</Button>
+				{:else if stage === 'questions'}
 					<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
 					<Button type="submit" form="install-form" disabled={missingRequired || startMutation.isPending}>
-						{duplicate ? m.install_copy() : m.install_start()}
+						{anotherCopy ? m.install_copy() : m.install_start()}
 					</Button>
 				{:else if canLeave}
 					<Button variant="ghost" onclick={() => (open = false)}>{m.common_close()}</Button>

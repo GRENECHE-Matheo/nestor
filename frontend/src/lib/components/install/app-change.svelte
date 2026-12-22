@@ -139,7 +139,7 @@
 					}}>{m.common_retry()}</Button
 				>
 				<Button variant="link" href={resolve(`/(app)/projects/[projectId]?env=${env}&tab=services`, { projectId: app.id })}
-					>{m.install_view_project()}</Button
+					>{m.app_details()}</Button
 				>
 			</div>
 		{:else if plan}

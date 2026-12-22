@@ -40,6 +40,8 @@ export interface InstallPlan {
 	ports: InstallPort[];
 	/** Settings Nestor filled by itself, by name. */
 	filled: string[];
+	/** Projects of this app already on the server: installing it again makes another copy. */
+	installed: string[];
 }
 
 export interface InstallCredentials {
