@@ -998,10 +998,17 @@ func (s *Service) complete(ctx context.Context, entry *ProjectBackup, err error,
 
 func (s *Service) fail(ctx context.Context, backupID, message string, cause error) error {
 	code, about := reason(cause)
-	return s.deps.DB.WithContext(ctx).Model(&ProjectBackup{}).Where("id = ? AND status = ?", backupID, types.VolumeBackupStatusRunning).
-		Updates(map[string]any{
-			"status": types.VolumeBackupStatusFailed, "error": message, "error_code": code, "error_about": about, "completed_at": time.Now(),
-		}).Error
+	return settle(s.deps.DB.WithContext(ctx).Where("id = ?", backupID), map[string]any{"error": message, "error_code": code, "error_about": about})
+}
+
+// settle closes backups that ended halfway. What one of them copied stays good, as when only its upload was cut short.
+func settle(running *gorm.DB, result map[string]any) error {
+	result["completed_at"] = time.Now()
+	result["status"] = gorm.Expr("CASE WHEN COALESCE(local_snapshot_id, '') = '' AND COALESCE(remote_snapshot_id, '') = '' THEN ? ELSE ? END",
+		types.VolumeBackupStatusFailed, types.VolumeBackupStatusSucceeded)
+	result["destination"] = gorm.Expr("CASE WHEN COALESCE(local_snapshot_id, '') <> '' AND COALESCE(remote_snapshot_id, '') = '' THEN ? ELSE destination END",
+		types.VolumeBackupDestinationLocal)
+	return running.Model(&ProjectBackup{}).Where("status = ?", types.VolumeBackupStatusRunning).Updates(result).Error
 }
 
 func (s *Service) load(ctx context.Context, backupID string) (*ProjectBackup, error) {
@@ -1016,13 +1023,11 @@ func (s *Service) load(ctx context.Context, backupID string) (*ProjectBackup, er
 }
 
 func (s *Service) ReconcileInterruptedBackups(ctx context.Context, protectedIDs ...string) error {
-	query := s.deps.DB.WithContext(ctx).Model(&ProjectBackup{}).Where("status = ?", types.VolumeBackupStatusRunning)
+	query := s.deps.DB.WithContext(ctx)
 	if len(protectedIDs) > 0 {
 		query = query.Where("id NOT IN ?", protectedIDs)
 	}
-	if err := query.Updates(map[string]any{
-		"status": types.VolumeBackupStatusFailed, "error": interruptedError, "error_code": types.ProjectBackupErrorInterrupted,
-	}).Error; err != nil {
+	if err := settle(query, map[string]any{"error": interruptedError, "error_code": types.ProjectBackupErrorInterrupted}); err != nil {
 		return err
 	}
 	s.endInterruptedRestores(ctx)

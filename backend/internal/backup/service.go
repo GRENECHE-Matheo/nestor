@@ -1976,8 +1976,16 @@ func (r *VolumeRepository) AdoptRunSnapshots(ctx context.Context, dockerClient *
 	attempted := func(destination string) bool {
 		return slices.ContainsFunc(previous.Outcome.Targets, func(target types.TargetOutcome) bool { return target.ID == run.RunID+":"+destination })
 	}
+	find := func(repository Repository, snapshotID string) (Snapshot, bool, error) {
+		snapshot, found, findErr := r.deps.Engine.FindRunSnapshot(ctx, dockerClient, repository, password, run.RunID, snapshotID)
+		if snapshotID == "" && errors.Is(findErr, ErrRepositoryMissing) {
+			// The run stopped before it created the repository.
+			return Snapshot{}, false, nil
+		}
+		return snapshot, found, findErr
+	}
 	if run.Local && (*snapshots.LocalID != "" || attempted("local")) {
-		snapshot, found, findErr := r.deps.Engine.FindRunSnapshot(ctx, dockerClient, local, password, run.RunID, *snapshots.LocalID)
+		snapshot, found, findErr := find(local, *snapshots.LocalID)
 		if findErr != nil {
 			return findErr
 		}
@@ -1987,7 +1995,7 @@ func (r *VolumeRepository) AdoptRunSnapshots(ctx context.Context, dockerClient *
 	}
 	var remoteSnapshot Snapshot
 	if run.Remote && (*snapshots.RemoteID != "" || attempted("remote")) {
-		snapshot, found, findErr := r.deps.Engine.FindRunSnapshot(ctx, dockerClient, remote, password, run.RunID, *snapshots.RemoteID)
+		snapshot, found, findErr := find(remote, *snapshots.RemoteID)
 		if findErr != nil {
 			return findErr
 		}
