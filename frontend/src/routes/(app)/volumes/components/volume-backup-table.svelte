@@ -62,6 +62,7 @@
 	import { hasPermission } from '#lib/utils/auth.js';
 	import {
 		backupDestinationDisplay,
+		backupGap,
 		backupTriggerLabel,
 		s3DestinationOptions as buildS3DestinationOptions
 	} from '#lib/utils/backups.js';
@@ -447,7 +448,7 @@
 {/snippet}
 
 {#snippet StatusCell({ item }: { item: VolumeBackupEntry })}
-	<BackupStatusCell status={item.status} />
+	<BackupStatusCell status={item.status} gap={backupGap(item)} />
 {/snippet}
 
 {#snippet TriggerCell({ item }: { item: VolumeBackupEntry })}

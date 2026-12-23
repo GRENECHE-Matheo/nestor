@@ -184,7 +184,9 @@
 {#snippet TypeCell({ item }: { item: BackupRow })}
 	<BackupManagementCell type={item.type} />
 {/snippet}
-{#snippet StatusCell({ item }: { item: BackupRow })}<BackupStatusCell status={item.status} />{/snippet}
+{#snippet StatusCell({ item }: { item: BackupRow })}
+	<BackupStatusCell status={item.status} gap={item.incomplete ? item.error || m.incomplete() : undefined} />
+{/snippet}
 {#snippet TriggerCell({ item }: { item: BackupRow })}<BackupTriggerCell trigger={item.trigger} />{/snippet}
 {#snippet DestinationCell({ item }: { item: BackupRow })}<BackupDestinationCell {item} />{/snippet}
 {#snippet SizeCell({ item }: { item: BackupRow })}<BackupSizeCell size={item.size} />{/snippet}

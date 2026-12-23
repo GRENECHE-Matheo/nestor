@@ -340,7 +340,7 @@ export interface ProjectRestoreStatus {
 	/** What was in the way, when it is one of the known reasons, and its name. */
 	obstacle?: string;
 	obstacleBy?: string;
-	/** It went back to how the project was before an earlier restore. */
+	/** It went back to how the project was before the previous restore. */
 	undo: boolean;
 	/** The project is still not as it was, because of this return or a failed one before it. */
 	unsettled: boolean;
@@ -354,7 +354,9 @@ export interface ProjectBackupStatus {
 	/** Newest backup when it is still running or failed. */
 	lastRun?: ProjectBackup;
 	lastRestore?: ProjectRestoreStatus;
-	/** Safety backup the latest restore took, to go back to how things were before it. */
+	/** Latest backup that held far more than the newest one does of the same data, for a month. */
+	fuller?: ProjectBackup;
+	/** Safety backup that puts things back as they were before the latest restore, or before the failed ones in a row. */
 	undo?: ProjectBackup;
 	/** When a schedule backs the project up next; missing when none does. */
 	nextRun?: string;

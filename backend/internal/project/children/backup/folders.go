@@ -183,23 +183,30 @@ func otherWriters(folder, composeName string, containers []mobyContainer.Summary
 	return writers
 }
 
-// folderMounts mounts the folders kept apart below base, and an empty folder over each folder that is hidden or kept
-// apart inside an opened one: every folder is copied and restored in one place only.
-func folderMounts(base string, opened []place, apart []types.ProjectFolder, hidden []string, writable bool) []mobyMount.Mount {
-	var mounts []mobyMount.Mount
-	places := slices.Clone(opened)
-	hidden = slices.Clone(hidden)
+// apartMounts mounts the folders kept apart below base.
+func apartMounts(base string, apart []types.ProjectFolder, writable bool) []mobyMount.Mount {
+	mounts := make([]mobyMount.Mount, 0, len(apart))
 	for _, folder := range apart {
-		target := path.Join(base, foldersPart, folder.Key)
-		places = append(places, place{Path: folder.Path, Target: target})
-		if !folder.File {
-			hidden = append(hidden, folder.Path)
-		}
 		mounts = append(mounts, mobyMount.Mount{
-			Type: mobyMount.TypeBind, Source: folder.Path, Target: target, ReadOnly: !writable,
+			Type: mobyMount.TypeBind, Source: folder.Path, Target: path.Join(base, foldersPart, folder.Key), ReadOnly: !writable,
 			BindOptions: &mobyMount.BindOptions{CreateMountpoint: writable && !folder.File},
 		})
 	}
+	return mounts
+}
+
+// masks mounts an empty folder over each folder that is hidden or kept apart inside an opened one: every folder is copied
+// and restored in one place only.
+func masks(base string, opened []place, apart []types.ProjectFolder, hidden []string) []mobyMount.Mount {
+	places := slices.Clone(opened)
+	hidden = slices.Clone(hidden)
+	for _, folder := range apart {
+		places = append(places, place{Path: folder.Path, Target: path.Join(base, foldersPart, folder.Key)})
+		if !folder.File {
+			hidden = append(hidden, folder.Path)
+		}
+	}
+	var mounts []mobyMount.Mount
 	for _, holder := range places {
 		var inside []string
 		for _, folder := range hidden {
@@ -230,7 +237,8 @@ func (p plan) copyMounts() []mobyMount.Mount {
 	if p.Files {
 		opened = append(opened, place{Path: p.Root, Target: path.Join(backup.SnapshotRoot, projectPart)})
 	}
-	return folderMounts(backup.SnapshotRoot, opened, apartFolders(p.Folders), hidden, false)
+	apart := apartFolders(p.Folders)
+	return slices.Concat(apartMounts(backup.SnapshotRoot, apart, false), masks(backup.SnapshotRoot, opened, apart, hidden))
 }
 
 // apartFolders returns the folders a backup keeps on their own.

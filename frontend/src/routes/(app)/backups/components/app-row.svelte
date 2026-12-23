@@ -20,6 +20,8 @@
 		never: 'bg-muted-foreground/50',
 		saved: 'bg-success'
 	};
+	// A copy that suddenly holds far less is worth a look, even though it went well.
+	const dot = $derived(state === 'saved' && app.fuller ? 'bg-warning' : DOTS[state]);
 </script>
 
 <button
@@ -34,8 +36,8 @@
 			<span class="truncate text-xs text-muted-foreground">{face.parts.join(', ')}</span>
 		{/if}
 		<span class="flex items-center gap-2 text-sm text-muted-foreground">
-			{#if DOTS[state]}
-				<span class="size-2 shrink-0 rounded-full {DOTS[state]}"></span>
+			{#if dot}
+				<span class="size-2 shrink-0 rounded-full {dot}"></span>
 			{:else}
 				<Spinner tone="primary" class="size-3.5 shrink-0" />
 			{/if}

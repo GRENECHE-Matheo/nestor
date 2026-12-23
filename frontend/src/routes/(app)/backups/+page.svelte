@@ -30,7 +30,12 @@
 	const apps = $derived(
 		(overview?.apps ?? [])
 			.map((app) => ({ app, face: faces.of(app) }))
-			.toSorted((one, other) => urgency(other.app) - urgency(one.app) || one.face.name.localeCompare(other.face.name))
+			.toSorted(
+				(one, other) =>
+					urgency(other.app) - urgency(one.app) ||
+					Number(!!other.app.fuller) - Number(!!one.app.fuller) ||
+					one.face.name.localeCompare(other.face.name)
+			)
 	);
 
 	// A link can open an app right away, as the home page does.

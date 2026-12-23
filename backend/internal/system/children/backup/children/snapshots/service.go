@@ -1486,7 +1486,7 @@ func (s *Service) Create(
 	}); captureErr != nil {
 		return backup.Snapshot{}, captureErr
 	}
-	confirmed, err := s.engine.ConfirmRunSnapshot(ctx, dockerClient, repository, recoveryKey, backupID, snapshot.ID)
+	confirmed, err := s.engine.ConfirmRunSnapshot(ctx, dockerClient, repository, recoveryKey, backupID, snapshot)
 	if err != nil {
 		return backup.Snapshot{}, errors.Join(err, forget(ctx))
 	}

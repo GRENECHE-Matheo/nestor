@@ -4460,8 +4460,8 @@
   "backup_cleanup_description": "Évitez que l'espace de stockage dédié aux sauvegardes ne grossisse indéfiniment en supprimant les sauvegardes qui ne sont plus gérées par aucune planification.",
   "unmanaged_backup_retention_days": "Durée de conservation des sauvegardes non gérées (jours)",
   "unmanaged_backup_retention_days_description": "Supprimer les sauvegardes des volumes supprimés ou des planifications supprimées ce nombre de jours après qu'elles ont cessé d'être gérées, ainsi que les sauvegardes de sécurité effectuées avant les restaurations dès qu'elles ont atteint cet âge.",
-  "unmanaged_backup_retention_days_help": "Le nettoyage s'exécute deux fois par jour et supprime aussi les copies S3. Définissez la valeur sur 0 pour conserver ces sauvegardes indéfiniment.",
-  "unmanaged_backup_retention_summary": "Les sauvegardes des volumes supprimés ou des planifications supprimées, ainsi que les sauvegardes de sécurité, sont supprimées au bout de {days} jours sur ce serveur.",
+  "unmanaged_backup_retention_days_help": "Le nettoyage s'exécute deux fois par jour et supprime aussi les copies S3. La dernière sauvegarde de chaque appli est toujours gardée. Définissez la valeur sur 0 pour conserver ces sauvegardes indéfiniment.",
+  "unmanaged_backup_retention_summary": "Les sauvegardes des volumes supprimés ou des planifications supprimées, ainsi que les sauvegardes de sécurité, sont supprimées au bout de {days} jours sur ce serveur. La dernière de chaque appli est toujours gardée.",
   "unmanaged_backup_retention_disabled_summary": "Les sauvegardes des volumes supprimés ou des planifications supprimées, ainsi que les sauvegardes de sécurité, sont conservées indéfiniment sur ce serveur.",
   "table_pagination": "Pagination du tableau",
   "table_range_of_total": "{start}–{end} de {total}",
@@ -5979,5 +5979,20 @@
   "app_backups_offline_text": "La copie est bien sur ce serveur, mais Nestor n'a pas pu l'envoyer en ligne.",
   "app_backups_offline_room": "La copie est bien sur ce serveur, mais il n'y a pas assez de place libre pour préparer son envoi en ligne.",
   "app_backups_return_unread": "Nestor copie d'abord l'appli comme elle est, pour que vous puissiez annuler. Il n'a pas pu lire « {name} ».",
-  "restore_as_new_folders": "Ces dossiers reviennent à leur place seulement s'ils manquent ou sont vides sur ce serveur. Sinon, le nouveau projet utilise ceux qui y sont : {folders}"
+  "restore_as_new_folders": "Ces dossiers reviennent à leur place seulement s'ils manquent ou sont vides sur ce serveur. Sinon, le nouveau projet utilise ceux qui y sont : {folders}",
+  "app_backups_refused_folder_other": "Une autre appli qui tourne utilise le même dossier. Arrêtez-la, puis réessayez.",
+  "app_backups_left_out": [
+    {
+      "declarations": ["input days", "local daysPlural = days: plural"],
+      "selectors": ["daysPlural"],
+      "match": {
+        "daysPlural=one": "Ses copies automatiques s'effacent après {days} jour, sauf la dernière.",
+        "daysPlural=*": "Ses copies automatiques s'effacent après {days} jours, sauf la dernière."
+      }
+    }
+  ],
+  "app_backups_smaller": "copie bien plus petite qu'avant",
+  "app_backups_fuller": "La copie du {date} contenait bien plus de données : {before}, contre {now} dans la dernière. Si vous n'avez rien supprimé, vérifiez qu'aucun disque n'est débranché.",
+  "app_backups_fuller_kept": "Nestor garde cette copie pendant un mois.",
+  "incomplete": "Incomplète"
 }

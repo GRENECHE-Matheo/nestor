@@ -8,6 +8,7 @@
 	import {
 		backupDestinationFromFlags,
 		backupDestinationLabel,
+		backupGap,
 		backupManagementLabel,
 		backupStatusLabel
 	} from '#lib/utils/backups.js';
@@ -16,7 +17,7 @@
 	type CardPolicy = BackupPolicy & {
 		s3DestinationName?: string;
 		s3Bucket?: string;
-		lastRun?: { status: BackupStatus; createdAt: string };
+		lastRun?: { status: BackupStatus; createdAt: string; error?: string; projectId?: string; unread?: string };
 	};
 
 	let {
@@ -94,7 +95,9 @@
 		{#if policy.lastRun}
 			<span>·</span>
 			<span class="whitespace-nowrap"
-				>{backupStatusLabel(policy.lastRun.status)} · {formatDateTimeShort(policy.lastRun.createdAt)}</span
+				>{backupGap(policy.lastRun) ? m.incomplete() : backupStatusLabel(policy.lastRun.status)} · {formatDateTimeShort(
+					policy.lastRun.createdAt
+				)}</span
 			>
 		{/if}
 	</div>
