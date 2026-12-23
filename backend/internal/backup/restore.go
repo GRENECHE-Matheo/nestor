@@ -57,7 +57,8 @@ type (
 		Target   string
 	}
 
-	// RestoreContents is where a restore writes, and the places of the snapshot it leaves out besides the volumes.
+	// RestoreContents is where a restore writes, and the places of the snapshot it leaves out besides the volumes. What is
+	// at a place behind an empty mount stays as it is.
 	RestoreContents struct {
 		Project  []mobyMount.Mount
 		Folders  []mobyMount.Mount
@@ -310,7 +311,13 @@ func RestoreLayout(contents RestoreContents) (mobyMount.Mount, RestoreOptions, e
 	}
 	globs := make([]string, 0, 2*len(leftOut))
 	for _, place := range leftOut {
-		globs = append(globs, "!/"+place, "!/"+place+"/**")
+		globs = append(globs, "!/"+GlobEscaper.Replace(place), "!/"+GlobEscaper.Replace(place)+"/**")
+	}
+	for _, folder := range contents.Folders {
+		// Nothing may be written to an empty mount: it would not have the room for it.
+		if folder.Type == mobyMount.TypeTmpfs {
+			globs = append(globs, "!"+GlobEscaper.Replace(strings.TrimPrefix(folder.Target, RestoreRoot))+"/**")
+		}
 	}
 	return mounts[0], RestoreOptions{DestinationPath: RestoreRoot, ExtraMounts: mounts[1:], Globs: globs, DeleteExtra: true}, nil
 }

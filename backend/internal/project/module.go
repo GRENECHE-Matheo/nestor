@@ -539,7 +539,8 @@ func RegisterProjects(api huma.API, h *ProjectHandler) {
 		Path:        "/agents/{id}/projects/{projectId}/backups/{backupId}/restore-as-new",
 		Summary:     "Restore project backup as a new project",
 		Description: "Create a project from the backup's files and the data of the selected volumes, restored into new volumes; the backed up project is left as it is. " +
-			"Requires projects:read, and volumes:create when volumes are restored; start deploys the project and requires projects:deploy.",
+			"Requires projects:read, and volumes:create when volumes are restored; start deploys the project and requires projects:deploy. " +
+			"With projects:restore, the folders outside the project's own one come back too, where they are missing or empty on this server.",
 		Tags:     []string{"Project Backup"},
 		Security: handlerutil.DefaultOperationSecurity(),
 		Metadata: map[string]any{authz.MetaPermissionConditions: authz.ProjectImportConditions},

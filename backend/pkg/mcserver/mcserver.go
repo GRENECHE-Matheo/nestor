@@ -26,10 +26,10 @@ type (
 		StartedAt string `json:"startedAt"`
 	}
 
-	// hold counts the copies that keep a server from saving: only the last one to end lets it write again.
+	// hold names the copies that keep a server from saving: only the last one to end lets it write again.
 	hold struct {
+		copies map[string]bool
 		server Server
-		copies int
 		mu     sync.Mutex
 	}
 )
@@ -101,22 +101,22 @@ func Console(ctx context.Context, dockerClient *mobyClient.Client, containerID s
 	return stdout.String(), nil
 }
 
-// PauseSaving writes everything the server holds to disk, then keeps it from writing until ResumeSaving. Players stay
-// connected. held tells whether ResumeSaving is needed: after a failure, the server usually saves as before.
-func PauseSaving(ctx context.Context, dockerClient *mobyClient.Client, server Server) (held bool, err error) {
+// PauseSaving writes everything the server holds to disk, then keeps it from writing until ResumeSaving is called for the
+// same copy. Players stay connected. held tells whether that is needed: after a failure, the server usually saves as before.
+func PauseSaving(ctx context.Context, dockerClient *mobyClient.Client, server Server, copyID string) (held bool, err error) {
 	current := holdOf(server)
 	current.mu.Lock()
 	defer current.mu.Unlock()
-	quiet := current.copies > 0 && current.server == server
+	quiet := len(current.copies) > 0 && current.server == server
 	current.server = server
-	current.copies++
+	current.copies[copyID] = true
 	if quiet {
 		// Another copy is reading the world: writing it out again would change it meanwhile.
 		return true, nil
 	}
 	err = tell(ctx, dockerClient, server.ID, ConsoleTimeout, "save-off")
 	if err != nil && ctx.Err() == nil && !errors.Is(err, context.DeadlineExceeded) {
-		current.copies--
+		delete(current.copies, copyID)
 		return false, err
 	}
 	if err == nil {
@@ -126,27 +126,27 @@ func PauseSaving(ctx context.Context, dockerClient *mobyClient.Client, server Se
 		return true, nil
 	}
 	// A command cut short may have reached the server all the same.
-	resumeErr := current.release(context.WithoutCancel(ctx), dockerClient, server)
+	resumeErr := current.release(context.WithoutCancel(ctx), dockerClient, server, copyID)
 	return resumeErr != nil, errors.Join(err, resumeErr)
 }
 
 // ResumeSaving lets the server save again, once no other copy needs it quiet.
-func ResumeSaving(ctx context.Context, dockerClient *mobyClient.Client, server Server) error {
+func ResumeSaving(ctx context.Context, dockerClient *mobyClient.Client, server Server, copyID string) error {
 	current := holdOf(server)
 	current.mu.Lock()
 	defer current.mu.Unlock()
-	return current.release(ctx, dockerClient, server)
+	return current.release(ctx, dockerClient, server, copyID)
 }
 
 func holdOf(server Server) *hold {
-	current, _ := holds.LoadOrStore(server.ID, new(hold))
+	current, _ := holds.LoadOrStore(server.ID, &hold{copies: map[string]bool{}})
 	return current.(*hold)
 }
 
 // release ends one copy's hold. A server that nothing holds is told all the same: it may have been paused before a restart.
-func (h *hold) release(ctx context.Context, dockerClient *mobyClient.Client, server Server) error {
-	h.copies = max(h.copies-1, 0)
-	if h.copies > 0 {
+func (h *hold) release(ctx context.Context, dockerClient *mobyClient.Client, server Server, copyID string) error {
+	delete(h.copies, copyID)
+	if len(h.copies) > 0 {
 		return nil
 	}
 	var err error

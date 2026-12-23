@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	mobyMount "github.com/moby/moby/api/types/mount"
 	mobyClient "github.com/moby/moby/client"
 
+	kit "kit.getarcane.app"
 	"kit.getarcane.app/docker"
 
 	"getarcane.dev/arcane/v3/pkg/timeouts"
@@ -24,13 +26,51 @@ import (
 
 type ExitError struct {
 	Message string
-	Code    int64
+	// Unread are the files and folders an incomplete snapshot misses, without those that went away while it was made.
+	Unread []string
+	Code   int64
 }
 
 const ExitIncompleteSnapshot int64 = 3
 
+var (
+	// messageStart is how each of Rustic's messages begins; one may go on over several lines.
+	messageStart  = regexp.MustCompile(`(?m)^(?:\[[A-Z]+\] |\{)`)
+	unreadMessage = regexp.MustCompile(`(?s)^\[WARN\] error: (?:scan|archival) (.+?): Error: `)
+)
+
 func (e *ExitError) Error() string {
 	return fmt.Sprintf("rustic exited with code %d: %s", e.Code, e.Message)
+}
+
+// newExitError sorts what Rustic wrote before it failed.
+func newExitError(code int64, stdout, stderr string) *ExitError {
+	var unread, messages []string
+	explained := false
+	starts := messageStart.FindAllStringIndex(stderr, -1)
+	if len(starts) == 0 || starts[0][0] > 0 {
+		starts = append([][]int{{0, 0}}, starts...)
+	}
+	for index, start := range starts {
+		end := len(stderr)
+		if index+1 < len(starts) {
+			end = starts[index+1][0]
+		}
+		message := strings.TrimSpace(stderr[start[0]:end])
+		if !strings.HasPrefix(message, "[WARN]") {
+			messages = append(messages, message)
+		} else if about := unreadMessage.FindStringSubmatch(message); about != nil {
+			explained = true
+			if !strings.Contains(message, "(os error 2)") && !strings.Contains(message, "kind: NotFound") && !slices.Contains(unread, about[1]) {
+				unread = append(unread, about[1])
+			}
+		}
+	}
+	message := cmp.Or(strings.TrimSpace(strings.Join(messages, "\n")), strings.TrimSpace(stdout))
+	if code == ExitIncompleteSnapshot && !explained {
+		unread = []string{message}
+	}
+	return &ExitError{Message: message, Unread: unread, Code: code}
 }
 
 func Run(ctx context.Context, dockerClient *mobyClient.Client, password string, command, environment []string, mounts []mobyMount.Mount, networkMode mobyContainer.NetworkMode) (string, error) {
@@ -41,8 +81,10 @@ func Run(ctx context.Context, dockerClient *mobyClient.Client, password string, 
 	env := []string{
 		"RUSTIC_PASSWORD_FILE=/" + secretsDir + "/password",
 		"RUSTIC_NO_PROGRESS=true",
-		"RUSTIC_LOG_LEVEL=error",
+		"RUSTIC_LOG_LEVEL=" + kit.Ternary(command[0] == "backup", "warn", "error"),
 		"RUSTIC_CACHE_DIR=/cache",
+		// Without a time zone, each file adds warnings about it.
+		"TZ=UTC0",
 	}
 	secrets := map[string][]byte{secretsDir + "/password": []byte(password)}
 	var credentials strings.Builder
@@ -152,10 +194,7 @@ func Run(ctx context.Context, dockerClient *mobyClient.Client, password string, 
 		return "", fmt.Errorf("failed to decode Rustic output: %w", stdCopyErr)
 	}
 	if status.StatusCode != 0 {
-		return stdout.String(), &ExitError{
-			Message: cmp.Or(strings.TrimSpace(stderr.String()), strings.TrimSpace(stdout.String())),
-			Code:    status.StatusCode,
-		}
+		return stdout.String(), newExitError(status.StatusCode, stdout.String(), stderr.String())
 	}
 	return stdout.String(), nil
 }
