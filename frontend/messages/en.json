@@ -5974,7 +5974,7 @@
   "app_backups_incomplete": "The latest copy is incomplete",
   "app_backups_incomplete_text": "Nestor could not read some files, such as “{name}”, so the latest copy does not hold them. A disk may be damaged.",
   "app_backups_copy_incomplete": "incomplete",
-  "app_backups_go_back_incomplete": "This copy is incomplete: it misses files that Nestor could not read, such as “{name}”. The app will no longer have them.",
+  "app_backups_go_back_incomplete": "This copy is incomplete: it misses files that Nestor could not read, such as “{name}”. The restored app will not have them.",
   "app_backups_offline": "The latest copy did not go online",
   "app_backups_offline_text": "The copy is on this server, but Nestor could not send it online.",
   "app_backups_offline_room": "The copy is on this server, but there is not enough free space to prepare sending it online.",

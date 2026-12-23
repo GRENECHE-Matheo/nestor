@@ -538,7 +538,7 @@ func (s *Service) captureSnapshot(
 		snapshot = created
 		if len(created.Unread) > 0 && entry.Trigger == types.VolumeBackupTriggerSafety {
 			// The restore that follows deletes what its backup does not hold: this copy is the only way back.
-			return fmt.Errorf("%d files of volume %s could not be read, such as %s", len(created.Unread), entry.VolumeName, created.Unread[0])
+			return fmt.Errorf("could not read %d of the files of volume %s, such as %s", len(created.Unread), entry.VolumeName, created.Unread[0])
 		}
 		return nil
 	})

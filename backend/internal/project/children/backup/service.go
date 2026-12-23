@@ -101,6 +101,12 @@ type (
 		discovery sync.Mutex
 	}
 
+	ListOptions struct {
+		Page pagination.Params
+		// Quick does not ask S3 whether it still holds each backup.
+		Quick bool
+	}
+
 	StartOptions struct {
 		User          types.Actor
 		EnvironmentID string
@@ -621,7 +627,7 @@ func unread(files []string) error {
 	if len(files) == 0 {
 		return nil
 	}
-	return &codedError{code: types.ProjectBackupErrorUnread, about: files[0], error: fmt.Errorf("%d files could not be read, such as %s", len(files), files[0])}
+	return &codedError{code: types.ProjectBackupErrorUnread, about: files[0], error: fmt.Errorf("could not read %d of the files, such as %s", len(files), files[0])}
 }
 
 func (s *Service) saveSnapshots(entry *ProjectBackup) func(ctx context.Context) error {
@@ -1045,19 +1051,21 @@ func (s *Service) removeStagingVolumes(ctx context.Context) {
 	}
 }
 
-func (s *Service) List(ctx context.Context, projectID string, params pagination.Params) ([]types.ProjectBackup, pagination.Response, error) {
+func (s *Service) List(ctx context.Context, projectID string, options ListOptions) ([]types.ProjectBackup, pagination.Response, error) {
 	query := s.deps.DB.WithContext(ctx).Model(&ProjectBackup{}).Where("project_id = ?", projectID).Order("created_at DESC")
 	var entries []ProjectBackup
-	page, err := pagination.PaginateAndSortDB(pagination.QueryParams{Params: params}, query, &entries)
+	page, err := pagination.PaginateAndSortDB(pagination.QueryParams{Params: options.Page}, query, &entries)
 	if err != nil {
 		return nil, pagination.Response{}, err
 	}
 	describe := s.deps.Repository.DescribeRemote(ctx)
-	limited := restricted(ctx)
+	described := DTOOptions{Restricted: restricted(ctx)}
 	backups := make([]types.ProjectBackup, 0, len(entries))
 	for i := range entries {
-		name, available := describe(entries[i].S3DestinationID, entries[i].RemoteInstanceID, entries[i].RemoteSnapshotID)
-		backups = append(backups, entries[i].DTO(DTOOptions{S3DestinationName: name, RemoteAvailable: available, Restricted: limited}))
+		if !options.Quick {
+			described.S3DestinationName, described.RemoteAvailable = describe(entries[i].S3DestinationID, entries[i].RemoteInstanceID, entries[i].RemoteSnapshotID)
+		}
+		backups = append(backups, entries[i].DTO(described))
 	}
 	return backups, page, nil
 }

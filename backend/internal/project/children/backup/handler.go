@@ -27,6 +27,7 @@ type (
 		Start         int    `query:"start" default:"0" doc:"Start index"`
 		Limit         int    `query:"limit" default:"20" doc:"Limit"`
 		IncludeTotal  bool   `query:"includeTotal" doc:"Return exact totalItems and totalPages; otherwise they are -1 and hasNextPage reports whether more rows exist"`
+		Quick         bool   `query:"quick" doc:"Do not ask S3 whether it still holds each backup, which can take seconds"`
 	}
 
 	CreateInput struct {
@@ -79,7 +80,10 @@ func (h *Handler) Choose(ctx context.Context, input *ChoicesInput) (*handlerutil
 }
 
 func (h *Handler) List(ctx context.Context, input *ListInput) (*handlerutil.Page[types.ProjectBackup], error) {
-	backups, page, err := h.service.List(ctx, input.ProjectID, pagination.Params{Start: input.Start, Limit: cmp.Or(input.Limit, 20), SkipCount: !input.IncludeTotal})
+	backups, page, err := h.service.List(ctx, input.ProjectID, ListOptions{
+		Page:  pagination.Params{Start: input.Start, Limit: cmp.Or(input.Limit, 20), SkipCount: !input.IncludeTotal},
+		Quick: input.Quick,
+	})
 	if err != nil {
 		return nil, huma.NewError(common.ToAPIError(err).HTTPStatus(), err.Error())
 	}

@@ -5974,7 +5974,7 @@
   "app_backups_incomplete": "La dernière copie est incomplète",
   "app_backups_incomplete_text": "Nestor n'a pas pu lire certains fichiers, comme « {name} » : la dernière copie ne les contient pas. Un disque est peut-être abîmé.",
   "app_backups_copy_incomplete": "incomplète",
-  "app_backups_go_back_incomplete": "Cette copie est incomplète : il y manque des fichiers que Nestor n'a pas pu lire, comme « {name} ». L'appli ne les aura plus.",
+  "app_backups_go_back_incomplete": "Cette copie est incomplète : il y manque des fichiers que Nestor n'a pas pu lire, comme « {name} ». L'appli restaurée ne les aura pas.",
   "app_backups_offline": "La dernière copie n'est pas partie en ligne",
   "app_backups_offline_text": "La copie est bien sur ce serveur, mais Nestor n'a pas pu l'envoyer en ligne.",
   "app_backups_offline_room": "La copie est bien sur ce serveur, mais il n'y a pas assez de place libre pour préparer son envoi en ligne.",

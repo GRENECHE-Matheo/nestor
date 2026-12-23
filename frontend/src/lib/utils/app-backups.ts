@@ -27,8 +27,9 @@ export function isWorking(app: ProjectBackupStatus): boolean {
 	return ['restoring', 'copying'].includes(appBackupState(app));
 }
 
-export function needsAttention(app: ProjectBackupStatus): boolean {
-	return ['stuck', 'asleep', 'failed', 'late', 'partial'].includes(appBackupState(app));
+/** How much an app needs someone: 0 when all is well, and more when it matters more. */
+export function urgency(app: ProjectBackupStatus): number {
+	return ['partial', 'late', 'failed', 'asleep', 'stuck'].indexOf(appBackupState(app)) + 1;
 }
 
 /** The bytes that the latest copy leaves out for being too big, without anyone having asked for it. */

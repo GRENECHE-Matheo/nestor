@@ -6,10 +6,12 @@
 	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import LabeledSwitch from '#lib/components/form/labeled-switch.svelte';
 	import ProjectVolumeChecklist from '#lib/components/project-volume-checklist.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { ResponsiveDialog } from '#lib/components/ui/responsive-dialog/index.js';
+	import { AlertIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { projectService } from '#lib/services/project-service.js';
 	import type { ProjectBackup, ProjectVolume } from '#lib/types/project.js';
@@ -101,6 +103,12 @@
 	dismissible={!restoring}
 >
 	<div class="grid min-w-0 gap-y-4 py-4" data-testid="project-restore-as-new-dialog">
+		{#if backup?.unread}
+			<Alert.Root variant="warning">
+				<AlertIcon class="size-4" />
+				<Alert.Description class="wrap-anywhere">{m.app_backups_go_back_incomplete({ name: backup.unread })}</Alert.Description>
+			</Alert.Root>
+		{/if}
 		<div class="space-y-2">
 			<Label for="project-restore-as-new-name">{m.project_name()}</Label>
 			<Input

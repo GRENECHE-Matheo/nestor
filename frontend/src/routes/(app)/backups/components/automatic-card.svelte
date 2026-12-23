@@ -13,7 +13,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { ProjectBackupStatus } from '#lib/types/project.js';
-	import { appBackupState, isWorking, needsAttention } from '#lib/utils/app-backups.js';
+	import { appBackupState, isWorking, urgency } from '#lib/utils/app-backups.js';
 	import { canReachAccessSurfaceUrl } from '#lib/utils/auth.js';
 	import { timeOfDay, USUAL_COPIES } from '#lib/utils/backup-plan.js';
 	import { formatRelativeTime } from '#lib/utils/formatting.js';
@@ -39,7 +39,7 @@
 	});
 	const pose = $derived.by(() => {
 		if (working) return 'work';
-		if (apps.some(needsAttention)) return 'oops';
+		if (apps.some((app) => urgency(app) > 0)) return 'oops';
 		return on ? 'happy' : 'wave';
 	});
 	const text = $derived.by(() => {

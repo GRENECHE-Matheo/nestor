@@ -39,7 +39,12 @@
 			...queryKeys.projects.backupListPrefix(LOCAL_DOCKER_ENVIRONMENT_ID, app.projectId),
 			{ latest: app.lastGood?.id, undo: app.undo?.id, count: app.count }
 		],
-		queryFn: () => projectService.listBackups(app.projectId, { pagination: { page: 1, limit: 60 } }, LOCAL_DOCKER_ENVIRONMENT_ID),
+		queryFn: () =>
+			projectService.listBackups(
+				app.projectId,
+				{ pagination: { page: 1, limit: 60 }, filters: { quick: true } },
+				LOCAL_DOCKER_ENVIRONMENT_ID
+			),
 		placeholderData: keepPreviousData
 	}));
 	const copies = $derived((query.data?.data ?? []).filter((copy) => copy.status === 'succeeded'));
