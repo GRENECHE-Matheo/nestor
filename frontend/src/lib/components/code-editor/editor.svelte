@@ -82,6 +82,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import { copyText } from '#lib/utils/clipboard.js';
+	import { getStatusLabel } from '#lib/utils/docker.js';
 
 	import type { YamlPositionContext } from './analysis/compose-analysis';
 	import type { ComposeSchemaContext } from './analysis/compose-schema';
@@ -1012,7 +1013,7 @@
 		<div class="editor-status">
 			<span>{m.count_errors({ count: diagnosticSummary.errors })}</span>
 			<span>{m.count_warnings({ count: diagnosticSummary.warnings })}</span>
-			<span>{m.editor_schema()}: {diagnosticSummary.schemaStatus}</span>
+			<span>{m.editor_schema()}: {getStatusLabel(diagnosticSummary.schemaStatus)}</span>
 			<span>{m.editor_line()} {diagnosticSummary.cursorLine}, {m.editor_column()} {diagnosticSummary.cursorCol}</span>
 			<span>{m.diagnostics()}: {countCurrentDiagnostics()}</span>
 			{#if !validationReady}

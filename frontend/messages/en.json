@@ -7911,5 +7911,6 @@
   "app_backups_offline_text": "The copy is on this server, but Nestor could not send it online.",
   "app_backups_offline_room": "The copy is on this server, but there is not enough free space to prepare sending it online.",
   "app_backups_return_unread": "Nestor first copies the app as it is, so that you can undo. It could not read “{name}”.",
-  "restore_as_new_folders": "These folders come back to their place only if they are missing or empty on this server. Otherwise, the new app uses the ones that are there: {folders}"
+  "restore_as_new_folders": "These folders come back to their place only if they are missing or empty on this server. Otherwise, the new app uses the ones that are there: {folders}",
+  "from_cache": "From cache"
 }

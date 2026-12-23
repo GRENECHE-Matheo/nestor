@@ -37,7 +37,7 @@
 		{ accessorKey: 'serviceName', title: m.swarm_service(), sortable: true },
 		{ accessorKey: 'nodeName', title: m.swarm_node(), sortable: true },
 		{ accessorKey: 'currentState', title: m.swarm_current_state(), sortable: true, cell: StateCell },
-		{ accessorKey: 'desiredState', title: m.swarm_desired_state(), sortable: true, cell: DesiredStateCell }
+		{ accessorKey: 'desiredState', title: m.swarm_desired_state(), sortable: true, cell: StateCell }
 	] satisfies ColumnSpec<TaskRow>[]);
 
 	const mobileFields = [
@@ -51,11 +51,9 @@
 </script>
 
 {#snippet StateCell({ value }: { value: unknown })}
-	<Badge variant={getSwarmTaskStateVariant(String(value ?? ''))} minWidth="20">{String(value ?? m.common_unknown())}</Badge>
-{/snippet}
-
-{#snippet DesiredStateCell({ value }: { value: unknown })}
-	<Badge variant={getSwarmTaskStateVariant(String(value ?? ''))} minWidth="20">{String(value ?? m.common_unknown())}</Badge>
+	<Badge variant={getSwarmTaskStateVariant(String(value ?? ''))} minWidth="20"
+		>{getStatusLabel(value ? String(value) : undefined)}</Badge
+	>
 {/snippet}
 
 {#snippet TaskMobileCardSnippet({ item, mobileFieldVisibility }: { item: TaskRow; mobileFieldVisibility: MobileFieldVisibility })}

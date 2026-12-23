@@ -369,6 +369,8 @@ const STATUS_LABELS: Record<string, () => string> = {
 	inactive: () => m.inactive(),
 	failed: () => m.common_failed(),
 	unknown: () => m.common_unknown(),
+	unavailable: () => m.common_unavailable(),
+	cached: () => m.from_cache(),
 	manager: () => m.swarm_manager_role(),
 	worker: () => m.worker()
 };

@@ -8373,5 +8373,6 @@
   "app_backups_offline_text": "La copie est bien sur ce serveur, mais Nestor n'a pas pu l'envoyer en ligne.",
   "app_backups_offline_room": "La copie est bien sur ce serveur, mais il n'y a pas assez de place libre pour préparer son envoi en ligne.",
   "app_backups_return_unread": "Nestor copie d'abord l'appli comme elle est, pour que vous puissiez annuler. Il n'a pas pu lire « {name} ».",
-  "restore_as_new_folders": "Ces dossiers reviennent à leur place seulement s'ils manquent ou sont vides sur ce serveur. Sinon, la nouvelle appli utilise ceux qui y sont : {folders}"
+  "restore_as_new_folders": "Ces dossiers reviennent à leur place seulement s'ils manquent ou sont vides sur ce serveur. Sinon, la nouvelle appli utilise ceux qui y sont : {folders}",
+  "from_cache": "En cache"
 }
