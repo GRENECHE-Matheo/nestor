@@ -220,7 +220,7 @@
 					cell: TagsCell,
 					filterOptions: tagCatalog.map((tag) => ({ label: tag.name, value: tag.name }))
 				},
-				{ accessorKey: 'path', title: m.common_working_directory(), sortable: true, cell: DirectoryCell },
+				{ accessorKey: 'path', title: m.folder(), sortable: true, cell: DirectoryCell },
 				{ accessorKey: 'gitOpsManagedBy', title: m.projects_col_provider(), cell: ProviderCell },
 				{ accessorKey: 'status', title: m.common_status(), sortable: true, cell: StatusCell },
 				{
@@ -238,7 +238,7 @@
 
 	const mobileFields = [
 		{ id: 'id', label: m.common_id(), defaultVisible: false },
-		{ id: 'directory', label: m.common_working_directory(), defaultVisible: true },
+		{ id: 'directory', label: m.folder(), defaultVisible: true },
 		{ id: 'provider', label: m.projects_col_provider(), defaultVisible: true },
 		{ id: 'status', label: m.common_status(), defaultVisible: true },
 		{ id: 'tags', label: m.common_tags(), defaultVisible: true },
@@ -486,7 +486,7 @@
 				show: mobileFieldVisibility['tags'] ?? true
 			},
 			{
-				label: m.common_working_directory(),
+				label: m.folder(),
 				getValue: (item: ProjectRow) =>
 					showProjectsRoot && item.projectsRoot ? item.path : item.relativePath || item.dirName || item.path,
 				icon: FolderOpenIcon,

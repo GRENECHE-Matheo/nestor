@@ -7936,5 +7936,7 @@
   "colon": ":",
   "archived_apps": "Archived",
   "active_syncs": "Active",
-  "state_details": "Status"
+  "state_details": "Status",
+  "updates_not_checked": "Updates not checked",
+  "folder": "Folder"
 }

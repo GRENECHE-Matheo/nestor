@@ -3831,7 +3831,7 @@
   "image_update_auth_credential_with_user": "Identifiant ({username})",
   "image_update_auth_anonymous": "Anonyme",
   "image_update_auth_none": "Sans authentification",
-  "image_update_check_failed_title": "La recherche de mise à jour a échoué",
+  "image_update_check_failed_title": "La recherche a échoué",
   "image_update_could_not_query_registry": "Impossible d'interroger le registre",
   "image_update_up_to_date_title": "À jour",
   "image_update_up_to_date_desc": "Aucune mise à jour disponible",
@@ -3856,7 +3856,7 @@
   "image_update_local_desc": "Cette image a été construite sur le serveur : aucun registre ne permet de la vérifier.",
   "image_update_not_pulled_title": "Non téléchargée",
   "image_update_not_pulled_desc": "Ce tag n'est pas présent sur le serveur et sera téléchargé au prochain déploiement",
-  "image_update_status_unknown": "État inconnu",
+  "image_update_status_unknown": "Pas encore vérifiées",
   "image_update_click_to_check": "Cliquez pour chercher des mises à jour dans le registre.",
   "image_update_unable_check_tags": "Impossible de vérifier les mises à jour pour les images sans tags appropriés.",
   "oidc_client_id_label": "ID client",
@@ -8398,5 +8398,7 @@
   "colon": " :",
   "archived_apps": "Archivées",
   "active_syncs": "Actives",
-  "state_details": "Détail"
+  "state_details": "Détail",
+  "updates_not_checked": "Mises à jour non vérifiées",
+  "folder": "Dossier"
 }

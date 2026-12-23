@@ -115,7 +115,7 @@ export function parseImageRef(imageRef: string): { repo: string; tag: string } {
 }
 
 type ProjectUpdateStatus = ProjectUpdateInfo['status'];
-export type ProjectUpdateBadgeVariant = 'blue' | 'green' | 'gray' | 'red';
+export type ProjectUpdateBadgeVariant = 'blue' | 'green' | 'gray';
 
 export function getProjectUpdateStatus(updateInfo?: ProjectUpdateInfo): ProjectUpdateStatus {
 	return updateInfo?.status ?? 'unknown';
@@ -124,12 +124,11 @@ export function getProjectUpdateStatus(updateInfo?: ProjectUpdateInfo): ProjectU
 const projectUpdateDisplay = new Map<ProjectUpdateStatus, { label: () => string; variant: ProjectUpdateBadgeVariant }>([
 	['has_update', { label: m.images_has_updates, variant: 'blue' }],
 	['up_to_date', { label: m.image_update_up_to_date_title, variant: 'green' }],
-	['not_pulled', { label: m.image_update_not_pulled_title, variant: 'blue' }],
-	['error', { label: m.common_error, variant: 'red' }]
+	['not_pulled', { label: m.image_update_not_pulled_title, variant: 'blue' }]
 ]);
 
 export function getProjectUpdateText(updateInfo?: ProjectUpdateInfo): string {
-	return (projectUpdateDisplay.get(getProjectUpdateStatus(updateInfo))?.label ?? m.image_update_status_unknown)();
+	return (projectUpdateDisplay.get(getProjectUpdateStatus(updateInfo))?.label ?? m.updates_not_checked)();
 }
 
 export function getProjectUpdateVariant(updateInfo?: ProjectUpdateInfo): ProjectUpdateBadgeVariant {
