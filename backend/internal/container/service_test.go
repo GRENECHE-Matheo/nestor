@@ -993,6 +993,7 @@ func TestRecreateContainerRollsBackAfterRequestCancellation(t *testing.T) {
 			"POST /containers/create",
 			"POST /containers/new-id/start",
 			"DELETE /containers/new-id",
+			"GET /containers/old-id/json",
 			"POST /containers/old-id/start",
 			"POST /containers/old-id/rename",
 		},
@@ -2237,7 +2238,7 @@ func TestContainerLifecycleRoutesQuadletContainersThroughSystemd(t *testing.T) {
 
 	require.NoError(t, svc.StartContainer(t.Context(), "plain-id", actor))
 	require.Equal(t, append(quadletInspections,
-		"GET /containers/plain-id/json", "GET /containers/plain-id/json", "POST /containers/plain-id/start",
+		"GET /containers/plain-id/json", "GET /containers/plain-id/json", "GET /containers/plain-id/json", "POST /containers/plain-id/start",
 	), dockerCalls())
 	require.Len(t, systemd.calls, 3)
 }

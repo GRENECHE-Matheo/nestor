@@ -20,6 +20,7 @@ import (
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
 	"getarcane.dev/arcane/v3/internal/scheduler/jobcontext"
 	"getarcane.dev/arcane/v3/pkg/imageref"
+	"getarcane.dev/arcane/v3/pkg/projects"
 	"getarcane.dev/types/v3"
 )
 
@@ -289,7 +290,7 @@ func (s *Service) ResumeTarget(ctx context.Context, target types.FrozenUpdateTar
 		return target, false, nil
 	}
 	if _, startErr := s.dockerService.Call(ctx, dockerInternal.TimeoutDockerAPI, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.ContainerStartResult, error) {
-		return dockerClient.ContainerStart(ctx, target.ContainerID, mobyClient.ContainerStartOptions{})
+		return projects.KeepNetworks(dockerClient).ContainerStart(ctx, target.ContainerID, mobyClient.ContainerStartOptions{})
 	}); startErr != nil {
 		return target, false, startErr
 	}
@@ -416,7 +417,7 @@ func (s *Service) ConfirmTarget(ctx context.Context, target types.FrozenUpdateTa
 				return true, false, nil
 			case result.Container.ID != target.ContainerID && kit.FromPtr(result.Container.State).Status == mobyContainer.StateCreated:
 				if _, startErr := s.dockerService.Call(ctx, dockerInternal.TimeoutDockerAPI, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.ContainerStartResult, error) {
-					return dockerClient.ContainerStart(ctx, result.Container.ID, mobyClient.ContainerStartOptions{})
+					return projects.KeepNetworks(dockerClient).ContainerStart(ctx, result.Container.ID, mobyClient.ContainerStartOptions{})
 				}); startErr != nil {
 					return false, false, startErr
 				}

@@ -445,7 +445,7 @@ func (s *ContainerService) restoreContainerAfterRedeployFailure(
 	s.eventService.MarkDockerExpectation("container", containerID, containerName)
 	if wasRunning {
 		if _, startErr := s.dockerService.Call(ctx, dockerInternal.TimeoutContainer, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.ContainerStartResult, error) {
-			return dockerClient.ContainerStart(ctx, containerID, mobyClient.ContainerStartOptions{})
+			return projects.KeepNetworks(dockerClient).ContainerStart(ctx, containerID, mobyClient.ContainerStartOptions{})
 		}); startErr != nil {
 			s.eventService.LogErrorEvent(ctx, event.ResourceEvent{
 				Type:          event.EventTypeContainerError,
@@ -619,7 +619,7 @@ func (s *ContainerService) StartContainer(ctx context.Context, containerID strin
 				return unitErr
 			}
 			_, err := s.dockerService.Call(ctx, dockerInternal.TimeoutContainer, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.ContainerStartResult, error) {
-				return dockerClient.ContainerStart(ctx, resolvedID, mobyClient.ContainerStartOptions{})
+				return projects.KeepNetworks(dockerClient).ContainerStart(ctx, resolvedID, mobyClient.ContainerStartOptions{})
 			})
 			return err
 		},
@@ -651,7 +651,7 @@ func (s *ContainerService) RestartContainer(ctx context.Context, containerID str
 			if err != nil {
 				return fmt.Errorf("failed to connect to Docker: %w", err)
 			}
-			_, err = dockerClient.ContainerRestart(ctx, resolvedID, mobyClient.ContainerRestartOptions{})
+			_, err = projects.KeepNetworks(dockerClient).ContainerRestart(ctx, resolvedID, mobyClient.ContainerRestartOptions{})
 			return err
 		},
 	})

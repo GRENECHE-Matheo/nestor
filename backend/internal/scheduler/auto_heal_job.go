@@ -401,7 +401,7 @@ func inspectAutoHealContainer(ctx context.Context, dockerClient *mobyClient.Clie
 }
 
 func restartAutoHealContainer(ctx context.Context, dockerClient *mobyClient.Client, containerID string) error {
-	_, err := dockerClient.ContainerRestart(ctx, containerID, mobyClient.ContainerRestartOptions{})
+	_, err := projects.KeepNetworks(dockerClient).ContainerRestart(ctx, containerID, mobyClient.ContainerRestartOptions{})
 	return err
 }
 
