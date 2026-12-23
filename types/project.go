@@ -145,12 +145,14 @@ type (
 		BackedUpAt time.Time  `json:"backedUpAt" doc:"When the backup it went back to was taken"`
 		StartedAt  time.Time  `json:"startedAt"`
 		EndedAt    *time.Time `json:"endedAt,omitempty"`
+		DownSince  *time.Time `json:"downSince,omitempty" doc:"Set while the project is still stopped because of a failed restore: when that one began"`
+		BackupID   string     `json:"backupId" doc:"The backup it went back to"`
 		Status     string     `json:"status" enum:"running,succeeded,failed"`
 		Error      string     `json:"error,omitempty"`
 		Obstacle   string     `json:"obstacle,omitempty" doc:"What was in the way, when it is one of the known reasons"`
 		ObstacleBy string     `json:"obstacleBy,omitempty" doc:"Name of what was in the way"`
 		Undo       bool       `json:"undo" doc:"True when it went back to how the project was before an earlier restore"`
-		Unsettled  bool       `json:"unsettled" doc:"True when it failed and the project could not be put back as it was"`
+		Unsettled  bool       `json:"unsettled" doc:"True while the project is not as it was, because of this restore or of a failed one before it"`
 	}
 
 	ProjectBackupStatus struct {
@@ -161,7 +163,7 @@ type (
 		NextRun     *time.Time             `json:"nextRun,omitempty" doc:"When a schedule backs the project up next; missing when none does"`
 		ProjectID   string                 `json:"projectId"`
 		ProjectName string                 `json:"projectName"`
-		Asleep      ProjectBackupErrorCode `json:"asleep,omitempty" enum:"restart,saving" doc:"What the latest backup could not start again and still is not: the app, or the saves of its Minecraft server"`
+		Asleep      ProjectBackupErrorCode `json:"asleep,omitempty" enum:"restart,saving" doc:"What the latest backup or restore left stopped and still is: the app, or the saves of its Minecraft server"`
 		Choices     ProjectBackupChoices   `json:"choices"`
 		Count       int                    `json:"count" doc:"Backups that can be restored, safety backups aside"`
 		OwnSchedule bool                   `json:"ownSchedule" doc:"True when the project has a schedule of its own, which replaces those of every project"`

@@ -791,6 +791,11 @@ func fullSnapshotID(id string) bool {
 	return err == nil
 }
 
+// pruning frees the space at once in a repository of this server, the only one to write there. Elsewhere, Rustic waits a day.
+func (r Repository) pruning() []string {
+	return kit.Ternary(len(r.Mounts) > 0, []string{"--instant-delete"}, nil)
+}
+
 func (e *Engine) ForgetSnapshots(ctx context.Context, dockerClient *mobyClient.Client, repository Repository, password string, snapshotIDs []string) error {
 	requested := make([]string, 0, len(snapshotIDs))
 	for _, id := range snapshotIDs {
@@ -831,7 +836,7 @@ func (e *Engine) ForgetSnapshots(ctx context.Context, dockerClient *mobyClient.C
 		return nil
 	}
 	if len(listed) == 0 {
-		if _, err = e.runContainer(ctx, dockerClient, repository, password, []string{"prune"}); err != nil {
+		if _, err = e.runContainer(ctx, dockerClient, repository, password, slices.Concat([]string{"prune"}, repository.pruning())); err != nil {
 			return err
 		}
 		e.queueStats(ctx, dockerClient, repository, password)
@@ -839,8 +844,9 @@ func (e *Engine) ForgetSnapshots(ctx context.Context, dockerClient *mobyClient.C
 	}
 	defer e.queueStats(ctx, dockerClient, repository, password)
 	batches := slices.Collect(slices.Chunk(listed, DeletionBatchSize))
+	prune := slices.Concat([]string{"--prune"}, repository.pruning())
 	for i, batch := range batches {
-		command := slices.Concat([]string{"forget"}, kit.Ternary(i == len(batches)-1, []string{"--prune"}, nil), []string{"--"}, batch)
+		command := slices.Concat([]string{"forget"}, kit.Ternary(i == len(batches)-1, prune, nil), []string{"--"}, batch)
 		if _, err = e.runContainer(ctx, dockerClient, repository, password, command); err != nil {
 			return err
 		}
@@ -1574,6 +1580,10 @@ func HandedBack(ctx context.Context) bool {
 	return resumable && errors.Is(context.Cause(ctx), context.Canceled)
 }
 
+func DiskFull(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "no space left on device")
+}
+
 func SettleFailure(ctx context.Context, err error, fail func(ctx context.Context, message string) error) error {
 	if err == nil || HandedBack(ctx) || (ctx.Err() == nil && errors.Is(err, actor.ErrJobRejected)) || errors.Is(err, ErrBackupSettled) {
 		return err
@@ -1854,6 +1864,11 @@ func (r *VolumeRepository) writeRunSnapshot(ctx context.Context, dockerClient *m
 		*run.Snapshots.Size = kit.Ternary(remote, cmp.Or(*run.Snapshots.Size, snapshot.Size), snapshot.Size)
 		err = errors.Join(err, write.Save(ctx))
 	}
+	if _, stopped := errors.AsType[*rustic.ExitError](err); stopped && !remote {
+		if cleanErr := r.Clean(ctx, dockerClient, repository); cleanErr != nil {
+			slog.WarnContext(ctx, "Could not free what an unfinished backup wrote", "error", cleanErr)
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -1974,7 +1989,40 @@ func (r *VolumeRepository) Forget(ctx context.Context, dockerClient *mobyClient.
 	if err != nil {
 		return err
 	}
-	return r.deps.Engine.ForgetSnapshots(ctx, dockerClient, repository, password, snapshotIDs)
+	err = r.deps.Engine.ForgetSnapshots(ctx, dockerClient, repository, password, snapshotIDs)
+	if DiskFull(err) && repository.ID == LocalVolumeRepositoryID {
+		return r.Clean(ctx, dockerClient, repository)
+	}
+	return err
+}
+
+// Clean frees what stopped snapshots left on this server: files cut short, which Rustic never looks at, then the data no
+// snapshot uses. Nothing is packed again, as a full disk has no room for it.
+func (r *VolumeRepository) Clean(ctx context.Context, dockerClient *mobyClient.Client, local Repository) error {
+	password, err := r.Password(ctx, dockerClient, local)
+	if err != nil {
+		return err
+	}
+	held, release, err := r.deps.Engine.HoldRepository(ctx, local.ID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	helperImage, err := volumes.ResolveHelperImage(held, dockerClient, volumes.ToolsImage(r.deps.Settings.GetSettingsConfig().ToolsImageRegistry.Value))
+	if err != nil {
+		return err
+	}
+	helperID, remove, err := StartHelper(held, r.deps.Docker, helperImage, local.Mounts)
+	if err != nil {
+		return err
+	}
+	err = HelperOutput(held, dockerClient, helperID, io.Discard, "sh", "-c", `rm -f -- "$1"/*/*-tmp- "$1"/*/*/*-tmp-`, "sh", volumeRepositoryPath)
+	remove()
+	if err != nil {
+		return fmt.Errorf("remove the files cut short: %w", err)
+	}
+	_, err = r.deps.Engine.run(held, dockerClient, local, password, slices.Concat([]string{"prune", "--max-repack", "0b"}, local.pruning()))
+	return err
 }
 
 func (r *VolumeRepository) DescribeRemote(ctx context.Context) func(destinationID, instanceID, snapshotID string) (string, *bool) {

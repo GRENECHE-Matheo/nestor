@@ -13,7 +13,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { ProjectBackupStatus } from '#lib/types/project.js';
-	import { isWorking, needsAttention } from '#lib/utils/app-backups.js';
+	import { appBackupState, isWorking, needsAttention } from '#lib/utils/app-backups.js';
 	import { canReachAccessSurfaceUrl } from '#lib/utils/auth.js';
 	import { timeOfDay, USUAL_COPIES } from '#lib/utils/backup-plan.js';
 	import { formatRelativeTime } from '#lib/utils/formatting.js';
@@ -33,6 +33,10 @@
 	);
 	const on = $derived(plan ? plan.on : !!nextRun);
 	const working = $derived(control.running || apps.some(isWorking));
+	const runLabel = $derived.by(() => {
+		if (control.running || apps.some((app) => appBackupState(app) === 'copying')) return m.app_backups_copying();
+		return working ? m.app_backups_going_back() : m.app_backups_all_now();
+	});
 	const pose = $derived.by(() => {
 		if (working) return 'work';
 		if (apps.some(needsAttention)) return 'oops';
@@ -102,7 +106,7 @@
 						disabled={working}
 						onclick={() => backUpEverything(policyId)}
 					>
-						{#if working}<Spinner />{m.app_backups_copying()}{:else}<BackupIcon class="size-4" />{m.app_backups_all_now()}{/if}
+						{#if working}<Spinner />{:else}<BackupIcon class="size-4" />{/if}{runLabel}
 					</Button>
 				{/if}
 				<Button variant="outline" class="mobile-layout:h-11" onclick={() => (adjusting = true)}>

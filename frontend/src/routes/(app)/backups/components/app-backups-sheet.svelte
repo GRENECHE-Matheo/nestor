@@ -13,7 +13,7 @@
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { ProjectBackupStatus } from '#lib/types/project.js';
-	import { appBackupLabel, isWorking } from '#lib/utils/app-backups.js';
+	import { appBackupLabel, appBackupState, isWorking } from '#lib/utils/app-backups.js';
 	import { userHasPermission } from '#lib/utils/auth.js';
 	import { leftOut } from '#lib/utils/backup-plan.js';
 	import { formatRelativeTime } from '#lib/utils/formatting.js';
@@ -46,6 +46,8 @@
 	const working = $derived(isWorking(app));
 	const busy = $derived(working || backups.asking === app.projectId);
 	const plan = $derived(control.plan);
+	// These have a way out above, which comes first.
+	const broken = $derived(['stuck', 'asleep'].includes(appBackupState(app)));
 </script>
 
 <Sheet.Root bind:open>
@@ -70,7 +72,12 @@
 
 			{#if canBackUp}
 				<div class="grid gap-1.5">
-					<Button class="mobile-layout:h-11" disabled={busy} onclick={() => backups.backUp(app.projectId)}>
+					<Button
+						class="mobile-layout:h-11"
+						variant={broken ? 'outline' : 'default'}
+						disabled={busy}
+						onclick={() => backups.backUp(app.projectId)}
+					>
 						<BackupIcon class="size-4" />{m.back_up_now()}
 					</Button>
 					<p class="text-xs text-muted-foreground">{face.minecraft ? m.app_backups_stays_on() : m.app_backups_stops()}</p>

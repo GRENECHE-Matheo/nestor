@@ -849,7 +849,7 @@ func (s *Service) pruneDeletedLocalBackups(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return s.deps.Repository.Forget(ctx, dockerClient, repository, nil)
+	return errors.Join(s.deps.Repository.Clean(ctx, dockerClient, repository), s.deps.Repository.Forget(ctx, dockerClient, repository, nil))
 }
 
 // DownloadBackup streams legacy archives as stored and packages local Rustic snapshots via a scratch volume.

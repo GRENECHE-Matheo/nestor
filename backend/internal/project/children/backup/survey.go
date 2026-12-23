@@ -22,7 +22,6 @@ import (
 
 	kit "kit.getarcane.app"
 	acfstypes "kit.getarcane.app/acfs/types"
-	"kit.getarcane.app/docker"
 
 	"getarcane.dev/arcane/v3/internal/backup"
 	"getarcane.dev/arcane/v3/internal/common"
@@ -79,7 +78,7 @@ func reason(err error) (code types.ProjectBackupErrorCode, about string) {
 	if coded, ok := errors.AsType[*codedError](err); ok {
 		return coded.code, coded.about
 	}
-	if err != nil && strings.Contains(strings.ToLower(err.Error()), "no space left on device") {
+	if backup.DiskFull(err) {
 		return types.ProjectBackupErrorDiskFull, ""
 	}
 	return "", ""
@@ -123,7 +122,7 @@ func (s *Service) settle(ctx context.Context, dockerClient *mobyClient.Client, i
 		return plan{}, err
 	}
 	if p.LocalEnabled {
-		if spaceErr := checkSpace(ctx, p.Size-kit.Ternary(held.LocalSnapshotID != "", held.Size, 0)); spaceErr != nil {
+		if spaceErr := s.checkSpace(ctx, dockerClient, p.Size-kit.Ternary(held.LocalSnapshotID != "", held.Size, 0)); spaceErr != nil {
 			return plan{}, spaceErr
 		}
 	}
@@ -342,7 +341,7 @@ func (s *Service) createFiles(ctx context.Context, dockerClient *mobyClient.Clie
 		return err
 	}
 	defer remove()
-	if err = helperOutput(ctx, dockerClient, helperID, io.Discard, command...); err != nil {
+	if err = backup.HelperOutput(ctx, dockerClient, helperID, io.Discard, command...); err != nil {
 		return fmt.Errorf("create the files to restore: %w", err)
 	}
 	return nil
@@ -354,23 +353,6 @@ func standingMounts(folders []types.ProjectFolder) []mobyMount.Mount {
 		mounts = append(mounts, mobyMount.Mount{Type: mobyMount.TypeBind, Source: folder.Path, Target: path.Join(backup.SnapshotRoot, foldersPart, folder.Key), ReadOnly: true})
 	}
 	return mounts
-}
-
-func helperOutput(ctx context.Context, dockerClient *mobyClient.Client, helperID string, stdout io.Writer, command ...string) error {
-	var stderr bytes.Buffer
-	exitCode, err := docker.ExecInContainer(ctx, dockerClient, docker.ExecRequest{
-		Stdout:      stdout,
-		Stderr:      &stderr,
-		ContainerID: helperID,
-		Options:     mobyClient.ExecCreateOptions{AttachStdout: true, AttachStderr: true, Cmd: command},
-	})
-	if err != nil {
-		return err
-	}
-	if exitCode != 0 {
-		return fmt.Errorf("%s exited with code %d: %s", command[0], exitCode, strings.TrimSpace(stderr.String()))
-	}
-	return nil
 }
 
 // readKinds tells folders, files and links apart, and gives the size of the files.
@@ -388,7 +370,7 @@ func (s *Service) readKinds(ctx context.Context, dockerClient *mobyClient.Client
 	var out bytes.Buffer
 	ctx, cancel := context.WithTimeout(ctx, s.deps.Docker.CallTimeout(dockerInternal.TimeoutDockerAPI))
 	defer cancel()
-	if err := helperOutput(ctx, dockerClient, helperID, &out, command...); err != nil {
+	if err := backup.HelperOutput(ctx, dockerClient, helperID, &out, command...); err != nil {
 		return fmt.Errorf("look at the project's folders: %w", err)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
@@ -412,7 +394,7 @@ func (s *Service) readKinds(ctx context.Context, dockerClient *mobyClient.Client
 func walk(ctx context.Context, dockerClient *mobyClient.Client, helperID string, part surveyPart, sizes map[string]int64) error {
 	reader, writer := io.Pipe()
 	go func() {
-		_ = writer.CloseWithError(helperOutput(ctx, dockerClient, helperID, writer, "acfs", "walk", "--root", part.target, "--path", "/"))
+		_ = writer.CloseWithError(backup.HelperOutput(ctx, dockerClient, helperID, writer, "acfs", "walk", "--root", part.target, "--path", "/"))
 	}()
 	inner := make([]string, 0, len(part.inner))
 	for at := range part.inner {
@@ -565,11 +547,15 @@ func sizeIn(folders []types.ProjectFolder, key string) int64 {
 	return folders[index].Size
 }
 
-func (s *Service) lastGood(ctx context.Context, projectID string) (*ProjectBackup, error) {
+// lastGood returns the newest backup of a project that can be restored, safety backups aside. Triggers narrow it down.
+func (s *Service) lastGood(ctx context.Context, projectID string, triggers ...string) (*ProjectBackup, error) {
+	query := s.deps.DB.WithContext(ctx).
+		Where("project_id = ? AND status = ? AND trigger <> ?", projectID, types.VolumeBackupStatusSucceeded, types.VolumeBackupTriggerSafety)
+	if len(triggers) > 0 {
+		query = query.Where("trigger IN ?", triggers)
+	}
 	var latest []ProjectBackup
-	if err := s.deps.DB.WithContext(ctx).
-		Where("project_id = ? AND status = ? AND trigger <> ?", projectID, types.VolumeBackupStatusSucceeded, types.VolumeBackupTriggerSafety).
-		Order("created_at DESC").Limit(1).Find(&latest).Error; err != nil {
+	if err := query.Order("created_at DESC").Limit(1).Find(&latest).Error; err != nil {
 		return nil, fmt.Errorf("failed to load the latest project backup: %w", err)
 	}
 	if len(latest) == 0 {
@@ -578,10 +564,16 @@ func (s *Service) lastGood(ctx context.Context, projectID string) (*ProjectBacku
 	return &latest[0], nil
 }
 
-// storeDisk reads the disk that keeps the backups of this server: the one mounted for them, or Docker's.
-func storeDisk(ctx context.Context) (usage *disk.UsageStat, spare int64, err error) {
+// storeDisk reads the disk that keeps the backups of this server: the one mounted for them, or Docker's. It cannot read
+// the disk of a volume that someone placed elsewhere without mounting it here.
+func (s *Service) storeDisk(ctx context.Context, dockerClient *mobyClient.Client) (usage *disk.UsageStat, spare int64, err error) {
 	usage, err = disk.UsageWithContext(ctx, "/backups")
 	if err != nil {
+		name := s.deps.Repository.StorageVolume(ctx)
+		inspected, inspectErr := dockerClient.VolumeInspect(ctx, name, mobyClient.VolumeInspectOptions{})
+		if inspectErr == nil && inspected.Volume.Options["device"] != "" {
+			return nil, 0, fmt.Errorf("volume %s is on a disk of its own", name)
+		}
 		usage, err = disk.UsageWithContext(ctx, "/")
 	}
 	if err != nil {
@@ -591,8 +583,8 @@ func storeDisk(ctx context.Context) (usage *disk.UsageStat, spare int64, err err
 }
 
 // checkSpace refuses a copy that would fill the server's disk, which would take every app down.
-func checkSpace(ctx context.Context, needed int64) error {
-	usage, spare, err := storeDisk(ctx)
+func (s *Service) checkSpace(ctx context.Context, dockerClient *mobyClient.Client, needed int64) error {
+	usage, spare, err := s.storeDisk(ctx, dockerClient)
 	if err != nil {
 		slog.WarnContext(ctx, "Could not read the free space left for the backups", "error", err)
 		return nil

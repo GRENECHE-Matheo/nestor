@@ -27,6 +27,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/middleware"
 	"getarcane.dev/arcane/v3/pkg/authz"
 	"getarcane.dev/arcane/v3/pkg/mcserver"
+	"getarcane.dev/arcane/v3/pkg/projects"
 	"getarcane.dev/types/v3"
 )
 
@@ -62,16 +63,16 @@ func (s *Service) Overview(ctx context.Context) (types.ProjectBackupsOverview, e
 		Where("project_id IN ?", ids).Order("created_at DESC").Find(&runs).Error; err != nil {
 		return types.ProjectBackupsOverview{}, fmt.Errorf("failed to load project backups: %w", err)
 	}
-	standings := standingsOf(runs, time.Now())
+	restores, err := remembered[*types.ProjectRestoreStatus](ctx, s.deps.KV, restorePrefix)
+	if err != nil {
+		return types.ProjectBackupsOverview{}, err
+	}
+	standings := standingsOf(runs, restores, time.Now())
 	entries, err := s.shown(ctx, standings)
 	if err != nil {
 		return types.ProjectBackupsOverview{}, err
 	}
 	choices, err := remembered[types.ProjectBackupChoices](ctx, s.deps.KV, choicesPrefix)
-	if err != nil {
-		return types.ProjectBackupsOverview{}, err
-	}
-	restores, err := remembered[*types.ProjectRestoreStatus](ctx, s.deps.KV, restorePrefix)
 	if err != nil {
 		return types.ProjectBackupsOverview{}, err
 	}
@@ -88,15 +89,26 @@ func (s *Service) Overview(ctx context.Context) (types.ProjectBackupsOverview, e
 		at := standings[project.ID]
 		run, planned := next[project.ID]
 		lastGood := entries[at.good]
+		asleep := s.asleep(ctx, cmp.Or(entries[at.run], lastGood))
+		restored := restores[project.ID]
+		if restored != nil && (restored.DownSince != nil || restored.Unsettled) {
+			current, restoreErr := s.lastRestore(ctx, project.ID, cmp.Or(kit.FromPtr(project.ComposeProjectName), projects.NormalizeProjectName(project.Name)))
+			if restoreErr != nil {
+				slog.WarnContext(ctx, "Could not check an app after its failed restore", "projectId", project.ID, "error", restoreErr)
+			} else {
+				restored = &current
+			}
+			asleep = kit.Ternary(restored.DownSince != nil, types.ProjectBackupErrorRestart, asleep)
+		}
 		overview.Apps = append(overview.Apps, types.ProjectBackupStatus{ //exhaustruct:enforce
 			LastGood:    lastGood,
 			LastRun:     entries[at.run],
-			LastRestore: restores[project.ID],
+			LastRestore: restored,
 			Undo:        entries[at.undo],
 			NextRun:     kit.Ternary(planned, &run.At, nil),
 			OwnSchedule: run.Own,
 			Late:        planned && lastGood != nil && time.Since(lastGood.CreatedAt) > 2*run.Every,
-			Asleep:      s.asleep(ctx, cmp.Or(entries[at.run], lastGood)),
+			Asleep:      asleep,
 			Choices:     choices[project.ID],
 			ProjectID:   project.ID,
 			ProjectName: project.Name,
@@ -107,7 +119,7 @@ func (s *Service) Overview(ctx context.Context) (types.ProjectBackupsOverview, e
 }
 
 // standingsOf reads backups sorted newest first.
-func standingsOf(runs []ProjectBackup, now time.Time) map[string]standing {
+func standingsOf(runs []ProjectBackup, restores map[string]*types.ProjectRestoreStatus, now time.Time) map[string]standing {
 	standings := map[string]standing{}
 	seen := map[string]bool{}
 	for i := range runs {
@@ -116,7 +128,7 @@ func standingsOf(runs []ProjectBackup, now time.Time) map[string]standing {
 		succeeded := run.Status == types.VolumeBackupStatusSucceeded
 		switch {
 		case run.Trigger == types.VolumeBackupTriggerSafety:
-			if succeeded && now.Sub(run.CreatedAt) < undoWindow {
+			if succeeded && undoes(run, restores[run.ProjectID], now) {
 				at.undo = cmp.Or(at.undo, run.ID)
 			}
 		case succeeded:
@@ -130,6 +142,18 @@ func standingsOf(runs []ProjectBackup, now time.Time) map[string]standing {
 		standings[run.ProjectID] = at
 	}
 	return standings
+}
+
+// undoes tells whether a safety backup puts its project back as it was before the latest restore: that restore took it,
+// or was already going back to it and failed.
+func undoes(safety *ProjectBackup, latest *types.ProjectRestoreStatus, now time.Time) bool {
+	switch {
+	case latest == nil, now.Sub(safety.CreatedAt) >= undoWindow && !latest.Unsettled:
+		return false
+	case latest.Undo && latest.Status == types.VolumeBackupStatusFailed:
+		return safety.ID == latest.BackupID
+	}
+	return !safety.CreatedAt.Before(latest.StartedAt)
 }
 
 func (s *Service) shown(ctx context.Context, standings map[string]standing) (map[string]*types.ProjectBackup, error) {
@@ -158,20 +182,32 @@ func (s *Service) asleep(ctx context.Context, latest *types.ProjectBackup) types
 		slog.WarnContext(ctx, "Could not check that an app is up after its backup", "projectId", latest.ProjectID, "error", err)
 		return latest.ErrorCode
 	}
-	var holding bool
-	for _, container := range containers {
-		if stopped, parseErr := time.Parse(time.RFC3339Nano, container.State.FinishedAt); parseErr == nil && !container.State.Running &&
-			stopped.After(latest.CreatedAt) && stopped.Before(*latest.CompletedAt) {
-			return types.ProjectBackupErrorRestart
-		}
+	if stayedDown(containers, latest.CreatedAt, *latest.CompletedAt) {
+		return types.ProjectBackupErrorRestart
+	}
+	holding := latest.ErrorCode == types.ProjectBackupErrorSaving && slices.ContainsFunc(containers, func(container mobyContainer.InspectResponse) bool {
 		server := mcserver.Running(container)
-		if server == nil || latest.ErrorCode != types.ProjectBackupErrorSaving {
-			continue
+		if server == nil {
+			return false
 		}
 		started, parseErr := time.Parse(time.RFC3339Nano, server.StartedAt)
-		holding = holding || parseErr != nil || started.Before(*latest.CompletedAt)
-	}
+		return parseErr != nil || started.Before(*latest.CompletedAt)
+	})
 	return kit.Ternary(holding, types.ProjectBackupErrorSaving, "")
+}
+
+// stayedDown tells whether a container was stopped, or made without starting, between two moments and has not run since.
+func stayedDown(containers []mobyContainer.InspectResponse, from, until time.Time) bool {
+	return slices.ContainsFunc(containers, func(container mobyContainer.InspectResponse) bool {
+		// One that never ran ended in year 1.
+		created, createdErr := time.Parse(time.RFC3339Nano, container.Created)
+		ended, endedErr := time.Parse(time.RFC3339Nano, container.State.FinishedAt)
+		if errors.Join(createdErr, endedErr) != nil || container.State.Running {
+			return false
+		}
+		last := slices.MaxFunc([]time.Time{created, ended}, time.Time.Compare)
+		return last.After(from) && last.Before(until)
+	})
 }
 
 // containersOf reads the containers of an app, stopped ones included.
@@ -203,9 +239,13 @@ func (s *Service) containersOf(ctx context.Context, composeName string) ([]mobyC
 }
 
 func (s *Service) store(ctx context.Context) *types.ProjectBackupStore {
-	usage, _, err := storeDisk(ctx)
+	dockerClient, err := s.deps.Docker.GetClient(ctx)
 	if err != nil {
-		slog.WarnContext(ctx, "Could not read the disk that holds the backups", "error", err)
+		return nil
+	}
+	usage, _, err := s.storeDisk(ctx, dockerClient)
+	if err != nil {
+		slog.DebugContext(ctx, "Could not read the disk that holds the backups", "error", err)
 		return nil
 	}
 	stats, err := s.deps.Engine.Stats(ctx)
@@ -286,16 +326,48 @@ func (s *Service) endRestore(ctx context.Context, projectID string, cause error)
 		return
 	}
 	status.EndedAt = new(time.Now())
-	status.Status = types.VolumeBackupStatusSucceeded
-	if cause != nil {
-		status.Status = types.VolumeBackupStatusFailed
-		status.Error = cause.Error()
-		status.Unsettled = errors.Is(cause, backup.ErrNotUndone)
-		if obstacle, ok := errors.AsType[*types.FieldError](cause); ok {
-			status.Obstacle, status.ObstacleBy = obstacle.Field, obstacle.Value
-		}
+	if cause == nil {
+		status.Status, status.DownSince, status.Unsettled = types.VolumeBackupStatusSucceeded, nil, false
+		s.noteRestore(ctx, projectID, status)
+		return
+	}
+	status.Status = types.VolumeBackupStatusFailed
+	status.Error = cause.Error()
+	// What a failed restore before this one left behind is still there.
+	status.Unsettled = status.Unsettled || errors.Is(cause, backup.ErrNotUndone)
+	if errors.Is(cause, backup.ErrLeftDown) {
+		status.DownSince = cmp.Or(status.DownSince, &status.StartedAt)
+	}
+	if obstacle, ok := errors.AsType[*types.FieldError](cause); ok {
+		status.Obstacle, status.ObstacleBy = obstacle.Field, obstacle.Value
+	} else if code, about := reason(cause); code != "" {
+		status.Obstacle, status.ObstacleBy = string(code), about
 	}
 	s.noteRestore(ctx, projectID, status)
+}
+
+// lastRestore returns how the latest restore of a project went, keeping only what is still true of a failed one: the
+// project may have been started since, and a backup someone made since means that they sorted its files out.
+func (s *Service) lastRestore(ctx context.Context, projectID, composeName string) (types.ProjectRestoreStatus, error) {
+	latest, err := s.deps.KV.GetTyped(ctx, restorePrefix+projectID, types.ProjectRestoreStatus{}, decode[types.ProjectRestoreStatus])
+	if err != nil || latest.EndedAt == nil {
+		return latest, err
+	}
+	if latest.DownSince != nil {
+		containers, listErr := s.containersOf(ctx, composeName)
+		if listErr != nil {
+			return latest, listErr
+		}
+		latest.DownSince = kit.Ternary(stayedDown(containers, *latest.DownSince, *latest.EndedAt), latest.DownSince, nil)
+	}
+	if latest.Unsettled {
+		made, findErr := s.lastGood(ctx, projectID, types.VolumeBackupTriggerManual)
+		if findErr != nil {
+			return latest, findErr
+		}
+		latest.Unsettled = made == nil || made.CreatedAt.Before(*latest.EndedAt)
+	}
+	return latest, nil
 }
 
 // endInterruptedRestores closes the notes of the restores a restart cut; one that resumes writes its own end.

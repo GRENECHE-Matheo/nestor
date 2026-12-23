@@ -5901,7 +5901,7 @@
   "app_backups_failed": "The last copy failed",
   "app_backups_going_back": "Going back…",
   "app_backups_stuck": "Going back failed",
-  "app_backups_not_running": "The app did not start again after its copy",
+  "app_backups_not_running": "The app did not start again",
   "app_backups_not_saving": "The server no longer saves its world",
   "app_backups_restart_app": "Restart the app",
   "app_backups_restart_failed": "Nestor could not restart the app",
@@ -5964,5 +5964,11 @@
   "app_backups_empty_text": "The apps you add with Nestor show up here.",
   "app_backups_unavailable": "Nestor cannot read the backups right now. He keeps trying.",
   "app_backups_see": "See why",
-  "app_backups_one_moment": "One moment…"
+  "app_backups_one_moment": "One moment…",
+  "app_backups_left_aside": "{size} left out",
+  "app_backups_left_off": "Going back did not work. The app is as it was, but it did not start again.",
+  "app_backups_return_interrupted": "Nestor was stopped while going back.",
+  "app_backups_start_folder": "Folder not found on the server: “{name}”. A disk may be unplugged.",
+  "app_backups_start_port": "Something else on the server already uses port {port}.",
+  "app_backups_start_image": "This version of the app can no longer be downloaded."
 }

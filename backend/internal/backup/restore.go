@@ -13,6 +13,7 @@ import (
 	mobyMount "github.com/moby/moby/api/types/mount"
 	mobyClient "github.com/moby/moby/client"
 
+	kit "kit.getarcane.app"
 	"kit.getarcane.app/docker"
 
 	"getarcane.dev/arcane/v3/internal/common"
@@ -72,6 +73,8 @@ var (
 	ErrRestoreUnchanged = errors.New("no files were replaced")
 	// ErrNotUndone marks a failed restore that could not put everything back as it was.
 	ErrNotUndone = errors.New("the restore could not be undone")
+	// ErrLeftDown marks one that left stopped what ran before it.
+	ErrLeftDown = errors.New("what the restore stopped could not be started again")
 )
 
 func (r RestoreSteps) Apply(ctx context.Context, state RestoreState) error {
@@ -148,6 +151,7 @@ func (r RestoreSteps) Apply(ctx context.Context, state RestoreState) error {
 func (r RestoreSteps) Rollback(ctx context.Context, state RestoreState, cause error) error {
 	ctx = context.WithoutCancel(ctx)
 	subject := cmp.Or(r.Subject, "the project")
+	down := kit.Ternary(state.Running, ErrLeftDown, nil)
 	if r.Discard != nil {
 		leftovers := r.removeAll(ctx, state.Created)
 		discarded, left := r.Discard(ctx)
@@ -167,22 +171,20 @@ func (r RestoreSteps) Rollback(ctx context.Context, state RestoreState, cause er
 				leftovers = append(leftovers, fmt.Sprintf("volume %s (%v)", name, err))
 			}
 		}
-		if state.Running {
-			if err := r.Deploy(ctx); err != nil {
-				leftovers = append(leftovers, fmt.Sprintf("%s could not be started again (%v)", subject, err))
-			}
-		}
+		undone := fmt.Errorf("%w; nothing was restored", cause)
 		if len(leftovers) > 0 {
-			return common.Classify(ErrNotUndone, fmt.Errorf(
+			undone = common.Classify(ErrNotUndone, fmt.Errorf(
 				"%w; the restore was not finished and could not be fully undone: %s; any volume listed here may hold partial data", cause, strings.Join(leftovers, ", "),
 			))
 		}
-		return fmt.Errorf("%w; nothing was restored", cause)
+		return r.startAgain(ctx, state, undone)
 	}
 	r.report(ctx, "Rolling back to the safety backup")
 	held, release, err := r.hold(ctx)
 	if err != nil {
-		return common.Classify(ErrNotUndone, fmt.Errorf("%w; the rollback could not start (%w); restore the safety backup %s by hand to undo the restore", cause, err, state.SafetyID))
+		return common.Classify(down, common.Classify(ErrNotUndone, fmt.Errorf(
+			"%w; the rollback could not start (%w); restore the safety backup %s by hand to undo the restore", cause, err, state.SafetyID,
+		)))
 	}
 	defer release()
 	if err = r.Stop(held, state); err != nil {
@@ -192,7 +194,9 @@ func (r RestoreSteps) Rollback(ctx context.Context, state RestoreState, cause er
 	}
 	if r.InUse != nil {
 		if err = r.InUse(held); err != nil {
-			return common.Classify(ErrNotUndone, fmt.Errorf("%w; the rollback was not written because %w; restore the safety backup %s by hand to undo the restore", cause, err, state.SafetyID))
+			return common.Classify(down, common.Classify(ErrNotUndone, fmt.Errorf(
+				"%w; the rollback was not written because %w; restore the safety backup %s by hand to undo the restore", cause, err, state.SafetyID,
+			)))
 		}
 	}
 	undoErr := r.Write(held, state.SafetyID)
@@ -202,18 +206,26 @@ func (r RestoreSteps) Rollback(ctx context.Context, state RestoreState, cause er
 	}
 	release()
 	if undoErr != nil {
-		return common.Classify(ErrNotUndone, fmt.Errorf(
+		return common.Classify(down, common.Classify(ErrNotUndone, fmt.Errorf(
 			"%w; the rollback failed too (%w), so %s was left down; restore the safety backup %s to undo the restore", cause, errors.Join(undoErr, removeErr), subject, state.SafetyID,
-		))
+		)))
 	}
-	var deployErr error
-	if state.Running {
-		deployErr = r.Deploy(ctx)
+	undone := fmt.Errorf("%w; %s was rolled back to the safety backup %s", cause, subject, state.SafetyID)
+	if removeErr != nil {
+		undone = common.Classify(ErrNotUndone, fmt.Errorf("%w, but the rollback hit errors: %w", undone, removeErr))
 	}
-	if failed := errors.Join(removeErr, deployErr); failed != nil {
-		return common.Classify(ErrNotUndone, fmt.Errorf("%w; %s was rolled back to the safety backup %s, but the rollback hit errors: %w", cause, subject, state.SafetyID, failed))
+	return r.startAgain(ctx, state, undone)
+}
+
+// startAgain ends a rollback: what ran before the restore runs again.
+func (r RestoreSteps) startAgain(ctx context.Context, state RestoreState, undone error) error {
+	if !state.Running {
+		return undone
 	}
-	return fmt.Errorf("%w; %s was rolled back to the safety backup %s", cause, subject, state.SafetyID)
+	if err := r.Deploy(ctx); err != nil {
+		return common.Classify(ErrLeftDown, fmt.Errorf("%w; %s could not be started again: %w", undone, cmp.Or(r.Subject, "the project"), err))
+	}
+	return undone
 }
 
 func (r RestoreSteps) hold(ctx context.Context) (context.Context, func(), error) {

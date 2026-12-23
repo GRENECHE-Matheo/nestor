@@ -1,23 +1,15 @@
 import { m } from '#lib/paraglide/messages.js';
 import type { ProjectBackup, ProjectBackupSkip, ProjectBackupStatus, ProjectRestoreStatus } from '#lib/types/project.js';
 import { extractApiErrorField, extractApiErrorMessage, extractApiErrorValue } from '#lib/utils/api.js';
-import { formatRelativeTime, instantEpochMilliseconds } from '#lib/utils/formatting.js';
+import { bytes, formatRelativeTime, instantEpochMilliseconds } from '#lib/utils/formatting.js';
 
 /** Where the backups of an app stand; the first ones matter most. */
 export type AppBackupState = 'restoring' | 'copying' | 'stuck' | 'asleep' | 'failed' | 'late' | 'never' | 'saved';
 
-/** A return that failed and left the app out of place; a copy made since means that someone sorted it out. */
-function isStuck(app: ProjectBackupStatus): boolean {
-	const restore = app.lastRestore;
-	if (!restore?.unsettled) return false;
-	const saved = instantEpochMilliseconds(app.lastGood?.createdAt) ?? 0;
-	return saved < (instantEpochMilliseconds(restore.endedAt ?? restore.startedAt) ?? 0);
-}
-
 export function appBackupState(app: ProjectBackupStatus): AppBackupState {
 	if (app.lastRestore?.status === 'running') return 'restoring';
 	if (app.lastRun?.status === 'running') return 'copying';
-	if (isStuck(app)) return 'stuck';
+	if (app.lastRestore?.unsettled) return 'stuck';
 	if (app.asleep) return 'asleep';
 	if (app.lastRun) return 'failed';
 	if (app.late) return 'late';
@@ -30,6 +22,19 @@ export function isWorking(app: ProjectBackupStatus): boolean {
 
 export function needsAttention(app: ProjectBackupStatus): boolean {
 	return ['stuck', 'asleep', 'failed', 'late'].includes(appBackupState(app));
+}
+
+/** The bytes that the latest copy leaves out for being too big, without anyone having asked for it. */
+export function leftAside(app: ProjectBackupStatus): number {
+	const parts = [...(app.lastGood?.folders ?? []), ...(app.lastGood?.volumes ?? [])];
+	return parts.reduce((total, part) => total + (part.skipped === 'tooBig' ? (part.size ?? 0) : 0), 0);
+}
+
+function savedLabel(app: ProjectBackupStatus, when: string): string {
+	const justNow = Date.now() - (instantEpochMilliseconds(app.lastGood?.createdAt) ?? 0) < 60_000;
+	const saved = justNow ? m.app_backups_saved_now() : m.app_backups_saved({ when });
+	const aside = leftAside(app);
+	return aside > 0 ? `${saved} · ${m.app_backups_left_aside({ size: bytes.format(aside) ?? '' })}` : saved;
 }
 
 export function appBackupLabel(app: ProjectBackupStatus): string {
@@ -50,9 +55,7 @@ export function appBackupLabel(app: ProjectBackupStatus): string {
 		case 'never':
 			return m.app_backups_never();
 		case 'saved':
-			return Date.now() - (instantEpochMilliseconds(app.lastGood?.createdAt) ?? 0) < 60_000
-				? m.app_backups_saved_now()
-				: m.app_backups_saved({ when });
+			return savedLabel(app, when);
 	}
 }
 
@@ -79,8 +82,26 @@ export function backupErrorText(backup: ProjectBackup): string {
 	}
 }
 
+/** What kept Docker from starting an app, in plain words for the usual reasons. */
+export function startErrorText(error = ''): string | undefined {
+	const folder =
+		/bind source path does not exist: ([^;\n]+)/.exec(error)?.[1] ??
+		/(?:fulfil mount request: open |error mounting ")([^":\n]+)[^\n]*?no such file/.exec(error)?.[1];
+	if (folder) return m.app_backups_start_folder({ name: pathEnd(folder) });
+	const port = /:(\d{2,5})\b[^\n]{0,40}?(?:port is already allocated|address already in use|only one usage)/i.exec(error)?.[1];
+	if (port) return m.app_backups_start_port({ port });
+	if (/manifest unknown|pull access denied|failed to resolve reference [^\n]*not found/i.test(error)) {
+		return m.app_backups_start_image();
+	}
+	return undefined;
+}
+
 function obstacleText(obstacle: string | undefined, name = ''): string | undefined {
 	switch (obstacle) {
+		case 'diskFull':
+			return m.app_backups_error_disk_full();
+		case 'interrupted':
+			return m.app_backups_return_interrupted();
 		case 'busy':
 			return m.app_backups_refused_busy();
 		case 'folder':
@@ -98,12 +119,13 @@ function obstacleText(obstacle: string | undefined, name = ''): string | undefin
 
 /** Why the server refused a copy or a return, in plain words. */
 export function backupRefusalText(error: unknown): string {
-	return obstacleText(extractApiErrorField(error), extractApiErrorValue(error)) ?? extractApiErrorMessage(error);
+	const message = extractApiErrorMessage(error);
+	return obstacleText(extractApiErrorField(error), extractApiErrorValue(error)) ?? startErrorText(message) ?? message;
 }
 
-/** Why a return failed once it had started. */
-export function restoreErrorText(restore: ProjectRestoreStatus): string {
-	return obstacleText(restore.obstacle, restore.obstacleBy) ?? restore.error ?? '';
+/** Why a return failed once it had started, when it is one of the known reasons. */
+export function restoreErrorText(restore: ProjectRestoreStatus): string | undefined {
+	return startErrorText(restore.error) ?? obstacleText(restore.obstacle, restore.obstacleBy);
 }
 
 export function skipText(reason: ProjectBackupSkip | undefined): string | undefined {

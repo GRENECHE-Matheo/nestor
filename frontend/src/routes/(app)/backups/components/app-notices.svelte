@@ -6,7 +6,7 @@
 	import type { AppBackups } from '#lib/hooks/use-app-backups.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ProjectBackup, ProjectBackupStatus } from '#lib/types/project.js';
-	import { appBackupState, backupErrorText, restoreErrorText } from '#lib/utils/app-backups.js';
+	import { appBackupState, backupErrorText, restoreErrorText, startErrorText } from '#lib/utils/app-backups.js';
 	import { formatDateTimeShort, instantEpochMilliseconds } from '#lib/utils/formatting.js';
 
 	// What happened to the app's backups that someone should know, each with the way out.
@@ -30,7 +30,7 @@
 
 	const state = $derived(appBackupState(app));
 	const restore = $derived(app.lastRestore);
-	// A copy made since the return closes the matter.
+	// A copy made since the return closes the matter, unless the app still bears the marks of it.
 	const recent = $derived(
 		!!restore?.endedAt &&
 			(instantEpochMilliseconds(restore.endedAt) ?? 0) > (instantEpochMilliseconds(app.lastGood?.createdAt) ?? 0)
@@ -49,11 +49,18 @@
 	}
 </script>
 
-{#snippet notice(look: string, text: string, detail?: string, actions?: Snippet)}
+{#snippet notice(look: string, text: string, detail?: string, actions?: Snippet, technical?: string)}
 	<div class="grid gap-3 rounded-xl border p-3 text-sm {look}" role="status">
 		<div class="grid gap-1">
 			<p class="wrap-anywhere">{text}</p>
-			{#if detail}<p class="text-xs wrap-anywhere text-muted-foreground">{detail}</p>{/if}
+			{#if detail}
+				<p class="text-xs wrap-anywhere text-muted-foreground">{detail}</p>
+			{:else if technical}
+				<details class="text-xs text-muted-foreground">
+					<summary class="cursor-pointer select-none">{m.common_error_details()}</summary>
+					<p class="mt-1 font-mono wrap-anywhere">{technical}</p>
+				</details>
+			{/if}
 		</div>
 		{#if actions}<div class="flex flex-wrap gap-2">{@render actions()}</div>{/if}
 	</div>
@@ -74,6 +81,10 @@
 	{/if}
 {/snippet}
 
+{#snippet unsettledAction()}
+	{#if app.undo}{@render putBackAction()}{:else}{@render restartAction()}{/if}
+{/snippet}
+
 {#snippet copyActions()}
 	{#if canBackUp && app.lastRun?.errorCode === 'tooBig'}
 		<Button
@@ -92,13 +103,28 @@
 {/snippet}
 
 {#if state === 'stuck' && restore}
-	{@render notice('border-destructive/40 bg-destructive/5', m.app_backups_unsettled(), restoreErrorText(restore), putBackAction)}
+	{@render notice(
+		'border-destructive/40 bg-destructive/5',
+		m.app_backups_unsettled(),
+		restoreErrorText(restore),
+		unsettledAction,
+		restore.error
+	)}
+{:else if state === 'asleep' && restore?.downSince}
+	{@render notice(
+		'border-destructive/40 bg-destructive/5',
+		m.app_backups_left_off(),
+		restoreErrorText(restore),
+		restartAction,
+		restore.error
+	)}
 {:else if state === 'asleep'}
 	{@render notice(
 		'border-destructive/40 bg-destructive/5',
 		app.asleep === 'saving' ? m.app_backups_error_saving() : m.app_backups_error_restart(),
-		undefined,
-		restartAction
+		startErrorText(app.lastGood?.error),
+		restartAction,
+		app.lastGood?.error
 	)}
 {:else if state === 'failed' && app.lastRun}
 	{@render notice(
@@ -109,8 +135,14 @@
 	)}
 {/if}
 
-{#if restore?.status === 'failed' && !restore.unsettled && recent}
-	{@render notice('border-warning/40 bg-warning/5', m.app_backups_unchanged(), restoreErrorText(restore))}
+{#if restore?.status === 'failed' && !restore.unsettled && !restore.downSince && recent}
+	{@render notice(
+		'border-warning/40 bg-warning/5',
+		m.app_backups_unchanged(),
+		restoreErrorText(restore),
+		restore.undo ? putBackAction : undefined,
+		restore.error
+	)}
 {:else if restore?.status === 'succeeded' && restore.undo && recent}
 	{@render notice('border-primary/30 bg-primary/5', m.app_backups_undone())}
 {:else if restore?.status === 'succeeded' && !restore.undo && app.undo}

@@ -232,7 +232,7 @@ var (
 		Field: "busy", Err: errors.New("a backup or restore of this project is already running"),
 	})
 	errBackupInterrupted  error = &codedError{code: types.ProjectBackupErrorInterrupted, error: errors.New("the backup was interrupted by a restart")}
-	errRestoreInterrupted       = errors.New("the restore was interrupted by a restart before it changed the project; nothing was restored")
+	errRestoreInterrupted error = &codedError{code: types.ProjectBackupErrorInterrupted, error: errors.New("the restore was interrupted by a restart before it changed the project; nothing was restored")}
 	projectDetails              = types.ProjectDetailsOptions{
 		IncludeServiceConfigs: true,
 		IncludeIncludeFiles:   true,
@@ -1711,8 +1711,14 @@ func (s *Service) StartRestore(ctx context.Context, opts StartRestoreOptions) (s
 	if err != nil {
 		return "", err
 	}
+	left, err := s.lastRestore(ctx, project.ID, cmp.Or(project.ComposeName, entry.ComposeName))
+	if err != nil {
+		return "", err
+	}
+	// A project that a failed restore left stopped is to run again.
+	redeploy := cmp.Or(opts.Request.Redeploy, kit.Ternary(left.DownSince != nil, new(true), nil))
 	p := restorePlan{
-		RestoreState: backup.RestoreState{Redeploy: opts.Request.Redeploy, Create: create, MayStop: len(active) > 0},
+		RestoreState: backup.RestoreState{Redeploy: redeploy, Create: create, MayStop: len(active) > 0},
 		ID:           uuid.New().String(),
 		BackupID:     entry.ID,
 		ProjectID:    project.ID,
@@ -1736,8 +1742,11 @@ func (s *Service) StartRestore(ctx context.Context, opts StartRestoreOptions) (s
 	s.noteRestore(ctx, project.ID, types.ProjectRestoreStatus{
 		BackedUpAt: entry.CreatedAt,
 		StartedAt:  time.Now(),
+		DownSince:  left.DownSince,
+		BackupID:   entry.ID,
 		Status:     types.VolumeBackupStatusRunning,
 		Undo:       entry.Trigger == types.VolumeBackupTriggerSafety,
+		Unsettled:  left.Unsettled,
 	})
 	activityID, err := s.flow.Submit(ctx, s.restores, restoreRun{Requester: requester, User: opts.User, Plan: p}, activity.StartRequest{
 		EnvironmentID: opts.EnvironmentID, ResourceType: new("project"), ResourceID: new(project.ID), ResourceName: new(project.Name), StartedBy: &opts.User,
@@ -1913,7 +1922,9 @@ func (s *Service) recoverRestore(ctx context.Context, input restoreRun, activity
 		return err
 	}
 	defer unlock()
-	return s.restoreSteps(input, activityID, recorded).Rollback(ctx, recorded.RestoreState, errors.New("the restore was interrupted by a restart"))
+	return s.restoreSteps(input, activityID, recorded).Rollback(ctx, recorded.RestoreState, &codedError{
+		code: types.ProjectBackupErrorInterrupted, error: errors.New("the restore was interrupted by a restart"),
+	})
 }
 
 func (s *Service) lockRestore(ctx context.Context, p restorePlan) (func(), error) {

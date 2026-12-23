@@ -5901,7 +5901,7 @@
   "app_backups_failed": "La dernière copie a échoué",
   "app_backups_going_back": "Retour en arrière…",
   "app_backups_stuck": "Le retour en arrière a échoué",
-  "app_backups_not_running": "L'appli n'a pas redémarré après sa copie",
+  "app_backups_not_running": "L'appli n'a pas redémarré",
   "app_backups_not_saving": "Le serveur n'enregistre plus son monde",
   "app_backups_restart_app": "Redémarrer l'appli",
   "app_backups_restart_failed": "Nestor n'a pas pu redémarrer l'appli",
@@ -5964,5 +5964,11 @@
   "app_backups_empty_text": "Les applis que vous ajoutez avec Nestor apparaissent ici.",
   "app_backups_unavailable": "Nestor n'arrive pas à lire les sauvegardes pour l'instant. Il continue d'essayer.",
   "app_backups_see": "Voir pourquoi",
-  "app_backups_one_moment": "Un instant…"
+  "app_backups_one_moment": "Un instant…",
+  "app_backups_left_aside": "{size} laissés de côté",
+  "app_backups_left_off": "Le retour en arrière n'a pas marché. L'appli est comme avant, mais elle n'a pas redémarré.",
+  "app_backups_return_interrupted": "Nestor a été arrêté pendant le retour en arrière.",
+  "app_backups_start_folder": "Dossier introuvable sur le serveur : « {name} ». Un disque est peut-être débranché.",
+  "app_backups_start_port": "Le port {port} est déjà pris par autre chose sur le serveur.",
+  "app_backups_start_image": "Cette version de l'appli ne se télécharge plus."
 }

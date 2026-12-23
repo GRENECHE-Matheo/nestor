@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"path"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/containerd/errdefs"
 	mobyContainer "github.com/moby/moby/api/types/container"
@@ -254,4 +256,22 @@ func StartHelper(ctx context.Context, dockerService *dockerInternal.DockerClient
 		return "", nil, fmt.Errorf("start helper container: %w", err)
 	}
 	return helper.ID, remove, nil
+}
+
+// HelperOutput runs a command in a helper container and passes on what it prints.
+func HelperOutput(ctx context.Context, dockerClient *mobyClient.Client, helperID string, stdout io.Writer, command ...string) error {
+	var stderr bytes.Buffer
+	exitCode, err := docker.ExecInContainer(ctx, dockerClient, docker.ExecRequest{
+		Stdout:      stdout,
+		Stderr:      &stderr,
+		ContainerID: helperID,
+		Options:     mobyClient.ExecCreateOptions{AttachStdout: true, AttachStderr: true, Cmd: command},
+	})
+	if err != nil {
+		return err
+	}
+	if exitCode != 0 {
+		return fmt.Errorf("%s exited with code %d: %s", command[0], exitCode, strings.TrimSpace(stderr.String()))
+	}
+	return nil
 }

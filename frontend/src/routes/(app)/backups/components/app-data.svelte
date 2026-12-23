@@ -7,7 +7,7 @@
 		ProjectBackupStatus,
 		ProjectBackupVolume
 	} from '#lib/types/project.js';
-	import { pathEnd, skipText } from '#lib/utils/app-backups.js';
+	import { leftAside, pathEnd, skipText } from '#lib/utils/app-backups.js';
 	import { bytes } from '#lib/utils/formatting.js';
 	import { prettyName } from '#lib/utils/home-board.svelte.js';
 
@@ -83,7 +83,7 @@
 	}
 </script>
 
-<details class="rounded-xl border p-3">
+<details class="rounded-xl border p-3" open={leftAside(app) > 0}>
 	<summary class="cursor-pointer text-sm font-semibold">{m.app_backups_data()}</summary>
 	{#if !latest || parts.length + (latest.files ? 1 : 0) === 0}
 		<p class="mt-3 text-sm text-muted-foreground">{m.app_backups_data_unknown()}</p>

@@ -332,6 +332,9 @@ export interface ProjectRestoreStatus {
 	backedUpAt: string;
 	startedAt: string;
 	endedAt?: string;
+	/** Set while the project is still stopped because of a failed return, this one or one before it. */
+	downSince?: string;
+	backupId: string;
 	status: BackupStatus;
 	error?: string;
 	/** What was in the way, when it is one of the known reasons, and its name. */
@@ -339,7 +342,7 @@ export interface ProjectRestoreStatus {
 	obstacleBy?: string;
 	/** It went back to how the project was before an earlier restore. */
 	undo: boolean;
-	/** It failed and the project could not be put back as it was. */
+	/** The project is still not as it was, because of this return or a failed one before it. */
 	unsettled: boolean;
 }
 
