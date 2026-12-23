@@ -21,6 +21,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/environment"
 	"getarcane.dev/arcane/v3/internal/event"
 	"getarcane.dev/arcane/v3/internal/middleware"
+	"getarcane.dev/arcane/v3/internal/remote"
 	"getarcane.dev/arcane/v3/internal/role"
 	"getarcane.dev/arcane/v3/internal/settings"
 	"getarcane.dev/arcane/v3/internal/user"
@@ -67,7 +68,22 @@ func managerOptions(agentEnabled bool) fx.Option {
 	if agentEnabled {
 		return fx.Options()
 	}
-	return fx.Invoke(registerWebhookLifecycle, initializeManagerStartupState, registerManagerJobs)
+	return fx.Invoke(registerWebhookLifecycle, initializeManagerStartupState, registerManagerJobs, registerRemoteLifecycle)
+}
+
+// registerRemoteLifecycle answers on the private address once the home address does.
+func registerRemoteLifecycle(appCtx context.Context, lc fx.Lifecycle, service *remote.RemoteService, web *http.Server) {
+	lc.Append(fx.Hook{
+		OnStart: func(context.Context) error {
+			go func() {
+				if err := service.Start(appCtx, web); err != nil {
+					slog.ErrorContext(appCtx, "Failed to start the access from anywhere", "error", err)
+				}
+			}()
+			return nil
+		},
+		OnStop: service.Stop,
+	})
 }
 
 func registerWebhookLifecycle(lc fx.Lifecycle, service *webhook.WebhookService) {

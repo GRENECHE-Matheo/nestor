@@ -36,6 +36,11 @@ func tokenCookieChunkName(base string, index int) string {
 	return fmt.Sprintf("%s.%d", base, index)
 }
 
+// IsSecureSession tells whether a cookie carries a session of Nestor opened over HTTPS.
+func IsSecureSession(name string) bool {
+	return name == RefreshCookieName || name == TokenCookieName || strings.HasPrefix(name, TokenCookieName+".")
+}
+
 func SecureCookieFromContext(ctx context.Context) bool {
 	secure, _ := ctx.Value(SecureCookieContextKey{}).(bool)
 	return secure

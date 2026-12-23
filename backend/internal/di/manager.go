@@ -22,6 +22,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/notification"
 	"getarcane.dev/arcane/v3/internal/oidc"
 	"getarcane.dev/arcane/v3/internal/passkey"
+	"getarcane.dev/arcane/v3/internal/remote"
 	"getarcane.dev/arcane/v3/internal/role"
 	"getarcane.dev/arcane/v3/internal/scheduler"
 	"getarcane.dev/arcane/v3/internal/settings"
@@ -45,6 +46,7 @@ var (
 				}),
 			),
 			takeover.NewTakeoverService,
+			remote.NewRemoteService,
 			installer.NewInstallerService,
 			federated.NewFederatedCredentialService,
 			group.NewGroupService,
