@@ -34,6 +34,14 @@ export function backupStatusVariant(status: BackupStatus): 'green' | 'red' | 'bl
 	return 'blue';
 }
 
+/** What a good copy lacks for not being readable: a file for the copy of an app, a message for the others. */
+export function backupGap(
+	run: Pick<BackupRun, 'status' | 'error'> & { projectId?: string; unread?: string }
+): string | undefined {
+	if (run.projectId) return run.unread;
+	return run.status === 'succeeded' ? run.error : undefined;
+}
+
 export function backupTriggerLabel(trigger: BackupTrigger): string {
 	if (trigger === 'scheduled') return m.backups_trigger_scheduled();
 	if (trigger === 'safety') return m.backups_trigger_safety();

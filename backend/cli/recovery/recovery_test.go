@@ -59,10 +59,11 @@ func TestFinalizeRestoredBackup(t *testing.T) {
 	}, "selected", "activity-1", types.RecoveryRestoreRequest{
 		BackupID: "request-id", RemoteSnapshotID: "snapshot-1", S3DestinationID: "destination-1", Size: 1234,
 		RecoveryKey:                recoveryKey,
+		Missing:                    "a file could not be read",
 		ProjectsSetting:            "/srv/projects",
 		ProjectsDirectoriesSetting: `[{"path":"/srv/more","enabled":true}]`,
 		SafetyBackup: &types.RecoverySafetyBackup{
-			ID: "safety", LocalSnapshotID: "safety-snapshot", Size: 4321,
+			ID: "safety", LocalSnapshotID: "safety-snapshot", Size: 4321, Missing: "another file could not be read",
 			CreatedAt: time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC),
 		},
 	}))
@@ -75,6 +76,7 @@ func TestFinalizeRestoredBackup(t *testing.T) {
 	require.EqualValues(t, 1234, selected.Size)
 	require.Equal(t, "snapshot-1", selected.RemoteSnapshotID)
 	require.Equal(t, "destination-1", selected.S3DestinationID)
+	require.Equal(t, "a file could not be read", selected.Error)
 	require.NoError(t, db.First(&older, "id = ?", "older").Error)
 	require.Equal(t, system.SystemBackupStatusRunning, older.Status)
 	require.NoError(t, db.First(&safety, "id = ?", "safety").Error)
@@ -82,6 +84,7 @@ func TestFinalizeRestoredBackup(t *testing.T) {
 	require.Equal(t, system.SystemBackupTriggerSafety, safety.Trigger)
 	require.Equal(t, "safety-snapshot", safety.LocalSnapshotID)
 	require.EqualValues(t, 4321, safety.Size)
+	require.Equal(t, "another file could not be read", safety.Error)
 	var entry activity.Activity
 	require.NoError(t, db.First(&entry, "id = ?", "activity-1").Error)
 	require.Equal(t, types.ActivityStatusSuccess, entry.Status)

@@ -68,6 +68,7 @@
 	import {
 		backupDestinationDisplay,
 		backupDestinationOptions,
+		backupGap,
 		backupPolicyUpdateFromPolicy,
 		backupStatusLabel,
 		backupTriggerLabel,
@@ -438,7 +439,7 @@
 {/snippet}
 
 {#snippet StatusCell({ item }: { item: ProjectBackup })}
-	<BackupStatusCell status={item.status} />
+	<BackupStatusCell status={item.status} gap={backupGap(item)} />
 {/snippet}
 
 {#snippet TriggerCell({ item }: { item: ProjectBackup })}

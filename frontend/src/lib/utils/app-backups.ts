@@ -42,7 +42,12 @@ function savedLabel(app: ProjectBackupStatus, when: string): string {
 	const justNow = Date.now() - (instantEpochMilliseconds(app.lastGood?.createdAt) ?? 0) < 60_000;
 	const saved = justNow ? m.app_backups_saved_now() : m.app_backups_saved({ when });
 	const aside = leftAside(app);
-	return aside > 0 ? `${saved} · ${m.app_backups_left_aside({ size: bytes.format(aside) ?? '' })}` : saved;
+	const notes = [
+		saved,
+		aside > 0 ? m.app_backups_left_aside({ size: bytes.format(aside) ?? '' }) : undefined,
+		app.fuller ? m.app_backups_smaller() : undefined
+	];
+	return notes.filter(Boolean).join(' · ');
 }
 
 export function appBackupLabel(app: ProjectBackupStatus): string {
@@ -123,7 +128,7 @@ function obstacleText(obstacle: string | undefined, name = ''): string | undefin
 		case 'busy':
 			return m.app_backups_refused_busy();
 		case 'folder':
-			return m.app_backups_refused_folder({ name });
+			return name ? m.app_backups_refused_folder({ name }) : m.app_backups_refused_folder_other();
 		case 'volume':
 			return m.app_backups_refused_volume({ name });
 		case 'paused':

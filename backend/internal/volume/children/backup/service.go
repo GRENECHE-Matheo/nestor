@@ -401,7 +401,8 @@ func (s *Service) completeBackup(ctx context.Context, entry *types.VolumeBackup,
 	if err != nil {
 		entry.Status, entry.Error = types.VolumeBackupStatusFailed, err.Error()
 	} else {
-		entry.Status, entry.Error = types.VolumeBackupStatusSucceeded, ""
+		// Its error, if any, tells which files the copy lacks.
+		entry.Status = types.VolumeBackupStatusSucceeded
 	}
 	if saveErr := s.deps.Store.Save(context.WithoutCancel(ctx), entry); saveErr != nil {
 		return errors.Join(err, fmt.Errorf("failed to save volume backup result: %w", saveErr))
@@ -431,7 +432,7 @@ func (s *Service) executeBackup(ctx context.Context, entry *types.VolumeBackup, 
 	// Retention failures must not fail the run, or the backup would hide from ExpiredRunIDs forever.
 	if entry.Trigger != types.VolumeBackupTriggerSafety && plan.Policy != nil && plan.Policy.RetentionCount > 0 &&
 		!strings.HasPrefix(plan.Policy.ID, types.SystemVolumePolicyPrefix) {
-		entry.Status, entry.Error = types.VolumeBackupStatusSucceeded, ""
+		entry.Status = types.VolumeBackupStatusSucceeded
 		if saveErr := s.deps.Store.Save(context.WithoutCancel(ctx), entry); saveErr != nil {
 			return fmt.Errorf("failed to save volume backup result: %w", saveErr)
 		}
@@ -536,9 +537,10 @@ func (s *Service) captureSnapshot(
 			return fmt.Errorf("failed to create %s Rustic snapshot: %w", kit.Ternary(plan.LocalEnabled, "local", "S3"), snapshotErr)
 		}
 		snapshot = created
-		if len(created.Unread) > 0 && entry.Trigger == types.VolumeBackupTriggerSafety {
+		entry.Error = backup.Incomplete(created.Unread)
+		if entry.Error != "" && entry.Trigger == types.VolumeBackupTriggerSafety {
 			// The restore that follows deletes what its backup does not hold: this copy is the only way back.
-			return fmt.Errorf("could not read %d of the files of volume %s, such as %s", len(created.Unread), entry.VolumeName, created.Unread[0])
+			return fmt.Errorf("volume %s cannot be copied whole: %s", entry.VolumeName, entry.Error)
 		}
 		return nil
 	})
@@ -546,7 +548,7 @@ func (s *Service) captureSnapshot(
 		return backup.Snapshot{}, restartErr, err
 	}
 	confirmCtx, cancelConfirm := context.WithTimeout(context.WithoutCancel(held), time.Minute)
-	confirmed, err := s.deps.Engine.ConfirmRunSnapshot(confirmCtx, dockerClient, repository, password, entry.ID, snapshot.ID)
+	confirmed, err := s.deps.Engine.ConfirmRunSnapshot(confirmCtx, dockerClient, repository, password, entry.ID, snapshot)
 	cancelConfirm()
 	if err != nil {
 		return backup.Snapshot{}, restartErr, errors.Join(err, reject(context.WithoutCancel(held), err))
@@ -1151,6 +1153,7 @@ func discoveredVolumeBackup(destinationID, root string, snapshot backup.Discover
 			Destination:     types.VolumeBackupDestinationLocal,
 			Format:          types.VolumeBackupFormatRustic,
 			LocalSnapshotID: snapshot.ID,
+			Error:           backup.Incomplete(snapshot.Unread()),
 		}
 	}
 	return &types.VolumeBackup{
@@ -1158,7 +1161,7 @@ func discoveredVolumeBackup(destinationID, root string, snapshot backup.Discover
 		VolumeName: volumeName, Size: snapshot.Summary.TotalBytesProcessed, CreatedAt: createdAt,
 		Status: types.VolumeBackupStatusSucceeded, Trigger: types.VolumeBackupTriggerManual,
 		Destination: types.VolumeBackupDestinationS3, Format: types.VolumeBackupFormatRustic,
-		RemoteSnapshotID: snapshot.ID, S3DestinationID: destinationID, RemoteInstanceID: root,
+		RemoteSnapshotID: snapshot.ID, S3DestinationID: destinationID, RemoteInstanceID: root, Error: backup.Incomplete(snapshot.Unread()),
 	}
 }
 
@@ -1270,9 +1273,11 @@ func (s *Service) resumeBackup(ctx context.Context, previous types.SchedulerRun,
 	if err != nil {
 		return err
 	}
-	if adoptErr := s.deps.Repository.AdoptRunSnapshots(ctx, dockerClient, snapshotRun(entry, checkpoint), previous); adoptErr != nil {
-		return adoptErr
+	missed, err := s.deps.Repository.AdoptRunSnapshots(ctx, dockerClient, snapshotRun(entry, checkpoint), previous)
+	if err != nil {
+		return err
 	}
+	entry.Error = cmp.Or(entry.Error, backup.Incomplete(missed))
 	if saveErr := s.deps.Store.Save(ctx, entry); saveErr != nil {
 		return saveErr
 	}

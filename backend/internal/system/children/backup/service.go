@@ -513,7 +513,7 @@ func (s *Service) executeBackup(ctx context.Context, prepared *preparedSystemBac
 			S3DestinationID:   run.S3DestinationID,
 			S3DestinationName: run.S3DestinationName,
 			PolicyID:          run.PolicyID,
-			Error:             kit.Ternary(err != nil, fmt.Sprint(err), ""),
+			Error:             kit.Ternary(err != nil, fmt.Sprint(err), run.Error),
 		}
 		if saveErr := s.store.SaveRun(context.WithoutCancel(ctx), run); saveErr != nil {
 			err = errors.Join(err, fmt.Errorf("failed to save system backup result: %w", saveErr))
@@ -560,6 +560,7 @@ func (s *Service) executeBackup(ctx context.Context, prepared *preparedSystemBac
 	if err != nil {
 		return run, fmt.Errorf("failed to create %s system recovery snapshot: %w", kit.Ternary(checkpoint.LocalEnabled, "local", "S3"), err)
 	}
+	run.Error = backup.Incomplete(staged.Unread)
 	if progressErr := progress("stage", types.RunStatusSucceeded, staged.ID); progressErr != nil {
 		return run, progressErr
 	}
@@ -614,7 +615,7 @@ func (s *Service) executeBackup(ctx context.Context, prepared *preparedSystemBac
 	if progressErr := progress("remote", types.RunStatusRunning, ""); progressErr != nil {
 		return run, progressErr
 	}
-	snapshot, err := s.engine.Replicate(ctx, dockerClient, repository, staged, remote, key, "arcane-system-recovery", backup.RunSnapshotTag(run.ID))
+	snapshot, err := s.engine.Replicate(ctx, dockerClient, repository, staged, remote, key, "arcane-system-recovery", staged.Tags...)
 	if err != nil {
 		return run, fmt.Errorf("failed to create S3 system recovery snapshot: %w", err)
 	}
@@ -1077,6 +1078,7 @@ func discoveredRun(destinationID string, snapshot backup.DiscoveredSnapshot) *ty
 			Trigger:         types.SystemBackupTriggerManual,
 			Destination:     types.SystemBackupDestinationLocal,
 			LocalSnapshotID: snapshot.ID,
+			Error:           backup.Incomplete(snapshot.Unread()),
 		}
 	}
 	return &types.SystemBackupRun{
@@ -1088,6 +1090,7 @@ func discoveredRun(destinationID string, snapshot backup.DiscoveredSnapshot) *ty
 		Destination:      types.SystemBackupDestinationS3,
 		RemoteSnapshotID: snapshot.ID,
 		S3DestinationID:  destinationID,
+		Error:            backup.Incomplete(snapshot.Unread()),
 	}
 }
 
@@ -1128,7 +1131,11 @@ func (s *Service) UploadBackup(ctx context.Context, id string, request types.Upl
 	if err != nil {
 		return nil, err
 	}
-	snapshot, err := s.engine.Replicate(ctx, dockerClient, localRepository, backup.Snapshot{ID: run.LocalSnapshotID, Size: run.Size}, remoteRepository, key, "arcane-system-recovery")
+	source, _, err := s.engine.FindRunSnapshot(ctx, dockerClient, localRepository, key, run.ID, run.LocalSnapshotID)
+	if err != nil {
+		return nil, err
+	}
+	snapshot, err := s.engine.Replicate(ctx, dockerClient, localRepository, source, remoteRepository, key, "arcane-system-recovery", source.Tags...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to upload system recovery snapshot: %w", err)
 	}
@@ -1224,6 +1231,7 @@ func (s *Service) RestoreBackup(ctx context.Context, id, recoveryKey string) (op
 		RemoteSnapshotID: run.RemoteSnapshotID,
 		S3DestinationID:  run.S3DestinationID,
 		Size:             run.Size,
+		Missing:          run.Error,
 		// Rustic needs a named network to reach network-local S3 once Arcane stops; bridge and none carry no DNS.
 		NetworkMode: func() string {
 			names := slices.Sorted(maps.Keys(kit.FromPtr(current.NetworkSettings).Networks))
@@ -1237,6 +1245,7 @@ func (s *Service) RestoreBackup(ctx context.Context, id, recoveryKey string) (op
 			LocalSnapshotID: safetyBackup.LocalSnapshotID,
 			Size:            safetyBackup.Size,
 			CreatedAt:       safetyBackup.CreatedAt,
+			Missing:         safetyBackup.Error,
 		},
 		ProjectsSetting:            s.settingsService.GetStringSetting(ctx, "projectsDirectory"),
 		ProjectsDirectoriesSetting: s.settingsService.GetStringSetting(ctx, "projectsDirectories"),
@@ -2441,8 +2450,11 @@ func (s *Service) reconcileBackup(
 		return outcome, err
 	}
 	if checkpoint.LocalEnabled && staged.ID == "" && run.RemoteSnapshotID != "" {
-		source := backup.Snapshot{ID: run.RemoteSnapshotID, Size: run.Size}
-		if staged, err = s.engine.Replicate(ctx, dockerClient, remote, source, local, key, "arcane-system-recovery", backup.RunSnapshotTag(run.ID)); err != nil {
+		source, _, findErr := s.engine.FindRunSnapshot(ctx, dockerClient, remote, key, run.ID, run.RemoteSnapshotID)
+		if findErr != nil {
+			return outcome, findErr
+		}
+		if staged, err = s.engine.Replicate(ctx, dockerClient, remote, source, local, key, "arcane-system-recovery", source.Tags...); err != nil {
 			return outcome, err
 		}
 	}
@@ -2460,7 +2472,7 @@ func (s *Service) reconcileBackup(
 	// A missing remote snapshot implies a staged one; the rerun above handled neither surviving.
 	remoteSnapshotID := run.RemoteSnapshotID
 	if checkpoint.S3Enabled && run.RemoteSnapshotID == "" {
-		snapshot, replicateErr := s.engine.Replicate(ctx, dockerClient, local, staged, remote, key, "arcane-system-recovery", backup.RunSnapshotTag(run.ID))
+		snapshot, replicateErr := s.engine.Replicate(ctx, dockerClient, local, staged, remote, key, "arcane-system-recovery", staged.Tags...)
 		if replicateErr != nil {
 			return outcome, replicateErr
 		}
@@ -2485,7 +2497,7 @@ func (s *Service) reconcileBackup(
 		S3DestinationID:   run.S3DestinationID,
 		S3DestinationName: run.S3DestinationName,
 		PolicyID:          run.PolicyID,
-		Error:             "",
+		Error:             kit.Ternary(staged.ID != "", backup.Incomplete(staged.Unread), run.Error),
 	}
 	if saveErr := s.store.SaveRun(ctx, run); saveErr != nil {
 		return outcome, saveErr
@@ -2552,7 +2564,7 @@ func (s *Service) observeBackupSnapshots(
 				S3DestinationID:   run.S3DestinationID,
 				S3DestinationName: run.S3DestinationName,
 				PolicyID:          run.PolicyID,
-				Error:             run.Error,
+				Error:             backup.Incomplete(snapshot.Unread),
 			}
 		}
 	}
@@ -2789,6 +2801,7 @@ func (s *Service) ListBackupHistory(ctx context.Context, params pagination.Query
 			ResourceName:      entry.ResourceName,
 			ResourceID:        entry.ResourceID,
 			ResourceMissing:   entry.ResourceMissing,
+			Incomplete:        entry.Incomplete,
 		})
 	}
 	return decorated, pagination.Response{

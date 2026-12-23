@@ -7,7 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ProjectBackup, ProjectBackupStatus } from '#lib/types/project.js';
 	import { appBackupState, backupErrorText, copyGapText, restoreErrorText, startErrorText } from '#lib/utils/app-backups.js';
-	import { formatDateTimeShort, instantEpochMilliseconds } from '#lib/utils/formatting.js';
+	import { bytes, formatDateTimeShort, instantEpochMilliseconds } from '#lib/utils/formatting.js';
 
 	// What happened to the app's backups that someone should know, each with the way out.
 	let {
@@ -151,13 +151,25 @@
 		restore.undo ? putBackAction : undefined,
 		restore.error
 	)}
-{:else if restore?.status === 'succeeded' && restore.undo && recent}
+{:else if restore?.status === 'succeeded' && restore.undo && !restore.unsettled && recent}
 	{@render notice('border-primary/30 bg-primary/5', m.app_backups_undone())}
-{:else if restore?.status === 'succeeded' && !restore.undo && app.undo}
+{:else if restore?.status === 'succeeded' && !restore.undo && !restore.unsettled && app.undo}
 	{@render notice(
 		'border-primary/30 bg-primary/5',
 		m.app_backups_back_at({ date: formatDateTimeShort(restore.backedUpAt) }),
 		m.app_backups_back_at_text(),
 		putBackAction
+	)}
+{/if}
+
+{#if app.fuller && app.lastGood}
+	{@render notice(
+		'border-warning/40 bg-warning/5',
+		m.app_backups_fuller({
+			date: formatDateTimeShort(app.fuller.createdAt),
+			before: bytes.format(app.fuller.size) ?? '',
+			now: bytes.format(app.lastGood.size) ?? ''
+		}),
+		m.app_backups_fuller_kept()
 	)}
 {/if}

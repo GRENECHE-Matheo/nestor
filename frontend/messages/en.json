@@ -6028,8 +6028,8 @@
   "backup_cleanup_description": "Keep backup storage from growing without limit by removing backups no schedule manages anymore.",
   "unmanaged_backup_retention_days": "Unmanaged backup retention (days)",
   "unmanaged_backup_retention_days_description": "Delete backups of removed volumes or deleted schedules this many days after they stop being managed, and safety backups taken before restores once they are this old.",
-  "unmanaged_backup_retention_days_help": "Cleanup runs twice a day and also removes the S3 copies. Set 0 to keep these backups indefinitely.",
-  "unmanaged_backup_retention_summary": "Backups of removed volumes or deleted schedules, and safety backups, are deleted after {days} days on this server.",
+  "unmanaged_backup_retention_days_help": "Cleanup runs twice a day and also removes the S3 copies. The latest backup of each app always stays. Set 0 to keep these backups indefinitely.",
+  "unmanaged_backup_retention_summary": "Backups of removed volumes or deleted schedules, and safety backups, are deleted after {days} days on this server. The latest one of each app always stays.",
   "unmanaged_backup_retention_disabled_summary": "Backups of removed volumes or deleted schedules, and safety backups, are kept indefinitely on this server.",
   "table_pagination": "Table pagination",
   "table_range_of_total": "{start}–{end} of {total}",
@@ -7912,5 +7912,25 @@
   "app_backups_offline_room": "The copy is on this server, but there is not enough free space to prepare sending it online.",
   "app_backups_return_unread": "Nestor first copies the app as it is, so that you can undo. It could not read “{name}”.",
   "restore_as_new_folders": "These folders come back to their place only if they are missing or empty on this server. Otherwise, the new app uses the ones that are there: {folders}",
-  "from_cache": "From cache"
+  "from_cache": "From cache",
+  "app_backups_refused_folder_other": "Another app that is running uses the same folder. Stop it, then try again.",
+  "app_backups_left_out": [
+    {
+      "declarations": [
+        "input days",
+        "local daysPlural = days: plural"
+      ],
+      "selectors": [
+        "daysPlural"
+      ],
+      "match": {
+        "daysPlural=one": "Its automatic copies are deleted after {days} day, except the latest one.",
+        "daysPlural=*": "Its automatic copies are deleted after {days} days, except the latest one."
+      }
+    }
+  ],
+  "app_backups_smaller": "copy much smaller than before",
+  "app_backups_fuller": "The copy of {date} held far more data: {before}, against {now} in the latest one. If you did not delete anything, check that no disk is unplugged.",
+  "app_backups_fuller_kept": "Nestor keeps that copy for a month.",
+  "incomplete": "Incomplete"
 }

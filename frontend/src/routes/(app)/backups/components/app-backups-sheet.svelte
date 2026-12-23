@@ -10,6 +10,7 @@
 	import type { BackupPlanControl } from '#lib/hooks/use-backup-plan.svelte.js';
 	import { BackupIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import settingsStore from '#lib/stores/config-store.svelte.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { ProjectBackupStatus } from '#lib/types/project.js';
@@ -46,6 +47,8 @@
 	const working = $derived(isWorking(app));
 	const busy = $derived(working || backups.asking === app.projectId);
 	const plan = $derived(control.plan);
+	const included = $derived(!!plan && !leftOut(plan, app.projectId));
+	const cleanedAfter = $derived(settingsStore.current?.unmanagedBackupRetentionDays ?? 0);
 	// These have a way out above, which comes first.
 	const broken = $derived(['stuck', 'asleep'].includes(appBackupState(app)));
 </script>
@@ -96,14 +99,16 @@
 							<p class="mt-1 text-xs text-muted-foreground">
 								{m.app_backups_next_copy({ when: formatRelativeTime(app.nextRun) })}
 							</p>
+						{:else if !included && app.count > 0 && cleanedAfter > 0}
+							<p class="mt-1 text-xs text-muted-foreground">{m.app_backups_left_out({ days: cleanedAfter })}</p>
 						{/if}
 					</div>
 					<Switch
 						id="app-automatic"
 						disabled={control.saving}
 						bind:checked={
-							() => !leftOut(plan, app.projectId),
-							(included) => void control.change({ app: { projectId: app.projectId, included } }).catch(() => undefined)
+							() => included,
+							(wanted) => void control.change({ app: { projectId: app.projectId, included: wanted } }).catch(() => undefined)
 						}
 					/>
 				</div>

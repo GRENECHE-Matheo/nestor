@@ -308,7 +308,10 @@ func DownloadResponse(reader io.ReadCloser, size int64, filename string) *huma.S
 		if size >= 0 {
 			ctx.SetHeader("Content-Length", strconv.FormatInt(size, 10))
 		}
-		_, _ = io.Copy(ctx.BodyWriter(), reader)
+		if _, err := io.Copy(ctx.BodyWriter(), reader); err != nil {
+			// Ending the response as usual would pass the start of a file for the whole of it.
+			panic(http.ErrAbortHandler)
+		}
 	}}
 }
 

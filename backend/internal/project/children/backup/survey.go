@@ -26,7 +26,6 @@ import (
 	"getarcane.dev/arcane/v3/internal/backup"
 	"getarcane.dev/arcane/v3/internal/common"
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
-	"getarcane.dev/arcane/v3/pkg/authz"
 	"getarcane.dev/arcane/v3/pkg/projects"
 	"getarcane.dev/arcane/v3/pkg/volumes"
 	"getarcane.dev/types/v3"
@@ -81,6 +80,10 @@ type (
 const (
 	// largeData is the size from which data stays out of the backups until someone asks for it, such as a film library.
 	largeData = 20 << 30
+	// smallData is the size below which data comes and goes without anyone having to know.
+	smallData = 1 << 20
+	// lossWindow is how long a backup stays because it held far more data than those after it.
+	lossWindow = 30 * 24 * time.Hour
 	// surveyTimeout is the time each part has to be counted.
 	surveyTimeout = 5 * time.Minute
 	// surveyBatch is how many folders are read at once.
@@ -368,137 +371,6 @@ func (s *Service) openHelper(
 	}
 	helperID, remove, err = open(mounts, there...)
 	return helperID, remove, gone, err
-}
-
-// createFiles makes sure the single files a restore writes exist: Docker mounts a file only when it does.
-func (s *Service) createFiles(ctx context.Context, dockerClient *mobyClient.Client, folders []types.ProjectFolder) error {
-	command := []string{"sh", "-c", `for file; do test -e "$file" || : > "$file" || exit 1; done`, "sh"}
-	var mounts []mobyMount.Mount
-	for _, folder := range folders {
-		if folder.File {
-			target := path.Join("/holders", folder.Key)
-			command = append(command, path.Join(target, path.Base(slashed(folder.Path))))
-			mounts = append(mounts, mobyMount.Mount{
-				Type: mobyMount.TypeBind, Source: path.Dir(slashed(folder.Path)), Target: target, BindOptions: &mobyMount.BindOptions{CreateMountpoint: true},
-			})
-		}
-	}
-	if len(mounts) == 0 {
-		return nil
-	}
-	image, err := volumes.ResolveHelperImage(ctx, dockerClient, volumes.ToolsImage(s.deps.Settings.GetSettingsConfig().ToolsImageRegistry.Value))
-	if err != nil {
-		return err
-	}
-	helperID, remove, err := backup.StartHelper(ctx, s.deps.Docker, image, mounts)
-	if err != nil {
-		return err
-	}
-	defer remove()
-	if err = backup.HelperOutput(ctx, dockerClient, helperID, io.Discard, command...); err != nil {
-		return fmt.Errorf("create the files to restore: %w", err)
-	}
-	return nil
-}
-
-// vacantFolders returns the folders kept apart that a new project does not find on this server, or finds empty: they are
-// for the restore to bring back. It leaves the others as they are.
-func (s *Service) vacantFolders(
-	ctx context.Context, dockerClient *mobyClient.Client, manifest types.ProjectManifest, root string, opts types.ProjectBackupRestore,
-) ([]types.ProjectFolder, error) {
-	apart := apartFolders(manifest.Folders)
-	if len(apart) == 0 {
-		return nil, nil
-	}
-	running, err := volumes.ListRunningContainers(ctx, dockerClient)
-	if err != nil {
-		return nil, err
-	}
-	image, err := volumes.ResolveHelperImage(ctx, dockerClient, volumes.ToolsImage(s.deps.Settings.GetSettingsConfig().ToolsImageRegistry.Value))
-	if err != nil {
-		return nil, err
-	}
-	var vacant []types.ProjectFolder
-	for _, folder := range apart {
-		folder.Path = locate(folder, root)
-		var why string
-		switch {
-		case isSystemFolder(folder.Path):
-			why = "it is part of the server itself"
-		case folder.File && folder.ProjectPath != "":
-			why = "only a link leads to it"
-		case folder.ProjectPath == "" && !opts.MayWriteFolders:
-			why = "restoring it requires " + authz.PermProjectsRestore
-		case len(otherWriters(folder.Path, "", running)) > 0:
-			why = "a running app uses the one on the server"
-		default:
-			empty, lookErr := s.vacant(ctx, dockerClient, image, folder)
-			if lookErr == nil && empty {
-				vacant = append(vacant, folder)
-				continue
-			}
-			why = "the one on the server holds data already"
-			if lookErr != nil {
-				why = lookErr.Error()
-			}
-		}
-		opts.Report(ctx, fmt.Sprintf("Folder %s was left as it is: %s", folder.Path, why))
-	}
-	return vacant, nil
-}
-
-// vacant tells whether there is nothing at a folder's place, which it creates when it can.
-func (s *Service) vacant(ctx context.Context, dockerClient *mobyClient.Client, image string, folder types.ProjectFolder) (bool, error) {
-	source, command := folder.Path, []string{"acfs", "list", "--root", "/place", "--path", "/"}
-	if folder.File {
-		source = path.Dir(slashed(folder.Path))
-		command = []string{"sh", "-c", `if test -s "$1"; then printf '{"entries":[{}]}'; else printf '{"entries":[]}'; fi`, "sh", path.Join("/place", path.Base(slashed(folder.Path)))}
-	}
-	helperID, remove, err := backup.StartHelper(ctx, s.deps.Docker, image, []mobyMount.Mount{{
-		Type: mobyMount.TypeBind, Source: source, Target: "/place", ReadOnly: true, BindOptions: &mobyMount.BindOptions{CreateMountpoint: true},
-	}})
-	if err != nil {
-		return false, err
-	}
-	defer remove()
-	var out bytes.Buffer
-	if listErr := backup.HelperOutput(ctx, dockerClient, helperID, &out, command...); listErr != nil {
-		return false, listErr
-	}
-	var found struct {
-		Entries []jsontext.Value `json:"entries"`
-	}
-	if err = json.Unmarshal(out.Bytes(), &found); err != nil {
-		return false, fmt.Errorf("look into folder %s: %w", folder.Path, err)
-	}
-	return len(found.Entries) == 0, nil
-}
-
-// emptyFolders empties again the folders that a restore found vacant.
-func (s *Service) emptyFolders(ctx context.Context, dockerClient *mobyClient.Client, folders []types.ProjectFolder) error {
-	if len(folders) == 0 {
-		return nil
-	}
-	image, err := volumes.ResolveHelperImage(ctx, dockerClient, volumes.ToolsImage(s.deps.Settings.GetSettingsConfig().ToolsImageRegistry.Value))
-	if err != nil {
-		return err
-	}
-	command := []string{"sh", "-c", `for place; do if test -d "$place"; then rm -rf "$place"/* "$place"/.[!.]* "$place"/..?*; else : > "$place"; fi || exit 1; done`, "sh"}
-	mounts := make([]mobyMount.Mount, 0, len(folders))
-	for _, folder := range folders {
-		target := path.Join("/places", folder.Key)
-		command = append(command, target)
-		mounts = append(mounts, mobyMount.Mount{Type: mobyMount.TypeBind, Source: folder.Path, Target: target})
-	}
-	helperID, remove, err := backup.StartHelper(ctx, s.deps.Docker, image, mounts)
-	if err != nil {
-		return err
-	}
-	defer remove()
-	if err = backup.HelperOutput(ctx, dockerClient, helperID, io.Discard, command...); err != nil {
-		return fmt.Errorf("remove what the restore wrote: %w", err)
-	}
-	return nil
 }
 
 func standingMounts(folders []types.ProjectFolder) []mobyMount.Mount {
@@ -844,6 +716,49 @@ func (s *Service) good(ctx context.Context, projectID string, triggers ...string
 		return nil, fmt.Errorf("failed to load the project's backups: %w", err)
 	}
 	return good, nil
+}
+
+// keepers returns the backups that no cleanup deletes: the newest one, the newest whole one, and around a loss the last one
+// before it and the first one after it, which dates it. Backups come newest first.
+func keepers(good []ProjectBackup, now time.Time) []string {
+	if len(good) == 0 {
+		return nil
+	}
+	kept := []string{good[0].ID}
+	// One made for a few volumes leaves out, without a reason, others that a backup can hold.
+	whole := slices.IndexFunc(good, func(entry ProjectBackup) bool {
+		return entry.Unread == "" && !slices.ContainsFunc(entry.Volumes, func(volume types.ProjectBackupVolume) bool {
+			return !volume.Included && volume.Skipped == "" &&
+				slices.ContainsFunc(good, func(other ProjectBackup) bool { return keptVolume(&other, volume.Key).included })
+		})
+	})
+	if whole > 0 {
+		kept = append(kept, good[whole].ID)
+	}
+	if fuller := beforeLoss(good, now); fuller > 0 {
+		kept = append(kept, good[fuller].ID, good[fuller-1].ID)
+	}
+	return kept
+}
+
+// beforeLoss returns where the last backup is that held more than twice what the newest one does of the same data, for a
+// month from the first one that lacks it: the rest may have gone by accident, before the good copies do. It returns 0 when
+// there is none. Backups come newest first.
+func beforeLoss(good []ProjectBackup, now time.Time) int {
+	for index := 1; index < len(good) && now.Sub(good[index-1].CreatedAt) < lossWindow; index++ {
+		earlier := &good[index]
+		same := earlier.Size
+		for _, volume := range earlier.Volumes {
+			same -= kit.Ternary(volume.Included && !keptVolume(&good[0], volume.Key).included, volume.Size, 0)
+		}
+		for _, folder := range earlier.Folders {
+			same -= kit.Ternary(folder.Included && !keptFolder(&good[0], folder, folder.Size).included, folder.Size, 0)
+		}
+		if same > 2*good[0].Size+smallData {
+			return index
+		}
+	}
+	return 0
 }
 
 // storeDisk reads the disk that keeps the backups of this server: the one mounted for them, or Docker's. It cannot read
