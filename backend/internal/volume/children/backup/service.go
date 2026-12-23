@@ -401,7 +401,8 @@ func (s *Service) completeBackup(ctx context.Context, entry *types.VolumeBackup,
 	if err != nil {
 		entry.Status, entry.Error = types.VolumeBackupStatusFailed, err.Error()
 	} else {
-		entry.Status, entry.Error = types.VolumeBackupStatusSucceeded, ""
+		// Its error, if any, tells which files the copy lacks.
+		entry.Status = types.VolumeBackupStatusSucceeded
 	}
 	if saveErr := s.deps.Store.Save(context.WithoutCancel(ctx), entry); saveErr != nil {
 		return errors.Join(err, fmt.Errorf("failed to save volume backup result: %w", saveErr))
@@ -431,7 +432,7 @@ func (s *Service) executeBackup(ctx context.Context, entry *types.VolumeBackup, 
 	// Retention failures must not fail the run, or the backup would hide from ExpiredRunIDs forever.
 	if entry.Trigger != types.VolumeBackupTriggerSafety && plan.Policy != nil && plan.Policy.RetentionCount > 0 &&
 		!strings.HasPrefix(plan.Policy.ID, types.SystemVolumePolicyPrefix) {
-		entry.Status, entry.Error = types.VolumeBackupStatusSucceeded, ""
+		entry.Status = types.VolumeBackupStatusSucceeded
 		if saveErr := s.deps.Store.Save(context.WithoutCancel(ctx), entry); saveErr != nil {
 			return fmt.Errorf("failed to save volume backup result: %w", saveErr)
 		}
@@ -536,13 +537,18 @@ func (s *Service) captureSnapshot(
 			return fmt.Errorf("failed to create %s Rustic snapshot: %w", kit.Ternary(plan.LocalEnabled, "local", "S3"), snapshotErr)
 		}
 		snapshot = created
+		entry.Error = backup.Incomplete(created.Unread)
+		if entry.Error != "" && entry.Trigger == types.VolumeBackupTriggerSafety {
+			// The restore that follows deletes what its backup does not hold: this copy is the only way back.
+			return fmt.Errorf("volume %s cannot be copied whole: %s", entry.VolumeName, entry.Error)
+		}
 		return nil
 	})
 	if err != nil {
 		return backup.Snapshot{}, restartErr, err
 	}
 	confirmCtx, cancelConfirm := context.WithTimeout(context.WithoutCancel(held), time.Minute)
-	confirmed, err := s.deps.Engine.ConfirmRunSnapshot(confirmCtx, dockerClient, repository, password, entry.ID, snapshot.ID)
+	confirmed, err := s.deps.Engine.ConfirmRunSnapshot(confirmCtx, dockerClient, repository, password, entry.ID, snapshot)
 	cancelConfirm()
 	if err != nil {
 		return backup.Snapshot{}, restartErr, errors.Join(err, reject(context.WithoutCancel(held), err))
@@ -595,7 +601,7 @@ func (s *Service) UploadBackup(ctx context.Context, backupID, s3DestinationID st
 	if err != nil {
 		return nil, err
 	}
-	snapshot, err := s.deps.Engine.Replicate(ctx, dockerClient, localRepository, entry.LocalSnapshotID, remoteRepository, password, entry.VolumeName, source.Tags...)
+	snapshot, err := s.deps.Engine.Replicate(ctx, dockerClient, localRepository, source, remoteRepository, password, entry.VolumeName, source.Tags...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to upload Rustic snapshot to S3: %w", err)
 	}
@@ -849,7 +855,7 @@ func (s *Service) pruneDeletedLocalBackups(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return s.deps.Repository.Forget(ctx, dockerClient, repository, nil)
+	return errors.Join(s.deps.Repository.Clean(ctx, dockerClient, repository), s.deps.Repository.Forget(ctx, dockerClient, repository, nil))
 }
 
 // DownloadBackup streams legacy archives as stored and packages local Rustic snapshots via a scratch volume.
@@ -1147,6 +1153,7 @@ func discoveredVolumeBackup(destinationID, root string, snapshot backup.Discover
 			Destination:     types.VolumeBackupDestinationLocal,
 			Format:          types.VolumeBackupFormatRustic,
 			LocalSnapshotID: snapshot.ID,
+			Error:           backup.Incomplete(snapshot.Unread()),
 		}
 	}
 	return &types.VolumeBackup{
@@ -1154,7 +1161,7 @@ func discoveredVolumeBackup(destinationID, root string, snapshot backup.Discover
 		VolumeName: volumeName, Size: snapshot.Summary.TotalBytesProcessed, CreatedAt: createdAt,
 		Status: types.VolumeBackupStatusSucceeded, Trigger: types.VolumeBackupTriggerManual,
 		Destination: types.VolumeBackupDestinationS3, Format: types.VolumeBackupFormatRustic,
-		RemoteSnapshotID: snapshot.ID, S3DestinationID: destinationID, RemoteInstanceID: root,
+		RemoteSnapshotID: snapshot.ID, S3DestinationID: destinationID, RemoteInstanceID: root, Error: backup.Incomplete(snapshot.Unread()),
 	}
 }
 
@@ -1266,9 +1273,11 @@ func (s *Service) resumeBackup(ctx context.Context, previous types.SchedulerRun,
 	if err != nil {
 		return err
 	}
-	if adoptErr := s.deps.Repository.AdoptRunSnapshots(ctx, dockerClient, snapshotRun(entry, checkpoint), previous); adoptErr != nil {
-		return adoptErr
+	missed, err := s.deps.Repository.AdoptRunSnapshots(ctx, dockerClient, snapshotRun(entry, checkpoint), previous)
+	if err != nil {
+		return err
 	}
+	entry.Error = cmp.Or(entry.Error, backup.Incomplete(missed))
 	if saveErr := s.deps.Store.Save(ctx, entry); saveErr != nil {
 		return saveErr
 	}

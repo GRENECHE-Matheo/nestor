@@ -780,6 +780,7 @@ func (h *ProjectHandler) RestoreProjectBackupAsNew(ctx context.Context, input *R
 			BackupID:       input.BackupID,
 			Request:        input.Body,
 			RestoreVolumes: permissions.Allows(authz.PermVolumesCreate, input.EnvironmentID),
+			RestoreFolders: middleware.RequireResourcePermissions(ctx, input.EnvironmentID, authz.ResourceTypeProject, input.ProjectID, []string{authz.PermProjectsRestore}) == nil,
 		})
 		if restoreErr != nil {
 			return restoreErr

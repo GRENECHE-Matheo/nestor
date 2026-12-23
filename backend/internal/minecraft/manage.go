@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/containerd/errdefs"
 	mobyStdCopy "github.com/moby/moby/api/pkg/stdcopy"
@@ -19,8 +21,15 @@ import (
 	mobyClient "github.com/moby/moby/client"
 
 	"getarcane.dev/arcane/v3/internal/common"
+	"getarcane.dev/arcane/v3/pkg/mcserver"
 	"getarcane.dev/types/v3"
 )
+
+// impatientWriter feeds a download.
+type impatientWriter struct {
+	reader *io.PipeReader
+	writer *io.PipeWriter
+}
 
 const (
 	// propertiesFile is the server's settings file in the image.
@@ -29,12 +38,17 @@ const (
 	maxLogLines = 500
 	// escape starts the colour codes of a terminal.
 	escape = 0x1b
+	// pausedPrefix names the notes about servers that a download keeps from saving.
+	pausedPrefix = "minecraft-paused:"
+	// downloadPatience is how long a download may stand still.
+	downloadPatience = time.Minute
 )
 
 var (
 	errPlayersOnline = common.Classify(common.ErrConflict, errors.New("players are online: confirm to disconnect them"))
 	errPaused        = common.Classify(common.ErrConflict, errors.New("the server is paused: resume it first"))
 	errBadCommand    = common.Classify(common.ErrValidation, errors.New("a command is one line of at most 256 characters"))
+	errStalled       = errors.New("nobody read the download anymore")
 )
 
 // server inspects a Minecraft server, refusing any other container.
@@ -46,7 +60,7 @@ func (s *MinecraftService) server(ctx context.Context, id string) (mobyContainer
 	if err != nil {
 		return mobyContainer.InspectResponse{}, err
 	}
-	if inspected.Config == nil || !isServerImage(inspected.Config.Image) {
+	if inspected.Config == nil || !mcserver.IsImage(inspected.Config.Image) {
 		return mobyContainer.InspectResponse{}, errNotFound
 	}
 	return inspected, nil
@@ -309,22 +323,85 @@ func (s *MinecraftService) Backup(ctx context.Context, id string) (io.ReadCloser
 	if err != nil {
 		return nil, "", err
 	}
-	running := inspected.State != nil && inspected.State.Running
 	name := strings.TrimPrefix(inspected.Name, "/")
 	filename := fmt.Sprintf("%s-%s-%s.tar.gz", name, level, time.Now().Format("2006-01-02-1504"))
 
 	reader, writer := io.Pipe()
 	go func() {
-		copyCtx := context.WithoutCancel(ctx)
-		if running {
-			if _, saveErr := s.console(copyCtx, id, "save-off"); saveErr == nil {
-				defer func() { _, _ = s.console(copyCtx, id, "save-on") }()
-			}
-			_, _ = s.console(copyCtx, id, "save-all", "flush")
+		resume := s.pauseSaves(ctx, dockerClient, mcserver.Running(inspected))
+		copyErr := copyWorlds(ctx, dockerClient, id, level, impatientWriter{reader: reader, writer: writer})
+		if copyErr != nil {
+			slog.WarnContext(ctx, "A download of a Minecraft world was cut short", "container", id, "error", copyErr)
 		}
-		writer.CloseWithError(copyWorlds(copyCtx, dockerClient, id, level, writer))
+		// Nestor waits for its downloads before it stops: the server saves again before this one ends.
+		resume()
+		writer.CloseWithError(copyErr)
 	}()
 	return reader, filename, nil
+}
+
+// Write gives up on a download that nobody reads anymore: its server would not save until then.
+func (w impatientWriter) Write(data []byte) (int, error) {
+	patience := time.AfterFunc(downloadPatience, func() { _ = w.reader.CloseWithError(errStalled) })
+	defer patience.Stop()
+	return w.writer.Write(data)
+}
+
+// pauseSaves keeps a running server from saving during a download, and returns what lets it save again. A note tells the
+// next start of Nestor to do it, should this one be killed.
+func (s *MinecraftService) pauseSaves(ctx context.Context, dockerClient *mobyClient.Client, server *mcserver.Server) (resume func()) {
+	if server == nil {
+		return func() {}
+	}
+	copyID := uuid.New().String()
+	settled := context.WithoutCancel(ctx)
+	note, err := json.Marshal(server)
+	if err == nil {
+		err = s.kv.Set(settled, pausedPrefix+copyID, string(note))
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "Could not note that a Minecraft server is paused", "container", server.ID, "error", err)
+	}
+	held, err := mcserver.PauseSaving(ctx, dockerClient, *server, copyID)
+	if err != nil {
+		slog.WarnContext(ctx, "Minecraft server could not pause its saves for a copy of its world", "container", server.ID, "error", err)
+	}
+	return func() {
+		if held {
+			err = mcserver.ResumeSaving(settled, dockerClient, *server, copyID)
+		}
+		if held && err != nil {
+			slog.ErrorContext(ctx, "Minecraft server could not be told to save its world again", "container", server.ID, "error", err)
+			return
+		}
+		if err = s.kv.Delete(settled, pausedPrefix+copyID); err != nil {
+			slog.WarnContext(ctx, "Could not forget that a Minecraft server was paused", "container", server.ID, "error", err)
+		}
+	}
+}
+
+// ResumeSaves lets the servers save again that a download was keeping quiet when Nestor was killed.
+func (s *MinecraftService) ResumeSaves(ctx context.Context) {
+	notes, err := s.kv.ListByPrefix(ctx, pausedPrefix)
+	if err != nil {
+		slog.WarnContext(ctx, "Could not look for Minecraft servers left paused", "error", err)
+	}
+	for _, note := range notes {
+		var server mcserver.Server
+		dockerClient, resumeErr := s.docker.GetClient(ctx)
+		if resumeErr == nil {
+			resumeErr = json.Unmarshal([]byte(note.Value), &server)
+		}
+		if resumeErr == nil {
+			resumeErr = mcserver.ResumeSaving(ctx, dockerClient, server, strings.TrimPrefix(note.Key, pausedPrefix))
+		}
+		if resumeErr == nil {
+			resumeErr = s.kv.Delete(ctx, note.Key)
+		}
+		if resumeErr != nil {
+			slog.ErrorContext(ctx, "Minecraft server could not be told to save its world again", "container", server.ID, "error", resumeErr)
+		}
+	}
 }
 
 // copyWorlds writes the world folders of a server into one gzip-compressed tar.

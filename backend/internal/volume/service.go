@@ -353,9 +353,15 @@ func (s *VolumeService) backupStore() volumebackup.Store {
 			return knownIDs, err
 		},
 		CountLocal: func(ctx context.Context) (int64, error) {
-			var count int64
-			err := s.db.WithContext(ctx).Model(&VolumeBackup{}).Where("local_snapshot_id <> ''").Count(&count).Error
-			return count, err
+			var total int64
+			for _, table := range backup.VolumeRepositoryTables {
+				var count int64
+				if err := s.db.WithContext(ctx).Table(table).Where("local_snapshot_id <> ''").Count(&count).Error; err != nil {
+					return 0, err
+				}
+				total += count
+			}
+			return total, nil
 		},
 	}
 }

@@ -5,11 +5,10 @@
 <script lang="ts">
 	import type { HTMLAttributes } from 'svelte/elements';
 
+	import AppIcon from '#lib/components/app-icon.svelte';
 	import { ExternalLinkIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { HomeTile } from '#lib/utils/home-board.svelte.js';
-
-	import AppIcon from './app-icon.svelte';
 
 	let {
 		tile,

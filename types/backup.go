@@ -277,6 +277,7 @@ type (
 		ResourceName      string                  `json:"resourceName" sortable:"true"`
 		ResourceID        string                  `json:"resourceId,omitempty" doc:"ID of the backed up project"`
 		ResourceMissing   bool                    `json:"resourceMissing,omitempty" doc:"True when the backed up project no longer exists"`
+		Incomplete        bool                    `json:"incomplete,omitempty" doc:"True when it lacks files that could not be read"`
 		Size              int64                   `json:"size" sortable:"true"`
 	}
 

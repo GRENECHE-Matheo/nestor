@@ -98,7 +98,7 @@ func splitShare(share hostingShare, members []Membership, apps map[string]placem
 	}
 	if needed.cpu > share.cpu || needed.memory > share.memory {
 		return nil, common.Classify(common.ErrConflict, &types.FieldError{ //exhaustruct:enforce
-			Field: "share", Err: fmt.Errorf("the apps of this space need at least %.2f CPU and %d MiB now: give the space a bigger share",
+			Field: "share", Value: "", Err: fmt.Errorf("the apps of this space need at least %.2f CPU and %d MiB now: give the space a bigger share",
 				float64(needed.cpu)/float64(nanoCPUsPerCPU), needed.memory/bytesPerMiB),
 		})
 	}

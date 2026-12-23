@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base32"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -29,6 +30,7 @@ import (
 	mobyContainer "github.com/moby/moby/api/types/container"
 	mobyMount "github.com/moby/moby/api/types/mount"
 	mobyClient "github.com/moby/moby/client"
+	"github.com/shirou/gopsutil/v4/disk"
 	"gorm.io/gorm"
 
 	kit "kit.getarcane.app"
@@ -66,7 +68,10 @@ type (
 	Snapshot struct {
 		ID   string   `json:"id"`
 		Tags []string `json:"-"`
-		Size int64    `json:"-"`
+		// Unread are the files and folders it misses because they could not be read: all of them right after it is made, and
+		// one of them later on.
+		Unread []string `json:"-"`
+		Size   int64    `json:"-"`
 	}
 
 	VolumeOwner struct {
@@ -286,14 +291,20 @@ const (
 	rusticRepositoryMissingMessage = "No repository config file found"
 	rusticWrongPasswordMessage     = "No suitable key found"
 	DeletionBatchSize              = 500
-	dataDirectory                  = "data"
+	// ReplicaPrefix names the volumes a snapshot goes through to reach another repository.
+	ReplicaPrefix = "arcane-rustic-copy-"
+	// unpackingLock is held like a repository while such a volume fills up.
+	unpackingLock = "replicas"
+	// unreadTagPrefix marks a snapshot that misses files which could not be read, with the path of one of them.
+	unreadTagPrefix = "arcane-unread:"
+	dataDirectory   = "data"
 
 	RemoteDisabledMessage = "S3 backup storage is missing. Remote backups were disabled; edit the policy to resume."
 
 	admissionWait = 6 * time.Hour
 
 	volumeRepositoryPath     = "/repository/volumes"
-	localVolumeRepositoryID  = "volumes:local"
+	LocalVolumeRepositoryID  = "volumes:local"
 	legacyVolumePasswordSalt = "arcane-volume-backups:"
 	legacyEncryptionKey      = "arcane-dev-key-32-characters!!!"
 
@@ -305,6 +316,10 @@ var (
 	ErrRecoveryKeyNotConfigured = errors.New("recovery key is not configured")
 	ErrBackupSettled            = errors.New("the checkpointed backup already failed")
 	RecoveryKeyFormat           = regexp.MustCompile(`^[A-Z2-7]{6}(-[A-Z2-7]{6}){7}$`)
+	// GlobEscaper makes Rustic take a path as it is.
+	GlobEscaper = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`, `]`, `\]`, `{`, `\{`, `}`, `\}`)
+	// nothingAtPath is how Rustic answers for a path its snapshot does not have.
+	nothingAtPath = regexp.MustCompile("Node `.*` (?:not found in tree|is not a directory)")
 
 	ErrRemoteRepositoryMissing = errors.New("S3 backup storage is missing")
 	ErrRemoteOnlyDisabled      = errors.New("the policy's only destination is missing its S3 repository, so the policy was disabled")
@@ -446,8 +461,11 @@ func (e *Engine) CreateSnapshot(ctx context.Context, dockerClient *mobyClient.Cl
 		return Snapshot{}, err
 	}
 	output, err := e.run(ctx, dockerClient, repository, password, command, input.Mounts...)
+	var unread []string
 	if exitErr, ok := errors.AsType[*rustic.ExitError](err); ok && exitErr.Code == rustic.ExitIncompleteSnapshot {
-		slog.WarnContext(ctx, "Rustic created an incomplete snapshot because some source files could not be read", "label", label, "rusticMessage", exitErr.Message)
+		if unread = exitErr.Unread; len(unread) > 0 {
+			slog.WarnContext(ctx, "Rustic created an incomplete snapshot because some source files could not be read", "label", label, "count", len(unread), "first", unread[0])
+		}
 		err = nil
 	}
 	if err != nil {
@@ -461,7 +479,7 @@ func (e *Engine) CreateSnapshot(ctx context.Context, dockerClient *mobyClient.Cl
 		return Snapshot{}, errors.New("rustic did not return a snapshot ID")
 	}
 	e.queueStats(ctx, dockerClient, repository, password)
-	return Snapshot{ID: decoded.ID, Size: decoded.Summary.TotalBytesProcessed}, nil
+	return Snapshot{ID: decoded.ID, Unread: unread, Size: decoded.Summary.TotalBytesProcessed}, nil
 }
 
 func (e *Engine) RestoreSnapshot(ctx context.Context, dockerClient *mobyClient.Client, repository Repository, password, snapshotID string, target mobyMount.Mount, options RestoreOptions) error {
@@ -555,6 +573,18 @@ func markSnapshotDirectories(files []string, longOutput string) ([]string, error
 	return marked, nil
 }
 
+// SnapshotHolds tells whether a snapshot has something at a path.
+func (e *Engine) SnapshotHolds(ctx context.Context, dockerClient *mobyClient.Client, repository Repository, password, snapshotID, filePath string) (bool, error) {
+	_, err := e.run(ctx, dockerClient, repository, password, []string{"ls", "--json", "--", snapshotID + ":/" + filePath})
+	if exitErr, ok := errors.AsType[*rustic.ExitError](err); ok && nothingAtPath.MatchString(exitErr.Message) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("look for %s in the Rustic snapshot: %w", filePath, err)
+	}
+	return true, nil
+}
+
 func (e *Engine) ReadSnapshotTextFile(ctx context.Context, dockerClient *mobyClient.Client, repository Repository, password, snapshotID, filePath string) (string, error) {
 	output, err := e.run(ctx, dockerClient, repository, password, []string{
 		"dump", "--archive", "content", "--", snapshotID + ":/" + strings.TrimPrefix(filePath, "/"),
@@ -628,6 +658,26 @@ func (s DiscoveredSnapshot) RunID() string {
 	return ""
 }
 
+// Unread returns one of the files the snapshot misses because they could not be read, or nothing when it misses none.
+func (s DiscoveredSnapshot) Unread() []string {
+	for _, tag := range s.Tags {
+		if encoded, ok := strings.CutPrefix(tag, unreadTagPrefix); ok {
+			if file, err := base64.RawURLEncoding.DecodeString(encoded); err == nil && len(file) > 0 {
+				return []string{string(file)}
+			}
+		}
+	}
+	return nil
+}
+
+// Incomplete tells what a snapshot lacks because of files that could not be read, or nothing when it lacks none.
+func Incomplete(unread []string) string {
+	if len(unread) == 0 {
+		return ""
+	}
+	return "some files could not be read, such as " + unread[0]
+}
+
 func RecordDiscovered[T any](ctx context.Context, records DiscoveredRecords[T]) (int, error) {
 	if len(records.Entries) == 0 {
 		return 0, nil
@@ -658,29 +708,38 @@ func RecordDiscovered[T any](ctx context.Context, records DiscoveredRecords[T]) 
 	return created, nil
 }
 
-func (e *Engine) ConfirmRunSnapshot(ctx context.Context, dockerClient *mobyClient.Client, repository Repository, password, runID, snapshotID string) (Snapshot, error) {
-	if !fullSnapshotID(snapshotID) {
+func (e *Engine) ConfirmRunSnapshot(ctx context.Context, dockerClient *mobyClient.Client, repository Repository, password, runID string, snapshot Snapshot) (Snapshot, error) {
+	if !fullSnapshotID(snapshot.ID) {
 		return Snapshot{}, errors.New("a full snapshot ID is required")
 	}
-	command := []string{"tag", "--add", RunSnapshotTag(runID), "--", snapshotID}
-	if _, err := e.run(ctx, dockerClient, repository, password, command); err != nil {
+	command := []string{"tag", "--add", RunSnapshotTag(runID)}
+	if len(snapshot.Unread) > 0 {
+		command = append(command, "--add", unreadTagPrefix+base64.RawURLEncoding.EncodeToString([]byte(snapshot.Unread[0])))
+	}
+	if _, err := e.run(ctx, dockerClient, repository, password, append(command, "--", snapshot.ID)); err != nil {
 		return Snapshot{}, err
 	}
 	// Tagging rewrites the snapshot and changes its ID.
-	snapshot, found, err := e.FindRunSnapshot(ctx, dockerClient, repository, password, runID, "")
+	confirmed, found, err := e.FindRunSnapshot(ctx, dockerClient, repository, password, runID, "")
 	if err != nil {
 		return Snapshot{}, err
 	}
 	if !found {
 		return Snapshot{}, errors.New("confirmed backup snapshot is unavailable")
 	}
-	return snapshot, nil
+	confirmed.Unread = snapshot.Unread
+	return confirmed, nil
 }
 
+// FindRunSnapshot returns the snapshot with the given ID, or the one a run made when its ID was not recorded.
 func (e *Engine) FindRunSnapshot(ctx context.Context, dockerClient *mobyClient.Client, repository Repository, password, runID, snapshotID string) (Snapshot, bool, error) {
 	snapshots, err := e.ListSnapshots(ctx, dockerClient, repository, password, kit.Ternary(snapshotID == "", nil, []string{snapshotID})...)
 	if err != nil && snapshotID != "" {
 		return Snapshot{}, false, fmt.Errorf("recorded backup snapshot is unavailable: %w", err)
+	}
+	if errors.Is(err, ErrRepositoryMissing) {
+		// The run stopped before it created the repository.
+		return Snapshot{}, false, nil
 	}
 	if err != nil {
 		return Snapshot{}, false, err
@@ -694,9 +753,10 @@ func (e *Engine) FindRunSnapshot(ctx context.Context, dockerClient *mobyClient.C
 			return Snapshot{}, false, errors.New("multiple snapshots match the backup run")
 		}
 		found = Snapshot{
-			ID:   snapshot.ID,
-			Tags: snapshot.Tags,
-			Size: snapshot.Summary.TotalBytesProcessed,
+			ID:     snapshot.ID,
+			Tags:   snapshot.Tags,
+			Unread: snapshot.Unread(),
+			Size:   snapshot.Summary.TotalBytesProcessed,
 		}
 	}
 	if snapshotID != "" && found.ID == "" {
@@ -791,6 +851,11 @@ func fullSnapshotID(id string) bool {
 	return err == nil
 }
 
+// pruning frees the space at once in a repository of this server, the only one to write there. Elsewhere, Rustic waits a day.
+func (r Repository) pruning() []string {
+	return kit.Ternary(len(r.Mounts) > 0, []string{"--instant-delete"}, nil)
+}
+
 func (e *Engine) ForgetSnapshots(ctx context.Context, dockerClient *mobyClient.Client, repository Repository, password string, snapshotIDs []string) error {
 	requested := make([]string, 0, len(snapshotIDs))
 	for _, id := range snapshotIDs {
@@ -831,7 +896,7 @@ func (e *Engine) ForgetSnapshots(ctx context.Context, dockerClient *mobyClient.C
 		return nil
 	}
 	if len(listed) == 0 {
-		if _, err = e.runContainer(ctx, dockerClient, repository, password, []string{"prune"}); err != nil {
+		if _, err = e.runContainer(ctx, dockerClient, repository, password, slices.Concat([]string{"prune"}, repository.pruning())); err != nil {
 			return err
 		}
 		e.queueStats(ctx, dockerClient, repository, password)
@@ -839,8 +904,9 @@ func (e *Engine) ForgetSnapshots(ctx context.Context, dockerClient *mobyClient.C
 	}
 	defer e.queueStats(ctx, dockerClient, repository, password)
 	batches := slices.Collect(slices.Chunk(listed, DeletionBatchSize))
+	prune := slices.Concat([]string{"--prune"}, repository.pruning())
 	for i, batch := range batches {
-		command := slices.Concat([]string{"forget"}, kit.Ternary(i == len(batches)-1, []string{"--prune"}, nil), []string{"--"}, batch)
+		command := slices.Concat([]string{"forget"}, kit.Ternary(i == len(batches)-1, prune, nil), []string{"--"}, batch)
 		if _, err = e.runContainer(ctx, dockerClient, repository, password, command); err != nil {
 			return err
 		}
@@ -915,21 +981,35 @@ func (e *Engine) RekeyRepositories(ctx context.Context, dockerClient *mobyClient
 	return nil
 }
 
-func (e *Engine) Replicate(ctx context.Context, dockerClient *mobyClient.Client, from Repository, fromSnapshotID string, to Repository, password, label string, tags ...string) (Snapshot, error) {
-	temporaryVolume := "arcane-rustic-copy-" + uuid.New().String()
-	if _, err := dockerClient.VolumeCreate(ctx, mobyClient.VolumeCreateOptions{Name: temporaryVolume, Labels: volumes.Labels()}); err != nil {
+// Replicate makes the same snapshot in another repository. It goes through a volume, so Docker's disk needs room for it.
+func (e *Engine) Replicate(ctx context.Context, dockerClient *mobyClient.Client, from Repository, source Snapshot, to Repository, password, label string, tags ...string) (Snapshot, error) {
+	// Snapshots are unpacked one after the other: the free space then shows what the others took.
+	_, unpacked, err := e.lockRepository(ctx, unpackingLock, true)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	defer unpacked()
+	usage, err := disk.UsageWithContext(ctx, "/")
+	if err != nil {
+		slog.WarnContext(ctx, "Could not read the free space left on Docker's disk", "error", err)
+	} else if roomErr := CheckRoom(usage, source.Size, SpareDisk(usage)); roomErr != nil {
+		return Snapshot{}, fmt.Errorf("unpack the snapshot to replicate it: %w", roomErr)
+	}
+	temporaryVolume := ReplicaPrefix + uuid.New().String()
+	if _, err = dockerClient.VolumeCreate(ctx, mobyClient.VolumeCreateOptions{Name: temporaryVolume, Labels: volumes.Labels()}); err != nil {
 		return Snapshot{}, fmt.Errorf("failed to create temporary Rustic copy volume: %w", err)
 	}
 	defer func() {
 		_, _ = dockerClient.VolumeRemove(context.WithoutCancel(ctx), temporaryVolume, mobyClient.VolumeRemoveOptions{Force: true})
 	}()
-	if err := e.RestoreSnapshot(ctx, dockerClient, from, password, fromSnapshotID, mobyMount.Mount{
+	if err = e.RestoreSnapshot(ctx, dockerClient, from, password, source.ID, mobyMount.Mount{
 		Type:   mobyMount.TypeVolume,
 		Source: temporaryVolume,
 		Target: "/volume",
 	}, RestoreOptions{DeleteExtra: true}); err != nil {
 		return Snapshot{}, fmt.Errorf("failed to load Rustic snapshot for replication: %w", err)
 	}
+	unpacked()
 	snapshot, err := e.CreateSnapshot(ctx, dockerClient, to, password, label, RootSnapshotInput(mobyMount.Mount{
 		Type:     mobyMount.TypeVolume,
 		Source:   temporaryVolume,
@@ -939,6 +1019,11 @@ func (e *Engine) Replicate(ctx context.Context, dockerClient *mobyClient.Client,
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("failed to replicate Rustic snapshot: %w", err)
 	}
+	if missing := Incomplete(snapshot.Unread); missing != "" {
+		return Snapshot{}, fmt.Errorf("the replicated snapshot is incomplete: %s", missing)
+	}
+	// It misses what its source does.
+	snapshot.Unread = source.Unread
 	return snapshot, nil
 }
 
@@ -1456,6 +1541,7 @@ func CheckScheduledRemote(ctx context.Context, db *database.DB, destinations *s3
 	return fmt.Errorf("%w: %s", ErrRemoteRepositoryMissing, result.Reason)
 }
 
+// ExpiredRunIDs returns the runs that a policy no longer keeps. The newest one that lacks nothing always stays.
 func ExpiredRunIDs(ctx context.Context, db *database.DB, table, policyID string, keep int) ([]string, error) {
 	var expired []string
 	for _, status := range []string{"succeeded", "failed"} {
@@ -1483,7 +1569,16 @@ func ExpiredRunIDs(ctx context.Context, db *database.DB, table, policyID string,
 		Pluck("id", &offsite).Error; err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(expired, func(id string) bool { return slices.Contains(offsite, id) }), nil
+	var whole []string
+	if err := db.WithContext(ctx).
+		Table(table).
+		Where("policy_id = ? AND status = ? AND COALESCE(error, '') = ''", policyID, "succeeded").
+		Order("created_at DESC").
+		Limit(1).
+		Pluck("id", &whole).Error; err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(expired, func(id string) bool { return slices.Contains(offsite, id) || slices.Contains(whole, id) }), nil
 }
 
 // ExpiredUnmanagedRunIDs updates orphan marks and returns a random batch of expired runs, so runs that keep failing to
@@ -1668,7 +1763,7 @@ func (r *VolumeRepository) Local(ctx context.Context, dockerClient *mobyClient.C
 		return Repository{}, err
 	}
 	return Repository{
-		ID:          localVolumeRepositoryID,
+		ID:          LocalVolumeRepositoryID,
 		Environment: []string{"RUSTIC_REPOSITORY=" + volumeRepositoryPath},
 		Mounts:      []mobyMount.Mount{storage},
 	}, nil
@@ -1737,7 +1832,7 @@ func (r *VolumeRepository) Password(ctx context.Context, dockerClient *mobyClien
 		if done, _ := r.rekeyed.Load(repository.ID); done == key {
 			continue
 		}
-		if repository.ID == localVolumeRepositoryID {
+		if repository.ID == LocalVolumeRepositoryID {
 			writable, localErr := r.Local(ctx, dockerClient, LocalRepositoryOptions{})
 			if localErr != nil {
 				slog.WarnContext(ctx, "could not open the local volume backup repository for re-keying", "error", localErr.Error())
@@ -1795,7 +1890,7 @@ func (r *VolumeRepository) Rekey(ctx context.Context, previousKey, newKey string
 }
 
 func (r *VolumeRepository) HoldLocal(ctx context.Context) (context.Context, func(), error) {
-	return r.deps.Engine.HoldRepository(ctx, localVolumeRepositoryID)
+	return r.deps.Engine.HoldRepository(ctx, LocalVolumeRepositoryID)
 }
 
 func (r *VolumeRepository) WriteRunSnapshots(ctx context.Context, dockerClient *mobyClient.Client, run SnapshotRun, write SnapshotWrite) error {
@@ -1828,7 +1923,7 @@ func (r *VolumeRepository) WriteRunSnapshots(ctx context.Context, dockerClient *
 			if findErr != nil {
 				return Snapshot{}, findErr
 			}
-			snapshot, replicateErr := r.deps.Engine.Replicate(ctx, dockerClient, local, *run.Snapshots.LocalID, repository, password, run.Label, source.Tags...)
+			snapshot, replicateErr := r.deps.Engine.Replicate(ctx, dockerClient, local, source, repository, password, run.Label, source.Tags...)
 			if replicateErr != nil {
 				return Snapshot{}, fmt.Errorf("failed to create S3 Rustic snapshot: %w", replicateErr)
 			}
@@ -1839,7 +1934,7 @@ func (r *VolumeRepository) WriteRunSnapshots(ctx context.Context, dockerClient *
 }
 
 func (r *VolumeRepository) writeRunSnapshot(ctx context.Context, dockerClient *mobyClient.Client, run SnapshotRun, write SnapshotWrite, repository Repository) error {
-	remote := repository.ID != localVolumeRepositoryID
+	remote := repository.ID != LocalVolumeRepositoryID
 	password, err := r.Password(ctx, dockerClient, repository)
 	if err != nil {
 		return err
@@ -1854,6 +1949,11 @@ func (r *VolumeRepository) writeRunSnapshot(ctx context.Context, dockerClient *m
 		*run.Snapshots.Size = kit.Ternary(remote, cmp.Or(*run.Snapshots.Size, snapshot.Size), snapshot.Size)
 		err = errors.Join(err, write.Save(ctx))
 	}
+	if _, stopped := errors.AsType[*rustic.ExitError](err); stopped && !remote {
+		if cleanErr := r.Clean(ctx, dockerClient, repository); cleanErr != nil {
+			slog.WarnContext(ctx, "Could not free what an unfinished backup wrote", "error", cleanErr)
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -1861,26 +1961,29 @@ func (r *VolumeRepository) writeRunSnapshot(ctx context.Context, dockerClient *m
 	return jobcontext.Progress(ctx, target)
 }
 
-func (r *VolumeRepository) AdoptRunSnapshots(ctx context.Context, dockerClient *mobyClient.Client, run SnapshotRun, previous types.SchedulerRun) error {
+// AdoptRunSnapshots takes over the snapshots that an interrupted run made, and returns what they miss because it could not
+// be read.
+func (r *VolumeRepository) AdoptRunSnapshots(ctx context.Context, dockerClient *mobyClient.Client, run SnapshotRun, previous types.SchedulerRun) ([]string, error) {
 	snapshots := run.Snapshots
+	var missed []string
 	var local, remote Repository
 	var repositories []Repository
 	var err error
 	if run.Local {
 		if local, err = r.Local(ctx, dockerClient, LocalRepositoryOptions{}); err != nil {
-			return err
+			return nil, err
 		}
 		repositories = append(repositories, local)
 	}
 	if run.Remote {
 		if remote, err = r.Remote(ctx, *snapshots.S3DestinationID, ""); err != nil {
-			return err
+			return nil, err
 		}
 		repositories = append(repositories, remote)
 	}
 	password, err := r.Password(ctx, dockerClient, repositories...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	attempted := func(destination string) bool {
 		return slices.ContainsFunc(previous.Outcome.Targets, func(target types.TargetOutcome) bool { return target.ID == run.RunID+":"+destination })
@@ -1888,32 +1991,34 @@ func (r *VolumeRepository) AdoptRunSnapshots(ctx context.Context, dockerClient *
 	if run.Local && (*snapshots.LocalID != "" || attempted("local")) {
 		snapshot, found, findErr := r.deps.Engine.FindRunSnapshot(ctx, dockerClient, local, password, run.RunID, *snapshots.LocalID)
 		if findErr != nil {
-			return findErr
+			return nil, findErr
 		}
 		if found {
-			*snapshots.LocalID, *snapshots.Size = snapshot.ID, snapshot.Size
+			*snapshots.LocalID, *snapshots.Size, missed = snapshot.ID, snapshot.Size, snapshot.Unread
 		}
 	}
 	var remoteSnapshot Snapshot
 	if run.Remote && (*snapshots.RemoteID != "" || attempted("remote")) {
 		snapshot, found, findErr := r.deps.Engine.FindRunSnapshot(ctx, dockerClient, remote, password, run.RunID, *snapshots.RemoteID)
 		if findErr != nil {
-			return findErr
+			return nil, findErr
 		}
 		if found {
 			*snapshots.RemoteID, *snapshots.Size = snapshot.ID, cmp.Or(*snapshots.Size, snapshot.Size)
 			remoteSnapshot = snapshot
+			missed = kit.Ternary(len(missed) == 0, snapshot.Unread, missed)
 		}
 	}
 	if run.Local && *snapshots.LocalID == "" && *snapshots.RemoteID != "" {
 		tags := kit.Ternary(remoteSnapshot.ID != "", remoteSnapshot.Tags, run.Tags)
-		snapshot, replicateErr := r.deps.Engine.Replicate(ctx, dockerClient, remote, *snapshots.RemoteID, local, password, run.Label, tags...)
+		source := Snapshot{ID: *snapshots.RemoteID, Size: *snapshots.Size}
+		snapshot, replicateErr := r.deps.Engine.Replicate(ctx, dockerClient, remote, source, local, password, run.Label, tags...)
 		if replicateErr != nil {
-			return replicateErr
+			return nil, replicateErr
 		}
 		*snapshots.LocalID = snapshot.ID
 	}
-	return nil
+	return missed, nil
 }
 
 func (r *VolumeRepository) ForgetRunSnapshots(ctx context.Context, dockerClient *mobyClient.Client, entries []RunSnapshots, includeRemote bool) error {
@@ -1974,7 +2079,40 @@ func (r *VolumeRepository) Forget(ctx context.Context, dockerClient *mobyClient.
 	if err != nil {
 		return err
 	}
-	return r.deps.Engine.ForgetSnapshots(ctx, dockerClient, repository, password, snapshotIDs)
+	err = r.deps.Engine.ForgetSnapshots(ctx, dockerClient, repository, password, snapshotIDs)
+	if DiskFull(err) && repository.ID == LocalVolumeRepositoryID {
+		return r.Clean(ctx, dockerClient, repository)
+	}
+	return err
+}
+
+// Clean frees what stopped snapshots left on this server: files cut short, which Rustic never looks at, then the data no
+// snapshot uses. Nothing is packed again, as a full disk has no room for it.
+func (r *VolumeRepository) Clean(ctx context.Context, dockerClient *mobyClient.Client, local Repository) error {
+	password, err := r.Password(ctx, dockerClient, local)
+	if err != nil {
+		return err
+	}
+	held, release, err := r.deps.Engine.HoldRepository(ctx, local.ID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	helperImage, err := volumes.ResolveHelperImage(held, dockerClient, volumes.ToolsImage(r.deps.Settings.GetSettingsConfig().ToolsImageRegistry.Value))
+	if err != nil {
+		return err
+	}
+	helperID, remove, err := StartHelper(held, r.deps.Docker, helperImage, local.Mounts)
+	if err != nil {
+		return err
+	}
+	err = HelperOutput(held, dockerClient, helperID, io.Discard, "sh", "-c", `rm -f -- "$1"/*/*-tmp- "$1"/*/*/*-tmp-`, "sh", volumeRepositoryPath)
+	remove()
+	if err != nil {
+		return fmt.Errorf("remove the files cut short: %w", err)
+	}
+	_, err = r.deps.Engine.run(held, dockerClient, local, password, slices.Concat([]string{"prune", "--max-repack", "0b"}, local.pruning()))
+	return err
 }
 
 func (r *VolumeRepository) DescribeRemote(ctx context.Context) func(destinationID, instanceID, snapshotID string) (string, *bool) {

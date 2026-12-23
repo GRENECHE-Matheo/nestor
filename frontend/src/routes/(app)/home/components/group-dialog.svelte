@@ -3,6 +3,7 @@
 	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 
+	import AppIcon from '#lib/components/app-icon.svelte';
 	import {
 		MIB,
 		NANO_PER_CPU_HUNDREDTH as HUNDREDTH,
@@ -26,8 +27,6 @@
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { DEFAULT_SECTION_ID, type HomeGroup, type HomeLayout } from '#lib/utils/home-board.svelte.js';
-
-	import AppIcon from './app-icon.svelte';
 
 	let {
 		open = $bindable(false),

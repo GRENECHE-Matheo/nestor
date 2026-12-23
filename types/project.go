@@ -90,6 +90,22 @@ type (
 		BackupStore  bool              `json:"backupStore,omitempty" doc:"True when the volume holds Arcane's local backups, which are never exported or backed up"`
 	}
 
+	// ProjectBackupSkip says why a backup leaves a folder or a volume out.
+	ProjectBackupSkip string
+
+	// ProjectFolder is a folder, or a single file, of the server that a project's services mount.
+	ProjectFolder struct {
+		Key         string            `json:"key" doc:"Name of the folder inside a backup"`
+		Path        string            `json:"path" doc:"Path on the server"`
+		ProjectPath string            `json:"projectPath,omitempty" doc:"Path inside the project's own folder, for a folder it holds"`
+		Skipped     ProjectBackupSkip `json:"skipped,omitempty" enum:"readOnly,tooBig,missing,excluded,protected" doc:"Why the backup leaves the folder out"`
+		SharedWith  []string          `json:"sharedWith,omitempty" doc:"Containers of other apps that write to the folder too"`
+		Size        int64             `json:"size,omitempty" doc:"Size of its data in bytes, without the listed folders it holds"`
+		File        bool              `json:"file,omitempty" doc:"True for a single file"`
+		Included    bool              `json:"included" doc:"Whether the backup holds its data"`
+		Apart       bool              `json:"apart,omitempty" doc:"True when the backup keeps it on its own, so it can be restored without the project files"`
+	}
+
 	ProjectManifestProject struct {
 		ID          string `json:"id"`
 		Name        string `json:"name"`
@@ -103,6 +119,7 @@ type (
 		Project       ProjectManifestProject `json:"project"`
 		ProjectDirs   []string               `json:"projectDirs,omitempty" doc:"The project directory as configured and fully resolved, which links into it may name"`
 		Volumes       []ProjectVolume        `json:"volumes"`
+		Folders       []ProjectFolder        `json:"folders,omitzero" doc:"Folders of the server the project's services mount; missing from a backup made before they were listed"`
 		FormatVersion int                    `json:"formatVersion"`
 		Consistent    bool                   `json:"consistent" doc:"True only when no project container ran, and no other running container mounted an included volume, while the volumes were copied"`
 		ExternalEnv   bool                   `json:"externalEnv,omitempty" doc:"True when the .env links outside the project directory and the backup stored its contents"`
@@ -113,14 +130,71 @@ type (
 		Destination     VolumeBackupDestination `json:"destination,omitempty" enum:"local,s3,local_s3" doc:"Where the backup is stored; defaults to local"`
 		S3DestinationID string                  `json:"s3DestinationId,omitempty" doc:"Saved S3 destination for s3 and local_s3"`
 		Volumes         []string                `json:"volumes,omitzero" doc:"Compose keys of the volumes to include; omitted means every volume that exists and keeps its data in Docker, empty means none"`
+		AllowMissing    bool                    `json:"allowMissing,omitempty" doc:"Go on without data the latest backup holds and that is gone now; the backup fails otherwise"`
+	}
+
+	// ProjectBackupChoices is what someone decided about a project's data; the backup decides for the rest.
+	ProjectBackupChoices struct {
+		Folders map[string]bool `json:"folders,omitempty" doc:"Whether to copy a folder of the server, by path"`
+		Volumes map[string]bool `json:"volumes,omitempty" doc:"Whether to copy a volume, by compose key"`
+		Files   bool            `json:"files,omitempty" doc:"Copy the project's own folder however big it is"`
+	}
+
+	// ProjectRestoreStatus is how the latest return of a project to one of its backups went.
+	ProjectRestoreStatus struct {
+		BackedUpAt time.Time  `json:"backedUpAt" doc:"When the backup it went back to was taken"`
+		StartedAt  time.Time  `json:"startedAt"`
+		Since      time.Time  `json:"since" doc:"When the first of the restores that are still to undo began; an undo with none left after it counts from the backup it goes back to"`
+		EndedAt    *time.Time `json:"endedAt,omitempty"`
+		DownSince  *time.Time `json:"downSince,omitempty" doc:"Set while the project is still stopped because of a failed restore: when that one began"`
+		BackupID   string     `json:"backupId" doc:"The backup it went back to"`
+		Status     string     `json:"status" enum:"running,succeeded,failed"`
+		Error      string     `json:"error,omitempty"`
+		Obstacle   string     `json:"obstacle,omitempty" doc:"What was in the way, when it is one of the known reasons"`
+		ObstacleBy string     `json:"obstacleBy,omitempty" doc:"Name of what was in the way"`
+		Undo       bool       `json:"undo" doc:"True when it went back to how the project was before the previous restore"`
+		Unsettled  bool       `json:"unsettled" doc:"True while the project is not as it was, because of this restore or of a failed one before it"`
+	}
+
+	ProjectBackupStatus struct {
+		LastGood    *ProjectBackup         `json:"lastGood,omitempty" doc:"Newest backup that can be restored, safety backups aside"`
+		LastRun     *ProjectBackup         `json:"lastRun,omitempty" doc:"Newest backup when it is still running or failed"`
+		LastRestore *ProjectRestoreStatus  `json:"lastRestore,omitempty"`
+		Fuller      *ProjectBackup         `json:"fuller,omitempty" doc:"Latest backup that held more than twice what the newest one does of the same data, for a month"`
+		Undo        *ProjectBackup         `json:"undo,omitempty" doc:"Safety backup that puts things back as they were before the latest restore, or before several in a row when it covers them all"`
+		NextRun     *time.Time             `json:"nextRun,omitempty" doc:"When a schedule backs the project up next; missing when none does"`
+		ProjectID   string                 `json:"projectId"`
+		ProjectName string                 `json:"projectName"`
+		Asleep      ProjectBackupErrorCode `json:"asleep,omitempty" enum:"restart,saving" doc:"What the latest backup or restore left stopped and still is: the app, or the saves of its Minecraft server"`
+		Choices     ProjectBackupChoices   `json:"choices"`
+		Count       int                    `json:"count" doc:"Backups that can be restored, safety backups aside"`
+		OwnSchedule bool                   `json:"ownSchedule" doc:"True when the project has a schedule of its own, which replaces those of every project"`
+		Late        bool                   `json:"late" doc:"True when its schedule went by twice since its latest backup"`
+	}
+
+	ProjectBackupStore struct {
+		Used     int64 `json:"used" doc:"Bytes the backups take on this server"`
+		Free     int64 `json:"free" doc:"Bytes left on the disk that holds them"`
+		Total    int64 `json:"total" doc:"Size of that disk in bytes"`
+		SameDisk bool  `json:"sameDisk" doc:"True when they sit on the same disk as Docker's data, and are lost with it"`
+	}
+
+	ProjectBackupsOverview struct {
+		Store       *ProjectBackupStore   `json:"store,omitempty"`
+		Apps        []ProjectBackupStatus `json:"apps"`
+		ClockOffset int                   `json:"clockOffset" doc:"Minutes the clock the schedules follow is ahead of UTC"`
 	}
 
 	ProjectBackupVolume struct {
 		Key      string            `json:"key" doc:"Volume key in the compose file"`
 		Name     string            `json:"name" doc:"Docker volume name"`
 		Kind     ProjectVolumeKind `json:"kind,omitempty" enum:"named,external,driverOpts" doc:"How the compose file declares the volume; an external one keeps its name in a project restored as new"`
+		Skipped  ProjectBackupSkip `json:"skipped,omitempty" enum:"tooBig,excluded,missing" doc:"Why the backup leaves out a volume it could copy, or that earlier ones hold"`
+		Size     int64             `json:"size,omitempty" doc:"Size of its data in bytes; at least this much when it is left out as too big"`
 		Included bool              `json:"included" doc:"Whether the volume's data is in the backup"`
 	}
+
+	ProjectBackupErrorCode string
 
 	ProjectBackup struct {
 		CreatedAt         time.Time               `json:"createdAt"`
@@ -140,7 +214,11 @@ type (
 		S3DestinationName string                  `json:"s3DestinationName,omitempty"`
 		PolicyID          string                  `json:"policyId,omitempty" doc:"Backup policy that scheduled the backup"`
 		Error             string                  `json:"error,omitempty"`
+		ErrorCode         ProjectBackupErrorCode  `json:"errorCode,omitempty" enum:"diskFull,tooBig,missing,compose,interrupted,restart,saving,unread" doc:"What went wrong, when it is a known reason"`
+		ErrorAbout        string                  `json:"errorAbout,omitempty" doc:"The folder or volume that is missing, or a file that could not be read"`
+		Unread            string                  `json:"unread,omitempty" doc:"One of the files the backup misses because they could not be read"`
 		Volumes           []ProjectBackupVolume   `json:"volumes"`
+		Folders           []ProjectFolder         `json:"folders" doc:"Folders of the server the project's services mount"`
 		Size              int64                   `json:"size" doc:"Total size of the captured files"`
 		StoppedContainers bool                    `json:"stoppedContainers" doc:"Whether the project's containers were stopped for the snapshot"`
 		Files             bool                    `json:"files" doc:"Whether the backup includes the project files"`
@@ -233,6 +311,7 @@ type (
 		Files    *bool    `json:"files,omitempty" doc:"Restore the project files; defaults to whether the backup includes them"`
 		Redeploy *bool    `json:"redeploy,omitempty" doc:"Deploy the project after the restore, which requires projects:deploy; defaults to true when it runs"`
 		Volumes  []string `json:"volumes,omitzero" doc:"Compose keys of the backup's volumes to restore; omitted means every volume the backup includes, empty means none"`
+		Folders  []string `json:"folders,omitzero" doc:"Keys of the folders kept apart to restore; omitted means every one the project uses, or none when volumes are listed"`
 	}
 
 	RestoreProjectBackupAsNewRequest struct {
@@ -248,8 +327,13 @@ type (
 		BackupID    string
 		ProjectPath string
 		Volumes     []ProjectBackupRestoreVolume
+		Folders     []ProjectFolder
+		// Untouched are the folders of the server the restore leaves as they are, even inside a folder it writes.
+		Untouched   []string
 		LockVolumes bool
 		OwnEnv      bool
+		// MayWriteFolders lets a new project have back the folders outside its own one that this server lacks.
+		MayWriteFolders bool
 	}
 
 	ProjectBackupRestoreVolume struct {
@@ -797,6 +881,24 @@ const (
 	ProjectVolumeExternal   ProjectVolumeKind = "external"
 	ProjectVolumeDriverOpts ProjectVolumeKind = "driverOpts"
 
+	ProjectBackupSkipReadOnly  ProjectBackupSkip = "readOnly"
+	ProjectBackupSkipTooBig    ProjectBackupSkip = "tooBig"
+	ProjectBackupSkipMissing   ProjectBackupSkip = "missing"
+	ProjectBackupSkipExcluded  ProjectBackupSkip = "excluded"
+	ProjectBackupSkipProtected ProjectBackupSkip = "protected"
+
+	ProjectBackupErrorDiskFull    ProjectBackupErrorCode = "diskFull"
+	ProjectBackupErrorTooBig      ProjectBackupErrorCode = "tooBig"
+	ProjectBackupErrorMissing     ProjectBackupErrorCode = "missing"
+	ProjectBackupErrorCompose     ProjectBackupErrorCode = "compose"
+	ProjectBackupErrorInterrupted ProjectBackupErrorCode = "interrupted"
+	ProjectBackupErrorRestart     ProjectBackupErrorCode = "restart"
+	ProjectBackupErrorSaving      ProjectBackupErrorCode = "saving"
+	ProjectBackupErrorUnread      ProjectBackupErrorCode = "unread"
+
+	// ProjectBackupFormatVersion marks a backup that keeps folders apart or leaves some out: an older version would restore
+	// it without the first and empty the second, so it must refuse it.
+	ProjectBackupFormatVersion   = 2
 	ProjectManifestFormatVersion = 1
 	ProjectManifestKindExport    = "export"
 	ProjectManifestKindBackup    = "backup"

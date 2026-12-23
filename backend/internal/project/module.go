@@ -11,6 +11,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/activity"
 	"getarcane.dev/arcane/v3/internal/backup"
 	"getarcane.dev/arcane/v3/internal/environment"
+	"getarcane.dev/arcane/v3/internal/kv"
 	"getarcane.dev/arcane/v3/internal/middleware"
 	projectbackup "getarcane.dev/arcane/v3/internal/project/children/backup"
 	"getarcane.dev/arcane/v3/internal/project/children/bundle"
@@ -57,6 +58,7 @@ type (
 		Policies       *backup.Policies
 		Containers     *backup.Containers
 		S3Destinations *s3.S3DestinationService
+		KV             *kv.KVService
 		LockVolumes    func(ctx context.Context, names []string) (func(), error)
 	}
 )
@@ -131,8 +133,9 @@ func New(p ModuleParams) *Module {
 		Ctx:          p.Backups.Ctx,
 		Scheduler:    p.Backups.Scheduler,
 		Admission:    p.Backups.Admission,
+		KV:           p.Backups.KV,
 	})
-	p.Service.Deleted.Subscribe(func(projectID string) { backups.RemovePolicies(p.Backups.Ctx, projectID) })
+	p.Service.Deleted.Subscribe(func(projectID string) { backups.Forget(p.Backups.Ctx, projectID) })
 	bundles := bundle.New(bundle.Dependencies{
 		Backups:             backups,
 		Docker:              p.Service.dockerService,
@@ -536,7 +539,8 @@ func RegisterProjects(api huma.API, h *ProjectHandler) {
 		Path:        "/agents/{id}/projects/{projectId}/backups/{backupId}/restore-as-new",
 		Summary:     "Restore project backup as a new project",
 		Description: "Create a project from the backup's files and the data of the selected volumes, restored into new volumes; the backed up project is left as it is. " +
-			"Requires projects:read, and volumes:create when volumes are restored; start deploys the project and requires projects:deploy.",
+			"Requires projects:read, and volumes:create when volumes are restored; start deploys the project and requires projects:deploy. " +
+			"With projects:restore, the folders outside the project's own one come back too, where they are missing or empty on this server.",
 		Tags:     []string{"Project Backup"},
 		Security: handlerutil.DefaultOperationSecurity(),
 		Metadata: map[string]any{authz.MetaPermissionConditions: authz.ProjectImportConditions},

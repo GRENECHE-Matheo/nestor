@@ -62,6 +62,8 @@ var (
 		routeSurface("route.projects.detail", "/projects/{projectId}", "Project", AccessScopeModeEnvPlusGlobal, []string{PermProjectsList, PermProjectsRead}, 0),
 		// Spaces: shares of the manager's server that their apps split, held by container limits.
 		allOfRouteSurface("route.projects.spaces", "/projects/spaces", "Spaces", AccessScopeModeEnvPlusGlobal, []string{PermProjectsList, PermContainersRead}),
+		// « Sauvegardes »: when each app was last backed up, and the way back.
+		routeSurface("route.backups", "/backups", "App backups", AccessScopeModeEnvPlusGlobal, []string{PermProjectsBackup, PermProjectsRestore}, 0),
 		routeSurface("route.environments", "/agents", "Environments", AccessScopeModeGlobalOnly, []string{PermEnvironmentsList, PermEnvironmentsRead}, 130),
 		routeSurface("route.environments.detail", "/agents/{id}", "Environment", AccessScopeModeGlobalOnly, []string{PermEnvironmentsList, PermEnvironmentsRead}, 0),
 		// « Mes PC »: the PCs of the manager's home network that Nestor can wake up.

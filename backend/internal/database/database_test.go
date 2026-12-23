@@ -2141,3 +2141,25 @@ func TestMigration00134_HostingSharesUpDown(t *testing.T) {
 	assert.Equal(t, 1, count, "the app stays in its space")
 	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 134))
 }
+
+func TestMigration00135_ProjectBackupFoldersUpDown(t *testing.T) {
+	ctx := t.Context()
+	rawDB, _ := newSQLiteSQLDB(t, t.TempDir(), "nestor-backup-folders.db")
+	rawDB.SetMaxOpenConns(1)
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 134))
+	_, err := rawDB.ExecContext(ctx, `INSERT INTO project_backups (id, project_id, project_name, status, created_at) VALUES ('old', 'photos', 'photos', 'succeeded', CURRENT_TIMESTAMP)`)
+	require.NoError(t, err)
+
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 135))
+	var folders stdsql.NullString
+	var unread, code, about string
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT folders, unread, error_code, error_about FROM project_backups WHERE id = 'old'`).Scan(&folders, &unread, &code, &about))
+	assert.False(t, folders.Valid, "a backup made before folders were listed says nothing about them")
+	assert.Empty(t, unread+code+about)
+
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{AllowDowngrade: true}, 134))
+	var count int
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM project_backups WHERE id = 'old'`).Scan(&count))
+	assert.Equal(t, 1, count, "the backup itself stays")
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 135))
+}

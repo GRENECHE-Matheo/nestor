@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"slices"
 	"time"
 
 	"getarcane.dev/arcane/v3/internal/backup"
@@ -25,7 +26,11 @@ type (
 		RemoteInstanceID  string                        `gorm:"column:remote_instance_id"`
 		PolicyID          string                        `gorm:"column:policy_id;index"`
 		Error             string                        `gorm:"column:error"`
+		ErrorCode         types.ProjectBackupErrorCode  `gorm:"column:error_code"`
+		ErrorAbout        string                        `gorm:"column:error_about"`
+		Unread            string                        `gorm:"column:unread"`
 		Volumes           []types.ProjectBackupVolume   `gorm:"column:volumes;serializer:json"`
+		Folders           []types.ProjectFolder         `gorm:"column:folders;serializer:json"`
 		Size              int64                         `gorm:"column:size"`
 		StoppedContainers bool                          `gorm:"column:stopped_containers"`
 		Files             bool                          `gorm:"column:files"`
@@ -35,12 +40,21 @@ type (
 		ActivityID        *string
 		RemoteAvailable   *bool
 		S3DestinationName string
+		// Restricted leaves out what tells about other projects.
+		Restricted bool
 	}
 )
 
 func (ProjectBackup) TableName() string { return "project_backups" }
 
 func (b *ProjectBackup) DTO(opts DTOOptions) types.ProjectBackup {
+	folders := b.Folders
+	if opts.Restricted {
+		folders = slices.Clone(folders)
+		for index := range folders {
+			folders[index].SharedWith = nil
+		}
+	}
 	return types.ProjectBackup{ //exhaustruct:enforce
 		ActivityID:        opts.ActivityID,
 		RemoteAvailable:   opts.RemoteAvailable,
@@ -59,7 +73,11 @@ func (b *ProjectBackup) DTO(opts DTOOptions) types.ProjectBackup {
 		S3DestinationID:   b.S3DestinationID,
 		PolicyID:          b.PolicyID,
 		Error:             b.Error,
+		ErrorCode:         b.ErrorCode,
+		ErrorAbout:        b.ErrorAbout,
+		Unread:            b.Unread,
 		Volumes:           b.Volumes,
+		Folders:           folders,
 		Size:              b.Size,
 		StoppedContainers: b.StoppedContainers,
 		Files:             b.Files,

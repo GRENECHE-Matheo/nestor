@@ -27,6 +27,7 @@ type (
 		Start         int    `query:"start" default:"0" doc:"Start index"`
 		Limit         int    `query:"limit" default:"20" doc:"Limit"`
 		IncludeTotal  bool   `query:"includeTotal" doc:"Return exact totalItems and totalPages; otherwise they are -1 and hasNextPage reports whether more rows exist"`
+		Quick         bool   `query:"quick" doc:"Do not ask S3 whether it still holds each backup, which can take seconds"`
 	}
 
 	CreateInput struct {
@@ -45,6 +46,12 @@ type (
 		Body types.DiscoverBackupsRequest
 	}
 
+	ChoicesInput struct {
+		Body          types.ProjectBackupChoices
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		ProjectID     string `path:"projectId" doc:"Project ID"`
+	}
+
 	RestoreInput struct {
 		Body          *types.RestoreProjectBackupRequest `json:"body,omitempty"`
 		EnvironmentID string                             `path:"id" doc:"Environment ID"`
@@ -57,8 +64,26 @@ func NewHandler(service *Service, appCtx context.Context) *Handler {
 	return &Handler{service: service, appCtx: appCtx}
 }
 
+func (h *Handler) Overview(ctx context.Context, _ *types.EnvironmentInput) (*handlerutil.Out[types.ProjectBackupsOverview], error) {
+	overview, err := h.service.Overview(ctx)
+	if err != nil {
+		return nil, huma.NewError(common.ToAPIError(err).HTTPStatus(), err.Error())
+	}
+	return &handlerutil.Out[types.ProjectBackupsOverview]{Body: types.ApiResponse[types.ProjectBackupsOverview]{Success: true, Data: overview}}, nil
+}
+
+func (h *Handler) Choose(ctx context.Context, input *ChoicesInput) (*handlerutil.Out[types.MessageResponse], error) {
+	if err := h.service.Choose(ctx, input.ProjectID, input.Body); err != nil {
+		return nil, huma.NewError(common.ToAPIError(err).HTTPStatus(), err.Error())
+	}
+	return handlerutil.MessageOutput("Project backup choices saved", ""), nil
+}
+
 func (h *Handler) List(ctx context.Context, input *ListInput) (*handlerutil.Page[types.ProjectBackup], error) {
-	backups, page, err := h.service.List(ctx, input.ProjectID, pagination.Params{Start: input.Start, Limit: cmp.Or(input.Limit, 20), SkipCount: !input.IncludeTotal})
+	backups, page, err := h.service.List(ctx, input.ProjectID, ListOptions{
+		Page:  pagination.Params{Start: input.Start, Limit: cmp.Or(input.Limit, 20), SkipCount: !input.IncludeTotal},
+		Quick: input.Quick,
+	})
 	if err != nil {
 		return nil, huma.NewError(common.ToAPIError(err).HTTPStatus(), err.Error())
 	}
@@ -79,7 +104,7 @@ func (h *Handler) Create(ctx context.Context, input *CreateInput) (*handlerutil.
 		Request:       kit.FromPtr(input.Body),
 	})
 	if err != nil {
-		return nil, huma.NewError(common.ToAPIError(err).HTTPStatus(), err.Error())
+		return nil, handlerutil.APIError(err)
 	}
 	return &handlerutil.Out[types.ProjectBackup]{Body: types.ApiResponse[types.ProjectBackup]{Success: true, Data: entry}}, nil
 }
@@ -112,7 +137,7 @@ func (h *Handler) Restore(ctx context.Context, input *RestoreInput) (*handleruti
 		Request:       kit.FromPtr(input.Body),
 	})
 	if err != nil {
-		return nil, huma.NewError(common.ToAPIError(err).HTTPStatus(), err.Error())
+		return nil, handlerutil.APIError(err)
 	}
 	return handlerutil.MessageOutput("Project restore started", activityID), nil
 }

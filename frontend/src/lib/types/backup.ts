@@ -193,6 +193,8 @@ export type SystemVolumeBackupHistoryEntry = {
 	resourceName: string;
 	resourceId?: string;
 	resourceMissing?: boolean;
+	/** It lacks files that could not be read. */
+	incomplete?: boolean;
 	size: number;
 };
 

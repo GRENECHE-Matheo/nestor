@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 
+	import AppIcon from '#lib/components/app-icon.svelte';
 	import ContainerResources from '#lib/components/containers/container-resources.svelte';
 	import AppAccess from '#lib/components/install/app-access.svelte';
 	import AppChange from '#lib/components/install/app-change.svelte';
@@ -12,7 +14,16 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import { EditIcon, FileTextIcon, PlayIcon, RestartIcon, StopIcon, SettingsIcon, TrashIcon } from '#lib/icons/index.js';
+	import {
+		BackupIcon,
+		EditIcon,
+		FileTextIcon,
+		PlayIcon,
+		RestartIcon,
+		StopIcon,
+		SettingsIcon,
+		TrashIcon
+	} from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { containerService } from '#lib/services/container-service.js';
@@ -20,11 +31,10 @@
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { AppReference } from '#lib/types/install.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
-	import { hasPermission } from '#lib/utils/auth.js';
+	import { canReachAccessSurfaceUrl, hasPermission } from '#lib/utils/auth.js';
 	import type { HomeGroup, HomeTile } from '#lib/utils/home-board.svelte.js';
 	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 
-	import AppIcon from './app-icon.svelte';
 	import type { TileStatus } from './app-tile.svelte';
 
 	let {
@@ -208,6 +218,11 @@
 						</Button>
 						<p class="text-xs text-muted-foreground">{m.installation_settings_hint()}</p>
 					</div>
+					{#if canReachAccessSurfaceUrl(page.data['permissionsManifest'], resolve('/(app)/backups'), userStore.current)}
+						<Button variant="outline" href={resolve(`/(app)/backups?app=${encodeURIComponent(project.id)}`)}>
+							<BackupIcon class="size-4" />{m.backups()}
+						</Button>
+					{/if}
 				{:else if !project && candidate && userStore.current?.isGlobalAdmin && can('projects:create')}
 					<div class="grid gap-2 rounded-xl border p-3">
 						<p class="text-sm">{m.manage_external_app()}</p>

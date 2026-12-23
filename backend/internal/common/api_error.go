@@ -102,6 +102,9 @@ func ToAPIError(err error) *APIError {
 	var details map[string]any
 	if fieldErr, ok := errors.AsType[*types.FieldError](err); ok {
 		details = map[string]any{"field": fieldErr.Field}
+		if fieldErr.Value != "" {
+			details["value"] = fieldErr.Value
+		}
 	}
 	switch {
 	case errors.Is(err, ErrValidation):

@@ -68,6 +68,7 @@
 	import {
 		backupDestinationDisplay,
 		backupDestinationOptions,
+		backupGap,
 		backupPolicyUpdateFromPolicy,
 		backupStatusLabel,
 		backupTriggerLabel,
@@ -118,6 +119,7 @@
 	let restoreItem = $state<ProjectBackup | null>(null);
 	let restoreFiles = $state(true);
 	let restoreOverrides = $state<Record<string, boolean>>({});
+	let restoreFolderOverrides = $state<Record<string, boolean>>({});
 	let redeploy = $state(true);
 	let restoring = $state(false);
 
@@ -149,6 +151,9 @@
 	const needsS3Destination = $derived(destination !== 'local');
 	const restoreVolumes = $derived(restorableVolumes(restoreItem?.volumes ?? []));
 	const selectedRestoreVolumes = $derived(restoreVolumes.filter((volume) => restoreOverrides[volume.key] ?? true));
+	// The folders of the server the backup keeps apart from the project files.
+	const restoreFolders = $derived((restoreItem?.folders ?? []).filter((folder) => folder.apart));
+	const selectedRestoreFolders = $derived(restoreFolders.filter((folder) => restoreFolderOverrides[folder.key] ?? true));
 
 	const queryClient = useQueryClient();
 	const backupsQuery = createQuery(() => ({
@@ -179,7 +184,11 @@
 			if (canTrackActivities) return undefined;
 			const id = projectId;
 			return async (environmentId) => {
-				const result = await projectService.listBackups(id, { pagination: { page: 1, limit: 100 } }, environmentId);
+				const result = await projectService.listBackups(
+					id,
+					{ pagination: { page: 1, limit: 100 }, filters: { quick: true } },
+					environmentId
+				);
 				return result.data.filter((backup) => backup.status === 'running').map((backup) => backup.id);
 			};
 		}
@@ -334,6 +343,7 @@
 		restoreItem = backup;
 		restoreFiles = backup.files && canRestoreFiles;
 		restoreOverrides = {};
+		restoreFolderOverrides = {};
 		redeploy = true;
 	}
 
@@ -358,6 +368,7 @@
 					{
 						files: restoreFiles,
 						volumes: selectedRestoreVolumes.map((volume) => volume.key),
+						folders: selectedRestoreFolders.map((folder) => folder.key),
 						redeploy: running ? redeploy : undefined
 					},
 					environmentId
@@ -428,7 +439,7 @@
 {/snippet}
 
 {#snippet StatusCell({ item }: { item: ProjectBackup })}
-	<BackupStatusCell status={item.status} />
+	<BackupStatusCell status={item.status} gap={backupGap(item)} />
 {/snippet}
 
 {#snippet TriggerCell({ item }: { item: ProjectBackup })}
@@ -808,7 +819,12 @@
 	<div class="grid min-w-0 gap-y-4 py-4" data-testid="project-restore-dialog">
 		<Alert.Root variant="warning">
 			<AlertIcon class="size-4" />
-			<Alert.Description>{m.restore_replaces_current_data()}</Alert.Description>
+			<Alert.Description>
+				<p>{m.restore_replaces_current_data()}</p>
+				{#if restoreItem?.unread}
+					<p class="wrap-anywhere">{m.app_backups_go_back_incomplete({ name: restoreItem.unread })}</p>
+				{/if}
+			</Alert.Description>
 		</Alert.Root>
 		<div class="min-w-0 space-y-2">
 			<p class="text-sm font-medium">{m.what_to_restore()}</p>
@@ -829,6 +845,19 @@
 				idPrefix="project-restore-volume"
 				disabled={restoring}
 			/>
+			{#each restoreFolders as folder (folder.key)}
+				<div class="flex min-w-0 items-start gap-3 rounded-xl border bg-card/10 p-3">
+					<Checkbox
+						id="project-restore-folder-{folder.key}"
+						class="mt-0.5"
+						checked={restoreFolderOverrides[folder.key] ?? true}
+						disabled={restoring}
+						onCheckedChange={(checked) =>
+							(restoreFolderOverrides = { ...restoreFolderOverrides, [folder.key]: checked === true })}
+					/>
+					<Label for="project-restore-folder-{folder.key}" class="mb-0 break-all">{folder.path}</Label>
+				</div>
+			{/each}
 		</div>
 		{#if running}
 			<LabeledSwitch
@@ -849,7 +878,7 @@
 			customLabel={m.volumes_backups_restore()}
 			onclick={handleRestore}
 			loading={restoring}
-			disabled={restoring || (!restoreFiles && selectedRestoreVolumes.length === 0)}
+			disabled={restoring || (!restoreFiles && selectedRestoreVolumes.length + selectedRestoreFolders.length === 0)}
 			data-testid="project-restore-submit"
 		/>
 	{/snippet}

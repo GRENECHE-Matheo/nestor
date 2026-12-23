@@ -160,7 +160,6 @@ var (
 	))
 	manifestCandidateRoots = []string{snapshotDataPath, "/", "/app/data"}
 	sqliteSidecars         = []string{"-wal", "-shm", "-journal"}
-	globEscaper            = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`, `]`, `\]`, `{`, `\{`, `}`, `\}`)
 )
 
 func NewService(p ServiceParams) *Service {
@@ -838,7 +837,7 @@ func withoutProjects(layout backupSourceLayout, mounts []mobyContainer.MountPoin
 				path.Join(data, relative),
 			))
 		}
-		excludes = append(excludes, globEscaper.Replace(relative))
+		excludes = append(excludes, backup.GlobEscaper.Replace(relative))
 	}
 	return backupSourceLayout{
 		dataDirectory: layout.dataDirectory,
@@ -899,7 +898,7 @@ func (s *Service) backupSourceLayout(ctx context.Context, dockerClient *mobyClie
 		return backupSourceLayout{}, fmt.Errorf("failed to resolve the git work directory: %w", err)
 	}
 	if relative, relErr := filepath.Rel(dataDirectory, gitWorkDirectory); relErr == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		excludes = append(excludes, path.Join(globEscaper.Replace(filepath.ToSlash(relative)), git.CloneScratchPrefix+"*"))
+		excludes = append(excludes, path.Join(backup.GlobEscaper.Replace(filepath.ToSlash(relative)), git.CloneScratchPrefix+"*"))
 	}
 	mounts, inContainer, err := backup.CurrentMounts(ctx, dockerClient)
 	if err != nil {
@@ -1291,7 +1290,7 @@ func stagedRestoreStages(
 	preserve = slices.Compact(preserve)
 	globs := make([]string, 0, 2*len(preserve))
 	for _, relative := range preserve {
-		globs = append(globs, "!/"+globEscaper.Replace(relative), "!/"+globEscaper.Replace(relative)+"/**")
+		globs = append(globs, "!/"+backup.GlobEscaper.Replace(relative), "!/"+backup.GlobEscaper.Replace(relative)+"/**")
 	}
 	dataTarget, err := restoreTarget(target.Mounts, target.DataDirectory, recoveryDataRestoreTarget, "")
 	if err != nil {
@@ -1313,7 +1312,7 @@ func stagedRestoreStages(
 		var mountGlobs []string
 		for _, readOnly := range mountTarget.Mounts {
 			if readOnly.ReadOnly {
-				escaped := globEscaper.Replace(strings.TrimPrefix(readOnly.Target, mountTarget.Path+"/"))
+				escaped := backup.GlobEscaper.Replace(strings.TrimPrefix(readOnly.Target, mountTarget.Path+"/"))
 				mountGlobs = append(mountGlobs, "!/"+escaped, "!/"+escaped+"/**")
 			}
 		}
@@ -1487,7 +1486,7 @@ func (s *Service) Create(
 	}); captureErr != nil {
 		return backup.Snapshot{}, captureErr
 	}
-	confirmed, err := s.engine.ConfirmRunSnapshot(ctx, dockerClient, repository, recoveryKey, backupID, snapshot.ID)
+	confirmed, err := s.engine.ConfirmRunSnapshot(ctx, dockerClient, repository, recoveryKey, backupID, snapshot)
 	if err != nil {
 		return backup.Snapshot{}, errors.Join(err, forget(ctx))
 	}

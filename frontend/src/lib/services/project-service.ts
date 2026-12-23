@@ -8,7 +8,9 @@ import type {
 	Project,
 	ProjectDeployOptions,
 	ProjectBackup,
+	ProjectBackupChoices,
 	ProjectBackupPolicyCollection,
+	ProjectBackupsOverview,
 	ProjectExportOptions,
 	ProjectStatusCounts,
 	ProjectsDirectoryStatus,
@@ -330,6 +332,16 @@ class ProjectService extends BaseAPIService {
 			params: transformPaginationParams(options)
 		});
 		return res.data;
+	}
+
+	/** When each project was last backed up, and what came of it. */
+	async getBackupsOverview(environmentId: string): Promise<ProjectBackupsOverview> {
+		return this.handleResponse(this.api.get(`/agents/${environmentId}/projects/backups/overview`));
+	}
+
+	/** Replaces what someone decided to copy or leave out of a project's next backups. */
+	async updateBackupChoices(projectId: string, choices: ProjectBackupChoices, environmentId: string): Promise<MessageResponse> {
+		return this.handleResponse(this.api.put(`/agents/${environmentId}/projects/${projectId}/backups/choices`, choices));
 	}
 
 	async getBackup(projectId: string, backupId: string, environmentId: string): Promise<ProjectBackup> {

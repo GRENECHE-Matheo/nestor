@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	mobyMount "github.com/moby/moby/api/types/mount"
@@ -18,7 +19,9 @@ import (
 	"getarcane.dev/arcane/v3/internal/backup"
 	"getarcane.dev/arcane/v3/internal/common"
 	"getarcane.dev/arcane/v3/internal/config"
+	"getarcane.dev/arcane/v3/internal/middleware"
 	"getarcane.dev/arcane/v3/internal/scheduler/runs"
+	"getarcane.dev/arcane/v3/pkg/authz"
 	"getarcane.dev/arcane/v3/pkg/volumes"
 	"getarcane.dev/types/v3"
 )
@@ -83,6 +86,11 @@ func markInUse(planned []types.ProjectVolume, inUse map[string]bool) []types.Pro
 	return marked
 }
 
+// restricted tells whether the caller may only see some of the projects.
+func restricted(ctx context.Context) bool {
+	return middleware.AllowedProjectIDs(ctx, types.LocalDockerEnvironmentID, authz.PermProjectsRead) != nil
+}
+
 func snapshotTags(entry *ProjectBackup) []string {
 	tags := []string{backup.ProjectSnapshotTag, projectTagPrefix + entry.ProjectID, triggerTagPrefix + entry.Trigger}
 	if entry.PolicyID != "" {
@@ -121,6 +129,20 @@ func nestedTargets(mounts []mobyMount.Mount) []string {
 	return targets
 }
 
+// onServer returns where a file of the copy is on the server.
+func (p plan) onServer(file string) string {
+	at := strings.TrimPrefix(file, backup.SnapshotRoot+"/")
+	if inProject, found := strings.CutPrefix(at, projectPart+"/"); found {
+		return path.Join(slashed(p.Root), inProject)
+	}
+	for _, folder := range apartFolders(p.Folders) {
+		if inFolder, found := strings.CutPrefix(at+"/", path.Join(foldersPart, folder.Key)+"/"); found {
+			return path.Join(slashed(folder.Path), inFolder)
+		}
+	}
+	return strings.TrimPrefix(at, "volumes/")
+}
+
 func projectSourceMounts(ctx context.Context, dockerClient *mobyClient.Client, source backup.SourceMountOptions) ([]mobyMount.Mount, error) {
 	mounts, inContainer, err := backup.CurrentMounts(ctx, dockerClient)
 	if err != nil {
@@ -151,6 +173,7 @@ func projectSourceMounts(ctx context.Context, dockerClient *mobyClient.Client, s
 
 func backupManifest(project types.Project, p plan, externalEnv bool) types.ProjectManifest {
 	resolved, _ := filepath.EvalSymlinks(project.Path)
+	whole := !slices.ContainsFunc(p.Folders, func(folder types.ProjectFolder) bool { return !folder.Included || folder.Apart })
 	return types.ProjectManifest{ //exhaustruct:enforce
 		CreatedAt:     time.Now().UTC(),
 		Kind:          types.ProjectManifestKindBackup,
@@ -162,7 +185,8 @@ func backupManifest(project types.Project, p plan, externalEnv bool) types.Proje
 		},
 		ProjectDirs:   slices.Compact([]string{project.Path, cmp.Or(resolved, project.Path)}),
 		Volumes:       p.Volumes,
-		FormatVersion: types.ProjectManifestFormatVersion,
+		Folders:       p.Folders,
+		FormatVersion: kit.Ternary(whole, types.ProjectManifestFormatVersion, types.ProjectBackupFormatVersion),
 		Consistent:    p.StopContainers && !slices.ContainsFunc(p.Volumes, func(volume types.ProjectVolume) bool { return volume.InUse }),
 		ExternalEnv:   externalEnv,
 	}
@@ -175,6 +199,8 @@ func backupVolumes(classified []types.ProjectVolume) []types.ProjectBackupVolume
 			Key:      volume.Key,
 			Name:     volume.Name,
 			Kind:     volume.Kind,
+			Skipped:  "",
+			Size:     0,
 			Included: volume.Included,
 		})
 	}

@@ -35,6 +35,8 @@ type (
 	FieldError struct {
 		Err   error
 		Field string
+		// Value names what is in the way, when a caller can show it.
+		Value string
 	}
 
 	//nolint:recvcheck

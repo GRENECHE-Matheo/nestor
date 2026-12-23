@@ -313,7 +313,8 @@ func finalizeRestoredRun(db *gorm.DB, manifestBackupID string, request types.Rec
 			return err
 		}
 	}
-	values := map[string]any{"status": system.SystemBackupStatusSucceeded, "error": ""}
+	// The error of a backup that succeeded tells what it lacks.
+	values := map[string]any{"status": system.SystemBackupStatusSucceeded, "error": request.Missing}
 	if run.Size == 0 {
 		values["size"] = request.Size
 	}
@@ -336,7 +337,7 @@ func preserveSafetyBackup(db *gorm.DB, safetyBackup *types.RecoverySafetyBackup)
 	onConflict := map[string]any{
 		"size": safetyBackup.Size, "updated_at": time.Now().UTC(), "status": system.SystemBackupStatusSucceeded,
 		"trigger": system.SystemBackupTriggerSafety, "destination": types.SystemBackupDestinationLocal,
-		"local_snapshot_id": safetyBackup.LocalSnapshotID, "error": "",
+		"local_snapshot_id": safetyBackup.LocalSnapshotID, "error": safetyBackup.Missing,
 	}
 	return db.Model(&system.SystemBackupRun{}).
 		Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoUpdates: clause.Assignments(onConflict)}).
@@ -346,7 +347,7 @@ func preserveSafetyBackup(db *gorm.DB, safetyBackup *types.RecoverySafetyBackup)
 			"trigger":           system.SystemBackupTriggerSafety,
 			"destination":       types.SystemBackupDestinationLocal,
 			"local_snapshot_id": safetyBackup.LocalSnapshotID, "remote_snapshot_id": "", "s3_destination_id": "",
-			"policy_id": "", "error": "",
+			"policy_id": "", "error": safetyBackup.Missing,
 		}).Error
 }
 

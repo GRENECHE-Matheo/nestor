@@ -80,6 +80,14 @@ export function projectWorkspaceFolderQuery(environmentId: string, projectId: st
 	});
 }
 
+export function projectBackupsOverviewQuery(environmentId: string) {
+	return queryOptions({
+		queryKey: queryKeys.projects.backupsOverview(environmentId),
+		queryFn: () => projectService.getBackupsOverview(environmentId),
+		enabled: hasPermission('projects:read', environmentId)
+	});
+}
+
 export function projectBackupListQuery(environmentId: string, projectId: string, requestOptions: SearchPaginationSortRequest) {
 	return queryOptions({
 		queryKey: queryKeys.projects.backupList(environmentId, projectId, requestOptions),
