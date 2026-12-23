@@ -34,6 +34,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/minecraft"
 	"getarcane.dev/arcane/v3/internal/project"
 	"getarcane.dev/arcane/v3/pkg/httpx"
+	"getarcane.dev/arcane/v3/pkg/projects"
 	"getarcane.dev/arcane/v3/pkg/selfcontainer"
 	"getarcane.dev/types/v3"
 )
@@ -116,8 +117,8 @@ func newPackClient() *http.Client {
 	return safe
 }
 
-func NewTakeoverService(docker *dockerInternal.DockerClientService, projects *project.ProjectService, minecraftService *minecraft.MinecraftService) *TakeoverService {
-	return &TakeoverService{docker: docker, projects: projects, minecraft: minecraftService}
+func NewTakeoverService(docker *dockerInternal.DockerClientService, projectService *project.ProjectService, minecraftService *minecraft.MinecraftService) *TakeoverService {
+	return &TakeoverService{docker: docker, projects: projectService, minecraft: minecraftService}
 }
 
 // List returns the apps that run outside Nestor: one entry per compose project, or per container on its own.
@@ -447,7 +448,7 @@ func (s *TakeoverService) restartOld(ctx context.Context, members []mobyContaine
 			continue
 		}
 		if _, err := s.docker.Call(ctx, dockerInternal.TimeoutContainer, func(ctx context.Context, cli *mobyClient.Client) (mobyClient.ContainerStartResult, error) {
-			return cli.ContainerStart(ctx, member.ID, mobyClient.ContainerStartOptions{})
+			return projects.KeepNetworks(cli).ContainerStart(ctx, member.ID, mobyClient.ContainerStartOptions{})
 		}); err != nil {
 			slog.ErrorContext(ctx, "Could not start an old container again after a failed take-over", "container", containerName(member), "error", err, "actor", actor.Username)
 		}

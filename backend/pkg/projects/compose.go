@@ -195,7 +195,7 @@ func wrapDockerCLIWithInspectCompatibility(cli command.Cli) command.Cli {
 
 	return &inspectCompatibleDockerCli{
 		Cli:       cli,
-		apiClient: compat.WrapDockerAPIClientForInspectCompatibility(cli.Client()),
+		apiClient: KeepNetworks(compat.WrapDockerAPIClientForInspectCompatibility(cli.Client())),
 	}
 }
 
