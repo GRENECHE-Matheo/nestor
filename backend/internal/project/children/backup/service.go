@@ -627,7 +627,7 @@ func unread(files []string) error {
 	if len(files) == 0 {
 		return nil
 	}
-	return &codedError{code: types.ProjectBackupErrorUnread, about: files[0], error: fmt.Errorf("could not read %d of the files, such as %s", len(files), files[0])}
+	return &codedError{code: types.ProjectBackupErrorUnread, about: files[0], error: errors.New(backup.Incomplete(files))}
 }
 
 func (s *Service) saveSnapshots(entry *ProjectBackup) func(ctx context.Context) error {
@@ -857,12 +857,12 @@ func (s *Service) snapshot(ctx context.Context, entry *ProjectBackup, p plan, re
 	if snapshot.ID == "" {
 		return backup.Snapshot{}, err
 	}
-	confirmed, confirmErr := s.deps.Engine.ConfirmRunSnapshot(ctx, dockerClient, repository, password, entry.ID, snapshot.ID)
+	for index, file := range snapshot.Unread {
+		snapshot.Unread[index] = p.onServer(file)
+	}
+	confirmed, confirmErr := s.deps.Engine.ConfirmRunSnapshot(ctx, dockerClient, repository, password, entry.ID, snapshot)
 	if confirmErr != nil {
 		return backup.Snapshot{}, errors.Join(err, confirmErr, reject(ctx, confirmErr))
-	}
-	for _, file := range snapshot.Unread {
-		confirmed.Unread = append(confirmed.Unread, p.onServer(file))
 	}
 	return confirmed, err
 }
@@ -1325,14 +1325,13 @@ func (s *Service) expire(ctx context.Context, seriesID string, keep int) error {
 	if err != nil {
 		return err
 	}
-	// The newest backup without unread files stays until another one is whole again.
-	var whole []string
-	if err = s.deps.DB.WithContext(ctx).Model(&ProjectBackup{}).
-		Where("policy_id = ? AND status = ? AND unread = ''", seriesID, types.VolumeBackupStatusSucceeded).
-		Order("created_at DESC").Limit(1).Pluck("id", &whole).Error; err != nil {
-		return fmt.Errorf("failed to find the newest whole project backup: %w", err)
+	var series []ProjectBackup
+	if err = s.deps.DB.WithContext(ctx).Where("policy_id = ? AND status = ?", seriesID, types.VolumeBackupStatusSucceeded).
+		Order("created_at DESC").Find(&series).Error; err != nil {
+		return fmt.Errorf("failed to load the backups of a series: %w", err)
 	}
-	entries, err := s.backupsByID(ctx, slices.DeleteFunc(expired, func(id string) bool { return slices.Contains(whole, id) }))
+	kept := keepers(series, time.Now())
+	entries, err := s.backupsByID(ctx, slices.DeleteFunc(expired, func(id string) bool { return slices.Contains(kept, id) }))
 	if err != nil {
 		return err
 	}
@@ -1416,19 +1415,33 @@ func (s *Service) expiredUnmanaged(ctx context.Context, sweep types.UnmanagedBac
 	if err != nil {
 		return nil, err
 	}
+	kept := map[string][]string{}
+	for _, entry := range entries {
+		if _, known := kept[entry.ProjectID]; known {
+			continue
+		}
+		good, goodErr := s.good(ctx, entry.ProjectID)
+		if goodErr != nil {
+			return nil, goodErr
+		}
+		kept[entry.ProjectID] = keepers(good, sweep.Now)
+	}
 	return slices.DeleteFunc(entries, func(entry *ProjectBackup) bool {
-		return entry.Trigger == types.VolumeBackupTriggerSafety && s.mayUndo(ctx, entry, sweep.Now)
+		if entry.Trigger == types.VolumeBackupTriggerSafety {
+			return s.mayUndo(ctx, entry, sweep.Now)
+		}
+		return slices.Contains(kept[entry.ProjectID], entry.ID)
 	}), nil
 }
 
-// mayUndo tells whether a safety backup is still the way to sort out a restore that is not over, or did not end well.
+// mayUndo tells whether a safety backup is still offered to put its project back as it was.
 func (s *Service) mayUndo(ctx context.Context, safety *ProjectBackup, now time.Time) bool {
 	latest, err := s.lastRestore(ctx, safety.ProjectID, safety.ComposeName)
 	if err != nil {
 		slog.WarnContext(ctx, "Could not tell whether a safety backup is still needed", "backupId", safety.ID, "error", err)
 		return true
 	}
-	return (latest.Unsettled || latest.Status == types.VolumeBackupStatusRunning) && undoes(safety, &latest, now)
+	return undoes(safety, &latest, now)
 }
 
 func (s *Service) DiscoverBackups(ctx context.Context, opts DiscoverOptions) (int, []string, error) {
@@ -1644,7 +1657,7 @@ func (s *Service) importSnapshots(ctx context.Context, dockerClient *mobyClient.
 			Error:             "",
 			ErrorCode:         "",
 			ErrorAbout:        "",
-			Unread:            "",
+			Unread:            strings.Join(first.snapshot.Unread(), ""),
 			Volumes:           backupVolumes(manifest.Volumes),
 			Folders:           manifest.Folders,
 			Size:              largest.snapshot.Summary.TotalBytesProcessed,
@@ -1794,13 +1807,15 @@ func (s *Service) StartRestore(ctx context.Context, opts StartRestoreOptions) (s
 		return "", err
 	}
 	releaseHeld := s.hold(keysToAdmit, p.ID, leases)
+	now := time.Now()
 	s.noteRestore(ctx, project.ID, types.ProjectRestoreStatus{
 		BackedUpAt: entry.CreatedAt,
-		StartedAt:  time.Now(),
+		StartedAt:  now,
+		Since:      kit.Ternary(left.Unsettled, left.Since, now),
 		DownSince:  left.DownSince,
 		BackupID:   entry.ID,
 		Status:     types.VolumeBackupStatusRunning,
-		Undo:       entry.Trigger == types.VolumeBackupTriggerSafety,
+		Undo:       entry.Trigger == types.VolumeBackupTriggerSafety && undoes(entry, &left, now),
 		Unsettled:  left.Unsettled,
 	})
 	activityID, err := s.flow.Submit(ctx, s.restores, restoreRun{Requester: requester, User: opts.User, Plan: p}, activity.StartRequest{
@@ -1855,9 +1870,9 @@ func (s *Service) foldersFree(ctx context.Context, composeName string, folders [
 	}
 	for _, folder := range folders {
 		if writers := otherWriters(folder.Path, composeName, running); len(writers) > 0 {
-			names := strings.Join(writers, ", ")
 			return common.Classify(common.ErrConflict, &types.FieldError{
-				Field: "folder", Value: names, Err: fmt.Errorf("folder %s is also used by %s, which is running; stop it before restoring", folder.Path, names),
+				Field: folderObstacle, Value: kit.Ternary(restricted(ctx), "", strings.Join(writers, ", ")),
+				Err: fmt.Errorf("another running app also uses folder %s; stop it before restoring", folder.Path),
 			})
 		}
 	}
@@ -2509,36 +2524,36 @@ func (s *Service) RestoreTo(ctx context.Context, opts types.ProjectBackupRestore
 	if opts.ProjectPath != "" {
 		opened = append(opened, place{Path: hostFolder(ctx, dockerClient, opts.ProjectPath), Target: path.Join(backup.RestoreRoot, projectPart)})
 	}
+	write := func(ctx context.Context, folders []types.ProjectFolder, stage string) error {
+		var left []string
+		for _, folder := range apartFolders(manifest.Folders) {
+			if !slices.ContainsFunc(folders, func(written types.ProjectFolder) bool { return written.Key == folder.Key }) {
+				left = append(left, path.Join(foldersPart, folder.Key))
+			}
+		}
+		written := staged(folders, stage)
+		if fileErr := s.createFiles(ctx, dockerClient, written); fileErr != nil {
+			return fileErr
+		}
+		target, options, layoutErr := backup.RestoreLayout(backup.RestoreContents{
+			Project:  projectMounts,
+			Folders:  slices.Concat(apartMounts(backup.RestoreRoot, written, true), masks(backup.RestoreRoot, opened, folders, opts.Untouched)),
+			Parts:    parts,
+			Captured: plan{Volumes: manifest.Volumes}.volumeNames(),
+			LeftOut:  left,
+		})
+		if layoutErr != nil {
+			return layoutErr
+		}
+		return s.deps.Engine.RestoreSnapshot(ctx, dockerClient, source.repository, source.password, source.id, target, options)
+	}
 	if opts.OwnEnv && len(opened) > 0 {
-		if opts.Folders, err = s.vacantFolders(ctx, dockerClient, manifest, opened[0].Path, opts); err != nil {
-			return err
-		}
+		err = s.fillVacant(ctx, dockerClient, manifest, opened[0].Path, opts, write)
+	} else {
+		err = write(ctx, opts.Folders, "")
 	}
-	var left []string
-	for _, folder := range apartFolders(manifest.Folders) {
-		if !slices.ContainsFunc(opts.Folders, func(written types.ProjectFolder) bool { return written.Key == folder.Key }) {
-			left = append(left, path.Join(foldersPart, folder.Key))
-		}
-	}
-	if fileErr := s.createFiles(ctx, dockerClient, opts.Folders); fileErr != nil {
-		return fileErr
-	}
-	target, options, err := backup.RestoreLayout(backup.RestoreContents{
-		Project:  projectMounts,
-		Folders:  folderMounts(backup.RestoreRoot, opened, opts.Folders, opts.Untouched, true),
-		Parts:    parts,
-		Captured: plan{Volumes: manifest.Volumes}.volumeNames(),
-		LeftOut:  left,
-	})
 	if err != nil {
-		return err
-	}
-	if restoreErr := s.deps.Engine.RestoreSnapshot(ctx, dockerClient, source.repository, source.password, source.id, target, options); restoreErr != nil {
-		if opts.OwnEnv {
-			// Half a folder would pass for a whole one the next time.
-			restoreErr = errors.Join(restoreErr, s.emptyFolders(context.WithoutCancel(ctx), dockerClient, opts.Folders))
-		}
-		return fmt.Errorf("failed to restore the project snapshot: %w", restoreErr)
+		return fmt.Errorf("failed to restore the project snapshot: %w", err)
 	}
 	if opts.OwnEnv && opts.ProjectPath != "" {
 		if linkErr := projects.OwnLinks(ctx, opts.ProjectPath, manifest.ProjectDirs, opts.Report); linkErr != nil {

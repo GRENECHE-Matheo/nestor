@@ -33,8 +33,8 @@ import (
 
 // standing is where a project's backups are at: the ones worth showing, by ID.
 type standing struct {
-	good, run, undo string
-	count           int
+	good, run, undo, fuller string
+	count                   int
 }
 
 const (
@@ -42,6 +42,8 @@ const (
 	restorePrefix = "project-restore:"
 	// undoWindow is how long a restore can be undone from the overview.
 	undoWindow = 7 * 24 * time.Hour
+	// folderObstacle is a folder that another running app uses. Only those who may see every app learn which one.
+	folderObstacle = "folder"
 )
 
 // Overview tells when each project the caller may see was last backed up, and what came of it.
@@ -59,7 +61,7 @@ func (s *Service) Overview(ctx context.Context) (types.ProjectBackupsOverview, e
 		ids = append(ids, project.ID)
 	}
 	var runs []ProjectBackup
-	if err = s.deps.DB.WithContext(ctx).Select("id", "project_id", "status", "trigger", "created_at").
+	if err = s.deps.DB.WithContext(ctx).Select("id", "project_id", "status", "trigger", "created_at", "size", "volumes", "folders", "files").
 		Where("project_id IN ?", ids).Order("created_at DESC").Find(&runs).Error; err != nil {
 		return types.ProjectBackupsOverview{}, fmt.Errorf("failed to load project backups: %w", err)
 	}
@@ -100,10 +102,14 @@ func (s *Service) Overview(ctx context.Context) (types.ProjectBackupsOverview, e
 			}
 			asleep = kit.Ternary(restored.DownSince != nil, types.ProjectBackupErrorRestart, asleep)
 		}
+		if restored != nil && allowed != nil && restored.Obstacle == folderObstacle {
+			restored.ObstacleBy = ""
+		}
 		overview.Apps = append(overview.Apps, types.ProjectBackupStatus{ //exhaustruct:enforce
 			LastGood:    lastGood,
 			LastRun:     entries[at.run],
 			LastRestore: restored,
+			Fuller:      entries[at.fuller],
 			Undo:        entries[at.undo],
 			NextRun:     kit.Ternary(planned, &run.At, nil),
 			OwnSchedule: run.Own,
@@ -121,7 +127,7 @@ func (s *Service) Overview(ctx context.Context) (types.ProjectBackupsOverview, e
 // standingsOf reads backups sorted newest first.
 func standingsOf(runs []ProjectBackup, restores map[string]*types.ProjectRestoreStatus, now time.Time) map[string]standing {
 	standings := map[string]standing{}
-	seen := map[string]bool{}
+	good := map[string][]ProjectBackup{}
 	for i := range runs {
 		run := &runs[i]
 		at := standings[run.ProjectID]
@@ -129,37 +135,43 @@ func standingsOf(runs []ProjectBackup, restores map[string]*types.ProjectRestore
 		switch {
 		case run.Trigger == types.VolumeBackupTriggerSafety:
 			if succeeded && undoes(run, restores[run.ProjectID], now) {
-				at.undo = cmp.Or(at.undo, run.ID)
+				// The oldest one was taken before anything was changed.
+				at.undo = run.ID
 			}
 		case succeeded:
-			at.good = cmp.Or(at.good, run.ID)
-			at.count++
-			seen[run.ProjectID] = true
-		case !seen[run.ProjectID]:
+			good[run.ProjectID] = append(good[run.ProjectID], *run)
+		case at.run == "" && len(good[run.ProjectID]) == 0:
 			at.run = run.ID
-			seen[run.ProjectID] = true
 		}
 		standings[run.ProjectID] = at
+	}
+	for projectID, kept := range good {
+		at := standings[projectID]
+		at.good, at.count = kept[0].ID, len(kept)
+		if fuller := beforeLoss(kept, now); fuller != nil {
+			at.fuller = fuller.ID
+		}
+		standings[projectID] = at
 	}
 	return standings
 }
 
-// undoes tells whether a safety backup puts its project back as it was before the latest restore: that restore took it,
-// or was already going back to it and failed.
+// undoes tells whether a safety backup puts its project back as it was before the latest restore, or before the first one
+// when several failed in a row and left it half restored. After a failed undo, it is the one that undo was going back to.
 func undoes(safety *ProjectBackup, latest *types.ProjectRestoreStatus, now time.Time) bool {
 	switch {
-	case latest == nil, now.Sub(safety.CreatedAt) >= undoWindow && !latest.Unsettled:
+	case latest == nil, now.Sub(latest.StartedAt) >= undoWindow && !latest.Unsettled:
 		return false
 	case latest.Undo && latest.Status == types.VolumeBackupStatusFailed:
 		return safety.ID == latest.BackupID
 	}
-	return !safety.CreatedAt.Before(latest.StartedAt)
+	return !safety.CreatedAt.Before(latest.Since)
 }
 
 func (s *Service) shown(ctx context.Context, standings map[string]standing) (map[string]*types.ProjectBackup, error) {
-	ids := make([]string, 0, 3*len(standings))
+	ids := make([]string, 0, 4*len(standings))
 	for at := range maps.Values(standings) {
-		ids = append(ids, at.good, at.run, at.undo)
+		ids = append(ids, at.good, at.run, at.undo, at.fuller)
 	}
 	entries, err := s.backupsByID(ctx, slices.DeleteFunc(ids, func(id string) bool { return id == "" }))
 	if err != nil {

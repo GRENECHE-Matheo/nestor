@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base32"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -291,7 +292,11 @@ const (
 	DeletionBatchSize              = 500
 	// ReplicaPrefix names the volumes a snapshot goes through to reach another repository.
 	ReplicaPrefix = "arcane-rustic-copy-"
-	dataDirectory = "data"
+	// unpackingLock is held like a repository while such a volume fills up.
+	unpackingLock = "replicas"
+	// unreadTagPrefix marks a snapshot that misses files which could not be read, with the path of one of them.
+	unreadTagPrefix = "arcane-unread:"
+	dataDirectory   = "data"
 
 	RemoteDisabledMessage = "S3 backup storage is missing. Remote backups were disabled; edit the policy to resume."
 
@@ -652,6 +657,26 @@ func (s DiscoveredSnapshot) RunID() string {
 	return ""
 }
 
+// Unread returns one of the files the snapshot misses because they could not be read, or nothing when it misses none.
+func (s DiscoveredSnapshot) Unread() []string {
+	for _, tag := range s.Tags {
+		if encoded, ok := strings.CutPrefix(tag, unreadTagPrefix); ok {
+			if file, err := base64.RawURLEncoding.DecodeString(encoded); err == nil && len(file) > 0 {
+				return []string{string(file)}
+			}
+		}
+	}
+	return nil
+}
+
+// Incomplete tells what a snapshot lacks because of files that could not be read, or nothing when it lacks none.
+func Incomplete(unread []string) string {
+	if len(unread) == 0 {
+		return ""
+	}
+	return "some files could not be read, such as " + unread[0]
+}
+
 func RecordDiscovered[T any](ctx context.Context, records DiscoveredRecords[T]) (int, error) {
 	if len(records.Entries) == 0 {
 		return 0, nil
@@ -682,23 +707,27 @@ func RecordDiscovered[T any](ctx context.Context, records DiscoveredRecords[T]) 
 	return created, nil
 }
 
-func (e *Engine) ConfirmRunSnapshot(ctx context.Context, dockerClient *mobyClient.Client, repository Repository, password, runID, snapshotID string) (Snapshot, error) {
-	if !fullSnapshotID(snapshotID) {
+func (e *Engine) ConfirmRunSnapshot(ctx context.Context, dockerClient *mobyClient.Client, repository Repository, password, runID string, snapshot Snapshot) (Snapshot, error) {
+	if !fullSnapshotID(snapshot.ID) {
 		return Snapshot{}, errors.New("a full snapshot ID is required")
 	}
-	command := []string{"tag", "--add", RunSnapshotTag(runID), "--", snapshotID}
-	if _, err := e.run(ctx, dockerClient, repository, password, command); err != nil {
+	command := []string{"tag", "--add", RunSnapshotTag(runID)}
+	if len(snapshot.Unread) > 0 {
+		command = append(command, "--add", unreadTagPrefix+base64.RawURLEncoding.EncodeToString([]byte(snapshot.Unread[0])))
+	}
+	if _, err := e.run(ctx, dockerClient, repository, password, append(command, "--", snapshot.ID)); err != nil {
 		return Snapshot{}, err
 	}
 	// Tagging rewrites the snapshot and changes its ID.
-	snapshot, found, err := e.FindRunSnapshot(ctx, dockerClient, repository, password, runID, "")
+	confirmed, found, err := e.FindRunSnapshot(ctx, dockerClient, repository, password, runID, "")
 	if err != nil {
 		return Snapshot{}, err
 	}
 	if !found {
 		return Snapshot{}, errors.New("confirmed backup snapshot is unavailable")
 	}
-	return snapshot, nil
+	confirmed.Unread = snapshot.Unread
+	return confirmed, nil
 }
 
 func (e *Engine) FindRunSnapshot(ctx context.Context, dockerClient *mobyClient.Client, repository Repository, password, runID, snapshotID string) (Snapshot, bool, error) {
@@ -947,6 +976,12 @@ func (e *Engine) RekeyRepositories(ctx context.Context, dockerClient *mobyClient
 
 // Replicate makes the same snapshot in another repository. It goes through a volume, so Docker's disk needs room for it.
 func (e *Engine) Replicate(ctx context.Context, dockerClient *mobyClient.Client, from Repository, source Snapshot, to Repository, password, label string, tags ...string) (Snapshot, error) {
+	// Snapshots are unpacked one after the other: the free space then shows what the others took.
+	_, unpacked, err := e.lockRepository(ctx, unpackingLock, true)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	defer unpacked()
 	usage, err := disk.UsageWithContext(ctx, "/")
 	if err != nil {
 		slog.WarnContext(ctx, "Could not read the free space left on Docker's disk", "error", err)
@@ -967,6 +1002,7 @@ func (e *Engine) Replicate(ctx context.Context, dockerClient *mobyClient.Client,
 	}, RestoreOptions{DeleteExtra: true}); err != nil {
 		return Snapshot{}, fmt.Errorf("failed to load Rustic snapshot for replication: %w", err)
 	}
+	unpacked()
 	snapshot, err := e.CreateSnapshot(ctx, dockerClient, to, password, label, RootSnapshotInput(mobyMount.Mount{
 		Type:     mobyMount.TypeVolume,
 		Source:   temporaryVolume,
@@ -976,8 +1012,8 @@ func (e *Engine) Replicate(ctx context.Context, dockerClient *mobyClient.Client,
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("failed to replicate Rustic snapshot: %w", err)
 	}
-	if len(snapshot.Unread) > 0 {
-		return Snapshot{}, fmt.Errorf("the replicated snapshot misses %d files, such as %s", len(snapshot.Unread), snapshot.Unread[0])
+	if missing := Incomplete(snapshot.Unread); missing != "" {
+		return Snapshot{}, fmt.Errorf("the replicated snapshot is incomplete: %s", missing)
 	}
 	return snapshot, nil
 }
@@ -1496,6 +1532,7 @@ func CheckScheduledRemote(ctx context.Context, db *database.DB, destinations *s3
 	return fmt.Errorf("%w: %s", ErrRemoteRepositoryMissing, result.Reason)
 }
 
+// ExpiredRunIDs returns the runs that a policy no longer keeps. The newest one that lacks nothing always stays.
 func ExpiredRunIDs(ctx context.Context, db *database.DB, table, policyID string, keep int) ([]string, error) {
 	var expired []string
 	for _, status := range []string{"succeeded", "failed"} {
@@ -1523,7 +1560,16 @@ func ExpiredRunIDs(ctx context.Context, db *database.DB, table, policyID string,
 		Pluck("id", &offsite).Error; err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(expired, func(id string) bool { return slices.Contains(offsite, id) }), nil
+	var whole []string
+	if err := db.WithContext(ctx).
+		Table(table).
+		Where("policy_id = ? AND status = ? AND COALESCE(error, '') = ''", policyID, "succeeded").
+		Order("created_at DESC").
+		Limit(1).
+		Pluck("id", &whole).Error; err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(expired, func(id string) bool { return slices.Contains(offsite, id) || slices.Contains(whole, id) }), nil
 }
 
 // ExpiredUnmanagedRunIDs updates orphan marks and returns a random batch of expired runs, so runs that keep failing to

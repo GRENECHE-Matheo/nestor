@@ -144,6 +144,7 @@ type (
 	ProjectRestoreStatus struct {
 		BackedUpAt time.Time  `json:"backedUpAt" doc:"When the backup it went back to was taken"`
 		StartedAt  time.Time  `json:"startedAt"`
+		Since      time.Time  `json:"since" doc:"When this restore began, or the first of the failed ones that left the project as it is"`
 		EndedAt    *time.Time `json:"endedAt,omitempty"`
 		DownSince  *time.Time `json:"downSince,omitempty" doc:"Set while the project is still stopped because of a failed restore: when that one began"`
 		BackupID   string     `json:"backupId" doc:"The backup it went back to"`
@@ -151,7 +152,7 @@ type (
 		Error      string     `json:"error,omitempty"`
 		Obstacle   string     `json:"obstacle,omitempty" doc:"What was in the way, when it is one of the known reasons"`
 		ObstacleBy string     `json:"obstacleBy,omitempty" doc:"Name of what was in the way"`
-		Undo       bool       `json:"undo" doc:"True when it went back to how the project was before an earlier restore"`
+		Undo       bool       `json:"undo" doc:"True when it went back to how the project was before the previous restore"`
 		Unsettled  bool       `json:"unsettled" doc:"True while the project is not as it was, because of this restore or of a failed one before it"`
 	}
 
@@ -159,7 +160,8 @@ type (
 		LastGood    *ProjectBackup         `json:"lastGood,omitempty" doc:"Newest backup that can be restored, safety backups aside"`
 		LastRun     *ProjectBackup         `json:"lastRun,omitempty" doc:"Newest backup when it is still running or failed"`
 		LastRestore *ProjectRestoreStatus  `json:"lastRestore,omitempty"`
-		Undo        *ProjectBackup         `json:"undo,omitempty" doc:"Safety backup the latest restore took, to go back to how things were before it"`
+		Fuller      *ProjectBackup         `json:"fuller,omitempty" doc:"Latest backup that held more than twice what the newest one does of the same data, for a month"`
+		Undo        *ProjectBackup         `json:"undo,omitempty" doc:"Safety backup that puts things back as they were before the latest restore, or before the failed ones in a row"`
 		NextRun     *time.Time             `json:"nextRun,omitempty" doc:"When a schedule backs the project up next; missing when none does"`
 		ProjectID   string                 `json:"projectId"`
 		ProjectName string                 `json:"projectName"`

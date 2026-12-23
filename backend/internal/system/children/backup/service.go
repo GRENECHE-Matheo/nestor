@@ -513,7 +513,7 @@ func (s *Service) executeBackup(ctx context.Context, prepared *preparedSystemBac
 			S3DestinationID:   run.S3DestinationID,
 			S3DestinationName: run.S3DestinationName,
 			PolicyID:          run.PolicyID,
-			Error:             kit.Ternary(err != nil, fmt.Sprint(err), ""),
+			Error:             kit.Ternary(err != nil, fmt.Sprint(err), run.Error),
 		}
 		if saveErr := s.store.SaveRun(context.WithoutCancel(ctx), run); saveErr != nil {
 			err = errors.Join(err, fmt.Errorf("failed to save system backup result: %w", saveErr))
@@ -560,6 +560,7 @@ func (s *Service) executeBackup(ctx context.Context, prepared *preparedSystemBac
 	if err != nil {
 		return run, fmt.Errorf("failed to create %s system recovery snapshot: %w", kit.Ternary(checkpoint.LocalEnabled, "local", "S3"), err)
 	}
+	run.Error = backup.Incomplete(staged.Unread)
 	if progressErr := progress("stage", types.RunStatusSucceeded, staged.ID); progressErr != nil {
 		return run, progressErr
 	}
@@ -614,7 +615,7 @@ func (s *Service) executeBackup(ctx context.Context, prepared *preparedSystemBac
 	if progressErr := progress("remote", types.RunStatusRunning, ""); progressErr != nil {
 		return run, progressErr
 	}
-	snapshot, err := s.engine.Replicate(ctx, dockerClient, repository, staged, remote, key, "arcane-system-recovery", backup.RunSnapshotTag(run.ID))
+	snapshot, err := s.engine.Replicate(ctx, dockerClient, repository, staged, remote, key, "arcane-system-recovery", staged.Tags...)
 	if err != nil {
 		return run, fmt.Errorf("failed to create S3 system recovery snapshot: %w", err)
 	}
@@ -1077,6 +1078,7 @@ func discoveredRun(destinationID string, snapshot backup.DiscoveredSnapshot) *ty
 			Trigger:         types.SystemBackupTriggerManual,
 			Destination:     types.SystemBackupDestinationLocal,
 			LocalSnapshotID: snapshot.ID,
+			Error:           backup.Incomplete(snapshot.Unread()),
 		}
 	}
 	return &types.SystemBackupRun{
@@ -1088,6 +1090,7 @@ func discoveredRun(destinationID string, snapshot backup.DiscoveredSnapshot) *ty
 		Destination:      types.SystemBackupDestinationS3,
 		RemoteSnapshotID: snapshot.ID,
 		S3DestinationID:  destinationID,
+		Error:            backup.Incomplete(snapshot.Unread()),
 	}
 }
 
@@ -2485,7 +2488,7 @@ func (s *Service) reconcileBackup(
 		S3DestinationID:   run.S3DestinationID,
 		S3DestinationName: run.S3DestinationName,
 		PolicyID:          run.PolicyID,
-		Error:             "",
+		Error:             run.Error,
 	}
 	if saveErr := s.store.SaveRun(ctx, run); saveErr != nil {
 		return outcome, saveErr
@@ -2789,6 +2792,7 @@ func (s *Service) ListBackupHistory(ctx context.Context, params pagination.Query
 			ResourceName:      entry.ResourceName,
 			ResourceID:        entry.ResourceID,
 			ResourceMissing:   entry.ResourceMissing,
+			Incomplete:        entry.Incomplete,
 		})
 	}
 	return decorated, pagination.Response{
