@@ -252,11 +252,11 @@ test.describe('Container updates', () => {
 			await selectAllContainerRows(page);
 			await confirmBulkUpdate(page);
 
-			await expect(
-				page.getByText(`Started updates for ${CONTAINERS.length} container(s)`)
-			).toBeVisible({
-				timeout: 15_000
-			});
+			await expect(page.getByText(`Update of ${CONTAINERS.length} containers started`)).toBeVisible(
+				{
+					timeout: 15_000
+				}
+			);
 			expect(requested.sort()).toEqual(CONTAINERS.map((c) => c.id).sort());
 			for (const container of CONTAINERS) {
 				await expect(
@@ -280,7 +280,7 @@ test.describe('Container updates', () => {
 			await confirmBulkUpdate(page);
 
 			await expect(
-				page.getByText(`Started 2 of ${CONTAINERS.length} container update(s). 1 could not start.`)
+				page.getByText(`Started 2 of ${CONTAINERS.length} container updates. 1 could not start.`)
 			).toBeVisible({
 				timeout: 15_000
 			});
@@ -360,7 +360,7 @@ test.describe('Container updates', () => {
 
 			await dialog.getByRole('button', { name: 'Update All', exact: true }).click();
 
-			await expect(page.getByText('Applied 2 update(s)')).toBeVisible({ timeout: 15_000 });
+			await expect(page.getByText('2 updates installed')).toBeVisible({ timeout: 15_000 });
 			expect(runs).toBe(1);
 		});
 	});

@@ -132,9 +132,7 @@ function getProjectIdFromPageUrl(url: string): string {
 }
 
 function createProjectButton(page: Page) {
-	return page
-		.getByRole('button', { name: 'Create Project', exact: true })
-		.and(page.locator('button'));
+	return page.getByRole('button', { name: 'Create App', exact: true }).and(page.locator('button'));
 }
 
 async function addEnvFile(page: Page) {
@@ -180,9 +178,9 @@ async function createProjectViaUI(
 	await page.goto(ROUTES.newProject);
 	await page.waitForLoadState('load');
 
-	await page.getByRole('button', { name: 'My New Project' }).click();
-	await page.getByRole('textbox', { name: 'My New Project' }).fill(projectName);
-	await page.getByRole('textbox', { name: 'My New Project' }).press('Enter');
+	await page.getByRole('button', { name: 'My new app' }).click();
+	await page.getByRole('textbox', { name: 'My new app' }).fill(projectName);
+	await page.getByRole('textbox', { name: 'My new app' }).press('Enter');
 
 	const composeEditor = page.locator('.cm-editor').filter({ visible: true }).first();
 	await expect(composeEditor).toBeVisible();
@@ -374,7 +372,7 @@ test.describe('Projects Page', () => {
 
 			await page.getByRole('button', { name: 'More actions', exact: true }).click();
 			await page.getByRole('menuitem', { name: 'Archive', exact: true }).click();
-			await expect(page.getByText('Project archived successfully.')).toBeVisible({
+			await expect(page.getByText('App archived.')).toBeVisible({
 				timeout: 10000
 			});
 
@@ -391,7 +389,7 @@ test.describe('Projects Page', () => {
 
 			const menu = await openRowActionsMenu(page, row);
 			await menu.getByRole('menuitem', { name: 'Unarchive', exact: true }).click();
-			await expect(page.getByText('Project unarchived successfully.')).toBeVisible({
+			await expect(page.getByText('App unarchived.')).toBeVisible({
 				timeout: 10000
 			});
 			await expect(row).toHaveCount(0, { timeout: 10000 });
@@ -514,9 +512,9 @@ test.describe('New Compose Project Page', () => {
 		const createButton = createProjectButton(page);
 		await expect(createButton).toBeDisabled();
 
-		await page.getByRole('button', { name: 'My New Project' }).click();
-		await page.getByRole('textbox', { name: 'My New Project' }).fill('test-project');
-		await page.getByRole('textbox', { name: 'My New Project' }).press('Enter');
+		await page.getByRole('button', { name: 'My new app' }).click();
+		await page.getByRole('textbox', { name: 'My new app' }).fill('test-project');
+		await page.getByRole('textbox', { name: 'My new app' }).press('Enter');
 	});
 
 	test('should enable Create Project after entering a valid name', async ({ page }) => {
@@ -530,9 +528,9 @@ test.describe('New Compose Project Page', () => {
 
 		await expect(createButton).toBeVisible();
 
-		await page.getByRole('button', { name: 'My New Project' }).click();
-		await page.getByRole('textbox', { name: 'My New Project' }).fill('test-project');
-		await page.getByRole('textbox', { name: 'My New Project' }).press('Enter');
+		await page.getByRole('button', { name: 'My new app' }).click();
+		await page.getByRole('textbox', { name: 'My new app' }).fill('test-project');
+		await page.getByRole('textbox', { name: 'My new app' }).press('Enter');
 
 		await expect(createButton).toBeEnabled();
 
@@ -546,9 +544,9 @@ test.describe('New Compose Project Page', () => {
 	test('should disable Create Project when compose syntax is invalid and enable it when fixed', async ({
 		page
 	}) => {
-		await page.getByRole('button', { name: 'My New Project' }).click();
-		await page.getByRole('textbox', { name: 'My New Project' }).fill('syntax-check-project');
-		await page.getByRole('textbox', { name: 'My New Project' }).press('Enter');
+		await page.getByRole('button', { name: 'My new app' }).click();
+		await page.getByRole('textbox', { name: 'My new app' }).fill('syntax-check-project');
+		await page.getByRole('textbox', { name: 'My new app' }).press('Enter');
 
 		const composeEditor = page.locator('.cm-editor').filter({ visible: true }).first();
 		await expect(composeEditor).toBeVisible();
@@ -565,9 +563,9 @@ test.describe('New Compose Project Page', () => {
 	test('should disable Create Project when env syntax is invalid and enable it when fixed', async ({
 		page
 	}) => {
-		await page.getByRole('button', { name: 'My New Project' }).click();
-		await page.getByRole('textbox', { name: 'My New Project' }).fill('env-check-project');
-		await page.getByRole('textbox', { name: 'My New Project' }).press('Enter');
+		await page.getByRole('button', { name: 'My new app' }).click();
+		await page.getByRole('textbox', { name: 'My new app' }).fill('env-check-project');
+		await page.getByRole('textbox', { name: 'My new app' }).press('Enter');
 
 		const composeEditor = page.locator('.cm-editor').filter({ visible: true }).first();
 		await expect(composeEditor).toBeVisible();
@@ -592,9 +590,9 @@ test.describe('New Compose Project Page', () => {
 		let projectPullRequestCount = 0;
 
 		try {
-			await page.getByRole('button', { name: 'My New Project' }).click();
-			await page.getByRole('textbox', { name: 'My New Project' }).fill(projectName);
-			await page.getByRole('textbox', { name: 'My New Project' }).press('Enter');
+			await page.getByRole('button', { name: 'My new app' }).click();
+			await page.getByRole('textbox', { name: 'My new app' }).fill(projectName);
+			await page.getByRole('textbox', { name: 'My new app' }).press('Enter');
 
 			const composeEditor = page.locator('.cm-editor').filter({ visible: true }).first();
 			await expect(composeEditor).toBeVisible();
@@ -665,7 +663,7 @@ test.describe('New Compose Project Page', () => {
 				})
 				.filter({ visible: true });
 			const emptyServicesState = page
-				.getByText('No services found for this project', {
+				.getByText('This app has no services', {
 					exact: true
 				})
 				.filter({ visible: true });
@@ -702,7 +700,7 @@ test.describe('New Compose Project Page', () => {
 			await expectProjectDeployActivitySucceeded(page, projectId, projectName);
 
 			expect(projectPullRequestCount).toBe(0);
-			await expect(page.getByRole('button', { name: 'Down', exact: true })).toBeVisible({
+			await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible({
 				timeout: 30000
 			});
 		} finally {
@@ -974,7 +972,9 @@ test.describe('New Compose Project Page', () => {
 			expect((await page.evaluate(() => Date.now())) - startedAt).toBeGreaterThanOrEqual(11_000);
 			releaseRedeploy();
 
-			await expect(page.getByText('Project pulled successfully.', { exact: true })).toBeVisible({
+			await expect(
+				page.getByText("The app's images were downloaded.", { exact: true })
+			).toBeVisible({
 				timeout: 20_000
 			});
 		} finally {
@@ -1046,7 +1046,7 @@ test.describe('GitOps Managed Project', () => {
 		await expect(
 			page.getByRole('alert').filter({
 				hasText:
-					'This project is managed by Git. The compose file and project name cannot be edited here. Changes must be made in the connected Git repository.'
+					'This app is managed by Git. Its Compose file and its name cannot be edited here: change them in the connected Git repository.'
 			})
 		).toBeVisible();
 	});
@@ -1173,7 +1173,7 @@ test.describe('GitOps Managed Project', () => {
 
 		await expect(
 			page.getByText(
-				'This project is managed by Git. The compose file and project name cannot be edited here. Changes must be made in the connected Git repository.',
+				'This app is managed by Git. Its Compose file and its name cannot be edited here: change them in the connected Git repository.',
 				{ exact: true }
 			)
 		).not.toBeVisible();
@@ -1734,8 +1734,8 @@ test.describe('Project Detail Page', () => {
 		await expect(
 			page
 				.getByText('Failed to connect to Project log stream')
-				.or(page.getByText('Connection to Project log stream lost'))
-				.or(page.getByText('Project log stream was closed by server'))
+				.or(page.getByText('Connection to the logs lost'))
+				.or(page.getByText('The server closed the logs'))
 				.first()
 		).toBeVisible({ timeout: 20000 });
 	});

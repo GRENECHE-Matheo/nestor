@@ -646,7 +646,7 @@ test.describe('Activity Center', () => {
 			await expect(detailPanel.getByText(environment.name, { exact: true })).toBeVisible();
 			await expect(detailPanel.getByText(startedBy, { exact: true })).toBeVisible();
 			await expect(detailPanel.getByText('Output', { exact: true })).toBeVisible();
-			await expect(detailPanel.getByText('Network created successfully').first()).toBeVisible();
+			await expect(detailPanel.getByText(/^Created: /).first()).toBeVisible();
 		} finally {
 			await removeApiResource(
 				page,

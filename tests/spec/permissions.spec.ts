@@ -574,9 +574,7 @@ test(
 				await expect(
 					restrictedPage.getByRole('link', { name: 'Containers', exact: true })
 				).toBeVisible();
-				await expect(
-					restrictedPage.getByRole('link', { name: 'Projects', exact: true })
-				).toBeVisible();
+				await expect(restrictedPage.getByRole('link', { name: 'Apps', exact: true })).toBeVisible();
 				await expect(
 					restrictedPage.getByRole('link', { name: 'Settings', exact: true })
 				).toHaveCount(0);
@@ -614,7 +612,7 @@ test(
 				);
 				expect(currentUser.permissionsByEnv.global ?? []).toEqual([]);
 
-				await restrictedPage.getByRole('link', { name: 'Projects', exact: true }).click();
+				await restrictedPage.getByRole('link', { name: 'Apps', exact: true }).click();
 				await expect(restrictedPage).toHaveURL('/projects');
 				await expect(
 					restrictedPage.getByRole('link', { name: 'Containers', exact: true })
@@ -766,7 +764,7 @@ test(
 				await expect(environmentAdminPage.getByText('Files', { exact: true })).toBeVisible();
 				await expect(
 					environmentAdminPage.getByText(
-						/cannot be loaded because you lack permission to read templates/
+						/cannot be loaded because you are not allowed to read templates/
 					)
 				).toBeVisible();
 				// Without default templates the editor starts empty, which hides the
@@ -778,7 +776,7 @@ test(
 				await setCodeMirrorValue(composeEditor, TEST_COMPOSE_YAML);
 				await expect(
 					environmentAdminPage
-						.getByRole('button', { name: 'Create Project', exact: true })
+						.getByRole('button', { name: 'Create App', exact: true })
 						.and(environmentAdminPage.locator('button'))
 				).toBeVisible();
 				environmentAdminPage.off('request', recordOptionalRequest);
