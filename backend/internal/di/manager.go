@@ -40,6 +40,7 @@ var (
 				// The packs container is made again from Nestor's image of the moment, in the background.
 				fx.OnStart(func(ctx context.Context, service *minecraft.MinecraftService) error {
 					go service.KeepSharing(context.WithoutCancel(ctx))
+					go service.ResumeSaves(context.WithoutCancel(ctx))
 					return nil
 				}),
 			),
