@@ -718,8 +718,8 @@ func (s *Service) good(ctx context.Context, projectID string, triggers ...string
 	return good, nil
 }
 
-// keepers returns the backups that no cleanup deletes: the newest one, the newest whole one, and the last one from before
-// the data shrank. Backups come newest first.
+// keepers returns the backups that no cleanup deletes: the newest one, the newest whole one, and around a loss the last one
+// before it and the first one after it, which dates it. Backups come newest first.
 func keepers(good []ProjectBackup, now time.Time) []string {
 	if len(good) == 0 {
 		return nil
@@ -735,15 +735,16 @@ func keepers(good []ProjectBackup, now time.Time) []string {
 	if whole > 0 {
 		kept = append(kept, good[whole].ID)
 	}
-	if fuller := beforeLoss(good, now); fuller != nil {
-		kept = append(kept, fuller.ID)
+	if fuller := beforeLoss(good, now); fuller > 0 {
+		kept = append(kept, good[fuller].ID, good[fuller-1].ID)
 	}
 	return kept
 }
 
-// beforeLoss returns the last backup that held more than twice what the newest one does of the same data, for a month from
-// the first one that lacks it: the rest may have gone by accident, before the good copies do. Backups come newest first.
-func beforeLoss(good []ProjectBackup, now time.Time) *ProjectBackup {
+// beforeLoss returns where the last backup is that held more than twice what the newest one does of the same data, for a
+// month from the first one that lacks it: the rest may have gone by accident, before the good copies do. It returns 0 when
+// there is none. Backups come newest first.
+func beforeLoss(good []ProjectBackup, now time.Time) int {
 	for index := 1; index < len(good) && now.Sub(good[index-1].CreatedAt) < lossWindow; index++ {
 		earlier := &good[index]
 		same := earlier.Size
@@ -754,10 +755,10 @@ func beforeLoss(good []ProjectBackup, now time.Time) *ProjectBackup {
 			same -= kit.Ternary(folder.Included && !keptFolder(&good[0], folder, folder.Size).included, folder.Size, 0)
 		}
 		if same > 2*good[0].Size+smallData {
-			return earlier
+			return index
 		}
 	}
-	return nil
+	return 0
 }
 
 // storeDisk reads the disk that keeps the backups of this server: the one mounted for them, or Docker's. It cannot read

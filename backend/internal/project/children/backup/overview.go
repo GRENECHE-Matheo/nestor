@@ -147,8 +147,8 @@ func standingsOf(runs []ProjectBackup, restores map[string]*types.ProjectRestore
 	for projectID, kept := range good {
 		at := standings[projectID]
 		at.good, at.count = kept[0].ID, len(kept)
-		if fuller := beforeLoss(kept, now); fuller != nil {
-			at.fuller = fuller.ID
+		if fuller := beforeLoss(kept, now); fuller > 0 {
+			at.fuller = kept[fuller].ID
 		}
 		standings[projectID] = at
 	}
