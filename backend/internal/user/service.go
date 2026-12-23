@@ -934,13 +934,13 @@ func (s *UserService) toUserResponseDto(ctx context.Context, u User) types.User 
 		Preferences:            u.Preferences,
 		RequiresPasswordChange: u.RequiresPasswordChange,
 		Disabled:               u.Disabled,
-		CreatedAt:              u.CreatedAt.Format("2006-01-02T15:04:05.999999Z"),
-		UpdatedAt:              u.UpdatedAt.Format("2006-01-02T15:04:05.999999Z"),
+		CreatedAt:              u.CreatedAt.UTC().Format(time.RFC3339Nano),
+		UpdatedAt:              u.UpdatedAt.UTC().Format(time.RFC3339Nano),
 		RoleAssignments:        []types.RoleAssignmentSummary{},
 		PermissionsByEnv:       map[string][]string{},
 	}
 	if u.LastLogin != nil {
-		lastLogin := u.LastLogin.Format("2006-01-02T15:04:05.999999Z")
+		lastLogin := u.LastLogin.UTC().Format(time.RFC3339Nano)
 		dto.LastLogin = &lastLogin
 	}
 	if u.HasAvatar {
