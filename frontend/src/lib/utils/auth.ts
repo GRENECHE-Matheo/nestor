@@ -57,6 +57,7 @@ export function isGlobalAdmin(): boolean {
 
 const PROTECTED_PREFIXES = [
 	'/account',
+	'/accounts',
 	'/dashboard',
 	'/containers',
 	'/events',
@@ -120,6 +121,29 @@ export function userHasAnyAccess(user: User): boolean {
 	return false;
 }
 
+const APP_USE_PERMISSIONS = new Set([
+	'containers:list',
+	'containers:restart',
+	'containers:start',
+	'containers:stop',
+	'projects:list'
+]);
+
+/** Someone who only opens, starts or stops apps: nothing technical concerns them. */
+export function onlyUsesApps(user: User | null | undefined): boolean {
+	if (!user || !userHasAnyAccess(user)) return false;
+	const held = [
+		...Object.values(user.permissionsByEnv ?? {}).flat(),
+		...Object.values(user.resourcePermissionsByEnv ?? {}).flatMap((grants) => grants.flatMap((grant) => grant.permissions))
+	];
+	return held.every((permission) => APP_USE_PERMISSIONS.has(permission));
+}
+
+/** Someone who only uses apps, and only those chosen for them. */
+export function hasChosenApps(user: User | null | undefined): boolean {
+	return onlyUsesApps(user) && Object.values(user?.permissionsByEnv ?? {}).every((permissions) => permissions.length === 0);
+}
+
 export function canReachShownAccessSurface(
 	accessManifest: PermissionsManifest | null | undefined,
 	surfaceId: string | undefined,
@@ -144,6 +168,7 @@ export function isInAppPath(value: string | null | undefined): value is Resolved
 }
 
 function pickFallbackRoute(user: User, accessManifest: PermissionsManifest | null | undefined): ResolvedPathname {
+	if (onlyUsesApps(user)) return resolve('/(app)/home');
 	for (const surface of getFallbackAccessSurfaces(accessManifest)) {
 		if (canReachShownAccessSurface(accessManifest, surface.id, user)) {
 			return isInAppPath(surface.url) ? surface.url : resolve('/(app)/no-access');
@@ -180,6 +205,11 @@ export function getAuthRedirectPath(
 
 	if (path !== '/no-access' && !userHasAnyAccess(user)) {
 		return resolve('/(app)/no-access');
+	}
+
+	// The home page and their own account are all that concerns someone who only uses apps.
+	if (onlyUsesApps(user) && matchesAny(path, PROTECTED_PREFIXES) && !matchesAny(path, ['/account'])) {
+		return resolve('/(app)/home');
 	}
 
 	const surface = getRouteAccessSurfaces(accessManifest).find((candidate) => pathMatchesAccessSurface(path, candidate));

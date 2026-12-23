@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
+	import { roleDescription, roleName } from '#lib/utils/roles.js';
 
 	interface RoleOption {
 		id: string;
@@ -53,11 +54,11 @@
 			</Select.Trigger>
 			<Select.Content>
 				{#each roles as role (role.id)}
-					<Select.Item value={role.id} label={role.name}>
+					<Select.Item value={role.id} label={roleName(role)}>
 						<div class="flex flex-col items-start gap-0.5">
-							<span class="font-medium">{role.name}</span>
-							{#if role.description}
-								<span class="text-xs text-muted-foreground">{role.description}</span>
+							<span class="font-medium">{roleName(role)}</span>
+							{#if roleDescription(role)}
+								<span class="text-xs text-muted-foreground">{roleDescription(role)}</span>
 							{/if}
 						</div>
 					</Select.Item>

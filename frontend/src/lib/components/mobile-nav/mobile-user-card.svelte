@@ -112,17 +112,21 @@
 					</div>
 				</div>
 			</div>
-			<label class="flex items-center justify-between gap-3 rounded-2xl bg-(--m3-surface-container-high) p-3.5">
-				<span class="text-sm font-medium">{m.interface_simple_mode()}</span>
-				<Switch checked={interfaceMode.simple} onCheckedChange={(simple) => void interfaceMode.setSimple(simple)} />
-			</label>
+			{#if interfaceMode.adjustable}
+				<label class="flex items-center justify-between gap-3 rounded-2xl bg-(--m3-surface-container-high) p-3.5">
+					<span class="text-sm font-medium">{m.interface_simple_mode()}</span>
+					<Switch checked={interfaceMode.simple} onCheckedChange={(simple) => void interfaceMode.setSimple(simple)} />
+				</label>
+			{/if}
 			<div class="grid grid-cols-2 gap-2">
-				<Button variant="secondary" onclick={() => (interfaceMode.menuEditor = true)}>
-					<EditIcon class="size-4" /><span class="truncate">{m.menu_customize()}</span>
-				</Button>
-				<Button variant="secondary" onclick={() => (interfaceMode.assistant = true)}>
-					<WidgetAddIcon class="size-4" /><span class="truncate">{m.interface_assistant()}</span>
-				</Button>
+				{#if interfaceMode.adjustable}
+					<Button variant="secondary" onclick={() => (interfaceMode.menuEditor = true)}>
+						<EditIcon class="size-4" /><span class="truncate">{m.menu_customize()}</span>
+					</Button>
+					<Button variant="secondary" onclick={() => (interfaceMode.assistant = true)}>
+						<WidgetAddIcon class="size-4" /><span class="truncate">{m.interface_assistant()}</span>
+					</Button>
+				{/if}
 				<Button variant="secondary" onclick={() => (releaseNotesView.history = true)}>
 					<HistoryIcon class="size-4" /><span class="truncate">{m.release_notes_title()}</span>
 				</Button>

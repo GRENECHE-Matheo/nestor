@@ -51,7 +51,7 @@ import type { FeatureID } from '#lib/types/features.js';
 import type { PodmanStatus } from '#lib/types/podman.js';
 import type { PermissionsManifest } from '#lib/types/role.js';
 import type { MenuLayout, User } from '#lib/types/user.js';
-import { canReachShownAccessSurface, userHasAnyAccess } from '#lib/utils/auth.js';
+import { canReachShownAccessSurface, onlyUsesApps, userHasAnyAccess } from '#lib/utils/auth.js';
 import { moduleEnabled, type NestorModule } from '#lib/utils/interface-mode.svelte.js';
 import type { ShortcutKey } from '#lib/utils/navigation.js';
 
@@ -130,6 +130,12 @@ export const navigationItems: NavigationSections = {
 			shortcut: ['mod', '0'],
 			accessSurfaceId: 'landing.settings',
 			items: [
+				{
+					title: m.accounts_title(),
+					url: resolve('/(app)/accounts'),
+					icon: UsersIcon,
+					accessSurfaceId: 'route.accounts'
+				},
 				{
 					title: m.storage_limits(),
 					url: resolve('/(app)/settings/storage'),
@@ -478,6 +484,7 @@ export function filterByPermissions(
 ): NavigationItem[] {
 	if (!items) return [];
 	if (!user || !userHasAnyAccess(user)) return [];
+	if (onlyUsesApps(user)) return items.filter((item) => item.url === resolve('/(app)/home'));
 	const out: NavigationItem[] = [];
 	for (const item of items) {
 		if (!canSeeItem(item, user, accessManifest)) {

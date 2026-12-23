@@ -49,7 +49,7 @@ async function login(page: Page): Promise<string> {
 }
 
 async function changeDefaultPassword(page: Page, currentPassword: string, newPassword: string) {
-	const dialog = page.getByRole('dialog', { name: 'Change Default Password' });
+	const dialog = page.getByRole('dialog', { name: 'Choose your password' });
 
 	const user = await readApiData<{ requiresPasswordChange: boolean }>(
 		await page.request.get('/api/auth/me'),

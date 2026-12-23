@@ -299,6 +299,8 @@
 												name="username"
 												type="text"
 												autocomplete="username"
+												autocapitalize="none"
+												spellcheck="false"
 												aria-label={m.username_or_email()}
 												required
 												bind:value={username}

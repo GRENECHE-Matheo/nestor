@@ -47,8 +47,6 @@
 	const size = (value: number) => bytes.format(value) ?? '';
 </script>
 
-<svelte:head><title>{m.backups()}</title></svelte:head>
-
 <div class="mx-auto flex w-full max-w-4xl flex-col gap-6 mobile-layout:gap-4">
 	<header>
 		<h1 class="text-2xl font-semibold tracking-tight md:text-3xl mobile-layout:hidden">{m.backups()}</h1>

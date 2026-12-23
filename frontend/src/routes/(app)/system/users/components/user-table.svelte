@@ -21,6 +21,7 @@
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 	import type { User } from '#lib/types/user.js';
 	import { bulkConfirmAndRun, confirmAndRun } from '#lib/utils/bulk-actions.js';
+	import { roleName } from '#lib/utils/roles.js';
 
 	let {
 		users,
@@ -124,10 +125,6 @@
 		}
 	}
 
-	function roleName(roleId: string): string {
-		return rolesById.get(roleId)?.name ?? m.common_unknown();
-	}
-
 	function rolesSummary(user: User): { text: string; variant: BadgeVariant; tooltip?: string }[] {
 		const assignments = user.roleAssignments ?? [];
 		if (assignments.length === 0) {
@@ -144,7 +141,7 @@
 			([roleId, roleAssignments]) => {
 				const envCount = new Set(roleAssignments.map((a) => a.environmentId ?? 'global')).size;
 				return {
-					text: roleName(roleId),
+					text: roleName({ id: roleId, name: rolesById.get(roleId)?.name ?? m.common_unknown() }),
 					variant: roleVariant(roleId),
 					tooltip: envCount > 1 ? m.users_role_summary_env_count({ count: envCount }) : undefined
 				};

@@ -20,6 +20,7 @@
 		createRoleEnvironmentLabelers,
 		GLOBAL_ENVIRONMENT_OPTION_ID
 	} from '#lib/utils/options.js';
+	import { roleDescription, roleName } from '#lib/utils/roles.js';
 
 	import ProjectResourcePicker from './project-resource-picker.svelte';
 
@@ -154,11 +155,11 @@
 					/>
 					<div class="flex flex-col gap-1">
 						<div class="flex flex-wrap items-center gap-2">
-							<Badge variant={getRoleVariant(role.id)} size="sm">{role.name}</Badge>
+							<Badge variant={getRoleVariant(role.id)} size="sm">{roleName(role)}</Badge>
 							<span class="text-xs text-muted-foreground">{m.global_org_wide()}</span>
 						</div>
-						{#if role.description}
-							<span class="text-xs text-muted-foreground">{role.description}</span>
+						{#if roleDescription(role)}
+							<span class="text-xs text-muted-foreground">{roleDescription(role)}</span>
 						{/if}
 					</div>
 				</label>
@@ -220,11 +221,11 @@
 					</Select.Trigger>
 					<Select.Content>
 						{#each roles as role (role.id)}
-							<Select.Item value={role.id} label={role.name}>
+							<Select.Item value={role.id} label={roleName(role)}>
 								<span class="flex items-center gap-2">
-									<Badge variant={getRoleVariant(role.id)} size="sm">{role.name}</Badge>
-									{#if role.description}
-										<span class="text-xs text-muted-foreground">{role.description}</span>
+									<Badge variant={getRoleVariant(role.id)} size="sm">{roleName(role)}</Badge>
+									{#if roleDescription(role)}
+										<span class="text-xs text-muted-foreground">{roleDescription(role)}</span>
 									{/if}
 								</span>
 							</Select.Item>

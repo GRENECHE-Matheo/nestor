@@ -18,7 +18,7 @@ export type CustomDashboardWidgetType = 'resourceQuery' | 'resource' | 'containe
 
 export type DashboardWidgetType = BuiltinDashboardWidgetType | CustomDashboardWidgetType;
 
-export type UserWritable = 'username' | 'password' | 'displayName' | 'email' | 'locale' | 'timeFormat';
+export type UserWritable = 'username' | 'password' | 'displayName' | 'email' | 'locale' | 'timeFormat' | 'requiresPasswordChange';
 
 export type UserCreate = CreateRequest<User, UserWritable, 'username' | 'password'>;
 

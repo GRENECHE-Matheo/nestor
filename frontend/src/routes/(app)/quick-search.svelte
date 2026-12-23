@@ -25,6 +25,7 @@
 	import { canReachAccessSurfaceUrl, hasPermission } from '#lib/utils/auth.js';
 	import { environmentName } from '#lib/utils/environments.js';
 	import { buildHome, detectApps, iconCatalog } from '#lib/utils/home-board.svelte.js';
+	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 	import { formatShortcutKeys, matchesShortcutEvent } from '#lib/utils/navigation.js';
 	import { debounced } from '#lib/utils/ws.js';
 
@@ -70,7 +71,7 @@
 	// The apps of the home page, so Ctrl+K opens them from anywhere.
 	const appsQuery = createQuery(() => ({
 		...containerInventoryQuery(LOCAL_DOCKER_ENVIRONMENT_ID),
-		enabled: open && hasPermission('containers:read', LOCAL_DOCKER_ENVIRONMENT_ID)
+		enabled: open && hasPermission('containers:list', LOCAL_DOCKER_ENVIRONMENT_ID)
 	}));
 	const apps = $derived(
 		open
@@ -94,13 +95,15 @@
 	);
 
 	const activeTypes = $derived(
-		searchableResourceTypes({
-			swarm: !!swarmEnabled,
-			podman: environmentStore.shown.some((env) => podmanStatuses[env.id]),
-			podmanQuadlets: environmentStore.shown.some((env) => podmanStatuses[env.id]?.quadletsSupported),
-			user,
-			accessManifest: permissionsManifest
-		})
+		interfaceMode.adjustable
+			? searchableResourceTypes({
+					swarm: !!swarmEnabled,
+					podman: environmentStore.shown.some((env) => podmanStatuses[env.id]),
+					podmanQuadlets: environmentStore.shown.some((env) => podmanStatuses[env.id]?.quadletsSupported),
+					user,
+					accessManifest: permissionsManifest
+				})
+			: []
 	);
 	const resourcesQuery = createQuery(() => ({
 		...resourceSearchQuery(environmentStore.shownKey, environmentStore.shown, resourceSearch, activeTypes),

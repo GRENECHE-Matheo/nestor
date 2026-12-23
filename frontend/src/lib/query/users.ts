@@ -10,3 +10,8 @@ export function userListQuery(requestOptions: SearchPaginationSortRequest) {
 		queryFn: () => userService.getUsers(requestOptions)
 	});
 }
+
+/** Everyone who can sign in to this server. */
+export function accountListQuery() {
+	return userListQuery({ pagination: { page: 1, limit: -1 }, sort: { column: 'Username', direction: 'asc' } });
+}

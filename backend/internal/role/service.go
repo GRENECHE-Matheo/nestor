@@ -86,6 +86,8 @@ func (s *RoleService) EnsureBuiltInRoles(ctx context.Context) error {
 		authz.BuiltInRoleDeployer:      {name: "Deployer", desc: "Deploy and lifecycle containers and projects", perm: authz.BuiltInDeployerPermissions()},
 		authz.BuiltInRoleMonitor:       {name: "Monitor", desc: "Observability-only access: logs, dashboards, events", perm: authz.BuiltInMonitorPermissions()},
 		authz.BuiltInRoleViewer:        {name: "Viewer", desc: "Read-only access to all resources", perm: authz.BuiltInViewerPermissions()},
+		authz.BuiltInRoleAppOperator:   {name: "App operator", desc: "Open, start and stop apps, without seeing their settings", perm: authz.BuiltInAppOperatorPermissions()},
+		authz.BuiltInRoleAppUser:       {name: "App user", desc: "Open apps, without seeing their settings", perm: authz.BuiltInAppUserPermissions()},
 	}
 
 	return s.db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -96,6 +98,10 @@ func (s *RoleService) EnsureBuiltInRoles(ctx context.Context) error {
 				Description: new(spec.desc),
 				Permissions: database.StringSlice(spec.perm),
 				BuiltIn:     true,
+			}
+			// A role someone made under this name before Nestor had its own keeps its rights under another one.
+			if err := tx.Model(&Role{}).Where("name = ? AND id <> ?", spec.name, id).Update("name", spec.name+" (custom)").Error; err != nil {
+				return fmt.Errorf("failed to free the name of built-in role %s: %w", id, err)
 			}
 			if err := tx.Save(&role).Error; err != nil {
 				return fmt.Errorf("failed to upsert built-in role %s: %w", id, err)

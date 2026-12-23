@@ -13,6 +13,7 @@
 	import type { Role, PermissionsManifest } from '#lib/types/role.js';
 	import type { RoleWritable } from '#lib/types/ui/role.js';
 	import { normalizePermissionSelection } from '#lib/utils/permissions.js';
+	import { roleDescription, roleName } from '#lib/utils/roles.js';
 	import { createForm, preventDefault } from '#lib/utils/settings.svelte.js';
 
 	import PermissionPicker from './permission-picker.svelte';
@@ -39,8 +40,8 @@
 	const form = createForm<typeof formSchema>(
 		formSchema,
 		untrack(() => ({
-			name: role?.name ?? '',
-			description: role?.description ?? '',
+			name: role ? roleName(role) : '',
+			description: (role && roleDescription(role)) ?? '',
 			permissions: normalizePermissionSelection(manifest, role?.permissions ?? [])
 		}))
 	);

@@ -243,7 +243,7 @@ type (
 		Groups                 []UserGroupSummary         `json:"groups,omitempty" readOnly:"true" doc:"Groups this user belongs to"`
 		IsGlobalAdmin          bool                       `json:"isGlobalAdmin" readOnly:"true" doc:"Whether the user effectively holds global administrator access"`
 		CanDelete              bool                       `json:"canDelete" readOnly:"true" doc:"Whether the user can currently be deleted"`
-		RequiresPasswordChange bool                       `json:"requiresPasswordChange" readOnly:"true" doc:"Whether the user must change their password"`
+		RequiresPasswordChange bool                       `json:"requiresPasswordChange" required:"false" doc:"Must choose a new password at the next sign-in; only set along with a password"`
 		Disabled               bool                       `json:"disabled" readOnly:"true" doc:"Whether the user is disabled and cannot sign in"`
 	}
 

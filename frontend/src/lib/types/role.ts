@@ -100,6 +100,8 @@ export const BUILT_IN_ROLE_ADMIN = 'role_admin';
 export const BUILT_IN_ROLE_EDITOR = 'role_editor';
 export const BUILT_IN_ROLE_DEPLOYER = 'role_deployer';
 export const BUILT_IN_ROLE_VIEWER = 'role_viewer';
+export const BUILT_IN_ROLE_APP_OPERATOR = 'role_app_operator';
+export const BUILT_IN_ROLE_APP_USER = 'role_app_user';
 
 export const SUDO_PERMISSION = '*';
 

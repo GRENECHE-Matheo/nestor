@@ -19,6 +19,7 @@
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { bulkConfirmAndRun, confirmAndRun } from '#lib/utils/bulk-actions.js';
 	import { formatOptionalDateTime, isPastDate } from '#lib/utils/formatting.js';
+	import { roleName } from '#lib/utils/roles.js';
 
 	let {
 		federatedCredentials,
@@ -59,7 +60,7 @@
 	}
 
 	function getRoleScope(credential: FederatedCredential): string {
-		const role = credential.roleName || credential.roleId;
+		const role = roleName({ id: credential.roleId, name: credential.roleName });
 		return `${role} / ${getScope(credential)}`;
 	}
 

@@ -106,6 +106,8 @@ func (h *UserHandler) CreateUser(ctx context.Context, input *CreateUserInput) (*
 		Locale:       input.Body.Locale,
 		TimeFormat:   cmp.Or(input.Body.TimeFormat, types.TimeFormatAuto),
 		CreatedAt:    time.Now(),
+
+		RequiresPasswordChange: input.Body.RequiresPasswordChange,
 	})
 	if err != nil {
 		if errors.Is(err, ErrUsernameTaken) {
@@ -219,7 +221,10 @@ func (h *UserHandler) UpdateUser(ctx context.Context, input *UpdateUserInput) (*
 	}
 
 	if input.Body.Password != "" {
-		if _, setPasswordErr := h.userService.SetPasswordAndRevokeSessionsExcept(ctx, updatedUser, input.Body.Password, "", callerPerms); setPasswordErr != nil {
+		if _, setPasswordErr := h.userService.SetPasswordAndRevokeSessionsExcept(ctx, updatedUser, PasswordChange{
+			Password:  input.Body.Password,
+			Temporary: input.Body.RequiresPasswordChange,
+		}, callerPerms); setPasswordErr != nil {
 			if errors.Is(setPasswordErr, ErrLdapManaged) {
 				return nil, handlerutil.APIError(setPasswordErr)
 			}

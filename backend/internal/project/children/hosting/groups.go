@@ -82,6 +82,17 @@ func withOnly(groups []types.HostingGroup, projectIDs []string) []types.HostingG
 	return kept
 }
 
+// withoutShares keeps the names only, for the people who may open the apps but not see how they are set.
+func withoutShares(groups []types.HostingGroup) []types.HostingGroup {
+	kept := make([]types.HostingGroup, 0, len(groups))
+	for _, group := range groups {
+		kept = append(kept, types.HostingGroup{ //exhaustruct:enforce
+			ID: group.ID, Name: group.Name, Problem: "", Apps: group.Apps, Revision: group.Revision, CPUNano: 0, MemoryBytes: 0,
+		})
+	}
+	return kept
+}
+
 // SaveGroup creates a space, or changes the given one, with its name, its share and its apps at once: all of it is
 // recorded, or nothing is. An app that was in another space leaves it.
 func (p *Placement) SaveGroup(ctx context.Context, spaceID string, request types.SaveHostingGroup, user types.Actor) (types.HostingGroup, error) {

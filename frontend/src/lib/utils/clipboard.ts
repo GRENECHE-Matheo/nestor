@@ -1,13 +1,16 @@
 // Copies text to the clipboard, also when Nestor is opened over plain HTTP on the local network.
 
+import { tryCatch } from '#lib/utils/try-catch.js';
+
 /**
- * Browsers only give the clipboard API to HTTPS pages (and localhost). Elsewhere, a copy made by a click still works
- * through a selected, hidden text field: it is put next to the focused element so an open dialog keeps the focus.
+ * Browsers only give the clipboard API to HTTPS pages (and localhost), and may refuse it even there. A copy made by a
+ * click then still works through a selected, hidden text field: it is put next to the focused element so an open dialog
+ * keeps the focus.
  */
 export async function copyText(text: string): Promise<void> {
 	if (window.isSecureContext && navigator.clipboard) {
-		await navigator.clipboard.writeText(text);
-		return;
+		const { error } = await tryCatch(navigator.clipboard.writeText(text));
+		if (!error) return;
 	}
 	const field = document.createElement('textarea');
 	field.value = text;

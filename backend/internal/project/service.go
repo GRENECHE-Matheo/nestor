@@ -2888,14 +2888,7 @@ func (s *ProjectService) ListProjects(ctx context.Context, params pagination.Que
 	}
 	query = listing.ApplyProjectTagsDBFilter(query, strings.TrimSpace(params.Filters["tags"]))
 	query = pagination.ApplyFilter(query, "name", strings.TrimSpace(params.Filters["name"]))
-	if term := strings.TrimSpace(params.Search); term != "" {
-		pattern := "%" + term + "%"
-		query = query.Where(
-			"name LIKE ? OR path LIKE ? OR status LIKE ? OR COALESCE(dir_name, '') LIKE ? OR "+
-				"EXISTS (SELECT 1 FROM project_tags WHERE project_tags.project_id = projects.id AND LOWER(project_tags.name) LIKE ?)",
-			pattern, pattern, pattern, pattern, strings.ToLower(pattern),
-		)
-	}
+	query, params.Sort = searchWithinRights(ctx, query, params)
 
 	// Update and label filters page in memory over the container snapshot; otherwise the database pages.
 	paginateInDB := updatesFilter == "" && strings.TrimSpace(params.Filters["label"]) == ""
@@ -2967,6 +2960,7 @@ func (s *ProjectService) ListProjects(ctx context.Context, params pagination.Que
 		}
 	}
 
+	hideSettings(ctx, items)
 	result, pageIndexes := func() (pagination.FilterResult[types.Project], []int) {
 		if paginateInDB {
 			indexes := make([]int, len(items))
@@ -3006,6 +3000,7 @@ func (s *ProjectService) ListProjects(ctx context.Context, params pagination.Que
 	for k, d := range listing.ApplyPresentation(ctx, env.projectsDirectory, IconCatalogForContext(ctx), projectRecords(pageProjects), pageDetails, metas) {
 		result.Items[pageIndexes[k]] = d
 	}
+	hideSettings(ctx, result.Items)
 	return result.Items, kit.Ternary(paginateInDB, paginationResp, pagination.BuildResponse(result.TotalCount, result.TotalAvailable, params)), nil
 }
 

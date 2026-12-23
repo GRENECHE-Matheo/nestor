@@ -62,7 +62,7 @@
 
 	const catalogue = resolve('/(app)/projects/templates');
 	const canBrowse = $derived(canReachAccessSurfaceUrl(page.data['permissionsManifest'], catalogue, userStore.current));
-	const canSeeContainers = $derived(hasPermission('containers:read', LOCAL_DOCKER_ENVIRONMENT_ID));
+	const canSeeContainers = $derived(hasPermission('containers:list', LOCAL_DOCKER_ENVIRONMENT_ID));
 	const containersQuery = createQuery(() => ({
 		...containerInventoryQuery(LOCAL_DOCKER_ENVIRONMENT_ID),
 		enabled: canSeeContainers,
@@ -86,8 +86,14 @@
 		onTooSmall: (group, tile) => openGroup(group, [tile.id], m.home_group_too_small({ group: group.name, app: tile.name }))
 	});
 	const layout = $derived(buildHome(homeGroups.loading ? [] : detected, board, m.home_apps_group(), homeGroups.spaces));
-	const widgets = $derived(homeWidgets(board));
-	const shownWidgets = $derived(widgets.filter((widget) => !widget.hidden && (widget.type !== 'containers' || canSeeContainers)));
+	const widgets = $derived(
+		homeWidgets(board).filter((widget) => {
+			// The tiles already say it all to someone who only uses apps.
+			if (widget.type === 'containers') return canSeeContainers && interfaceMode.adjustable;
+			return widget.type !== 'system' || hasPermission('system:read', LOCAL_DOCKER_ENVIRONMENT_ID);
+		})
+	);
+	const shownWidgets = $derived(widgets.filter((widget) => !widget.hidden));
 
 	const attention = $derived(
 		layout.tiles.find(
@@ -294,7 +300,10 @@
 	}
 
 	function toggleWidget(type: HomeWidgetType) {
-		save({ ...board, widgets: widgets.map((widget) => (widget.type === type ? { ...widget, hidden: !widget.hidden } : widget)) });
+		save({
+			...board,
+			widgets: homeWidgets(board).map((widget) => (widget.type === type ? { ...widget, hidden: !widget.hidden } : widget))
+		});
 	}
 
 	// --- Groups -------------------------------------------------------------------------------------
@@ -431,6 +440,30 @@
 	const tileGrid = 'grid grid-cols-3 gap-3 @md:grid-cols-4 @2xl:grid-cols-6 @4xl:grid-cols-8 @6xl:grid-cols-10';
 </script>
 
+{#snippet widgetCards()}
+	{#if shownWidgets.length > 0}
+		<section class="grid grid-cols-1 gap-4 @xl:grid-cols-2 @6xl:grid-cols-4 mobile-layout:gap-3">
+			{#each shownWidgets as widget (widget.type)}
+				<Card variant="glass" class={widget.type === 'notes' ? '@xl:col-span-2' : ''}>
+					<div class="h-full min-h-40 p-4">
+						{#if widget.type === 'clock'}
+							<ClockWidget />
+						{:else if widget.type === 'weather'}
+							<WeatherWidget weather={board?.weather} onChange={(weather) => save({ ...board, weather })} />
+						{:else if widget.type === 'system'}
+							<SystemWidget />
+						{:else if widget.type === 'containers'}
+							<ContainersWidget {containers} loading={containersQuery.isLoading} />
+						{:else if widget.type === 'notes'}
+							<NotesWidget notes={board?.notes ?? ''} onChange={(notes) => save({ ...board, notes })} />
+						{/if}
+					</div>
+				</Card>
+			{/each}
+		</section>
+	{/if}
+{/snippet}
+
 <!-- The pointer only moves again once a drag is over: some browsers do not say so when the dragged tile has changed places. -->
 <svelte:window onkeydown={onWindowKey} onpointermove={() => dragId && dragEnd()} />
 
@@ -438,24 +471,26 @@
 	<header class="flex flex-col gap-4 @6xl:flex-row @6xl:items-center @6xl:justify-between mobile-layout:gap-3">
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<h1 class="min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere md:text-3xl mobile-layout:text-xl">{greeting}</h1>
-			<div
-				class="inline-flex rounded-full border bg-muted/40 p-1 mobile-layout:border-0 mobile-layout:bg-(--m3-surface-container-high)"
-				role="group"
-				aria-label={m.welcome_mode_question()}
-			>
-				{#each [true, false] as simple (simple)}
-					<button
-						type="button"
-						class="rounded-full px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm mobile-layout:aria-pressed:bg-(--m3-active-pill) mobile-layout:aria-pressed:text-primary mobile-layout:aria-pressed:shadow-none"
-						aria-pressed={interfaceMode.simple === simple}
-						onclick={() => {
-							if (interfaceMode.simple !== simple) void interfaceMode.setSimple(simple);
-						}}
-					>
-						{simple ? m.welcome_simple_title() : m.welcome_advanced_title()}
-					</button>
-				{/each}
-			</div>
+			{#if interfaceMode.adjustable}
+				<div
+					class="inline-flex rounded-full border bg-muted/40 p-1 mobile-layout:border-0 mobile-layout:bg-(--m3-surface-container-high)"
+					role="group"
+					aria-label={m.welcome_mode_question()}
+				>
+					{#each [true, false] as simple (simple)}
+						<button
+							type="button"
+							class="rounded-full px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm mobile-layout:aria-pressed:bg-(--m3-active-pill) mobile-layout:aria-pressed:text-primary mobile-layout:aria-pressed:shadow-none"
+							aria-pressed={interfaceMode.simple === simple}
+							onclick={() => {
+								if (interfaceMode.simple !== simple) void interfaceMode.setSimple(simple);
+							}}
+						>
+							{simple ? m.welcome_simple_title() : m.welcome_advanced_title()}
+						</button>
+					{/each}
+				</div>
+			{/if}
 		</div>
 		<div class="flex w-full items-center gap-2 @6xl:w-auto">
 			<InputGroup.Root class="min-w-0 flex-1 @6xl:w-72 @6xl:flex-none mobile-layout:h-12">
@@ -517,7 +552,7 @@
 			>
 		</div>
 	{/if}
-	{#if interfaceMode.simple && !query}
+	{#if interfaceMode.simple && !query && (interfaceMode.adjustable || editing || attention)}
 		<div
 			class="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/20 bg-linear-to-r from-primary/10 to-card/60 px-4 py-3 mobile-layout:rounded-3xl mobile-layout:border-0 mobile-layout:bg-(--m3-surface-container)"
 		>
@@ -538,11 +573,13 @@
 					>
 				{:else}
 					<p class="font-medium">{m.shortcut_guide()}</p>
-					<button
-						type="button"
-						class="text-xs text-muted-foreground hover:underline"
-						onclick={() => (interfaceMode.assistant = true)}>{m.interface_assistant()}</button
-					>
+					{#if interfaceMode.adjustable}
+						<button
+							type="button"
+							class="text-xs text-muted-foreground hover:underline"
+							onclick={() => (interfaceMode.assistant = true)}>{m.interface_assistant()}</button
+						>
+					{/if}
 				{/if}
 			</div>
 			<button
@@ -626,27 +663,8 @@
 			</div>
 		{/if}
 
-		{#if shownWidgets.length > 0}
-			<section class="grid grid-cols-1 gap-4 @xl:grid-cols-2 @6xl:grid-cols-4 mobile-layout:gap-3">
-				{#each shownWidgets as widget (widget.type)}
-					<Card variant="glass" class={widget.type === 'notes' ? '@xl:col-span-2' : ''}>
-						<div class="h-full min-h-40 p-4">
-							{#if widget.type === 'clock'}
-								<ClockWidget />
-							{:else if widget.type === 'weather'}
-								<WeatherWidget weather={board?.weather} onChange={(weather) => save({ ...board, weather })} />
-							{:else if widget.type === 'system'}
-								<SystemWidget />
-							{:else if widget.type === 'containers'}
-								<ContainersWidget {containers} loading={containersQuery.isLoading} />
-							{:else if widget.type === 'notes'}
-								<NotesWidget notes={board?.notes ?? ''} onChange={(notes) => save({ ...board, notes })} />
-							{/if}
-						</div>
-					</Card>
-				{/each}
-			</section>
-		{/if}
+		<!-- Someone who only uses apps finds them first. -->
+		{#if interfaceMode.adjustable}{@render widgetCards()}{/if}
 
 		{#if nothingShown && !unavailable && !editing && !containersQuery.isLoading}
 			<Card variant="glass">
@@ -751,6 +769,8 @@
 				{/if}
 			</section>
 		{/each}
+
+		{#if !interfaceMode.adjustable}{@render widgetCards()}{/if}
 
 		{#if editing}
 			{#if layout.hidden.length > 0}

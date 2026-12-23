@@ -9,7 +9,7 @@
 	import AppAccess from '#lib/components/install/app-access.svelte';
 	import AppChange from '#lib/components/install/app-change.svelte';
 	import TakeoverDialog from '#lib/components/takeover/takeover-dialog.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import { CopyButton } from '#lib/components/ui/copy-button/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
@@ -17,6 +17,7 @@
 	import {
 		BackupIcon,
 		EditIcon,
+		ExternalLinkIcon,
 		FileTextIcon,
 		PlayIcon,
 		RestartIcon,
@@ -32,7 +33,7 @@
 	import type { AppReference } from '#lib/types/install.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { startErrorText } from '#lib/utils/app-backups.js';
-	import { canReachAccessSurfaceUrl, hasPermission } from '#lib/utils/auth.js';
+	import { canReachAccessSurfaceUrl, userHasPermission } from '#lib/utils/auth.js';
 	import type { HomeGroup, HomeTile } from '#lib/utils/home-board.svelte.js';
 	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 
@@ -71,6 +72,11 @@
 	const running = $derived(container?.state === 'running');
 	const projectName = $derived(tile?.detected?.project);
 	const project = $derived(projectName ? references?.find((p) => (p.composeProjectName || p.name) === projectName) : undefined);
+	const can = (permission: string) =>
+		[
+			{ type: 'project' as const, id: project?.id },
+			{ type: 'container' as const, id: container?.name }
+		].some(({ type, id }) => userHasPermission(userStore.current, permission, environmentId, { type, id: id ?? '' }));
 	let change = $state<{ app: AppReference; container: string }>();
 	let changeOpen = $state(false);
 	let taking = $state(false);
@@ -86,7 +92,7 @@
 
 	const simple = $derived(interfaceMode.simple);
 	const minecraft = $derived(/minecraft/i.test(container?.image ?? ''));
-	const canTune = $derived(hasPermission('containers:update', environmentId));
+	const canTune = $derived(can('containers:update'));
 	const statusColor = $derived.by(() => {
 		if (!running) return 'bg-destructive';
 		if (status?.status === 'warn') return 'bg-warning';
@@ -111,11 +117,11 @@
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.containers.listPrefix(environmentId) }),
 		onError: (error) => {
 			const reason = extractApiErrorMessage(error);
-			toast.error(m.manage_action_failed(), { description: startErrorText(reason) ?? reason });
+			const said = interfaceMode.adjustable ? reason : m.manage_action_ask();
+			toast.error(m.manage_action_failed(), { description: startErrorText(reason) ?? said });
 		}
 	}));
 
-	const can = (permission: string) => hasPermission(permission, environmentId);
 	const NEW_GROUP = 'new';
 
 	function pickGroup(select: HTMLSelectElement) {
@@ -162,7 +168,13 @@
 			</Sheet.Header>
 
 			<div class="flex flex-col gap-4 px-4 pb-6">
-				{#if tile.url && running && open}
+				{#if !interfaceMode.adjustable}
+					{#if tile.url && running}
+						<a href={tile.url} target="_blank" rel="external noopener noreferrer" class={buttonVariants()}>
+							<ExternalLinkIcon class="size-4" />{m.open()}
+						</a>
+					{/if}
+				{:else if tile.url && running && open}
 					{#key container.id}
 						<AppAccess
 							name={tile.name}
@@ -281,15 +293,17 @@
 				{@render groupPicker(tile.section)}
 
 				<div class="flex flex-wrap gap-2 border-t pt-4">
-					<Button
-						size="sm"
-						variant="ghost"
-						href={resolve(`/(app)/containers/[containerId]?env=${encodeURIComponent(environmentId)}`, {
-							containerId: container.id
-						})}
-					>
-						<FileTextIcon class="size-4" />{m.manage_details()}
-					</Button>
+					{#if can('containers:read')}
+						<Button
+							size="sm"
+							variant="ghost"
+							href={resolve(`/(app)/containers/[containerId]?env=${encodeURIComponent(environmentId)}`, {
+								containerId: container.id
+							})}
+						>
+							<FileTextIcon class="size-4" />{m.manage_details()}
+						</Button>
+					{/if}
 					<Button size="sm" variant="ghost" onclick={onEditTile}>
 						<EditIcon class="size-4" />{m.home_edit_app()}
 					</Button>

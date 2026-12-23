@@ -19,8 +19,8 @@
 	import ModuleCards from './module-cards.svelte';
 
 	// Welcome assistant: how to use Nestor (simple or advanced), which modules to add, then where to start. It opens by
-	// itself on the first visit, and from the account menu later on.
-	let step = $state<'mode' | 'modules' | 'ready'>('mode');
+	// itself on the first visit, and from the account menu later on. People who only use apps are just told where those are.
+	let step = $state<'apps' | 'mode' | 'modules' | 'ready'>('mode');
 	let showAll = $state(false);
 	const canManage = $derived(hasPermission('containers:read', LOCAL_DOCKER_ENVIRONMENT_ID));
 	let simple = $state(true);
@@ -31,7 +31,7 @@
 	// First visit: once signed in, and after the "what's new" window, if that one is showing.
 	$effect(() => {
 		const user = userStore.current;
-		if (!user || user.preferences?.welcomeDone === true || releaseNotesView.whatsNew) return;
+		if (!user || user.requiresPasswordChange || user.preferences?.welcomeDone === true || releaseNotesView.whatsNew) return;
 		untrack(() => (interfaceMode.assistant = true));
 	});
 
@@ -41,7 +41,7 @@
 		if (!interfaceMode.assistant) return;
 		untrack(() => {
 			const returning = userStore.current?.preferences?.welcomeDone === true;
-			step = 'mode';
+			step = interfaceMode.adjustable ? 'mode' : 'apps';
 			showAll = !!userStore.current?.preferences?.homeBoard?.showAll;
 			simple = returning ? interfaceMode.simple : true;
 			chosen = returning ? NESTOR_MODULES.filter((id) => moduleEnabled(interfaceMode.disabledModules, id)) : [];
@@ -82,7 +82,12 @@
 	}
 
 	const description = $derived(
-		{ mode: m.welcome_mode_question, modules: m.welcome_modules_question, ready: m.welcome_ready_text }[step]()
+		{
+			apps: m.welcome_apps_text,
+			mode: m.welcome_mode_question,
+			modules: m.welcome_modules_question,
+			ready: m.welcome_ready_text
+		}[step]()
 	);
 </script>
 
@@ -120,7 +125,7 @@
 		</span>
 	{/snippet}
 
-	<div class="flex flex-col gap-6 py-4">
+	<div class={['flex flex-col gap-6', step !== 'apps' && 'py-4']}>
 		{#if step === 'mode'}
 			<div class="grid gap-3 sm:grid-cols-2">
 				{@render modeCard(true, HomeIcon, m.welcome_simple_title(), m.welcome_simple_text())}
@@ -147,7 +152,7 @@
 			{/if}
 		{:else if step === 'modules'}
 			<ModuleCards {chosen} onToggle={toggle} />
-		{:else}
+		{:else if step === 'ready'}
 			<div class="flex flex-col gap-2">
 				{#each added as module (module.id)}
 					{@const Icon = module.icon}
@@ -168,7 +173,7 @@
 			</div>
 		{/if}
 
-		<p class="text-xs text-muted-foreground">{m.welcome_later()}</p>
+		{#if step !== 'apps'}<p class="text-xs text-muted-foreground">{m.welcome_later()}</p>{/if}
 	</div>
 
 	{#snippet footer()}
@@ -181,7 +186,11 @@
 				<Button onclick={next}>{m.welcome_done()}</Button>
 			{:else}
 				<span></span>
-				<Button onclick={() => (interfaceMode.assistant = false)}>{m.welcome_finish()}</Button>
+				{#if step === 'apps'}
+					<Button onclick={skip}>{m.welcome_done()}</Button>
+				{:else}
+					<Button onclick={() => (interfaceMode.assistant = false)}>{m.welcome_finish()}</Button>
+				{/if}
 			{/if}
 		</div>
 	{/snippet}

@@ -31,7 +31,8 @@
 	} = $props();
 
 	const env = LOCAL_DOCKER_ENVIRONMENT_ID;
-	const allowed = $derived(userStore.current?.id === userId && hasPermission('containers:read', env));
+	const allowed = $derived(userStore.current?.id === userId && hasPermission('containers:list', env));
+	const canExplain = $derived(hasPermission('containers:read', env));
 	const inventory = createQuery(() => ({ ...containerInventoryQuery(env), enabled: allowed }));
 	const apps = $derived.by(() => {
 		if (!allowed || !inventory.data) return [];
@@ -146,7 +147,7 @@
 		<p>{m.nestor_resources_guide()}</p>
 	{:else if topic === 'manage'}
 		<p>{m.nestor_manage_guide()}</p>
-	{:else if topic === 'issues'}
+	{:else if topic === 'issues' && candidates.length}
 		<p>{m.nestor_issue_guide()}</p>
 	{/if}
 	{#if matches.length > 1}
@@ -165,13 +166,14 @@
 				type="button"
 				class="flex items-center justify-between gap-2 rounded-lg bg-background p-2 text-left hover:bg-accent"
 				onclick={() => {
-					if (topic === 'issues' || topic === 'resources') selectedId = container.id;
+					if (canExplain && (topic === 'issues' || topic === 'resources')) selectedId = container.id;
 					else void showApp(tile);
 				}}
 			>
 				<span class="min-w-0">
 					<span class="block truncate font-medium">{tile.name}</span>
-					{#if container.name !== tile.name}<span class="block truncate text-xs text-muted-foreground">{container.name}</span
+					{#if !interfaceMode.simple && container.name !== tile.name}<span class="block truncate text-xs text-muted-foreground"
+							>{container.name}</span
 						>{/if}
 				</span>
 				<span class="ml-auto text-right text-xs text-muted-foreground">

@@ -1,8 +1,10 @@
 // Home page (Homarr-style board): apps are found in Docker with no setup, then the user may rename,
 // move, hide or add apps by hand. Only the user's changes are stored, in their preferences.
+import userStore from '#lib/stores/user-store.svelte.js';
 import type { ContainerPort, ContainerSummary } from '#lib/types/container.js';
 import type { HostingGroup } from '#lib/types/hosting.js';
 import type { HomeApp, HomeBoard, HomeSection, HomeWidget, HomeWidgetType } from '#lib/types/user.js';
+import { hasChosenApps } from '#lib/utils/auth.js';
 
 export const DEFAULT_SECTION_ID = 'apps';
 export const GAMES_SECTION_ID = 'games';
@@ -302,7 +304,7 @@ export function detectApps(
 		const endpoint = portUrl(ports, host, container.image) ?? hostAppUrl(container, host);
 		const url = label(labels, 'url', 'href') ?? traefikUrl(labels) ?? endpoint;
 		// Nestor itself is already open.
-		if (url && safeOrigin(url) === ownOrigin) continue;
+		if (labels['com.getarcaneapp.arcane'] === 'true' || (url && safeOrigin(url) === ownOrigin)) continue;
 		const group = label(labels, 'group');
 		const labelIcon = label(labels, 'icon');
 		const webPages = [
@@ -449,6 +451,10 @@ export function buildHome(
 	}
 	const sectionIds = new Set(sections.map((section) => section.id));
 
+	// Someone given chosen apps finds each of them, even one with nothing to open.
+	const opened = new Set(detected.filter((app) => app.url || app.game).map((app) => app.project));
+	const given = (app: DetectedApp) => hasChosenApps(userStore.current) && (!app.project || !opened.has(app.project));
+
 	const tiles: HomeTile[] = [];
 	for (const app of detected.toSorted((a, b) => a.name.localeCompare(b.name))) {
 		const change = saved.get(app.id);
@@ -466,7 +472,7 @@ export function buildHome(
 			space: holder && spaces.get(holder)?.id,
 			order: change?.order ?? Number.MAX_SAFE_INTEGER,
 			// Services with neither a web page nor a game address (databases, tunnels…) start hidden.
-			hidden: change?.hidden ?? !(board?.showAll || url || app.game),
+			hidden: change?.hidden ?? !(board?.showAll || url || app.game || given(app)),
 			manual: false,
 			address: app.address,
 			detected: app

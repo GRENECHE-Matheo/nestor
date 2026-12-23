@@ -3,9 +3,11 @@ package container
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -551,7 +553,13 @@ func (h *ContainerHandler) runContainerAction(ctx context.Context, input *Contai
 	if actionErr := cfg.Action(runtimeCtx, input.ContainerID, *user); actionErr != nil {
 		activitylib.CompleteHandlerActivity(runtimeCtx, h.activityService, activityID, cfg.CompleteMessage, actionErr)
 		apiErr := common.ToAPIError(common.ClassifyDockerError(actionErr))
-		return nil, huma.NewError(apiErr.HTTPStatus(), "Failed to "+cfg.Verb+" container: "+apiErr.Message)
+		message := "Failed to " + cfg.Verb + " container"
+		_, readErr := h.containerService.resolveContainerAccess(ctx, input.EnvironmentID, authz.PermContainersRead, input.ContainerID)
+		if denied, ok := errors.AsType[huma.StatusError](readErr); ok && denied.GetStatus() == http.StatusForbidden {
+			// Docker's reason may quote a folder or a command.
+			return nil, huma.NewError(apiErr.HTTPStatus(), message)
+		}
+		return nil, huma.NewError(apiErr.HTTPStatus(), message+": "+apiErr.Message)
 	}
 	activitylib.CompleteHandlerActivity(runtimeCtx, h.activityService, activityID, cfg.CompleteMessage, nil)
 

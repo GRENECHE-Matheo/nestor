@@ -16,12 +16,13 @@
 	import settingsStore from '#lib/stores/config-store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import { GLOBAL_SCOPE } from '#lib/types/role.js';
-	import type { RoleAssignmentSummary } from '#lib/types/user.js';
 	import { avatarUploadLimitBytes, prepareAvatarUploadFile } from '#lib/utils/avatar-upload.js';
 	import { getDefaultProfilePicture } from '#lib/utils/docker.js';
 	import { environmentName } from '#lib/utils/environments.js';
 	import { formatDate, formatRelativeTime } from '#lib/utils/formatting.js';
+	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 	import { changedFields } from '#lib/utils/payload.js';
+	import { roleName } from '#lib/utils/roles.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
 	import AccountApiKeysPanel from './components/account-api-keys-panel.svelte';
@@ -43,19 +44,15 @@
 	});
 	const activeTab = $derived(urlTab.value);
 
-	const BUILT_IN_ROLE_LABELS: Record<string, () => string> = {
-		role_admin: m.account_role_administrator,
-		role_editor: m.account_role_editor,
-		role_deployer: m.account_role_deployer,
-		role_viewer: m.account_role_viewer
-	};
-
-	function prettyRoleName(ra: RoleAssignmentSummary): string {
-		return BUILT_IN_ROLE_LABELS[ra.roleId]?.() ?? ra.roleName ?? ra.roleId;
-	}
-
 	const queryClient = useQueryClient();
 	const currentUser = $derived(userStore.current);
+	// One access can cover several apps: it is listed once, with how many.
+	const accesses = $derived([
+		...Map.groupBy(
+			currentUser?.roleAssignments ?? [],
+			(entry) => `${entry.source}-${entry.roleId}-${entry.environmentId ?? GLOBAL_SCOPE}-${entry.resourceType ?? ''}`
+		)
+	]);
 	const isOidcUser = $derived(Boolean(currentUser?.oidcSubjectId));
 
 	const settings = settingsStore;
@@ -330,43 +327,46 @@
 							<p class="text-xs text-muted-foreground">{m.account_profile_managed_by_idp()}</p>
 						{/if}
 
-						<div class="space-y-2 border-t border-border/50 pt-5">
-							<h3 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-								{m.account_roles_and_access()}
-							</h3>
-							{#if currentUser.roleAssignments && currentUser.roleAssignments.length > 0}
-								<ul class="flex flex-wrap gap-2">
-									{#each currentUser.roleAssignments as ra (`${ra.source}-${ra.roleId}-${ra.environmentId ?? 'global'}`)}
-										<li class="rounded-lg border border-border/60 bg-muted/20 px-3 py-1.5">
-											<span class="text-sm font-medium">{prettyRoleName(ra)}</span>
-											<span class="ml-2 text-xs text-muted-foreground">
-												{ra.environmentId
-													? m.account_role_environment({ env: environmentName(ra.environmentId) })
-													: m.account_global_scope()}
-												{#if ra.source === 'oidc'}
-													<span class="ml-1 opacity-70">{m.account_via_sso()}</span>
-												{:else if ra.source === 'ldap'}
-													<span class="ml-1 opacity-70">{m.via_ldap()}</span>
-												{/if}
-											</span>
-										</li>
-									{/each}
-								</ul>
-							{:else}
-								<p class="text-sm text-muted-foreground">{m.account_no_roles()}</p>
-							{/if}
+						{#if interfaceMode.adjustable}<div class="space-y-2 border-t border-border/50 pt-5">
+								<h3 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+									{m.account_roles_and_access()}
+								</h3>
+								{#if accesses.length > 0}
+									<ul class="flex flex-wrap gap-2">
+										{#each accesses as [key, [ra, ...others]] (key)}
+											{#if ra}<li class="rounded-lg border border-border/60 bg-muted/20 px-3 py-1.5">
+													<span class="text-sm font-medium">{roleName({ id: ra.roleId, name: ra.roleName })}</span>
+													<span class="ml-2 text-xs text-muted-foreground">
+														{ra.environmentId
+															? m.account_role_environment({ env: environmentName(ra.environmentId) })
+															: m.account_global_scope()}
+														{#if ra.resourceType === 'project' || ra.resourceType === 'container'}
+															· {m.accounts_sum_count({ count: others.length + 1 })}
+														{/if}
+														{#if ra.source === 'oidc'}
+															<span class="ml-1 opacity-70">{m.account_via_sso()}</span>
+														{:else if ra.source === 'ldap'}
+															<span class="ml-1 opacity-70">{m.via_ldap()}</span>
+														{/if}
+													</span>
+												</li>{/if}
+										{/each}
+									</ul>
+								{:else}
+									<p class="text-sm text-muted-foreground">{m.account_no_roles()}</p>
+								{/if}
 
-							{#if currentUser.permissionsByEnv}
-								{@const envCount = Object.keys(currentUser.permissionsByEnv).length}
-								{@const globalCount = currentUser.permissionsByEnv[GLOBAL_SCOPE]?.length ?? 0}
-								<p class="text-xs text-muted-foreground">
-									{m.account_permissions_summary({ globalCount, environmentCount: envCount })}
-								</p>
-							{/if}
-						</div>
+								{#if currentUser.permissionsByEnv}
+									{@const envCount = Object.keys(currentUser.permissionsByEnv).length}
+									{@const globalCount = currentUser.permissionsByEnv[GLOBAL_SCOPE]?.length ?? 0}
+									<p class="text-xs text-muted-foreground">
+										{m.account_permissions_summary({ globalCount, environmentCount: envCount })}
+									</p>
+								{/if}
+							</div>{/if}
 					</section>
 
-					<AccountApiKeysPanel />
+					{#if interfaceMode.adjustable}<AccountApiKeysPanel />{/if}
 					<AccountSecurityPanel />
 				</div>
 			</Tabs.Content>

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"sync"
 
 	composeTypes "github.com/compose-spec/compose-go/v2/types"
@@ -17,7 +18,10 @@ import (
 
 	"getarcane.dev/arcane/v3/internal/build"
 	"getarcane.dev/arcane/v3/internal/imageupdate"
+	"getarcane.dev/arcane/v3/internal/middleware"
 	projectsync "getarcane.dev/arcane/v3/internal/project/children/sync"
+	"getarcane.dev/arcane/v3/pkg/authz"
+	"getarcane.dev/arcane/v3/pkg/pagination"
 	"getarcane.dev/arcane/v3/pkg/projects"
 	"getarcane.dev/types/v3"
 )
@@ -55,6 +59,56 @@ type (
 		tx *gorm.DB
 	}
 )
+
+// searchWithinRights searches the projects and returns the order to give them. The folders only count for a caller who may
+// read every project: anyone else could guess them, one letter after the other.
+func searchWithinRights(ctx context.Context, query *gorm.DB, params pagination.QueryParams) (*gorm.DB, string) {
+	const byName = "name LIKE ? OR status LIKE ? OR " +
+		"EXISTS (SELECT 1 FROM project_tags WHERE project_tags.project_id = projects.id AND LOWER(project_tags.name) LIKE ?)"
+	pattern := "%" + strings.TrimSpace(params.Search) + "%"
+	readsAll := middleware.AllowedProjectIDs(ctx, types.LocalDockerEnvironmentID, authz.PermProjectsRead) == nil
+	switch {
+	case pattern == "%%":
+	case readsAll:
+		query = query.Where(byName+" OR path LIKE ? OR COALESCE(dir_name, '') LIKE ?", pattern, pattern, strings.ToLower(pattern), pattern, pattern)
+	default:
+		query = query.Where(byName, pattern, pattern, strings.ToLower(pattern))
+	}
+	if !readsAll && strings.EqualFold(params.Sort, "path") {
+		return query, ""
+	}
+	return query, params.Sort
+}
+
+// hideSettings keeps what shows an app in the rows the caller may list but not read: neither its files nor how it is set.
+func hideSettings(ctx context.Context, items []types.Project) {
+	ps, ok := middleware.PermissionsFromContext(ctx)
+	if !ok {
+		return
+	}
+	for i, item := range items {
+		if ps.AllowsResource(authz.PermProjectsRead, types.LocalDockerEnvironmentID, authz.ResourceTypeProject, item.ID) {
+			continue
+		}
+		items[i] = types.Project{
+			EnvironmentTag: item.EnvironmentTag,
+			ID:             item.ID,
+			Name:           item.Name,
+			ComposeName:    item.ComposeName,
+			Status:         item.Status,
+			IconLightURL:   item.IconLightURL,
+			IconDarkURL:    item.IconDarkURL,
+			Tags:           item.Tags,
+			CreatedAt:      item.CreatedAt,
+			UpdatedAt:      item.UpdatedAt,
+			ArchivedAt:     item.ArchivedAt,
+			RunningCount:   item.RunningCount,
+			ServiceCount:   item.ServiceCount,
+			IsDiscovered:   item.IsDiscovered,
+			IsArchived:     item.IsArchived,
+		}
+	}
+}
 
 func (env *projectMetadataEnv) composeFile(projectID string, resolve func() (string, error)) (string, error) {
 	if env == nil || projectID == "" {
