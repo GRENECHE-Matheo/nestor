@@ -205,8 +205,8 @@ func resetPassword(ctx context.Context, db *database.DB, username, password stri
 		return fmt.Errorf("user %q does not have effective global administrator permissions", username)
 	}
 
-	if _, setPasswordAndRevokeSessionsExceptErr := userService.SetPasswordAndRevokeSessionsExcept(ctx, target, password, "", nil); setPasswordAndRevokeSessionsExceptErr != nil {
-		return fmt.Errorf("failed to reset password: %w", setPasswordAndRevokeSessionsExceptErr)
+	if _, resetErr := userService.SetPasswordAndRevokeSessionsExcept(ctx, target, user.PasswordChange{Password: password}, nil); resetErr != nil {
+		return fmt.Errorf("failed to reset password: %w", resetErr)
 	}
 
 	return nil

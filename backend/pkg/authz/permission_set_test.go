@@ -281,8 +281,9 @@ func TestReadOnlyBuiltInRolesContainOnlyNonMutatingActions(t *testing.T) {
 	readOnlyKeys := []string{"list", "read", "logs"}
 
 	for name, permissions := range map[string][]string{
-		"Viewer":  BuiltInViewerPermissions(),
-		"Monitor": BuiltInMonitorPermissions(),
+		"Viewer":   BuiltInViewerPermissions(),
+		"Monitor":  BuiltInMonitorPermissions(),
+		"App user": BuiltInAppUserPermissions(),
 	} {
 		for _, p := range permissions {
 			require.Contains(t, readOnlyKeys, actionKeys[p], "%s must not receive mutating permission %q", name, p)
@@ -347,6 +348,8 @@ func builtInRoleSets() map[string][]string {
 		"Deployer":        BuiltInDeployerPermissions(),
 		"Viewer":          BuiltInViewerPermissions(),
 		"Monitor":         BuiltInMonitorPermissions(),
+		"App operator":    BuiltInAppOperatorPermissions(),
+		"App user":        BuiltInAppUserPermissions(),
 	}
 }
 

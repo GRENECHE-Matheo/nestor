@@ -64,6 +64,14 @@ type (
 		firstAdminMu sync.Mutex
 	}
 
+	PasswordChange struct {
+		Password string
+		// ExceptSessionID stays signed in; the account's other sessions are closed.
+		ExceptSessionID string
+		// Temporary passwords must be replaced at the next sign-in.
+		Temporary bool
+	}
+
 	UserServiceParams struct {
 		DB                   *database.DB
 		RoleService          *role.RoleService
@@ -565,7 +573,7 @@ func (s *UserService) SetPassword(ctx context.Context, localUser *User, password
 	return localUser, nil
 }
 
-func (s *UserService) SetPasswordAndRevokeSessionsExcept(ctx context.Context, localUser *User, password, exceptSessionID string, actorPerms *authz.PermissionSet) (*User, error) {
+func (s *UserService) SetPasswordAndRevokeSessionsExcept(ctx context.Context, localUser *User, change PasswordChange, actorPerms *authz.PermissionSet) (*User, error) {
 	if localUser == nil {
 		return nil, errors.New("user is nil")
 	}
@@ -573,7 +581,7 @@ func (s *UserService) SetPasswordAndRevokeSessionsExcept(ctx context.Context, lo
 		return nil, common.ErrUserNotFound
 	}
 
-	hashedPassword, err := s.HashPassword(ctx, password)
+	hashedPassword, err := s.HashPassword(ctx, change.Password)
 	if err != nil {
 		return nil, fmt.Errorf("failed to hash password: %w", err)
 	}
@@ -596,11 +604,11 @@ func (s *UserService) SetPasswordAndRevokeSessionsExcept(ctx context.Context, lo
 		}
 
 		updatedUser.PasswordHash = hashedPassword
-		updatedUser.RequiresPasswordChange = false
+		updatedUser.RequiresPasswordChange = change.Temporary
 		if updatePasswordErr := tx.Save(&updatedUser).Error; updatePasswordErr != nil {
 			return fmt.Errorf("failed to update user password: %w", updatePasswordErr)
 		}
-		return s.revokeSessionsExcept(ctx, tx, updatedUser.ID, exceptSessionID)
+		return s.revokeSessionsExcept(ctx, tx, updatedUser.ID, change.ExceptSessionID)
 	})
 	if err != nil {
 		return nil, err

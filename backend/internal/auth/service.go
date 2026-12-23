@@ -830,7 +830,10 @@ func (s *AuthService) ChangePassword(ctx context.Context, req ChangePasswordRequ
 		return common.Classify(common.ErrValidation, &types.FieldError{Field: "newPassword", Err: validatePasswordPolicyErr})
 	}
 
-	if _, err = s.userService.SetPasswordAndRevokeSessionsExcept(ctx, localUser, req.NewPassword, req.CurrentSessionID, nil); err != nil {
+	if _, err = s.userService.SetPasswordAndRevokeSessionsExcept(ctx, localUser, user.PasswordChange{
+		Password:        req.NewPassword,
+		ExceptSessionID: req.CurrentSessionID,
+	}, nil); err != nil {
 		return err
 	}
 	// The current session's cached user still carries the old password flags.

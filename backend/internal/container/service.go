@@ -2384,6 +2384,9 @@ func (s *ContainerService) ListContainersPaginated(
 	}
 	currentContainerID, currentContainerErr := cgroup.CurrentContainerID()
 	items := s.BuildSummaries(ctx, dockerContainers, updateInfoMap, currentContainerID, currentContainerErr)
+	if hideErr := s.hideSettings(ctx, items); hideErr != nil {
+		return ContainerListResult{}, hideErr
+	}
 	s.addStoppedPorts(ctx, items)
 
 	config := s.buildContainerPaginationConfig()
@@ -2820,8 +2823,14 @@ func boundPorts(hostConfig *mobyContainer.HostConfig) []types.ContainerPort {
 	return ports
 }
 
-// updateInfo degrades lookup failures to missing status rather than a failed list.
+// updateInfo degrades lookup failures to missing status rather than a failed list, and leaves out what the caller may not read.
 func (s *ContainerService) updateInfo(ctx context.Context, containers []mobyContainer.Summary) map[string]*types.ImageUpdateInfo {
+	readable, err := s.readable(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "Failed to resolve readable containers", "error", err)
+		return map[string]*types.ImageUpdateInfo{}
+	}
+	containers = slices.DeleteFunc(slices.Clone(containers), func(c mobyContainer.Summary) bool { return !readable(c.ID, c.Names, c.Labels) })
 	updates, err := s.imageService.GetUpdateInfoByContainers(ctx, containers)
 	if err != nil {
 		slog.WarnContext(ctx, "Failed to fetch container update info", "error", err)
@@ -2836,7 +2845,7 @@ func (s *ContainerService) pageEnrichment(ctx context.Context, page []types.Cont
 	containers := make([]mobyContainer.Summary, 0, len(page))
 	for _, item := range page {
 		labelSets = append(labelSets, item.Labels)
-		containers = append(containers, mobyContainer.Summary{ID: item.ID, Image: item.Image, ImageID: item.ImageID, Labels: item.Labels})
+		containers = append(containers, mobyContainer.Summary{ID: item.ID, Names: item.Names, Image: item.Image, ImageID: item.ImageID, Labels: item.Labels})
 	}
 	if !loadUpdateInfo {
 		return s.projectIconMetadata(ctx, labelSets), nil

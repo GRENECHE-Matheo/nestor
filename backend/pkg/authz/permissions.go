@@ -9,6 +9,8 @@ const (
 	BuiltInRoleDeployer      = "role_deployer"
 	BuiltInRoleMonitor       = "role_monitor"
 	BuiltInRoleViewer        = "role_viewer"
+	BuiltInRoleAppOperator   = "role_app_operator"
+	BuiltInRoleAppUser       = "role_app_user"
 	// Org-level permissions (require a global-scope role assignment).
 
 	PermUsersList                = "users:list"
@@ -513,6 +515,17 @@ func BuiltInMonitorPermissions() []string {
 		PermVulnsList, PermVulnsRead,
 		PermActivitiesList, PermActivitiesRead,
 	}
+}
+
+// BuiltInAppUserPermissions lets someone find and open their apps. It leaves out every "read" permission on purpose:
+// they show an app's settings, passwords included. For the same reason these two roles are not closed under the catalog's
+// requirements, which describe what the detailed screens need.
+func BuiltInAppUserPermissions() []string {
+	return []string{PermContainersList, PermProjectsList}
+}
+
+func BuiltInAppOperatorPermissions() []string {
+	return append(BuiltInAppUserPermissions(), PermContainersStart, PermContainersStop, PermContainersRestart)
 }
 
 func BuiltInNoShellEditorPermissions() []string {

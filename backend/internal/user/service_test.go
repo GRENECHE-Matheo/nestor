@@ -982,7 +982,7 @@ func TestLdapManagedUserGuards(t *testing.T) {
 	updated, err := userSvc.UpdateUser(ctx, &userdomain.User{BaseModel: ldapUser.BaseModel, Username: "alice", DisplayName: ldapUser.DisplayName, Locale: new("de")}, nil)
 	require.NoError(t, err)
 	require.Equal(t, "de", kit.FromPtr(updated.Locale))
-	_, err = userSvc.SetPasswordAndRevokeSessionsExcept(ctx, &userdomain.User{BaseModel: ldapUser.BaseModel}, "Sup3r-secret!", "", nil)
+	_, err = userSvc.SetPasswordAndRevokeSessionsExcept(ctx, &userdomain.User{BaseModel: ldapUser.BaseModel}, userdomain.PasswordChange{Password: "Sup3r-secret!"}, nil)
 	require.ErrorIs(t, err, userdomain.ErrLdapManaged)
 	require.ErrorIs(t, userSvc.DeleteUser(ctx, ldapUser.ID, nil), userdomain.ErrLdapUserNotDisabled)
 

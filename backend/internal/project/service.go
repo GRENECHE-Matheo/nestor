@@ -3006,6 +3006,7 @@ func (s *ProjectService) ListProjects(ctx context.Context, params pagination.Que
 	for k, d := range listing.ApplyPresentation(ctx, env.projectsDirectory, IconCatalogForContext(ctx), projectRecords(pageProjects), pageDetails, metas) {
 		result.Items[pageIndexes[k]] = d
 	}
+	hideSettings(ctx, result.Items)
 	return result.Items, kit.Ternary(paginateInDB, paginationResp, pagination.BuildResponse(result.TotalCount, result.TotalAvailable, params)), nil
 }
 

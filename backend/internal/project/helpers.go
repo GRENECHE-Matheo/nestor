@@ -17,7 +17,9 @@ import (
 
 	"getarcane.dev/arcane/v3/internal/build"
 	"getarcane.dev/arcane/v3/internal/imageupdate"
+	"getarcane.dev/arcane/v3/internal/middleware"
 	projectsync "getarcane.dev/arcane/v3/internal/project/children/sync"
+	"getarcane.dev/arcane/v3/pkg/authz"
 	"getarcane.dev/arcane/v3/pkg/projects"
 	"getarcane.dev/types/v3"
 )
@@ -55,6 +57,36 @@ type (
 		tx *gorm.DB
 	}
 )
+
+// hideSettings keeps what shows an app in the rows the caller may list but not read: neither its files nor how it is set.
+func hideSettings(ctx context.Context, items []types.Project) {
+	ps, ok := middleware.PermissionsFromContext(ctx)
+	if !ok {
+		return
+	}
+	for i, item := range items {
+		if ps.AllowsResource(authz.PermProjectsRead, types.LocalDockerEnvironmentID, authz.ResourceTypeProject, item.ID) {
+			continue
+		}
+		items[i] = types.Project{
+			EnvironmentTag: item.EnvironmentTag,
+			ID:             item.ID,
+			Name:           item.Name,
+			ComposeName:    item.ComposeName,
+			Status:         item.Status,
+			IconLightURL:   item.IconLightURL,
+			IconDarkURL:    item.IconDarkURL,
+			Tags:           item.Tags,
+			CreatedAt:      item.CreatedAt,
+			UpdatedAt:      item.UpdatedAt,
+			ArchivedAt:     item.ArchivedAt,
+			RunningCount:   item.RunningCount,
+			ServiceCount:   item.ServiceCount,
+			IsDiscovered:   item.IsDiscovered,
+			IsArchived:     item.IsArchived,
+		}
+	}
+}
 
 func (env *projectMetadataEnv) composeFile(projectID string, resolve func() (string, error)) (string, error) {
 	if env == nil || projectID == "" {
