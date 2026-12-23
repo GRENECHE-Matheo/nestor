@@ -4960,7 +4960,7 @@
   "system_backups_custom_configuration_description": "Configure this backup without changing a saved schedule.",
   "system_backups_discover": "Find S3 backups",
   "system_backups_discover_title": "Find existing S3 backups",
-  "system_backups_discover_description": "Open an Nestor system-recovery repository with its separate recovery key and add its snapshots to this table.",
+  "system_backups_discover_description": "Open a Nestor system-recovery repository with its separate recovery key and add its snapshots to this table.",
   "system_backups_discovered": [
     {
       "declarations": [
