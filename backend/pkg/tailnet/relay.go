@@ -34,6 +34,13 @@ type (
 		listener  *handedListener
 		transport *http.Transport
 		secure    sync.Map // port of an app -> secureAnswer
+		open      sync.Map // *appConn -> nothing
+	}
+
+	// appConn is a connection to an app, which closeApps can end.
+	appConn struct {
+		net.Conn
+		relay *appRelay
 	}
 
 	secureAnswer struct {
@@ -79,10 +86,18 @@ var errHelloRead = errors.New("the server name is known")
 
 func newAppRelay(dial func(context.Context, uint16) (net.Conn, error), certificate getCertificate, host func() string) *appRelay {
 	relay := &appRelay{
-		dial:     dial,
 		host:     host,
 		config:   &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"}, GetCertificate: certificate},
 		listener: &handedListener{connections: make(chan net.Conn), closed: make(chan struct{})},
+	}
+	relay.dial = func(ctx context.Context, port uint16) (net.Conn, error) {
+		conn, err := dial(ctx, port)
+		if err != nil {
+			return nil, err
+		}
+		app := &appConn{Conn: conn, relay: relay}
+		relay.open.Store(app, nil)
+		return app, nil
 	}
 	dialPort := func(ctx context.Context, _, address string) (net.Conn, error) {
 		_, port, err := net.SplitHostPort(address)
@@ -93,7 +108,7 @@ func newAppRelay(dial func(context.Context, uint16) (net.Conn, error), certifica
 		if err != nil {
 			return nil, err
 		}
-		return dial(ctx, uint16(number))
+		return relay.dial(ctx, uint16(number))
 	}
 	relay.transport = &http.Transport{
 		DialContext: dialPort,
@@ -110,8 +125,18 @@ func newAppRelay(dial func(context.Context, uint16) (net.Conn, error), certifica
 }
 
 func (a *appRelay) close() error {
-	a.transport.CloseIdleConnections()
+	a.closeApps()
 	return a.web.Close()
+}
+
+// closeApps ends every connection to an app, even those a page keeps open.
+func (a *appRelay) closeApps() {
+	a.open.Range(func(conn, _ any) bool {
+		if app, ok := conn.(*appConn); ok {
+			_ = app.Close()
+		}
+		return true
+	})
 }
 
 // handle passes one connection of the private network, once it knows who talks first and how.
@@ -227,6 +252,13 @@ func (a *appRelay) speaksTLS(ctx context.Context, port uint16) bool {
 	a.secure.Store(port, secureAnswer{at: time.Now(), secure: secure})
 	return secure
 }
+
+func (c *appConn) Close() error {
+	c.relay.open.Delete(c)
+	return c.Conn.Close()
+}
+
+func (c *appConn) CloseWrite() error { return closeWrite(c.Conn) }
 
 func (l *handedListener) hand(conn net.Conn) {
 	select {

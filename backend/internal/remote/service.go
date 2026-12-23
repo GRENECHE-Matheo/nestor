@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -45,6 +46,8 @@ const (
 	storageKey = "remote.access"
 	// stateDir keeps the identity of the device on the private network.
 	stateDir = "data/remote-access"
+	// goodbyeFile says that the sign-in in stateDir is over. What is left there gives the server the same address back.
+	goodbyeFile = "signed-out"
 	// deviceName is the name of the server on the private network, and the first word of its address.
 	deviceName = "nestor"
 
@@ -74,10 +77,13 @@ func (s *RemoteService) Start(ctx context.Context, web *http.Server) error {
 		return err
 	}
 	s.server.hidden.Store(chosen.AppsHidden)
-	if !chosen.Enabled {
+	if chosen.Enabled {
+		return s.join()
+	}
+	if _, statErr := os.Stat(filepath.Join(stateDir, goodbyeFile)); statErr != nil {
 		return os.RemoveAll(stateDir)
 	}
-	return s.join()
+	return nil
 }
 
 func (s *RemoteService) Stop(ctx context.Context) error {
@@ -155,6 +161,12 @@ func (s *RemoteService) Update(ctx context.Context, input types.RemoteAccessInpu
 		return types.RemoteAccess{}, saveErr
 	}
 	s.server.hidden.Store(chosen.AppsHidden)
+	s.mu.Lock()
+	node := s.node
+	s.mu.Unlock()
+	if chosen.AppsHidden && node != nil {
+		node.CloseApps()
+	}
 	return s.Status(ctx)
 }
 
@@ -193,17 +205,23 @@ func (s *RemoteService) Disconnect(ctx context.Context) (types.RemoteAccess, err
 
 // forget leaves the network for good, even when the network does not answer.
 func (s *RemoteService) forget(ctx context.Context, node *tailnet.Node) {
-	if node != nil {
-		time.Sleep(answerDelay)
-		logoutCtx, cancel := context.WithTimeout(ctx, logoutTimeout)
-		defer cancel()
-		if err := node.Logout(logoutCtx); err != nil {
-			slog.WarnContext(ctx, "The private network did not hear that this server leaves it", "error", err)
-		}
-		if err := closeNode(ctx, node); err != nil {
-			slog.WarnContext(ctx, "Failed to close the private network", "error", err)
-		}
+	if node == nil {
+		return
 	}
+	time.Sleep(answerDelay)
+	logoutCtx, cancel := context.WithTimeout(ctx, logoutTimeout)
+	defer cancel()
+	logoutErr := node.Logout(logoutCtx)
+	if err := closeNode(ctx, node); err != nil {
+		slog.WarnContext(ctx, "Failed to close the private network", "error", err)
+	}
+	if logoutErr == nil {
+		logoutErr = os.WriteFile(filepath.Join(stateDir, goodbyeFile), nil, 0o600)
+	}
+	if logoutErr == nil {
+		return
+	}
+	slog.WarnContext(ctx, "The private network did not hear that this server leaves it", "error", logoutErr)
 	if err := os.RemoveAll(stateDir); err != nil {
 		slog.ErrorContext(ctx, "Failed to forget the sign-in to the private network", "error", err)
 	}
@@ -217,6 +235,9 @@ func (s *RemoteService) join() error {
 	defer s.mu.Unlock()
 	if s.node != nil {
 		return nil
+	}
+	if err := os.Remove(filepath.Join(stateDir, goodbyeFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
 	node, err := tailnet.Start(s.life, tailnet.Options{
 		Dir:      stateDir,

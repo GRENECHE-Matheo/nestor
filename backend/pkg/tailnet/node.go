@@ -22,6 +22,7 @@ import (
 	"tailscale.com/envknob"
 	"tailscale.com/ipn"
 	"tailscale.com/ipn/ipnstate"
+	"tailscale.com/logtail"
 	"tailscale.com/tsnet"
 )
 
@@ -68,11 +69,13 @@ type (
 		apps          *appRelay
 		cancel        context.CancelFunc
 		done          chan struct{}
-		options       Options
-		httpsURL      string
-		problem       string
-		mu            sync.Mutex
-		serving       bool
+		// wake makes the device look at once at what it misses, for someone who waits in front of the page.
+		wake     chan struct{}
+		options  Options
+		httpsURL string
+		problem  string
+		mu       sync.Mutex
+		serving  bool
 	}
 )
 
@@ -94,17 +97,24 @@ const (
 	askInterval = 30 * time.Second
 	// certificateTimeout covers the first certificate, which goes through a DNS record.
 	certificateTimeout = 3 * time.Minute
-	// maxCertificateDelay spaces the attempts: the certificate authority limits them.
+	minDelay           = 15 * time.Second
+	maxDelay           = 30 * time.Second
+	// maxCertificateDelay is longer, because the certificate authority limits the attempts.
 	maxCertificateDelay = 15 * time.Minute
 )
 
-// ErrNoApp is returned for a port that no app of the server publishes.
-var ErrNoApp = errors.New("no app on this port")
+var (
+	// ErrNoApp is returned for a port that no app of the server publishes.
+	ErrNoApp = errors.New("no app on this port")
+
+	errCertificate = errors.New("get the certificate")
+)
 
 // Start connects the device. It returns before the network answers: Status tells what is left to do.
 func Start(ctx context.Context, options Options) (*Node, error) {
-	// Nothing about the user's server goes to the logs of the network's operator.
+	// Nothing about the user's server goes to the logs of the network's operator, nor fills the disk waiting for it.
 	envknob.SetNoLogsNoSupport()
+	logtail.Disable()
 
 	node := &Node{
 		options: options,
@@ -116,6 +126,7 @@ func Start(ctx context.Context, options Options) (*Node, error) {
 			UserLogf: func(string, ...any) {},
 		},
 		done: make(chan struct{}),
+		wake: make(chan struct{}, 1),
 	}
 	if err := node.server.Start(); err != nil {
 		return nil, errors.Join(fmt.Errorf("start the private network: %w", err), ignoreClosed(node.server.Close()))
@@ -144,6 +155,9 @@ func (n *Node) Close(ctx context.Context) error {
 	return errors.Join(n.apps.close(), ignoreClosed(n.server.Close()))
 }
 
+// CloseApps ends the connections to the apps that are open now.
+func (n *Node) CloseApps() { n.apps.closeApps() }
+
 // Logout makes the network forget the device's sign-in. Close it next.
 func (n *Node) Logout(ctx context.Context) error {
 	return n.client.Logout(ctx)
@@ -167,6 +181,11 @@ func (n *Node) Status(ctx context.Context) (Status, error) {
 	case ipn.NeedsLogin.String():
 		if raw.AuthURL != "" {
 			status.State = StateSignIn
+			break
+		}
+		select {
+		case n.wake <- struct{}{}:
+		default:
 		}
 	case ipn.NeedsMachineAuth.String():
 		status.State = StateApproval
@@ -193,6 +212,9 @@ func (n *Node) Status(ctx context.Context) (Status, error) {
 
 func (n *Node) runningState(raw *ipnstate.Status) State {
 	switch {
+	case len(raw.CertDomains) == 0 && n.httpsURL == "":
+		// The link to show is on its way.
+		return StateStarting
 	case len(raw.CertDomains) == 0:
 		return StateHTTPS
 	case n.serving:
@@ -211,6 +233,7 @@ func (n *Node) run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-n.wake:
 		case <-time.After(wait):
 		}
 		err := n.advance(ctx)
@@ -218,7 +241,11 @@ func (n *Node) run(ctx context.Context) {
 			return
 		}
 		if err != nil {
-			delay = min(max(2*delay, 15*time.Second), maxCertificateDelay)
+			longest := maxDelay
+			if errors.Is(err, errCertificate) {
+				longest = maxCertificateDelay
+			}
+			delay = min(max(2*delay, minDelay), longest)
 			wait = delay
 			slog.WarnContext(ctx, "The private address is not ready", "error", err, "retryIn", delay)
 			n.report(err.Error())
@@ -250,7 +277,7 @@ func (n *Node) advance(ctx context.Context) error {
 	defer cancel()
 	// Also renews the certificate in time when nobody opens the address.
 	if _, _, err = n.client.CertPair(certificateCtx, status.CertDomains[0]); err != nil {
-		return fmt.Errorf("get the certificate: %w", err)
+		return fmt.Errorf("%w: %w", errCertificate, err)
 	}
 	return n.serve(ctx)
 }
