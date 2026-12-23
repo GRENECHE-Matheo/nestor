@@ -241,7 +241,7 @@
 
 			{#if network.ipam.driver}
 				<div class="flex items-center gap-2">
-					<span class="text-sm font-medium text-muted-foreground">{m.networks_ipam_driver_label()}:</span>
+					<span class="text-sm font-medium text-muted-foreground">{m.networks_ipam_driver_label()}{m.colon()}</span>
 					<Badge variant="cyan" minWidth="20">{network.ipam.driver}</Badge>
 				</div>
 			{/if}
@@ -319,7 +319,7 @@
 	backLabel={m.resource_networks_cap()}
 	environmentId={data.envId}
 	title={network?.name ?? m.resource_network_cap()}
-	subtitle={`${m.common_id()}: ${shortId}`}
+	subtitle={`${m.common_id()}${m.colon()} ${shortId}`}
 	{actions}
 >
 	{#snippet badges()}

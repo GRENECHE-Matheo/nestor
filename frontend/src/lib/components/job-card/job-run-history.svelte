@@ -170,7 +170,7 @@
 					>
 						<span class="flex min-w-0 flex-col">
 							<span class="truncate tabular-nums">{formatDateTimeShort(run.createdAt)}</span>
-							<span class="truncate text-xs text-muted-foreground">{m.volume_backup_trigger()}: {run.trigger}</span>
+							<span class="truncate text-xs text-muted-foreground">{m.volume_backup_trigger()}{m.colon()} {run.trigger}</span>
 						</span>
 						<Badge variant={jobStatusTone(run.status)} size="sm">{jobStatusLabel(run.status)}</Badge>
 					</button>
@@ -210,7 +210,8 @@
 						{@render outcomeActivity(run.outcome.activityId)}
 					</div>
 					<h4 class="font-medium">
-						{m.jobs_run_attempts()}: {run.attemptCount}
+						{m.jobs_run_attempts()}{m.colon()}
+						{run.attemptCount}
 					</h4>
 					{#each run.attempts ?? [] as attempt (attempt.number)}
 						<div class="space-y-1 rounded-lg border border-border/60 p-2">

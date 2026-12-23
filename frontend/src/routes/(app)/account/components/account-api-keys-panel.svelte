@@ -99,7 +99,7 @@
 	{#if createdKey}
 		<div class="mb-4 space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
 			<div>
-				<div class="truncate text-sm font-semibold">{m.api_key_created_title()}: {createdKey.name}</div>
+				<div class="truncate text-sm font-semibold">{m.api_key_created_title()}{m.colon()} {createdKey.name}</div>
 				<p class="mt-1 text-xs text-muted-foreground">{m.api_key_save_warning()}</p>
 			</div>
 			<code class="block truncate rounded-xl border bg-background px-3 py-2 font-mono text-xs">

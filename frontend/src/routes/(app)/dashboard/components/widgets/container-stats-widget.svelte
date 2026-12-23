@@ -77,7 +77,7 @@
 		const limit = (containerQuery.data?.hostConfig.nanoCpus ?? 0) / 1e9;
 		if (limit <= 0) return m.no_cpu_limit();
 		const unit = limit === 1 ? m.containers_stats_cpu_unit_singular() : m.common_cpus();
-		return `${m.containers_stats_cpu_limit()}: ${limit} ${unit}`;
+		return `${m.containers_stats_cpu_limit()}${m.colon()} ${limit} ${unit}`;
 	});
 
 	const cpuSeries = $derived(history.map((entry) => entry.cpuPercent));

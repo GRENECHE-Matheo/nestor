@@ -2178,7 +2178,7 @@
 {#snippet gitLifecycleHookSummary()}
 	{#if hasLifecycleHook && lifecycleSync?.preDeployScriptPath}
 		<div class="flex items-center gap-1.5 font-mono text-xs">
-			<span class="text-muted-foreground">{m.git_sync_pre_deploy_title()}:</span>
+			<span class="text-muted-foreground">{m.git_sync_pre_deploy_title()}{m.colon()}</span>
 			<span class="rounded-xl bg-muted px-1.5 py-0.5">{lifecycleSync.preDeployScriptPath}</span>
 			<span class="text-muted-foreground">
 				{m.lifecycle_inline_runner_summary({
@@ -2522,7 +2522,7 @@
 					: null}
 				<div class="mt-1 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
 					<div class="flex items-center gap-1.5">
-						<span class="hidden sm:inline">{m.commit()}:</span>
+						<span class="hidden sm:inline">{m.commit()}{m.colon()}</span>
 						{#if commitUrl}
 							<a
 								href={commitUrl}

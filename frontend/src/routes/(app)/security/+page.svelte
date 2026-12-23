@@ -465,7 +465,7 @@
 					{#if overview}
 						<div class="mb-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
 							<span>
-								{m.security_images_scanned()}:
+								{m.security_images_scanned()}{m.colon()}
 								<span class="font-medium text-foreground tabular-nums"
 									>{overview.drivers.imagesScanned}/{overview.drivers.imagesTotal}</span
 								>

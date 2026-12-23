@@ -83,7 +83,8 @@
 			<div class="mb-2 flex items-center justify-between">
 				<div>
 					<div class="text-sm font-semibold text-foreground">
-						{m.config_only()}: {configNetwork.name}
+						{m.config_only()}{m.colon()}
+						{configNetwork.name}
 					</div>
 					<div class="mt-1 flex flex-wrap items-center gap-1.5">
 						{#if configNetwork.driver}
@@ -163,7 +164,7 @@
 			<div class="mb-1 text-xs font-semibold text-muted-foreground">{heading}</div>
 			{#if cfg.subnet}
 				<div class="flex flex-col sm:flex-row sm:items-center">
-					<span class="w-full text-sm font-medium text-muted-foreground sm:w-16">{m.common_subnet()}:</span>
+					<span class="w-full text-sm font-medium text-muted-foreground sm:w-16">{m.common_subnet()}{m.colon()}</span>
 					<code
 						class="cursor-pointer rounded-xl bg-muted px-1.5 py-0.5 font-mono text-xs break-all text-muted-foreground select-all sm:text-sm"
 					>
@@ -173,7 +174,7 @@
 			{/if}
 			{#if cfg.gateway}
 				<div class="flex flex-col sm:flex-row sm:items-center">
-					<span class="w-full text-sm font-medium text-muted-foreground sm:w-16">{m.common_gateway()}:</span>
+					<span class="w-full text-sm font-medium text-muted-foreground sm:w-16">{m.common_gateway()}{m.colon()}</span>
 					<code
 						class="cursor-pointer rounded-xl bg-muted px-1.5 py-0.5 font-mono text-xs break-all text-muted-foreground select-all sm:text-sm"
 					>
@@ -183,7 +184,9 @@
 			{/if}
 			{#if cfg.ipRange}
 				<div class="flex flex-col sm:flex-row sm:items-center">
-					<span class="w-full text-sm font-medium text-muted-foreground sm:w-16">{m.networks_ipam_iprange_label()}:</span>
+					<span class="w-full text-sm font-medium text-muted-foreground sm:w-16"
+						>{m.networks_ipam_iprange_label()}{m.colon()}</span
+					>
 					<code
 						class="cursor-pointer rounded-xl bg-muted px-1.5 py-0.5 font-mono text-xs break-all text-muted-foreground select-all sm:text-sm"
 					>

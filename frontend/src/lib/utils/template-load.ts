@@ -106,6 +106,6 @@ export function templateLoadNotices(load: {
 			m.compose_optional_resource_load_failed({ resource: resourceLabels[item.resource](), message: item.message })
 		),
 		...(load.selectedTemplateForbidden ? [m.templates_load_forbidden()] : []),
-		...(load.selectedTemplateError ? [`${m.templates_load_failed()}: ${load.selectedTemplateError}`] : [])
+		...(load.selectedTemplateError ? [`${m.templates_load_failed()}${m.colon()} ${load.selectedTemplateError}`] : [])
 	];
 }

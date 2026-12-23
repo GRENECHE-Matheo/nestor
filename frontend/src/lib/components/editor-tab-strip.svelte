@@ -47,9 +47,9 @@
 		<div class={cn('items-center gap-3 text-2xs whitespace-nowrap text-muted-foreground', className)}>
 			<span>{m.count_errors({ count: status.errors })}</span>
 			<span>{m.count_warnings({ count: status.warnings })}</span>
-			<span>{m.editor_schema()}: {getStatusLabel(status.schemaStatus)}</span>
+			<span>{m.editor_schema()}{m.colon()} {getStatusLabel(status.schemaStatus)}</span>
 			<span>{m.editor_line()} {status.cursorLine}, {m.editor_column()} {status.cursorCol}</span>
-			<span>{m.diagnostics()}: {status.diagnostics}</span>
+			<span>{m.diagnostics()}{m.colon()} {status.diagnostics}</span>
 			{#if status.validating}
 				<span class="opacity-70">{m.editor_validating()}</span>
 			{/if}

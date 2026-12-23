@@ -490,7 +490,7 @@
 		},
 		{
 			accessorKey: 'status',
-			title: m.common_status(),
+			title: m.state_details(),
 			card: 'footerEnd',
 			cell: StatusCell,
 			filterOptions: containerStatusFilters
@@ -542,7 +542,7 @@
 		{ id: 'updates', label: m.updates(), defaultVisible: true },
 		{ id: 'cpuUsage', label: m.cpu_usage(), defaultVisible: false },
 		{ id: 'memoryUsage', label: m.memory_usage(), defaultVisible: false },
-		{ id: 'status', label: m.common_status(), defaultVisible: true },
+		{ id: 'status', label: m.state_details(), defaultVisible: true },
 		{ id: 'image', label: m.common_image(), defaultVisible: true },
 		{
 			id: 'ipAddress',
@@ -1033,7 +1033,7 @@
 				show: mobileFieldVisibility['image'] ?? true
 			},
 			{
-				label: m.common_status(),
+				label: m.state_details(),
 				getValue: (item: ContainerSummary) => item.status,
 				icon: ClockIcon,
 				iconVariant: 'purple' as const,

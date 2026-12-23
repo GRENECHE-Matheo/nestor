@@ -567,7 +567,7 @@
 					create() {
 						const dom = document.createElement('div');
 						dom.className = 'arcane-hover';
-						dom.innerHTML = `<strong>${variableRef.name}</strong><div>${m.podman_pod_mount_source()}: ${variableRef.source}</div>`;
+						dom.innerHTML = `<strong>${variableRef.name}</strong><div>${m.podman_pod_mount_source()}${m.colon()} ${variableRef.source}</div>`;
 						return { dom };
 					}
 				};
@@ -593,12 +593,12 @@
 					dom.className = 'arcane-hover';
 					let examples = '';
 					if (doc.examples && doc.examples.length > 0) {
-						examples = `<div><strong>${m.examples()}:</strong> ${doc.examples.join(', ')}</div>`;
+						examples = `<div><strong>${m.examples()}${m.colon()}</strong> ${doc.examples.join(', ')}</div>`;
 					}
 					dom.innerHTML = `
 						<div><strong>${doc.title ?? yamlContext.currentKey}</strong></div>
 						${doc.description ? `<div>${doc.description}</div>` : ''}
-						${doc.defaultValue ? `<div><strong>${m.common_default()}:</strong> ${doc.defaultValue}</div>` : ''}
+						${doc.defaultValue ? `<div><strong>${m.common_default()}${m.colon()}</strong> ${doc.defaultValue}</div>` : ''}
 						${examples}
 					`;
 					return { dom };
@@ -1013,9 +1013,9 @@
 		<div class="editor-status">
 			<span>{m.count_errors({ count: diagnosticSummary.errors })}</span>
 			<span>{m.count_warnings({ count: diagnosticSummary.warnings })}</span>
-			<span>{m.editor_schema()}: {getStatusLabel(diagnosticSummary.schemaStatus)}</span>
+			<span>{m.editor_schema()}{m.colon()} {getStatusLabel(diagnosticSummary.schemaStatus)}</span>
 			<span>{m.editor_line()} {diagnosticSummary.cursorLine}, {m.editor_column()} {diagnosticSummary.cursorCol}</span>
-			<span>{m.diagnostics()}: {countCurrentDiagnostics()}</span>
+			<span>{m.diagnostics()}{m.colon()} {countCurrentDiagnostics()}</span>
 			{#if !validationReady}
 				<span class="status-muted">{m.editor_validating()}</span>
 			{/if}

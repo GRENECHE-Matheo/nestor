@@ -516,7 +516,7 @@
 					{#if !environment.enabled}
 						{m.environments_warning_disabled()}
 					{:else if !isCurrentlyOnline}
-						{m.common_status()}:
+						{m.common_status()}{m.colon()}
 						{#if currentStatus === 'pending'}
 							{m.common_pending()}
 						{:else if currentStatus === 'error'}

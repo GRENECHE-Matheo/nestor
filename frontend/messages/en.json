@@ -3680,12 +3680,12 @@
   "notifications_providers_title": "Providers",
   "notifications_providers_description": "Configured once on the manager and used for every agent, including remote ones.",
   "notifications_mobile_push_label": "Mobile push notifications",
-  "notifications_mobile_push_description": "Let users receive native push notifications in the Nestor mobile app.",
+  "notifications_mobile_push_description": "Let users receive native push notifications in the Arcane mobile app.",
   "notifications_mobile_devices": "Your mobile devices",
-  "notifications_mobile_devices_empty": "No devices paired. Enable push notifications in the Nestor mobile app settings.",
+  "notifications_mobile_devices_empty": "No devices paired. Enable push notifications in the Arcane mobile app settings.",
   "notifications_mobile_test_sent": "Test notification sent to {device}",
   "notifications_mobile_device_removed": "{device} removed",
-  "notifications_mobile_push_external_warning": "This sends notification titles and messages through Nestor's hosted push relay (apns.getarcane.app) and Apple's servers. Your server address, users, and credentials are never sent.",
+  "notifications_mobile_push_external_warning": "This sends notification titles and messages through the Arcane project's push relay (apns.getarcane.app) and Apple's servers. Your server address, users, and credentials are never sent.",
   "notifications_release_links_label": "Include release notes links",
   "notifications_release_links_description": "Add a link to each image's release notes in update notifications",
   "notifications_discord_title": "Discord",
@@ -7932,5 +7932,9 @@
   "app_backups_smaller": "copy much smaller than before",
   "app_backups_fuller": "The copy of {date} held far more data: {before}, against {now} in the latest one. If you did not delete anything, check that no disk is unplugged.",
   "app_backups_fuller_kept": "Nestor keeps that copy for a month.",
-  "incomplete": "Incomplete"
+  "incomplete": "Incomplete",
+  "colon": ":",
+  "archived_apps": "Archived",
+  "active_syncs": "Active",
+  "state_details": "Status"
 }

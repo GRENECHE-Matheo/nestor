@@ -253,7 +253,7 @@
 			bgColor: 'bg-info/10'
 		},
 		{
-			title: m.common_active(),
+			title: m.active_syncs(),
 			value: syncCounts.activeSyncs,
 			icon: ClockIcon,
 			iconColor: 'text-purple',

@@ -125,7 +125,7 @@
 				</div>
 				<div class="rounded-lg border border-warning/30 bg-warning/10 p-4">
 					<p class="text-sm text-warning">
-						<strong>{m.common_important()}:</strong>
+						<strong>{m.common_important()}{m.colon()}</strong>
 						{m.webhook_token_warning()}
 					</p>
 				</div>

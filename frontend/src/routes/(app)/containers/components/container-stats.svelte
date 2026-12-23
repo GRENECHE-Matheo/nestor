@@ -168,14 +168,16 @@
 					<div class="flex items-center justify-between text-xs text-muted-foreground">
 						{#if cpuLimit > 0}
 							<span
-								>{m.containers_stats_cpu_limit()}: {cpuLimit}
+								>{m.containers_stats_cpu_limit()}{m.colon()}
+								{cpuLimit}
 								{cpuLimit === 1 ? m.containers_stats_cpu_unit_singular() : m.common_cpus()}</span
 							>
 						{:else}
-							<span>{m.containers_stats_online_cpus()}: {stats.cpu_stats.online_cpus}</span>
+							<span>{m.containers_stats_online_cpus()}{m.colon()} {stats.cpu_stats.online_cpus}</span>
 						{/if}
 						<span>
-							{m.system()}: {((stats.cpu_stats.system_cpu_usage || 0) / 1e9).toFixed(2)}s
+							{m.system()}{m.colon()}
+							{((stats.cpu_stats.system_cpu_usage || 0) / 1e9).toFixed(2)}s
 						</span>
 					</div>
 				{/if}
@@ -248,12 +250,14 @@
 								{@render statRow('TX', bytes.format(interfaceStats.tx_bytes))}
 								{#if interfaceStats.rx_errors > 0 || interfaceStats.tx_errors > 0}
 									<div class="mt-1 text-xs text-destructive">
-										{m.containers_stats_errors()}: {interfaceStats.rx_errors + interfaceStats.tx_errors}
+										{m.containers_stats_errors()}{m.colon()}
+										{interfaceStats.rx_errors + interfaceStats.tx_errors}
 									</div>
 								{/if}
 								{#if interfaceStats.rx_dropped > 0 || interfaceStats.tx_dropped > 0}
 									<div class="mt-1 text-xs text-warning">
-										{m.containers_stats_dropped()}: {interfaceStats.rx_dropped + interfaceStats.tx_dropped}
+										{m.containers_stats_dropped()}{m.colon()}
+										{interfaceStats.rx_dropped + interfaceStats.tx_dropped}
 									</div>
 								{/if}
 							</div>

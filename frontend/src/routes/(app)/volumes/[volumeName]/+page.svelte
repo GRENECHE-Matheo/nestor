@@ -921,9 +921,10 @@
 				</Card.Header>
 				<Card.Content>
 					<div class="flex flex-col gap-2 text-sm text-muted-foreground">
-						<p>{m.common_size()}: {bytes.format(selectedWorkspaceMetadata.size)}</p>
+						<p>{m.common_size()}{m.colon()} {bytes.format(selectedWorkspaceMetadata.size)}</p>
 						{#if selectedWorkspaceMetadata.mimeType}<p>
-								{m.common_type()}: {selectedWorkspaceMetadata.mimeType}
+								{m.common_type()}{m.colon()}
+								{selectedWorkspaceMetadata.mimeType}
 							</p>{/if}
 						{#if selectedWorkspaceEntry?.linkTarget}<p>
 								{m.volumes_symlink_target_tooltip({ target: selectedWorkspaceEntry.linkTarget })}

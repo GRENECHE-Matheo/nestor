@@ -305,7 +305,7 @@
 			iconColor: 'text-destructive'
 		},
 		{
-			title: m.projects_archived_badge(),
+			title: m.archived_apps(),
 			value: archivedCompose,
 			icon: ContainersIcon,
 			iconColor: 'text-muted-foreground'

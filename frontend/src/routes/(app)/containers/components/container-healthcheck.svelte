@@ -244,13 +244,14 @@
 								<div class="flex flex-wrap items-center justify-between gap-2">
 									<div class="flex items-center gap-3">
 										<Badge variant={probe.exitCode === 0 ? 'green' : 'red'} size="sm" minWidth="20"
-											>{`${m.health_exit_code()}: ${probe.exitCode}`}</Badge
+											>{`${m.health_exit_code()}${m.colon()} ${probe.exitCode}`}</Badge
 										>
 										<span class="text-xs text-muted-foreground" title={formatProbeDate(probe.start)}>
 											{probe.start ? formatRelativeTime(probe.start) : '—'}
 										</span>
 										<span class="text-xs text-muted-foreground">
-											{m.duration()}: {probeDuration(probe.start, probe.end)}
+											{m.duration()}{m.colon()}
+											{probeDuration(probe.start, probe.end)}
 										</span>
 									</div>
 									{#if probe.output}

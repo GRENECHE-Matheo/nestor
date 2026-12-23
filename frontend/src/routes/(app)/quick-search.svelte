@@ -164,7 +164,8 @@
 		{/if}
 		{#if found?.failedEnvironments.length}
 			<p class="px-4 py-2 text-xs text-muted-foreground" role="status">
-				{m.unavailable_agents()}: {found.failedEnvironments.map((failure) => failure.environment.name).join(', ')}
+				{m.unavailable_agents()}{m.colon()}
+				{found.failedEnvironments.map((failure) => failure.environment.name).join(', ')}
 			</p>
 		{/if}
 		{#if excludedEnvironments.length}

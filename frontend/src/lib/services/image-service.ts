@@ -108,7 +108,7 @@ class ImageService extends BaseAPIService {
 		const body = await this.postStream(
 			`/api/agents/${environmentId}/images/pull`,
 			{ imageName },
-			(status) => `${m.images_pull_server_error()}: HTTP ${status}`
+			(status) => `${m.images_pull_server_error()}${m.colon()} HTTP ${status}`
 		);
 		await readNdjsonStream(body, (parsed: OperationStreamFrame) => {
 			onLine?.(parsed);
