@@ -529,7 +529,7 @@ func UpgradeContainer(ctx context.Context, dockerClient *mobyClient.Client, oldC
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "Failed to create new container; rolling back", "name", originalName, "error", err)
-		_, _ = dockerClient.ContainerStart(ctx, oldContainer.ID, mobyClient.ContainerStartOptions{})
+		_, _ = projects.KeepNetworks(dockerClient).ContainerStart(ctx, oldContainer.ID, mobyClient.ContainerStartOptions{})
 		_, _ = dockerClient.ContainerRename(ctx, oldContainer.ID, mobyClient.ContainerRenameOptions{NewName: originalName})
 		return fmt.Errorf("create new container: %w", err)
 	}
@@ -556,7 +556,7 @@ func UpgradeContainer(ctx context.Context, dockerClient *mobyClient.Client, oldC
 		if _, removeErr := dockerClient.ContainerRemove(ctx, resp.ID, mobyClient.ContainerRemoveOptions{Force: true}); removeErr != nil {
 			err = errors.Join(err, fmt.Errorf("remove new container: %w", removeErr))
 		}
-		if _, startErr := dockerClient.ContainerStart(ctx, oldContainer.ID, mobyClient.ContainerStartOptions{}); startErr != nil {
+		if _, startErr := projects.KeepNetworks(dockerClient).ContainerStart(ctx, oldContainer.ID, mobyClient.ContainerStartOptions{}); startErr != nil {
 			err = errors.Join(err, fmt.Errorf("restart old container: %w", startErr))
 		}
 		if _, renameErr := dockerClient.ContainerRename(ctx, oldContainer.ID, mobyClient.ContainerRenameOptions{NewName: originalName}); renameErr != nil {

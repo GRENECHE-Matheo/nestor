@@ -36,6 +36,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/settings"
 	"getarcane.dev/arcane/v3/internal/system"
 	"getarcane.dev/arcane/v3/pkg/francis"
+	"getarcane.dev/arcane/v3/pkg/projects"
 	rusticruntime "getarcane.dev/arcane/v3/pkg/rustic"
 	"getarcane.dev/types/v3"
 )
@@ -111,7 +112,7 @@ func runRestore(cmd *cobra.Command, _ []string) error {
 			return stopErr
 		},
 		start: func(ctx context.Context) error {
-			_, startErr := dockerClient.ContainerStart(ctx, request.ContainerID, mobyClient.ContainerStartOptions{})
+			_, startErr := projects.KeepNetworks(dockerClient).ContainerStart(ctx, request.ContainerID, mobyClient.ContainerStartOptions{})
 			return startErr
 		},
 	}
