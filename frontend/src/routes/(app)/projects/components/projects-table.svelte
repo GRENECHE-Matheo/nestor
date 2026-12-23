@@ -51,7 +51,7 @@
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { hasAnyLoadingState } from '#lib/utils/bulk-actions.js';
-	import { getStatusVariant, getThemedIconUrl } from '#lib/utils/docker.js';
+	import { getStatusLabel, getStatusVariant, getThemedIconUrl } from '#lib/utils/docker.js';
 	import {
 		getProjectUpdateStatus,
 		getProjectUpdateText,
@@ -59,7 +59,7 @@
 		getProjectUpdateVariant
 	} from '#lib/utils/docker.js';
 	import { type EnvironmentPage, type EnvironmentRow, hasShownPermission, rowKey } from '#lib/utils/environments.js';
-	import { capitalizeFirstLetter, formatDateTimeShort } from '#lib/utils/formatting.js';
+	import { formatDateTimeShort } from '#lib/utils/formatting.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 	import { summarizeUpdateCheckResult } from '#lib/utils/update-actions.js';
 
@@ -220,7 +220,7 @@
 					cell: TagsCell,
 					filterOptions: tagCatalog.map((tag) => ({ label: tag.name, value: tag.name }))
 				},
-				{ accessorKey: 'path', title: m.common_working_directory(), sortable: true, cell: DirectoryCell },
+				{ accessorKey: 'path', title: m.folder(), sortable: true, cell: DirectoryCell },
 				{ accessorKey: 'gitOpsManagedBy', title: m.projects_col_provider(), cell: ProviderCell },
 				{ accessorKey: 'status', title: m.common_status(), sortable: true, cell: StatusCell },
 				{
@@ -238,7 +238,7 @@
 
 	const mobileFields = [
 		{ id: 'id', label: m.common_id(), defaultVisible: false },
-		{ id: 'directory', label: m.common_working_directory(), defaultVisible: true },
+		{ id: 'directory', label: m.folder(), defaultVisible: true },
 		{ id: 'provider', label: m.projects_col_provider(), defaultVisible: true },
 		{ id: 'status', label: m.common_status(), defaultVisible: true },
 		{ id: 'tags', label: m.common_tags(), defaultVisible: true },
@@ -405,7 +405,7 @@
 		<ArcaneTooltip.Root>
 			<ArcaneTooltip.Trigger>
 				<span class="inline-flex items-center gap-1.5">
-					<Badge variant={getStatusVariant(item.status)} minWidth="20">{capitalizeFirstLetter(item.status)}</Badge>
+					<Badge variant={getStatusVariant(item.status)} minWidth="20">{getStatusLabel(item.status)}</Badge>
 					{#if item.configurationError}
 						<AlertIcon class="size-4 text-warning" aria-label={m.env_file_unreadable_title()} />
 					{/if}
@@ -416,7 +416,7 @@
 			</ArcaneTooltip.Content>
 		</ArcaneTooltip.Root>
 	{:else}
-		<Badge variant={getStatusVariant(item.status)} minWidth="20">{capitalizeFirstLetter(item.status)}</Badge>
+		<Badge variant={getStatusVariant(item.status)} minWidth="20">{getStatusLabel(item.status)}</Badge>
 	{/if}
 {/snippet}
 
@@ -457,7 +457,7 @@
 				(mobileFieldVisibility['status'] ?? true)
 					? {
 							variant: getStatusVariant(item.status),
-							text: capitalizeFirstLetter(item.status),
+							text: getStatusLabel(item.status),
 							tooltip: getStatusTooltip(item)
 						}
 					: null,
@@ -486,7 +486,7 @@
 				show: mobileFieldVisibility['tags'] ?? true
 			},
 			{
-				label: m.common_working_directory(),
+				label: m.folder(),
 				getValue: (item: ProjectRow) =>
 					showProjectsRoot && item.projectsRoot ? item.path : item.relativePath || item.dirName || item.path,
 				icon: FolderOpenIcon,

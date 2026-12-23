@@ -366,7 +366,7 @@
 	<div class="p-2">
 		{@render diffRow(
 			ContainersIcon,
-			m.common_running(),
+			m.installed_version(),
 			currentVersion,
 			currentDigest,
 			effectiveUpdateInfo?.currentCreated ?? '',

@@ -107,7 +107,7 @@
 		<p class="text-xs text-muted-foreground">{m.volume_backup_destination_read_only()}</p>
 	{/if}
 	{#if destinationsLoadError}
-		<p class="text-sm text-destructive">{m.s3_destinations_load_failed()}: {destinationsLoadError}</p>
+		<p class="text-sm text-destructive">{m.s3_destinations_load_failed()}{m.colon()} {destinationsLoadError}</p>
 	{/if}
 	{#if form.destination !== 'local'}
 		<SelectWithLabel

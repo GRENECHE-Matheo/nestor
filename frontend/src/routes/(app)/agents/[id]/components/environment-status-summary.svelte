@@ -94,7 +94,8 @@
 			<span class="font-mono">{localDisplayVersion}</span>
 			{#if versionInformation?.updateAvailable}
 				<Badge variant="amber" size="sm">
-					{m.sidebar_update_available()}: {versionInformation.newestVersion}
+					{m.sidebar_update_available()}{m.colon()}
+					{versionInformation.newestVersion}
 				</Badge>
 			{/if}
 		{:else if isLoadingVersion}
@@ -104,7 +105,8 @@
 			<span class="font-mono">{remoteDisplayVersion}</span>
 			{#if remoteVersion.updateAvailable}
 				<Badge variant="amber" size="sm">
-					{m.sidebar_update_available()}: {remoteVersion.newestVersion}
+					{m.sidebar_update_available()}{m.colon()}
+					{remoteVersion.newestVersion}
 				</Badge>
 				{#if remoteVersion.releaseUrl}
 					<a href={remoteVersion.releaseUrl} target="_blank" rel="external noopener noreferrer" class="text-info hover:underline">

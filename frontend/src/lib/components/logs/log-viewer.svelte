@@ -195,11 +195,6 @@
 		return containerId ? `${environmentId}:ctr:${containerId}` : null;
 	}
 
-	const humanType = $derived.by(() => {
-		if (type === 'project') return m.project();
-		if (type === 'service') return m.swarm_service();
-		return m.container();
-	});
 	const targetId = $derived.by(() => {
 		if (type === 'project') return projectId;
 		if (type === 'service') return serviceId;
@@ -254,7 +249,7 @@
 				onStart?.();
 			} else {
 				console.error('Failed to start log stream:', started.error);
-				error = m.log_stream_failed_connect({ type: humanType });
+				error = m.log_stream_failed_connect();
 				isStreaming = false;
 				shouldBeStreaming = false;
 				if (currentStreamSession === sessionId) {
@@ -289,7 +284,7 @@
 			},
 			onOpen: () => {
 				if (sessionId !== currentStreamSession) return;
-				if (dev) console.log(m.log_viewer_connected({ type: humanType }));
+				if (dev) console.log(m.log_viewer_connected());
 				error = null;
 				isStreaming = true;
 				resetNoOutput();
@@ -307,14 +302,14 @@
 			onError: (e) => {
 				if (sessionId !== currentStreamSession) return;
 				console.error('WebSocket log stream error:', e);
-				error = m.log_stream_connection_lost({ type: humanType });
+				error = m.log_stream_connection_lost();
 			},
 			onClose: () => {
 				if (sessionId !== currentStreamSession) return;
 				isStreaming = false;
 				resetNoOutput();
 				if (!error && shouldBeStreaming) {
-					error = m.log_stream_closed_by_server({ type: humanType });
+					error = m.log_stream_closed_by_server();
 				}
 			},
 			shouldReconnect: () => shouldBeStreaming && sessionId === currentStreamSession,
@@ -346,7 +341,7 @@
 		currentStreamSession = 0;
 
 		if (eventSource) {
-			if (dev) console.log(m.log_viewer_stopping({ type: humanType }));
+			if (dev) console.log(m.log_viewer_stopping());
 			eventSource.close();
 			eventSource = null;
 		}
@@ -540,7 +535,7 @@
 			{:else}
 				<div class="p-4 text-center text-muted-foreground">
 					{#if !(containerId || projectId || serviceId)}
-						{m.log_viewer_no_selection({ type: humanType })}
+						{m.log_viewer_no_selection()}
 					{:else if !isStreaming}
 						{m.log_viewer_no_logs_available()}
 					{:else if noOutputYet && logs.length === 0}

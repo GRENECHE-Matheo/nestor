@@ -143,7 +143,7 @@
 			submitDisabled={isLoading}
 			submitLoading={isLoading}
 			onSubmit={handleSubmit}
-			submitLabel={m.common_create_button({ resource: m.resource_volume_cap() })}
+			submitLabel={m.create_volume()}
 		/>
 	{/snippet}
 </ResponsiveDialog.Root>

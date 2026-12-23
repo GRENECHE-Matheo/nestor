@@ -82,12 +82,7 @@
 <IfPermitted adminOnly>
 	<SettingsSection title={m.oidc_role_mappings_title()} description={m.oidc_role_mappings_description()} variant="plain">
 		{#snippet actions()}
-			<ArcaneButton
-				action="create"
-				tone="outline"
-				onclick={openCreateMapping}
-				customLabel={m.common_create_button({ resource: m.resource_oidc_mapping_cap() })}
-			/>
+			<ArcaneButton action="create" tone="outline" onclick={openCreateMapping} customLabel={m.create_role_mapping()} />
 		{/snippet}
 		{#if oidcMappings.length > 0}
 			<OidcMappingTable

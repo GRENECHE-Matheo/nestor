@@ -9,6 +9,7 @@
 	import { ContainersIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PodInspect } from '#lib/types/podman.js';
+	import { getStatusLabel } from '#lib/utils/docker.js';
 	import { podmanStateVariant } from '#lib/utils/podman.js';
 
 	interface Props {
@@ -58,7 +59,7 @@
 							</Table.Cell>
 							<Table.Cell><span class="font-mono text-xs break-all">{member.image ?? ''}</span></Table.Cell>
 							<Table.Cell>
-								<Badge variant={podmanStateVariant(member.state)} size="sm">{member.state}</Badge>
+								<Badge variant={podmanStateVariant(member.state)} size="sm">{getStatusLabel(member.state)}</Badge>
 							</Table.Cell>
 							<Table.Cell><span class="text-muted-foreground">{member.status ?? ''}</span></Table.Cell>
 							<Table.Cell>

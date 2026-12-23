@@ -94,7 +94,7 @@
 				id: 'create',
 				action: 'create',
 				placement: 'primary',
-				label: m.common_create_button({ resource: m.podman_pod() }),
+				label: m.create_pod(),
 				onclick: () => (pageState.isCreateDialogOpen = true),
 				loading: createPodMutation.isPending,
 				disabled: !resourcesReady || createPodMutation.isPending

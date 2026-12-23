@@ -82,6 +82,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import { copyText } from '#lib/utils/clipboard.js';
+	import { getStatusLabel } from '#lib/utils/docker.js';
 
 	import type { YamlPositionContext } from './analysis/compose-analysis';
 	import type { ComposeSchemaContext } from './analysis/compose-schema';
@@ -566,7 +567,7 @@
 					create() {
 						const dom = document.createElement('div');
 						dom.className = 'arcane-hover';
-						dom.innerHTML = `<strong>${variableRef.name}</strong><div>${m.podman_pod_mount_source()}: ${variableRef.source}</div>`;
+						dom.innerHTML = `<strong>${variableRef.name}</strong><div>${m.podman_pod_mount_source()}${m.colon()} ${variableRef.source}</div>`;
 						return { dom };
 					}
 				};
@@ -592,12 +593,12 @@
 					dom.className = 'arcane-hover';
 					let examples = '';
 					if (doc.examples && doc.examples.length > 0) {
-						examples = `<div><strong>${m.examples()}:</strong> ${doc.examples.join(', ')}</div>`;
+						examples = `<div><strong>${m.examples()}${m.colon()}</strong> ${doc.examples.join(', ')}</div>`;
 					}
 					dom.innerHTML = `
 						<div><strong>${doc.title ?? yamlContext.currentKey}</strong></div>
 						${doc.description ? `<div>${doc.description}</div>` : ''}
-						${doc.defaultValue ? `<div><strong>${m.common_default()}:</strong> ${doc.defaultValue}</div>` : ''}
+						${doc.defaultValue ? `<div><strong>${m.common_default()}${m.colon()}</strong> ${doc.defaultValue}</div>` : ''}
 						${examples}
 					`;
 					return { dom };
@@ -946,12 +947,12 @@
 					{#if isDiffActive}
 						<div class="merge-shell">
 							<div class="merge-pane-header">
-								<div class="merge-pane-label merge-pane-label-new">New (editable)</div>
-								<div class="merge-pane-label merge-pane-label-old">Original (read-only)</div>
+								<div class="merge-pane-label merge-pane-label-new">{m.editor_diff_new()}</div>
+								<div class="merge-pane-label merge-pane-label-old">{m.editor_diff_original()}</div>
 							</div>
 							<div class="merge-legend">
-								<span class="merge-badge merge-badge-add">+ Added</span>
-								<span class="merge-badge merge-badge-del">- Removed</span>
+								<span class="merge-badge merge-badge-add">+ {m.added()}</span>
+								<span class="merge-badge merge-badge-del">- {m.removed()}</span>
 							</div>
 							<div class="merge-host" {@attach mergeHostAttachment}></div>
 						</div>
@@ -1010,11 +1011,11 @@
 
 	{#if statusBar && !statusHost}
 		<div class="editor-status">
-			<span>{diagnosticSummary.errors} {m.editor_errors()}</span>
-			<span>{diagnosticSummary.warnings} {m.editor_warnings()}</span>
-			<span>{m.editor_schema()}: {diagnosticSummary.schemaStatus}</span>
+			<span>{m.count_errors({ count: diagnosticSummary.errors })}</span>
+			<span>{m.count_warnings({ count: diagnosticSummary.warnings })}</span>
+			<span>{m.editor_schema()}{m.colon()} {getStatusLabel(diagnosticSummary.schemaStatus)}</span>
 			<span>{m.editor_line()} {diagnosticSummary.cursorLine}, {m.editor_column()} {diagnosticSummary.cursorCol}</span>
-			<span>{m.diagnostics()}: {countCurrentDiagnostics()}</span>
+			<span>{m.diagnostics()}{m.colon()} {countCurrentDiagnostics()}</span>
 			{#if !validationReady}
 				<span class="status-muted">{m.editor_validating()}</span>
 			{/if}

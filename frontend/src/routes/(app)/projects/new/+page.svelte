@@ -256,7 +256,7 @@
 			failureMessage: (name) => m.common_create_failed({ resource: `${m.resource_project()} "${name}"` }),
 			onSuccess: async (project, { name }) => {
 				toast.success(
-					m.common_create_success({ resource: `${m.resource_project()} "${name}"` }),
+					m.common_create_success({ resource: `${m.project()} "${name}"` }),
 					activityToastOptions(extractActivityId(project))
 				);
 				if (removeOriginals && canDeleteContainers) {

@@ -5,7 +5,7 @@ import type { ProjectUpdateInfo } from '#lib/types/project.js';
 import type { SwarmServiceModeName, SwarmServiceModeSpec } from '#lib/types/swarm.js';
 import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 import type { VulnerabilityScanSummary } from '#lib/types/vulnerability.js';
-import { instantEpochMilliseconds } from '#lib/utils/formatting.js';
+import { capitalizeFirstLetter, instantEpochMilliseconds } from '#lib/utils/formatting.js';
 
 export const COMPOSE_PROJECT_LABEL = 'com.docker.compose.project';
 export const COMPOSE_SERVICE_LABEL = 'com.docker.compose.service';
@@ -115,7 +115,7 @@ export function parseImageRef(imageRef: string): { repo: string; tag: string } {
 }
 
 type ProjectUpdateStatus = ProjectUpdateInfo['status'];
-export type ProjectUpdateBadgeVariant = 'blue' | 'green' | 'gray' | 'red';
+export type ProjectUpdateBadgeVariant = 'blue' | 'green' | 'gray';
 
 export function getProjectUpdateStatus(updateInfo?: ProjectUpdateInfo): ProjectUpdateStatus {
 	return updateInfo?.status ?? 'unknown';
@@ -124,12 +124,11 @@ export function getProjectUpdateStatus(updateInfo?: ProjectUpdateInfo): ProjectU
 const projectUpdateDisplay = new Map<ProjectUpdateStatus, { label: () => string; variant: ProjectUpdateBadgeVariant }>([
 	['has_update', { label: m.images_has_updates, variant: 'blue' }],
 	['up_to_date', { label: m.image_update_up_to_date_title, variant: 'green' }],
-	['not_pulled', { label: m.image_update_not_pulled_title, variant: 'blue' }],
-	['error', { label: m.common_error, variant: 'red' }]
+	['not_pulled', { label: m.image_update_not_pulled_title, variant: 'blue' }]
 ]);
 
 export function getProjectUpdateText(updateInfo?: ProjectUpdateInfo): string {
-	return (projectUpdateDisplay.get(getProjectUpdateStatus(updateInfo))?.label ?? m.image_update_status_unknown)();
+	return (projectUpdateDisplay.get(getProjectUpdateStatus(updateInfo))?.label ?? m.updates_not_checked)();
 }
 
 export function getProjectUpdateVariant(updateInfo?: ProjectUpdateInfo): ProjectUpdateBadgeVariant {
@@ -332,6 +331,53 @@ const STATUS_VARIANT_MAP: Record<string, StatusVariant> = {
 export function getStatusVariant(status?: string | null): StatusVariant {
 	if (!status) return 'gray';
 	return STATUS_VARIANT_MAP[String(status).toLowerCase()] ?? 'gray';
+}
+
+const STATUS_LABELS: Record<string, () => string> = {
+	running: () => m.common_running(),
+	stopped: () => m.common_stopped(),
+	'partially running': () => m.projects_status_partial(),
+	deploying: () => m.deploying(),
+	stopping: () => m.stopping(),
+	restarting: () => m.containers_status_restarting(),
+	removing: () => m.containers_status_removing(),
+	paused: () => m.paused(),
+	pause: () => m.paused(),
+	exited: () => m.containers_status_exited(),
+	created: () => m.common_created(),
+	dead: () => m.containers_status_dead(),
+	online: () => m.common_online(),
+	offline: () => m.common_offline(),
+	pending: () => m.common_pending(),
+	error: () => m.common_error(),
+	ready: () => m.ready(),
+	down: () => m.common_offline(),
+	disconnected: () => m.common_offline(),
+	drain: () => m.node_drained(),
+	starting: () => m.home_status_starting(),
+	activating: () => m.home_status_starting(),
+	deactivating: () => m.stopping(),
+	preparing: () => m.preparing(),
+	complete: () => m.completed(),
+	shutdown: () => m.common_stopped(),
+	rejected: () => m.rejected(),
+	degraded: () => m.projects_status_partial(),
+	healthy: () => m.health_status_healthy(),
+	unhealthy: () => m.health_status_unhealthy(),
+	active: () => m.common_active(),
+	inactive: () => m.inactive(),
+	failed: () => m.common_failed(),
+	unknown: () => m.common_unknown(),
+	unavailable: () => m.common_unavailable(),
+	cached: () => m.from_cache(),
+	manager: () => m.swarm_manager_role(),
+	worker: () => m.worker()
+};
+
+/** The word shown for a state that the server sends in English. */
+export function getStatusLabel(status?: string | null): string {
+	if (!status) return m.common_unknown();
+	return STATUS_LABELS[status.toLowerCase()]?.() ?? capitalizeFirstLetter(status);
 }
 
 type RuntimeEnvironmentState = Pick<Environment, 'id' | 'connected' | 'status'>;

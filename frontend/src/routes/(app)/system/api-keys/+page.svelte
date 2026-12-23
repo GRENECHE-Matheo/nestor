@@ -168,7 +168,7 @@
 				</div>
 				<div class="rounded-lg border border-warning/30 bg-warning/10 p-4">
 					<p class="text-sm text-warning">
-						<strong>{m.common_important()}:</strong>
+						<strong>{m.common_important()}{m.colon()}</strong>
 						{m.api_key_important_warning()}
 					</p>
 				</div>

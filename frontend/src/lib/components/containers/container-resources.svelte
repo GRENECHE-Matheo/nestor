@@ -69,7 +69,7 @@
 		if (simple && !manual && current?.hostCpus && count > 0) {
 			return (count / current.hostCpus).toLocaleString(undefined, { style: 'percent', maximumFractionDigits: 2 });
 		}
-		return count === 0 ? m.resources_no_limit() : m.resources_cores({ count: count.toLocaleString() });
+		return count === 0 ? m.resources_no_limit() : m.resources_cores({ count });
 	}
 
 	type Snapshot = { env: string; id: string; before: ContainerResourceLimits; after: ContainerResourceLimits };
@@ -100,7 +100,7 @@
 	const ownerNote = $derived.by(() => {
 		switch (current?.owner) {
 			case 'project':
-				return !simple && current.projectId ? m.resources_compose({ project: current.projectId }) : m.resources_owner_project();
+				return !simple && current.projectId ? m.resources_compose() : m.resources_owner_project();
 			case 'external':
 				return m.resources_owner_external({ name: current.composeProject ?? '' });
 			default:

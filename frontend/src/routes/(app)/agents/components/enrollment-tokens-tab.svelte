@@ -125,7 +125,7 @@
 		{#if !createdToken}
 			<ArcaneButton
 				action="create"
-				customLabel={m.common_create_button({ resource: m.enrollment_token() })}
+				customLabel={m.create_enrollment_token()}
 				icon={AddIcon}
 				class="shrink-0"
 				onclick={() => (showCreateForm = true)}
@@ -136,7 +136,7 @@
 	{#if createdToken}
 		<div class="space-y-4 rounded-lg border border-primary/30 bg-primary/5 p-4">
 			<div class="space-y-2">
-				<div class="truncate text-sm font-semibold">{m.enrollment_token()}: {createdToken.name}</div>
+				<div class="truncate text-sm font-semibold">{m.enrollment_token()}{m.colon()} {createdToken.name}</div>
 				<div class="flex items-center gap-2">
 					<code class="flex-1 rounded-md border bg-background px-3 py-2 font-mono text-sm break-all">{createdToken.token}</code>
 					<CopyButton text={createdToken.token} size="icon" class="size-7" />
@@ -224,7 +224,7 @@
 	open={showCreateForm}
 	onOpenChange={handleOpenChange}
 	variant="sheet"
-	title={m.common_create_button({ resource: m.enrollment_token() })}
+	title={m.create_enrollment_token()}
 	description={m.enrollment_tokens_description()}
 	contentClass="sm:max-w-125"
 >

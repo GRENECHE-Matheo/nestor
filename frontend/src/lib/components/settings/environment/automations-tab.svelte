@@ -272,7 +272,7 @@
 	{#if values.length > 1}
 		<span class="mt-1.5 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
 			<ClockIcon class="size-3.5" />
-			{m.jobs_schedule()}:
+			{m.jobs_schedule()}{m.colon()}
 			<MixedValuesPopover
 				values={mixedSchedules(key, name)}
 				class="rounded-sm font-mono transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -298,7 +298,7 @@
 			onclick={() => openSchedule(key, name)}
 		>
 			<ClockIcon class="size-3.5" />
-			{m.jobs_schedule()}:
+			{m.jobs_schedule()}{m.colon()}
 			<span class="font-mono">{values[0]}</span>
 			{#if canEditSchedules}
 				<EditIcon class="size-3" />

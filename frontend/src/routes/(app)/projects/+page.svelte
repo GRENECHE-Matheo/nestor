@@ -12,7 +12,7 @@
 	import { EmptyState } from '#lib/components/states/index.js';
 	import OutsideApps from '#lib/components/takeover/outside-apps.svelte';
 	import { TABLE_PAGE_SIZE_ALL } from '#lib/constants/table-pagination.js';
-	import { ContainersIcon, ProjectsIcon, PlayIcon, StopIcon, UploadIcon } from '#lib/icons/index.js';
+	import { CodeIcon, ContainersIcon, ProjectsIcon, PlayIcon, StopIcon, UploadIcon } from '#lib/icons/index.js';
 	import { ResourcePageLayout, type ActionButton, type StatCardConfig } from '#lib/layouts/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { projectListQuery, projectStatusCountsQuery, projectTagsQuery } from '#lib/query/projects.js';
@@ -241,7 +241,15 @@
 				id: 'create',
 				action: 'create',
 				placement: 'primary',
-				label: m.compose_create_project(),
+				label: m.nav_add_app(),
+				onclick: () => goto(resolve('/(app)/projects/templates'))
+			});
+			buttons.push({
+				id: 'compose',
+				action: 'base',
+				placement: 'secondary',
+				label: m.with_compose_file(),
+				icon: CodeIcon,
 				onclick: () => goto(resolve('/(app)/projects/new'))
 			});
 			buttons.push({
@@ -297,7 +305,7 @@
 			iconColor: 'text-destructive'
 		},
 		{
-			title: m.projects_archived_badge(),
+			title: m.archived_apps(),
 			value: archivedCompose,
 			icon: ContainersIcon,
 			iconColor: 'text-muted-foreground'
@@ -311,7 +319,13 @@
 
 <ProjectImportDialog bind:open={importOpen} onImported={refreshImportedProjects} />
 
-<ResourcePageLayout title={m.projects_title()} {actionButtons} {statCards}>
+<ResourcePageLayout
+	title={m.projects_title()}
+	term={m.compose_projects_term()}
+	subtitle={m.compose_subtitle()}
+	{actionButtons}
+	{statCards}
+>
 	{#snippet mainContent()}
 		{#if environmentStore.shown.some((env) => env.id === LOCAL_DOCKER_ENVIRONMENT_ID)}
 			<div class="mb-4">

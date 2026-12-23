@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { environmentListQuery } from '#lib/query/environments.js';
 import { federatedCredentialListQuery } from '#lib/query/federated-credentials.js';
 import { oidcMappingListQuery } from '#lib/query/oidc-mappings.js';
@@ -33,7 +34,7 @@ export const load: PageLoad = async ({ parent }) => {
 				sort: { column: 'name', direction: 'asc' }
 			})
 		),
-		settingsStore.reload().catch((err: unknown) => throwPageLoadError(err, 'Failed to load settings'))
+		settingsStore.reload().catch((err: unknown) => throwPageLoadError(err, m.common_load_failed({ resource: m.settings() })))
 	]);
 
 	return {

@@ -241,7 +241,7 @@
 
 			{#if network.ipam.driver}
 				<div class="flex items-center gap-2">
-					<span class="text-sm font-medium text-muted-foreground">{m.networks_ipam_driver_label()}:</span>
+					<span class="text-sm font-medium text-muted-foreground">{m.networks_ipam_driver_label()}{m.colon()}</span>
 					<Badge variant="cyan" minWidth="20">{network.ipam.driver}</Badge>
 				</div>
 			{/if}
@@ -318,8 +318,8 @@
 	backUrl="/networks"
 	backLabel={m.resource_networks_cap()}
 	environmentId={data.envId}
-	title={network?.name ?? m.common_details_title({ resource: m.resource_network_cap() })}
-	subtitle={`${m.common_id()}: ${shortId}`}
+	title={network?.name ?? m.resource_network_cap()}
+	subtitle={`${m.common_id()}${m.colon()} ${shortId}`}
 	{actions}
 >
 	{#snippet badges()}
@@ -386,9 +386,9 @@
 			<div class="mb-4 rounded-full bg-muted/30 p-4">
 				<NetworksIcon class="size-10 text-muted-foreground opacity-70" />
 			</div>
-			<h2 class="mb-2 text-xl font-medium">{m.common_not_found_title({ resource: m.resource_networks_cap() })}</h2>
+			<h2 class="mb-2 text-xl font-medium">{m.common_not_found_title({ resource: m.resource_network_cap() })}</h2>
 			<p class="mb-6 text-muted-foreground">
-				{m.common_not_found_description({ resource: m.resource_networks_cap().toLowerCase() })}
+				{m.page_not_found_hint()}
 			</p>
 			<ArcaneButton
 				action="cancel"

@@ -5,6 +5,7 @@
 	import { CloseIcon, FileTextIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
+	import { getStatusLabel } from '#lib/utils/docker.js';
 
 	interface EditorTab {
 		key: string;
@@ -44,11 +45,11 @@
 {#snippet editorStatus(className: string)}
 	{#if status}
 		<div class={cn('items-center gap-3 text-2xs whitespace-nowrap text-muted-foreground', className)}>
-			<span>{status.errors} {m.editor_errors()}</span>
-			<span>{status.warnings} {m.editor_warnings()}</span>
-			<span>{m.editor_schema()}: {status.schemaStatus}</span>
+			<span>{m.count_errors({ count: status.errors })}</span>
+			<span>{m.count_warnings({ count: status.warnings })}</span>
+			<span>{m.editor_schema()}{m.colon()} {getStatusLabel(status.schemaStatus)}</span>
 			<span>{m.editor_line()} {status.cursorLine}, {m.editor_column()} {status.cursorCol}</span>
-			<span>{m.diagnostics()}: {status.diagnostics}</span>
+			<span>{m.diagnostics()}{m.colon()} {status.diagnostics}</span>
 			{#if status.validating}
 				<span class="opacity-70">{m.editor_validating()}</span>
 			{/if}

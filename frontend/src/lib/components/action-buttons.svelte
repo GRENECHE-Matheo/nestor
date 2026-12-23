@@ -265,6 +265,7 @@
 	);
 	const canPull = $derived(type === 'project' && hasPermission('projects:deploy', environmentId));
 	const canBuild = $derived(type === 'project' && hasPermission('projects:deploy', environmentId));
+	const shownName = $derived(name || (type === 'project' ? m.project() : m.container()));
 	const deployButtonLabel = $derived(projectHasBuildDirective ? m.compose_build_and_deploy() : m.common_up());
 
 	async function handleRefresh() {
@@ -277,13 +278,9 @@
 			const target = actionTarget();
 			const originPathname = page.url.pathname;
 			const originEnv = page.url.searchParams.get('env');
-			let message = m.common_confirm_removal_message({ type: m.container() });
-			if (type === 'project') {
-				message = m.project_uninstall_hint();
-			}
 			openConfirmDialog({
 				title: type === 'project' ? m.compose_destroy() : m.common_confirm_removal_title(),
-				message,
+				message: type === 'project' ? m.project_uninstall_hint() : m.common_remove_confirm({ resource: shownName }),
 				confirm: {
 					label: type === 'project' ? m.compose_destroy() : m.common_remove(),
 					destructive: true,
@@ -299,7 +296,7 @@
 							result,
 							message: m.common_action_failed_with_type({
 								action: type === 'project' ? m.compose_destroy() : m.common_remove(),
-								type: type
+								type: shownName
 							}),
 							onSuccess: async (data) => {
 								const activityId = extractActivityId(data);
@@ -393,7 +390,9 @@
 		}
 		const result = await redeployMutation.mutateAsync({ watch, target, pullPolicy });
 		if (watch && result.error) {
-			operationWatchStore.fail(result.error.message || m.common_action_failed_with_type({ action: m.common_redeploy(), type }));
+			operationWatchStore.fail(
+				result.error.message || m.common_action_failed_with_type({ action: m.common_redeploy(), type: shownName })
+			);
 			return;
 		}
 		if (watch) {
@@ -401,7 +400,7 @@
 		}
 		await handleApiResultWithCallbacks({
 			result,
-			message: m.common_action_failed_with_type({ action: m.common_redeploy(), type }),
+			message: m.common_action_failed_with_type({ action: m.common_redeploy(), type: shownName }),
 			onSuccess: async (data) => {
 				const activityId = type === 'container' ? extractActivityId(data) : redeployActivityId;
 				if (activityId && !watch) {
@@ -430,7 +429,7 @@
 		const result = await startMutation.mutateAsync();
 		await handleApiResultWithCallbacks({
 			result,
-			message: m.common_action_failed_with_type({ action: m.common_start(), type }),
+			message: m.common_action_failed_with_type({ action: m.common_start(), type: shownName }),
 			onSuccess: async () => {
 				itemState = 'running';
 				onActionComplete('running');
@@ -458,7 +457,7 @@
 				)
 			);
 			if (deployed.error !== null) {
-				let message: string = m.common_action_failed_with_type({ action: m.common_start(), type });
+				let message: string = m.common_action_failed_with_type({ action: m.common_start(), type: shownName });
 				if (deployed.error instanceof Error) {
 					message = deployed.error.message;
 				}
@@ -492,7 +491,7 @@
 		const result = await stopMutation.mutateAsync(target);
 		await handleApiResultWithCallbacks({
 			result,
-			message: m.common_action_failed_with_type({ action: m.common_stop(), type }),
+			message: m.common_action_failed_with_type({ action: m.common_stop(), type: shownName }),
 			onSuccess: async (data) => {
 				const activityId = extractActivityId(data);
 				if (activityId) {
@@ -511,7 +510,7 @@
 		const result = await restartMutation.mutateAsync();
 		await handleApiResultWithCallbacks({
 			result,
-			message: m.common_action_failed_with_type({ action: m.common_restart(), type }),
+			message: m.common_action_failed_with_type({ action: m.common_restart(), type: shownName }),
 			onSuccess: async (data) => {
 				const activityId = extractActivityId(data);
 				if (activityId) {

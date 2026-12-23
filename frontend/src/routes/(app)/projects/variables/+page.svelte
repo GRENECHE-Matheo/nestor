@@ -111,7 +111,7 @@
 
 	function handleDelete(variable: GlobalVariable) {
 		openConfirmDialog({
-			title: m.common_delete_title({ resource: m.variable() }),
+			title: m.common_delete_title({ resource: m.resource_variable() }),
 			message: m.common_delete_confirm({ resource: variable.key }),
 			confirm: {
 				label: m.common_delete(),
@@ -132,14 +132,14 @@
 				id: 'create',
 				action: 'create',
 				placement: 'primary',
-				label: m.common_add_button({ resource: m.variable() }),
+				label: m.swarm_service_form_add_variable(),
 				onclick: openCreateSheet
 			}
 		];
 	});
 </script>
 
-<ResourcePageLayout title={m.variables_title()} {actionButtons}>
+<ResourcePageLayout title={m.variables_title()} subtitle={m.variables_subtitle()} {actionButtons}>
 	{#snippet mainContent()}
 		<VariableTable {variables} environments={data.environments} onEdit={openEditSheet} onDelete={handleDelete} />
 	{/snippet}

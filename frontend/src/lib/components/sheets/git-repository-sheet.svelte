@@ -389,7 +389,7 @@
 			submitForm="git-repository-form"
 			submitDisabled={isLoading}
 			submitLoading={isLoading}
-			submitLabel={isEditMode ? m.common_save_changes() : m.common_add_button({ resource: m.resource_repository_cap() })}
+			submitLabel={isEditMode ? m.common_save_changes() : m.add_repository()}
 		/>
 	{/snippet}
 </ResponsiveDialog.Root>

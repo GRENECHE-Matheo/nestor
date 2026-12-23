@@ -93,13 +93,14 @@
 									<span class="font-medium">{row.environment.name}</span>
 									{#if row.status?.clusterId}
 										<span class="font-mono text-xs break-all text-muted-foreground">
-											{m.swarm_cluster_id_label()}: {row.status.clusterId}
+											{m.swarm_cluster_id_label()}{m.colon()}
+											{row.status.clusterId}
 										</span>
 									{/if}
 								</div>
 								<div class="flex flex-wrap items-center gap-2">
 									{#if row.status?.clusterId}
-										<Badge variant="purple">{m.manager()}</Badge>
+										<Badge variant="purple">{m.swarm_manager_role()}</Badge>
 									{:else if row.status?.enabled}
 										<Badge variant="blue">{m.worker()}</Badge>
 									{:else}

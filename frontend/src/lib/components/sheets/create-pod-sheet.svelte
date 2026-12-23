@@ -345,7 +345,7 @@
 	{open}
 	onOpenChange={handleOpenChange}
 	variant="sheet"
-	title={m.common_create_button({ resource: m.podman_pod() })}
+	title={m.create_pod()}
 	description={m.podman_pod_create_description()}
 	contentClass="sm:max-w-150"
 >
@@ -901,7 +901,7 @@
 			submitDisabled={isLoading}
 			submitLoading={isLoading}
 			onSubmit={handleSubmit}
-			submitLabel={m.common_create_button({ resource: m.podman_pod() })}
+			submitLabel={m.create_pod()}
 		/>
 	{/snippet}
 </ResponsiveDialog.Root>

@@ -176,7 +176,7 @@
 			if (canReadStackSource) {
 				const sourceResult = await sourceQuery.refetch();
 				if (sourceResult.isError && ![403, 404].includes(extractApiErrorStatus(sourceResult.error))) {
-					toast.error(m.common_refresh_failed({ resource: `saved source (${stackName})` }));
+					toast.error(m.common_refresh_failed({ resource: `${m.saved_source()} (${stackName})` }));
 				}
 			}
 		} finally {
@@ -187,8 +187,8 @@
 	function handleDelete() {
 		const { envId, stackName } = data;
 		openConfirmDialog({
-			title: m.common_delete_title({ resource: m.swarm_stack() }),
-			message: m.common_delete_confirm({ resource: m.swarm_stack() }),
+			title: m.common_delete_title({ resource: m.resource_stack() }),
+			message: m.common_delete_confirm({ resource: `${m.resource_stack()} "${stackName}"` }),
 			confirm: {
 				label: m.common_delete(),
 				destructive: true,
@@ -417,9 +417,9 @@
 						<Card.Root>
 							<Card.Content>
 								<div class="space-y-2 text-sm">
-									<p class="font-medium">{m.common_not_found_title({ resource: 'Saved source' })}</p>
+									<p class="font-medium">{m.common_not_found_title({ resource: m.saved_source() })}</p>
 									<p class="text-muted-foreground">
-										{m.common_not_found_description({ resource: 'saved source' })}
+										{m.stack_source_missing_hint()}
 									</p>
 								</div>
 							</Card.Content>

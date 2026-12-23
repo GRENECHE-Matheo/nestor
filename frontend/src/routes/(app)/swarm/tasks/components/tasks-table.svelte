@@ -9,6 +9,7 @@
 	import type { SwarmTaskSummary } from '#lib/types/swarm.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 	import type { SwarmTasksPaginatedResponse } from '#lib/types/ui/swarm.js';
+	import { getStatusLabel } from '#lib/utils/docker.js';
 	import type { EnvironmentPage, EnvironmentRow } from '#lib/utils/environments.js';
 	import { getSwarmTaskIconVariant, getSwarmTaskStateVariant } from '#lib/utils/swarm-tasks.js';
 
@@ -36,7 +37,7 @@
 		{ accessorKey: 'serviceName', title: m.swarm_service(), sortable: true },
 		{ accessorKey: 'nodeName', title: m.swarm_node(), sortable: true },
 		{ accessorKey: 'currentState', title: m.swarm_current_state(), sortable: true, cell: StateCell },
-		{ accessorKey: 'desiredState', title: m.swarm_desired_state(), sortable: true, cell: DesiredStateCell }
+		{ accessorKey: 'desiredState', title: m.swarm_desired_state(), sortable: true, cell: StateCell }
 	] satisfies ColumnSpec<TaskRow>[]);
 
 	const mobileFields = [
@@ -50,11 +51,9 @@
 </script>
 
 {#snippet StateCell({ value }: { value: unknown })}
-	<Badge variant={getSwarmTaskStateVariant(String(value ?? ''))} minWidth="20">{String(value ?? m.common_unknown())}</Badge>
-{/snippet}
-
-{#snippet DesiredStateCell({ value }: { value: unknown })}
-	<Badge variant={getSwarmTaskStateVariant(String(value ?? ''))} minWidth="20">{String(value ?? m.common_unknown())}</Badge>
+	<Badge variant={getSwarmTaskStateVariant(String(value ?? ''))} minWidth="20"
+		>{getStatusLabel(value ? String(value) : undefined)}</Badge
+	>
 {/snippet}
 
 {#snippet TaskMobileCardSnippet({ item, mobileFieldVisibility }: { item: TaskRow; mobileFieldVisibility: MobileFieldVisibility })}
@@ -69,7 +68,7 @@
 		badges={[
 			(item: TaskRow) =>
 				(mobileFieldVisibility['currentState'] ?? true)
-					? { variant: getSwarmTaskStateVariant(item.currentState), text: item.currentState }
+					? { variant: getSwarmTaskStateVariant(item.currentState), text: getStatusLabel(item.currentState) }
 					: null
 		]}
 		fields={[
@@ -82,7 +81,7 @@
 			},
 			{
 				label: m.swarm_desired_state(),
-				getValue: (item: TaskRow) => item.desiredState,
+				getValue: (item: TaskRow) => getStatusLabel(item.desiredState),
 				icon: ConnectionIcon,
 				iconVariant: 'gray' as const,
 				show: mobileFieldVisibility['desiredState'] ?? false

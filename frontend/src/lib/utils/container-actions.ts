@@ -113,7 +113,7 @@ export function confirmAndRemoveContainer({
 }: ConfirmAndRemoveContainerOptions) {
 	openConfirmDialog({
 		title: m.containers_remove_confirm_title(),
-		message: m.containers_remove_confirm_message({ resource: containerName }),
+		message: m.common_remove_confirm({ resource: containerName }),
 		checkboxes: [
 			{ id: 'force', label: m.containers_remove_force_label(), initialState: false },
 			{ id: 'volumes', label: m.containers_remove_volumes_label(), initialState: false }

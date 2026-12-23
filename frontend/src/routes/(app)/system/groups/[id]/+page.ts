@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 
+import { m } from '#lib/paraglide/messages.js';
 import { environmentListQuery } from '#lib/query/environments.js';
 import { groupDetailQuery, groupIdpMappingsQuery, groupMembersQuery, groupRoleAssignmentsQuery } from '#lib/query/groups.js';
 import { roleAllQuery } from '#lib/query/roles.js';
@@ -19,7 +20,7 @@ export const load: PageLoad = async ({ parent, params }) => {
 
 	const groupResult = await tryCatch(queryClient.query(groupDetailQuery(params.id)));
 	if (groupResult.error !== null) {
-		throwPageLoadError(groupResult.error, 'Failed to load group');
+		throwPageLoadError(groupResult.error, m.common_load_failed({ resource: m.group() }));
 	}
 	if (!groupResult.data) {
 		error(404, 'Group not found');

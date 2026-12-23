@@ -195,7 +195,7 @@
 												})}
 										>
 											<option value="worker">{m.worker()}</option>
-											<option value="manager">{m.manager()}</option>
+											<option value="manager">{m.swarm_manager_role()}</option>
 										</select>
 									</label>
 									<label class="space-y-1 text-xs">

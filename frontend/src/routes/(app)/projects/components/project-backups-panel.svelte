@@ -284,7 +284,7 @@
 
 	function handleDelete(backup: ProjectBackup) {
 		openConfirmDialog({
-			title: m.common_remove_title({ resource: m.project_backup() }),
+			title: m.common_remove_title({ resource: m.resource_backup() }),
 			message: m.remove_this_backup(),
 			confirm: {
 				label: m.common_remove(),
@@ -292,9 +292,9 @@
 				action: async () => {
 					await handleApiResultWithCallbacks({
 						result: await tryCatch(projectService.deleteBackup(projectId, backup.id, environmentId)),
-						message: m.common_remove_failed({ resource: m.project_backup() }),
+						message: m.common_remove_failed({ resource: m.resource_backup() }),
 						onSuccess: () => {
-							toast.success(m.common_delete_success({ resource: m.project_backup() }));
+							toast.success(m.common_delete_success({ resource: m.resource_backup() }));
 						}
 					});
 					await invalidateBackups();
@@ -701,7 +701,7 @@
 			{#if s3DestinationsError}
 				<Alert.Root variant="destructive" size="sm">
 					<AlertIcon class="size-4" />
-					<Alert.Description>{m.s3_destinations_load_failed()}: {s3DestinationsError}</Alert.Description>
+					<Alert.Description>{m.s3_destinations_load_failed()}{m.colon()} {s3DestinationsError}</Alert.Description>
 				</Alert.Root>
 			{/if}
 			<SelectWithLabel

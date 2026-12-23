@@ -47,7 +47,7 @@ export async function runPodAction(
 
 export function confirmRemovePod(pod: PodTarget, onDone: () => void | Promise<void>) {
 	openConfirmDialog({
-		title: m.common_remove_title({ resource: m.podman_pod() }),
+		title: m.common_remove_title({ resource: m.resource_pod() }),
 		message: m.common_remove_confirm({ resource: pod.name }),
 		checkboxes: [{ id: 'force', label: m.podman_force_remove() }],
 		confirm: {

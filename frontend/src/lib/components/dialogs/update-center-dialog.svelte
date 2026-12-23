@@ -236,7 +236,7 @@
 					{:else if debug && debugFetching}
 						<div class="flex items-center gap-2 text-sm text-muted-foreground">
 							<Spinner class="size-3.5" />
-							<span>Loading release notes…</span>
+							<span>{m.common_loading()}</span>
 						</div>
 					{:else if debug && debugFetchSettled && !effectiveReleaseNotes}
 						<p class="text-sm text-muted-foreground italic">

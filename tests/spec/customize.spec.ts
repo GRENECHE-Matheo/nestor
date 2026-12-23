@@ -208,9 +208,9 @@ test.describe('Templates', () => {
 				);
 
 				await page.goto('/projects/templates/create');
-				await page.getByRole('button', { name: 'e.g. My Nginx Project', exact: true }).click();
+				await page.getByRole('button', { name: 'e.g. My Nginx app', exact: true }).click();
 				const templateNameInput = page
-					.getByPlaceholder('e.g. My Nginx Project', { exact: true })
+					.getByPlaceholder('e.g. My Nginx app', { exact: true })
 					.filter({ visible: true });
 				await templateNameInput.fill(templateName);
 				await templateNameInput.press('Enter');
@@ -249,7 +249,7 @@ test.describe('Templates', () => {
 
 				await page.getByRole('button', { name: templateName, exact: true }).click();
 				const editTemplateNameInput = page
-					.getByPlaceholder('e.g. My Nginx Project', { exact: true })
+					.getByPlaceholder('e.g. My Nginx app', { exact: true })
 					.filter({ visible: true });
 				await editTemplateNameInput.fill(updatedTemplateName);
 				await editTemplateNameInput.press('Enter');
@@ -272,7 +272,7 @@ test.describe('Templates', () => {
 				});
 
 				await page.getByRole('button', { name: 'Open menu', exact: true }).click();
-				await page.getByRole('menuitem', { name: 'Create Project', exact: true }).click();
+				await page.getByRole('menuitem', { name: 'Create App', exact: true }).click();
 				await expect(page).toHaveURL(`/projects/new?templateId=${template.id}`);
 				const projectNameButton = page.getByRole('button', {
 					name: updatedTemplateName
@@ -283,7 +283,7 @@ test.describe('Templates', () => {
 				});
 				await projectNameButton.click();
 				const projectNameInput = page
-					.getByPlaceholder('My New Project', { exact: true })
+					.getByPlaceholder('My new app', { exact: true })
 					.filter({ visible: true });
 				await projectNameInput.fill(projectName);
 				await projectNameInput.press('Enter');
@@ -292,7 +292,7 @@ test.describe('Templates', () => {
 				);
 
 				const createProjectButton = page
-					.getByRole('button', { name: 'Create Project', exact: true })
+					.getByRole('button', { name: 'Create App', exact: true })
 					.and(page.locator('button'));
 				await expect(createProjectButton).toBeEnabled({ timeout: 20_000 });
 				const projectCreateResponsePromise = page.waitForResponse(
@@ -600,7 +600,7 @@ test.describe('Registries', () => {
 			await page.getByRole('button', { name: 'Remove Selected (1)', exact: true }).click();
 			const confirm = page.getByRole('dialog');
 			await expect(
-				confirm.getByRole('heading', { name: 'Remove 1 Registry(ies)', exact: true })
+				confirm.getByRole('heading', { name: 'Remove 1 Registry', exact: true })
 			).toBeVisible();
 			await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
 			await expect(confirm).toBeHidden();

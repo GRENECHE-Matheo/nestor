@@ -68,7 +68,7 @@
 				<ArcaneButton
 					action="base"
 					tone="ghost"
-					customLabel={`${showRawEvent ? m.common_hide() : m.common_show()} ${m.common_raw()}`}
+					customLabel={showRawEvent ? m.hide_raw_data() : m.show_raw_data()}
 					onclick={() => (showRawEvent = !showRawEvent)}
 				/>
 			</div>

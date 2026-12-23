@@ -96,7 +96,7 @@ export function parseBuildOutput(output: string): BuildOutputEntry[] {
 export function buildHistoryStatusLabel(status?: ImageBuildStatus): string {
 	switch (status) {
 		case 'running':
-			return m.common_running();
+			return m.in_progress();
 		case 'success':
 			return m.common_success();
 		case 'failed':

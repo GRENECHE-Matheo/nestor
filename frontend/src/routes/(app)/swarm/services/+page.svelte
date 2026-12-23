@@ -74,7 +74,7 @@
 		createRefreshActionButtons({
 			create: {
 				allowed: canCreateService,
-				label: m.common_create_button({ resource: m.swarm_service() }),
+				label: m.swarm_service_create_title(),
 				onclick: openCreateDialog
 			},
 			refreshLabel: m.common_refresh(),
@@ -109,7 +109,7 @@
 	/>
 {/if}
 
-<ResourcePageLayout title={m.services()} {actionButtons} {statCards}>
+<ResourcePageLayout title={m.services()} subtitle={m.swarm_services_subtitle()} {actionButtons} {statCards}>
 	{#snippet mainContent()}
 		<SwarmServicesTable
 			{services}

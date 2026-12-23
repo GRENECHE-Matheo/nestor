@@ -57,6 +57,8 @@ import type { ShortcutKey } from '#lib/utils/navigation.js';
 
 export type NavigationItem = {
 	title: string;
+	/** What Docker calls it, shown small beside the title. */
+	term?: string;
 	/** Shorter label for the phone's bottom bar, when the title does not fit. */
 	shortTitle?: string;
 	url: ResolvedPathname;
@@ -204,6 +206,7 @@ export const navigationItems: NavigationSections = {
 	deployItems: [
 		{
 			title: m.projects_title(),
+			term: 'Compose',
 			url: resolve('/(app)/projects'),
 			icon: ProjectsIcon,
 			shortcut: ['mod', '2'],
@@ -299,43 +302,43 @@ export const navigationItems: NavigationSections = {
 	],
 	swarmItems: [
 		{
-			title: 'Services',
+			title: m.services(),
 			url: resolve('/(app)/swarm/services'),
 			icon: ContainersIcon,
 			accessSurfaceId: 'route.swarm.services'
 		},
 		{
-			title: 'Nodes',
+			title: m.nodes(),
 			url: resolve('/(app)/swarm/nodes'),
 			icon: UsersIcon,
 			accessSurfaceId: 'route.swarm.nodes'
 		},
 		{
-			title: 'Tasks',
+			title: m.tasks(),
 			url: resolve('/(app)/swarm/tasks'),
 			icon: JobsIcon,
 			accessSurfaceId: 'route.swarm.tasks'
 		},
 		{
-			title: 'Stacks',
+			title: m.swarm_stacks_title(),
 			url: resolve('/(app)/swarm/stacks'),
 			icon: LayersIcon,
 			accessSurfaceId: 'route.swarm.stacks'
 		},
 		{
-			title: 'Cluster',
+			title: m.cluster(),
 			url: resolve('/(app)/swarm/cluster'),
 			icon: SettingsIcon,
 			accessSurfaceId: 'route.swarm.cluster'
 		},
 		{
-			title: 'Configs',
+			title: m.swarm_configs_title(),
 			url: resolve('/(app)/swarm/configs'),
 			icon: TemplateIcon,
 			accessSurfaceId: 'route.swarm.configs'
 		},
 		{
-			title: 'Secrets',
+			title: m.swarm_secrets_title(),
 			url: resolve('/(app)/swarm/secrets'),
 			icon: LockIcon,
 			accessSurfaceId: 'route.swarm.secrets'

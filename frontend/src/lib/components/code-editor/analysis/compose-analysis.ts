@@ -14,6 +14,8 @@ import {
 	type YAMLMap
 } from 'yaml';
 
+import { m } from '#lib/paraglide/messages.js';
+
 import type { ComposeSchemaContext } from './compose-schema';
 import type { AnalysisResult, EditorContext, OutlineItem } from './types';
 import { resolveVariableSource } from './vars-analysis';
@@ -257,10 +259,10 @@ function buildTabDiagnostics(source: string): Diagnostic[] {
 			from: start,
 			to: Math.max(start + 1, start + tabs.length),
 			severity: 'error',
-			message: 'Tabs are not allowed for YAML indentation. Use spaces only.',
+			message: m.editor_tabs_not_allowed(),
 			actions: [
 				{
-					name: 'Convert tabs to spaces',
+					name: m.editor_tabs_to_spaces(),
 					apply(view: EditorView, from: number, to: number) {
 						const text = view.state.doc.sliceString(from, to);
 						view.dispatch({
@@ -284,10 +286,10 @@ function addMissingHyphenQuickFix(fieldName: string, serviceName: string, range:
 		from: range.from,
 		to: range.to,
 		severity: 'error',
-		message: `Service "${serviceName}" ${fieldName} must be a list. Prefix each item with '-'.`,
+		message: m.editor_must_be_list({ service: serviceName, field: fieldName }),
 		actions: [
 			{
-				name: 'Insert list marker',
+				name: m.editor_insert_dash(),
 				apply(view: EditorView) {
 					const doc = view.state.doc;
 					const fieldLineNumber = doc.lineAt(range.from).number;
@@ -450,7 +452,7 @@ export async function analyzeComposeContent(
 				from: 0,
 				to: Math.min(1, source.length || 1),
 				severity: 'error',
-				message: 'YAML parsing failed'
+				message: m.editor_yaml_unreadable()
 			});
 		}
 	}

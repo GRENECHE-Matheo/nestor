@@ -256,7 +256,7 @@ export const actionConfigs = {
 		loadingLabel: m.common_refresh()
 	},
 	sync: {
-		defaultLabel: m.resource_sync_cap(),
+		defaultLabel: m.start_sync(),
 		IconComponent: RefreshIcon,
 		tone: 'outline-sync',
 		loadingLabel: m.common_syncing()

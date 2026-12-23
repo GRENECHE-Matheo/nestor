@@ -120,7 +120,9 @@
 		aria-current={focusStyles && isActiveItem(item) ? 'page' : undefined}
 	>
 		<IconComponent size={20} />
-		<span class="truncate">{item.title}</span>
+		<span class="truncate"
+			>{item.title}{#if item.term}<small class="ml-1.5 text-muted-foreground">{item.term}</small>{/if}</span
+		>
 	</a>
 {/snippet}
 

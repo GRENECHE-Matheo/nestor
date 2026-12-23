@@ -366,7 +366,7 @@ test.describe('Management', () => {
 			);
 
 			await page.goto(`/images/${imageId}?env=0`);
-			const usage = page.getByRole('region', { name: 'Affected Projects and Swarm Stacks' });
+			const usage = page.getByRole('region', { name: 'Affected apps and Swarm stacks' });
 			const media = usage.getByRole('group', { name: 'media-app (Compose)' });
 			await expect(media.getByRole('link', { name: 'media-app' })).toHaveAttribute(
 				'href',
@@ -383,7 +383,7 @@ test.describe('Management', () => {
 				'href',
 				'/containers/container-media-web?env=0'
 			);
-			await expect(worker.getByText('Exited', { exact: true })).toBeVisible();
+			await expect(worker.getByText('Stopped', { exact: true })).toBeVisible();
 			const swarm = usage.getByRole('group', { name: 'media-app (Swarm)' });
 			await expect(swarm.getByRole('link', { name: 'media-app' })).toHaveAttribute(
 				'href',
@@ -592,7 +592,7 @@ test.describe('Management', () => {
 		});
 
 		for (const result of [
-			{ status: 200, json: { data: [] }, message: 'No projects or Swarm stacks use this image.' },
+			{ status: 200, json: { data: [] }, message: 'No app or Swarm stack uses this image.' },
 			{
 				status: 500,
 				json: { message: 'Container inventory unavailable' },
@@ -608,7 +608,7 @@ test.describe('Management', () => {
 				await page.goto(`/images/${imageId}?env=0`);
 				await expect(
 					page
-						.getByRole('region', { name: 'Affected Projects and Swarm Stacks' })
+						.getByRole('region', { name: 'Affected apps and Swarm stacks' })
 						.getByText(result.message)
 				).toBeVisible();
 			});

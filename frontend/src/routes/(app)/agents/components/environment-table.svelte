@@ -35,8 +35,12 @@
 	import type { VersionInfo } from '#lib/types/version.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
-	import { getEnvironmentStatusVariant, isEnvironmentOnline, resolveEnvironmentStatus } from '#lib/utils/docker.js';
-	import { capitalizeFirstLetter } from '#lib/utils/formatting.js';
+	import {
+		getEnvironmentStatusVariant,
+		getStatusLabel,
+		isEnvironmentOnline,
+		resolveEnvironmentStatus
+	} from '#lib/utils/docker.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
 	import EasyJoinDialog from '../../swarm/cluster/components/easy-join-dialog.svelte';
@@ -275,7 +279,7 @@
 {#snippet StatusCell({ value }: { value: unknown })}
 	{@const statusValue = String(value)}
 	{@const variant = getEnvironmentStatusVariant(statusValue as Environment['status'])}
-	<Badge {variant} minWidth="20">{capitalizeFirstLetter(statusValue) || m.common_unknown()}</Badge>
+	<Badge {variant} minWidth="20">{getStatusLabel(statusValue)}</Badge>
 {/snippet}
 
 {#snippet TypeCell({ value }: { value: unknown })}
@@ -307,7 +311,7 @@
 		fields={[
 			{
 				label: m.common_status(),
-				getValue: (item: Environment) => capitalizeFirstLetter(resolveEnvironmentStatus(item)),
+				getValue: (item: Environment) => getStatusLabel(resolveEnvironmentStatus(item)),
 				icon: StatsIcon,
 				iconVariant: 'gray' as const,
 				show: mobileFieldVisibility['status'] ?? true

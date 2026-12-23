@@ -45,7 +45,7 @@
 		createRefreshActionButtons({
 			create: {
 				allowed: canCreateStack,
-				label: m.common_create_button({ resource: m.swarm_stack() }),
+				label: m.create_stack(),
 				onclick: () => goto(resolve('/(app)/swarm/stacks/new'))
 			},
 			refreshLabel: m.common_refresh(),
@@ -64,7 +64,7 @@
 	]);
 </script>
 
-<ResourcePageLayout title={m.swarm_stacks_title()} {actionButtons} {statCards}>
+<ResourcePageLayout title={m.swarm_stacks_title()} subtitle={m.swarm_stacks_subtitle()} {actionButtons} {statCards}>
 	{#snippet mainContent()}
 		<SwarmStacksTable
 			{stacks}

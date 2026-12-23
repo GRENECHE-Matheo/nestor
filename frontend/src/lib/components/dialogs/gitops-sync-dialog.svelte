@@ -87,7 +87,7 @@
 					{:else if isBackupMode}
 						{m.save_and_back_up()}
 					{:else}
-						{m.common_add_button({ resource: m.resource_sync_cap() })}
+						{m.add_sync()}
 					{/if}
 				</Button>
 			{/snippet}

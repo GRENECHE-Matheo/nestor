@@ -120,7 +120,7 @@
 				id: 'create',
 				action: 'create',
 				placement: 'primary',
-				label: m.common_add_button({ resource: m.common_registry() }),
+				label: m.templates_add_registry_button(),
 				onclick: openCreateRegistryDialog
 			});
 		}
@@ -143,12 +143,12 @@
 		icon={RegistryIcon}
 		title={m.registries_empty_title()}
 		description={m.registries_empty_description()}
-		actionLabel={canCreateRegistry ? m.common_add_button({ resource: m.common_registry() }) : undefined}
+		actionLabel={canCreateRegistry ? m.templates_add_registry_button() : undefined}
 		onAction={openCreateRegistryDialog}
 	/>
 {/snippet}
 
-<ResourcePageLayout title={m.registries_title()} {actionButtons}>
+<ResourcePageLayout title={m.registries_title()} subtitle={m.registries_subtitle()} {actionButtons}>
 	{#snippet mainContent()}
 		<RegistryTable
 			emptyState={registriesEmptyState}

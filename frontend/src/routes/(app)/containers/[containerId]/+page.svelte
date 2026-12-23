@@ -59,7 +59,7 @@
 	import { autoUpdateLabelControl, updateProtectionText } from '#lib/utils/container-auto-update.js';
 	import { createContainerUpdateActivityTracker } from '#lib/utils/container-update-activities.js';
 	import { createDashboardWidget, pinDashboardAction } from '#lib/utils/dashboard-layout.js';
-	import { calculateMemoryUsage, getCustomHostname, getThemedIconUrl } from '#lib/utils/docker.js';
+	import { calculateMemoryUsage, getCustomHostname, getStatusLabel, getThemedIconUrl } from '#lib/utils/docker.js';
 	import { environmentHref, listScopes } from '#lib/utils/environments.js';
 	import { bytes } from '#lib/utils/formatting.js';
 	import { blockedUpdateTitle } from '#lib/utils/image-updates.js';
@@ -79,7 +79,7 @@
 	import ContainerStats from '../components/container-stats.svelte';
 	import ContainerStorage from '../components/container-storage.svelte';
 	import KillContainerDialog from '../components/kill-container-dialog.svelte';
-	import { getContainerStatusLabel, getStateBadgeVariant } from '../container-table.helpers';
+	import { getStateBadgeVariant } from '../container-table.helpers';
 	let { data } = $props();
 	const queryClient = useQueryClient();
 	const containerQuery = createQuery(() => ({
@@ -121,7 +121,7 @@
 		}
 	}
 
-	const containerDisplayName = $derived(container?.name || m.common_not_found_title({ resource: m.containers() }));
+	const containerDisplayName = $derived(container?.name || m.common_not_found_title({ resource: m.container() }));
 	const containerIconUrl = $derived(getThemedIconUrl(container, mode.current));
 
 	const calculateCPUPercent = (statsData: ContainerStatsType | null): number => {
@@ -591,9 +591,7 @@
 			</h1>
 		</div>
 		{#if container?.state}
-			<Badge variant={getStateBadgeVariant(container.state.status)} minWidth="20"
-				>{getContainerStatusLabel(container.state.status)}</Badge
-			>
+			<Badge variant={getStateBadgeVariant(container.state.status)} minWidth="20">{getStatusLabel(container.state.status)}</Badge>
 		{/if}
 		{#if protection}
 			<Badge variant="gray" title={protection.hint}>{protection.badge}</Badge>

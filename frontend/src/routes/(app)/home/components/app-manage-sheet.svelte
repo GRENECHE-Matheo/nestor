@@ -31,6 +31,7 @@
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { AppReference } from '#lib/types/install.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
+	import { startErrorText } from '#lib/utils/app-backups.js';
 	import { canReachAccessSurfaceUrl, hasPermission } from '#lib/utils/auth.js';
 	import type { HomeGroup, HomeTile } from '#lib/utils/home-board.svelte.js';
 	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
@@ -108,7 +109,10 @@
 			return containerService.restartContainer(id, environmentId);
 		},
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.containers.listPrefix(environmentId) }),
-		onError: (error) => toast.error(m.manage_action_failed(), { description: extractApiErrorMessage(error) })
+		onError: (error) => {
+			const reason = extractApiErrorMessage(error);
+			toast.error(m.manage_action_failed(), { description: startErrorText(reason) ?? reason });
+		}
 	}));
 
 	const can = (permission: string) => hasPermission(permission, environmentId);

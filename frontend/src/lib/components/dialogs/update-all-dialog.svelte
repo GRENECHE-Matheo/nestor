@@ -539,7 +539,8 @@
 					<div class="flex min-w-0 items-center gap-2">
 						<AlertIcon class="size-4 shrink-0" />
 						<span class="truncate">
-							{m.images_update_check_failed()}: {failedPlanEnvironments.map((env) => env.name).join(', ')}
+							{m.images_update_check_failed()}{m.colon()}
+							{failedPlanEnvironments.map((env) => env.name).join(', ')}
 						</span>
 					</div>
 					<Button

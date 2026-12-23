@@ -144,7 +144,7 @@
 				id: 'create',
 				action: 'create',
 				placement: 'primary',
-				label: m.common_add_button({ resource: m.resource_environment_cap() }),
+				label: m.add_agent(),
 				onclick: () => {
 					environmentSession += 1;
 					pageState.isCreateDialogOpen = true;
@@ -183,7 +183,7 @@
 	});
 </script>
 
-<ResourcePageLayout title={m.environments_title()} {actionButtons}>
+<ResourcePageLayout title={m.environments_title()} subtitle={m.environments_subtitle()} {actionButtons}>
 	{#snippet mainContent()}
 		<Tabs.Root value={urlTab.value}>
 			<div class="pb-6">

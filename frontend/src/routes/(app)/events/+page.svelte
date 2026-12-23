@@ -224,7 +224,7 @@
 	]);
 </script>
 
-<ResourcePageLayout title={m.events_title()} {actionButtons} {statCards}>
+<ResourcePageLayout title={m.events_title()} subtitle={m.events_subtitle()} {actionButtons} {statCards}>
 	{#snippet mainContent()}
 		<EventTable
 			{events}

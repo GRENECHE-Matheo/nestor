@@ -422,7 +422,7 @@
 	function dialogTitle() {
 		if (action === 'restore') return m.system_backups_restore_title();
 		if (action === 'upload') return m.system_backups_upload_title();
-		if (action === 'delete' && selectedProject) return m.common_delete_title({ resource: m.project_backup() });
+		if (action === 'delete' && selectedProject) return m.common_delete_title({ resource: m.resource_backup() });
 		if (action === 'delete') return m.system_backups_delete_title();
 		if (action === 'discover') return m.system_backups_discover_title();
 		return m.volumes_backup_create();
@@ -436,7 +436,7 @@
 	}
 	function actionFailedMessage() {
 		if (action === 'restore') return m.system_backups_restore_failed();
-		if (action === 'delete' && selectedProject) return m.common_delete_failed({ resource: m.project_backup() });
+		if (action === 'delete' && selectedProject) return m.common_delete_failed({ resource: m.resource_backup() });
 		if (action === 'delete') return m.system_backups_delete_failed();
 		if (action === 'upload') return m.backups_upload_s3_failed();
 		if (action === 'discover') return m.system_backups_discover_failed();
@@ -660,7 +660,7 @@
 			await refresh();
 		} else if (action === 'delete' && selected?.resourceType === 'project') {
 			await projectService.deleteBackup(selected.resourceId ?? '', selected.id, selected.environmentId);
-			toast.success(m.common_delete_success({ resource: m.project_backup() }));
+			toast.success(m.common_delete_success({ resource: m.resource_backup() }));
 			await refresh();
 		} else if (action === 'delete' && selected) {
 			await systemBackupService.delete(selected.environmentId, selected.id, recoveryKey);

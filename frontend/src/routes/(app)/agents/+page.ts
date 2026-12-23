@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { environmentListQuery } from '#lib/query/environments.js';
 import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 import { throwPageLoadError } from '#lib/utils/api.js';
@@ -21,7 +22,7 @@ export const load: PageLoad = async ({ parent }) => {
 
 	const environments = await queryClient
 		.query(environmentListQuery(environmentRequestOptions))
-		.catch((err: unknown) => throwPageLoadError(err, 'Failed to load environments'));
+		.catch((err: unknown) => throwPageLoadError(err, m.common_load_failed({ resource: m.environments_title() })));
 
 	return { environments, environmentRequestOptions };
 };

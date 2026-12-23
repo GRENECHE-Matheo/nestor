@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { eventListQuery, eventStatsQuery } from '#lib/query/events.js';
 import { environmentStore } from '#lib/stores/environment.store.svelte.js';
 import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
@@ -31,7 +32,7 @@ export const load: PageLoad = async ({ parent }) => {
 		])
 	);
 	if (eventData.error !== null) {
-		throwPageLoadError(eventData.error, 'Failed to load events');
+		throwPageLoadError(eventData.error, m.common_load_failed({ resource: m.events_title() }));
 	}
 
 	return { eventRequestOptions };

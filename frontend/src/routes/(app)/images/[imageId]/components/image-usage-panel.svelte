@@ -16,14 +16,10 @@
 	import type { ContainerSummary } from '#lib/types/container.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { hasPermission, userHasPermission } from '#lib/utils/auth.js';
-	import { COMPOSE_PROJECT_LABEL, SWARM_TASK_LABEL, getManagedByLabel } from '#lib/utils/docker.js';
+	import { COMPOSE_PROJECT_LABEL, SWARM_TASK_LABEL, getManagedByLabel, getStatusLabel } from '#lib/utils/docker.js';
 	import { environmentName } from '#lib/utils/environments.js';
 
-	import {
-		getContainerDisplayName,
-		getContainerStatusLabel,
-		getStateBadgeVariant
-	} from '../../../containers/container-table.helpers';
+	import { getContainerDisplayName, getStateBadgeVariant } from '../../../containers/container-table.helpers';
 
 	let { imageId, environmentId }: { imageId: string; environmentId: string } = $props();
 
@@ -261,7 +257,7 @@
 										</Table.Cell>
 										<Table.Cell class="text-right">
 											<Badge variant={getStateBadgeVariant(container.state)} size="sm">
-												{getContainerStatusLabel(container.state)}
+												{getStatusLabel(container.state)}
 											</Badge>
 										</Table.Cell>
 									</Table.Row>

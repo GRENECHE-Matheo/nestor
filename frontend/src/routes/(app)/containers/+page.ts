@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { containerListQuery } from '#lib/query/containers.js';
 import { environmentStore } from '#lib/stores/environment.store.svelte.js';
 import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
@@ -24,7 +25,7 @@ export const load: PageLoad = async ({ parent }) => {
 			}),
 			revalidateIfStale: true
 		})
-		.catch((err: unknown) => throwPageLoadError(err, 'Failed to load containers'));
+		.catch((err: unknown) => throwPageLoadError(err, m.common_load_failed({ resource: m.containers() })));
 
 	return {
 		containers,

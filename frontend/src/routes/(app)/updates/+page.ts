@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { containerListQuery } from '#lib/query/containers.js';
 import { projectListQuery } from '#lib/query/projects.js';
 import { environmentStore } from '#lib/stores/environment.store.svelte.js';
@@ -36,7 +37,7 @@ export const load: PageLoad = async ({ parent }) => {
 		])
 	);
 	if (updateData.error !== null) {
-		throwPageLoadError(updateData.error, 'Failed to load updates');
+		throwPageLoadError(updateData.error, m.common_load_failed({ resource: m.updates() }));
 	}
 
 	return {

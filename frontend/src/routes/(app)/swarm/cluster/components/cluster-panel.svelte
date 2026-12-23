@@ -339,7 +339,7 @@
 					<Card.Content>
 						<div class="flex flex-col gap-4">
 							<div class="space-y-2">
-								<div class="text-xs font-medium text-muted-foreground">{m.manager()}</div>
+								<div class="text-xs font-medium text-muted-foreground">{m.swarm_manager_role()}</div>
 								<div class="flex items-center gap-2">
 									<InputGroup.Root class="flex-1">
 										<InputGroup.Input

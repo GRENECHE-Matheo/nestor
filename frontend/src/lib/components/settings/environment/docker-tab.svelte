@@ -60,7 +60,7 @@
 	}
 
 	const deployPullPolicyOptions = [
-		{ value: 'missing', label: 'Missing', description: m.deploy_pull_policy_missing() },
+		{ value: 'missing', label: m.missing(), description: m.deploy_pull_policy_missing() },
 		{ value: 'always', label: m.common_always(), description: m.deploy_pull_policy_always() },
 		{ value: 'never', label: m.common_never(), description: m.deploy_pull_policy_never() }
 	];

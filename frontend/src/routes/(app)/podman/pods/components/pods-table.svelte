@@ -19,6 +19,7 @@
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 	import type { PodmanPodAction } from '#lib/types/ui/podman.js';
 	import { hasPermission } from '#lib/utils/auth.js';
+	import { getStatusLabel } from '#lib/utils/docker.js';
 	import type { EnvironmentPage, EnvironmentRow } from '#lib/utils/environments.js';
 	import { formatDateTimeShort } from '#lib/utils/formatting.js';
 	import { podmanStateVariant } from '#lib/utils/podman.js';
@@ -75,7 +76,7 @@
 {/snippet}
 
 {#snippet StatusCell({ item }: { item: PodRow })}
-	<Badge variant={podmanStateVariant(item.status)} minWidth="20">{item.status}</Badge>
+	<Badge variant={podmanStateVariant(item.status)} minWidth="20">{getStatusLabel(item.status)}</Badge>
 {/snippet}
 
 {#snippet ContainersCell({ item }: { item: PodRow })}
@@ -97,7 +98,7 @@
 		title={(item: PodRow) => item.name}
 		subtitle={(item: PodRow) => ((mobileFieldVisibility['id'] ?? false) ? item.id : null)}
 		badges={(mobileFieldVisibility['status'] ?? true)
-			? [(item: PodRow) => ({ variant: podmanStateVariant(item.status), text: item.status })]
+			? [(item: PodRow) => ({ variant: podmanStateVariant(item.status), text: getStatusLabel(item.status) })]
 			: []}
 		fields={[
 			{

@@ -298,7 +298,7 @@
 			submitDisabled={isLoading}
 			submitLoading={isLoading}
 			onSubmit={handleSubmit}
-			submitLabel={m.common_create_button({ resource: m.resource_network_cap() })}
+			submitLabel={m.create_network()}
 		/>
 	{/snippet}
 </ResponsiveDialog.Root>

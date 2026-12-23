@@ -23,7 +23,7 @@
 		</div>
 		<h2 class="mb-3 text-2xl font-medium">{m.common_not_found_title({ resource })}</h2>
 		<p class="mb-8 max-w-md text-center text-muted-foreground">
-			{m.common_not_found_description({ resource: resource.toLowerCase() })}
+			{m.page_not_found_hint()}
 		</p>
 		<div class="flex justify-center gap-4">
 			<ArcaneButton action="base" href={backHref}>

@@ -5,6 +5,7 @@
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { useHighlightedCode } from '#lib/hooks/use-highlighted-code.svelte.js';
 	import { LoadingSpinnerIcon } from '#lib/icons/index.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import type { WorkspaceFileEntry } from '#lib/types/workspace.js';
 	import { tryCatch, trySync } from '#lib/utils/try-catch.js';
 	import { workspaceFileLanguage } from '#lib/utils/workspace-files.js';
@@ -43,12 +44,12 @@
 		try {
 			const fetched = await tryCatch(fetchContent(file.path));
 			if (fetched.error !== null) {
-				error = fetched.error.message || 'Failed to load preview';
+				error = fetched.error.message || m.common_load_failed({ resource: m.preview() });
 				return;
 			}
 			const decoded = trySync(() => b64DecodeUnicode(fetched.data));
 			if (decoded.error !== null) {
-				error = decoded.error.message || 'Failed to load preview';
+				error = decoded.error.message || m.common_load_failed({ resource: m.preview() });
 				return;
 			}
 			content = decoded.data;

@@ -284,7 +284,7 @@
 			submitDisabled={isLoading}
 			submitLoading={isLoading}
 			onSubmit={handleSubmit}
-			submitLabel={isEditMode ? m.common_save_changes() : m.common_create_button({ resource: m.common_user() })}
+			submitLabel={isEditMode ? m.common_save_changes() : m.create_user()}
 		/>
 	{/snippet}
 </ResponsiveDialog.Root>

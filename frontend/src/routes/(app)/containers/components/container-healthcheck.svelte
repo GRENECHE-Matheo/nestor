@@ -7,6 +7,7 @@
 	import { HealthIcon, SettingsIcon, FileTextIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ContainerDetails, ContainerHealthLogEntry, ContainerHealthcheck } from '#lib/types/container.js';
+	import { getStatusLabel } from '#lib/utils/docker.js';
 	import { formatDateTime, formatRelativeTime, parseInstant } from '#lib/utils/formatting.js';
 
 	interface Props {
@@ -125,7 +126,7 @@
 			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 				<KeyValueCard label={m.common_health_status()} valueFormat="custom" stacked
 					><div>
-						<Badge variant={statusVariant} minWidth="20">{health?.status ?? m.common_unknown()}</Badge>
+						<Badge variant={statusVariant} minWidth="20">{getStatusLabel(health?.status)}</Badge>
 					</div></KeyValueCard
 				>
 
@@ -243,13 +244,14 @@
 								<div class="flex flex-wrap items-center justify-between gap-2">
 									<div class="flex items-center gap-3">
 										<Badge variant={probe.exitCode === 0 ? 'green' : 'red'} size="sm" minWidth="20"
-											>{`${m.health_exit_code()}: ${probe.exitCode}`}</Badge
+											>{`${m.health_exit_code()}${m.colon()} ${probe.exitCode}`}</Badge
 										>
 										<span class="text-xs text-muted-foreground" title={formatProbeDate(probe.start)}>
 											{probe.start ? formatRelativeTime(probe.start) : '—'}
 										</span>
 										<span class="text-xs text-muted-foreground">
-											{m.duration()}: {probeDuration(probe.start, probe.end)}
+											{m.duration()}{m.colon()}
+											{probeDuration(probe.start, probe.end)}
 										</span>
 									</div>
 									{#if probe.output}

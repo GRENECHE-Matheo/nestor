@@ -87,9 +87,9 @@
 		type ProjectEditorLayoutMode
 	} from '#lib/utils/compose-flow.js';
 	import { createDashboardWidget, pinDashboardAction } from '#lib/utils/dashboard-layout.js';
-	import { getStatusVariant, getThemedIconUrl } from '#lib/utils/docker.js';
+	import { getStatusLabel, getStatusVariant, getThemedIconUrl } from '#lib/utils/docker.js';
 	import { environmentName, listScopes } from '#lib/utils/environments.js';
-	import { capitalizeFirstLetter, withOccurrenceKeys } from '#lib/utils/formatting.js';
+	import { withOccurrenceKeys } from '#lib/utils/formatting.js';
 	import { gitOpsComposeEditUrl, gitOpsFileEditUrl, gitOpsProjectUrl } from '#lib/utils/gitops.js';
 	import { toGitRouteUrl, toSafeHref } from '#lib/utils/navigation.js';
 	import { changedFields } from '#lib/utils/payload.js';
@@ -1975,7 +1975,7 @@
 			<ArcaneTooltip.Root>
 				<ArcaneTooltip.Trigger>
 					<Badge variant={getStatusVariant(project.status)} minWidth="20">
-						{capitalizeFirstLetter(project.status)}
+						{getStatusLabel(project.status)}
 					</Badge>
 				</ArcaneTooltip.Trigger>
 				<ArcaneTooltip.Content>
@@ -1984,7 +1984,7 @@
 			</ArcaneTooltip.Root>
 		{:else}
 			<Badge variant={getStatusVariant(project.status)} minWidth="20">
-				{capitalizeFirstLetter(project.status)}
+				{getStatusLabel(project.status)}
 			</Badge>
 		{/if}
 	{/if}
@@ -2178,7 +2178,7 @@
 {#snippet gitLifecycleHookSummary()}
 	{#if hasLifecycleHook && lifecycleSync?.preDeployScriptPath}
 		<div class="flex items-center gap-1.5 font-mono text-xs">
-			<span class="text-muted-foreground">{m.git_sync_pre_deploy_title()}:</span>
+			<span class="text-muted-foreground">{m.git_sync_pre_deploy_title()}{m.colon()}</span>
 			<span class="rounded-xl bg-muted px-1.5 py-0.5">{lifecycleSync.preDeployScriptPath}</span>
 			<span class="text-muted-foreground">
 				{m.lifecycle_inline_runner_summary({
@@ -2228,7 +2228,7 @@
 			<AlertIcon class="size-4" />
 			<div class="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
 				<div class="flex-1">
-					<Alert.Title>{m.git()} {m.read_only_label()}</Alert.Title>
+					<Alert.Title>{m.git_read_only()}</Alert.Title>
 					<Alert.Description>
 						{m.git_managed_readonly_alert()}
 						<br />
@@ -2522,7 +2522,7 @@
 					: null}
 				<div class="mt-1 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
 					<div class="flex items-center gap-1.5">
-						<span class="hidden sm:inline">{m.commit()}:</span>
+						<span class="hidden sm:inline">{m.commit()}{m.colon()}</span>
 						{#if commitUrl}
 							<a
 								href={commitUrl}
@@ -2632,10 +2632,7 @@
 				{data.error ? m.common_action_failed() : m.common_not_found_title({ resource: m.project() })}
 			</h2>
 			<p class="mb-8 max-w-md text-center text-muted-foreground">
-				{data.error ||
-					m.common_not_found_description({
-						resource: m.project().toLowerCase()
-					})}
+				{data.error || m.page_not_found_hint()}
 			</p>
 			<ArcaneButton
 				action="base"

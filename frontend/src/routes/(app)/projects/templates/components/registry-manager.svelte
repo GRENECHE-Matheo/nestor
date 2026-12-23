@@ -35,7 +35,7 @@
 		<ArcaneButton
 			action="create"
 			onclick={onAddRegistry}
-			customLabel={m.common_add_button({ resource: m.common_registry() })}
+			customLabel={m.templates_add_registry_button()}
 			class="w-full sm:w-auto"
 		/>
 	</div>

@@ -76,7 +76,7 @@
 									<Table.Head>{m.common_state()}</Table.Head>
 									<Table.Head>{m.diagnostics_actors_alarms()}</Table.Head>
 									<Table.Head>{m.common_pending()}</Table.Head>
-									<Table.Head>{m.common_running()}</Table.Head>
+									<Table.Head>{m.in_progress()}</Table.Head>
 									<Table.Head>{m.completed()}</Table.Head>
 									<Table.Head>{m.common_failed()}</Table.Head>
 									<Table.Head>{m.jobs_next_run()}</Table.Head>

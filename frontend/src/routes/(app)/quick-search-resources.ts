@@ -31,10 +31,10 @@ import type { ResourceSearchResult } from '#lib/types/search.js';
 import type { User } from '#lib/types/user.js';
 import { canReachShownAccessSurface, hasPermission } from '#lib/utils/auth.js';
 import { backupStatusLabel } from '#lib/utils/backups.js';
+import { getStatusLabel } from '#lib/utils/docker.js';
 import { environmentHref, limitEnvironments } from '#lib/utils/environments.js';
 import { formatDateTimeShort } from '#lib/utils/formatting.js';
 
-import { getContainerStatusLabel } from './containers/container-table.helpers';
 import { buildHistoryStatusLabel } from './images/builds/image-build-history';
 
 type ResourceAccess = {
@@ -55,33 +55,8 @@ type ResourceType = {
 	runtime?: 'swarm' | 'podman' | 'podmanQuadlets';
 };
 
-const statusMessages: Record<string, () => string> = {
-	running: () => m.common_running(),
-	stopped: () => m.common_stopped(),
-	'partially running': () => m.projects_status_partial(),
-	deploying: () => m.deploying(),
-	stopping: () => m.stopping(),
-	restarting: () => m.containers_status_restarting(),
-	paused: () => m.paused(),
-	exited: () => m.containers_status_exited(),
-	created: () => m.common_created(),
-	dead: () => m.containers_status_dead(),
-	online: () => m.common_online(),
-	offline: () => m.common_offline(),
-	pending: () => m.common_pending(),
-	error: () => m.common_error(),
-	active: () => m.common_active(),
-	inactive: () => m.inactive(),
-	failed: () => m.common_failed(),
-	unknown: () => m.common_unknown(),
-	manager: () => m.manager(),
-	worker: () => m.worker()
-};
-
 function statusLabel(result: ResourceSearchResult): string {
-	const raw = result.detail ?? '';
-	const translate = statusMessages[raw.toLowerCase()];
-	return translate ? translate() : raw;
+	return result.detail ? getStatusLabel(result.detail) : '';
 }
 
 function canReach(surfaceId: string, access: ResourceAccess): boolean {
@@ -115,7 +90,7 @@ export const resourceTypes: Record<string, ResourceType> = {
 		icon: ContainersIcon,
 		href: (result) =>
 			environmentHref(resolve('/(app)/containers/[containerId]', { containerId: result.id }), result.environmentId ?? ''),
-		detail: (result) => getContainerStatusLabel(result.detail ?? ''),
+		detail: (result) => getStatusLabel(result.detail),
 		accessSurfaces: ['route.containers.detail'],
 		permission: 'containers:list'
 	},

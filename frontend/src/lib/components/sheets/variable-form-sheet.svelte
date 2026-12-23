@@ -323,7 +323,7 @@
 			submitDisabled={isLoading}
 			submitLoading={isLoading}
 			onSubmit={handleSubmit}
-			submitLabel={isEditMode ? m.common_save_changes() : m.common_add_button({ resource: m.variable() })}
+			submitLabel={isEditMode ? m.common_save_changes() : m.swarm_service_form_add_variable()}
 		/>
 	{/snippet}
 </ResponsiveDialog.Root>

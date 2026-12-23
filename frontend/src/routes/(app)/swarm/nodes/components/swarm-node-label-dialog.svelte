@@ -48,7 +48,7 @@
 	}
 </script>
 
-<ResponsiveDialog.Root bind:open title={m.add_label()} description={m.common_labels_description({ resource: m.swarm_node() })}>
+<ResponsiveDialog.Root bind:open title={m.add_label()} description={m.labels_help()}>
 	<form onsubmit={handleSubmit} class="space-y-4 px-6 py-4">
 		<div class="space-y-2">
 			<Label for="label-key" variant={isReservedPrefix ? 'destructive' : 'default'}>{m.swarm_node_label_key()}</Label>
@@ -77,7 +77,7 @@
 			<ArcaneButton action="base" tone="outline" customLabel={m.common_cancel()} onclick={handleCancel} disabled={isSubmitting} />
 			<ArcaneButton
 				action="base"
-				customLabel={m.common_add_button({ resource: m.common_labels() })}
+				customLabel={m.add_label()}
 				onclick={handleSubmit}
 				loading={isSubmitting}
 				disabled={!key.trim() || isReservedPrefix || isSubmitting}

@@ -133,7 +133,8 @@
 				<ArcaneTooltip.Content>
 					{#each p.ips as ip (ip)}
 						<p class="text-xs">
-							{m.published()}: {ip.includes(':') ? `[${ip}]` : ip}:{p.hostPort} → {p.containerPort}{p.proto ? `/${p.proto}` : ''}
+							{m.published()}{m.colon()}
+							{ip.includes(':') ? `[${ip}]` : ip}:{p.hostPort} → {p.containerPort}{p.proto ? `/${p.proto}` : ''}
 						</p>
 					{/each}
 					<p class="mt-1 text-xs text-muted-foreground">
@@ -157,7 +158,8 @@
 				</ArcaneTooltip.Trigger>
 				<ArcaneTooltip.Content>
 					<p class="text-xs">
-						{m.ports_exposed_label()}: {p.containerPort}{p.proto ? `/${p.proto}` : ''} ({m.ports_no_host_binding()})
+						{m.ports_exposed_label()}{m.colon()}
+						{p.containerPort}{p.proto ? `/${p.proto}` : ''} ({m.ports_no_host_binding()})
 					</p>
 				</ArcaneTooltip.Content>
 			</ArcaneTooltip.Root>

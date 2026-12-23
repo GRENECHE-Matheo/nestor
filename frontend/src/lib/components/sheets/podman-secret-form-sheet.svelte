@@ -147,7 +147,7 @@
 		<div class="space-y-2.5">
 			<div>
 				<Label>{m.common_labels()}</Label>
-				<p class="mt-0.5 text-xs text-muted-foreground">{m.common_labels_description({ resource: m.swarm_secret() })}</p>
+				<p class="mt-0.5 text-xs text-muted-foreground">{m.labels_help()}</p>
 			</div>
 			<KeyValueEditor
 				bind:rows={labels}

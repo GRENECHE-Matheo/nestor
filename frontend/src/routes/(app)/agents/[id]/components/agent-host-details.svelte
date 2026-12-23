@@ -23,7 +23,7 @@
 
 {#if stats.length > 0}
 	<section class="flex flex-col gap-4">
-		<h2 class="px-1 text-base font-semibold">{m.host()}</h2>
+		<h2 class="px-1 text-base font-semibold">{m.network_kind_server()}</h2>
 		<div class="grid grid-cols-2 gap-x-6 gap-y-5 px-1 lg:grid-cols-4">
 			{#each stats as stat (stat.label)}
 				<div class="flex flex-col gap-0.5">
