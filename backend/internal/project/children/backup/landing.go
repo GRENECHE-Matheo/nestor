@@ -28,14 +28,14 @@ import (
 const (
 	stagePrefix = ".nestor-restore-"
 	// atPlaceTools serve the place of a folder, or of a single file in the folder that holds it. Docker leaves an empty
-	// folder where an app mounted a file that is gone.
+	// folder where an app mounted a file that is gone. The helper image has no echo, and its find knows no negation.
 	atPlaceTools = `place=/place stage=$1 name=$2
 taken() {
 	if test -n "$name"; then
 		rmdir "$place/$name" 2>/dev/null
 		test -L "$place/$name" || test -d "$place/$name" || test -s "$place/$name"
 	else
-		found=$(find "$place" -mindepth 1 -maxdepth 1 ! -name '` + stagePrefix + `*' -print -quit) || exit 1
+		found=$(find "$place" -mindepth 1 -maxdepth 1 -name '` + stagePrefix + `*' -o -print) || exit 1
 		test -n "$found"
 	fi
 }
@@ -45,11 +45,11 @@ clean() {
 }
 `
 	// lookAtPlace also removes what a restore that was cut short left there.
-	lookAtPlace = atPlaceTools + `if taken; then echo taken; else rm -rf "$place"/` + stagePrefix + `*; fi`
+	lookAtPlace = atPlaceTools + `if taken; then printf taken; else rm -rf "$place"/` + stagePrefix + `*; fi`
 	landAtPlace = atPlaceTools + `if ! test -e "$place/$stage/$name"; then
-	echo hidden
+	printf hidden
 elif taken; then
-	echo taken
+	printf taken
 	clean
 elif test -n "$name"; then
 	mv "$place/$stage/$name" "$place/$name" || exit 1
