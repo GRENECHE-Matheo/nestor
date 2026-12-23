@@ -5,7 +5,6 @@
 	import { getSettingsSubpageUrlsInNavOrder } from '#lib/config/navigation-config.js';
 	import { UserIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
 
 	import type { PageProps } from './$types';
 
@@ -21,7 +20,7 @@
 	groups={[
 		{
 			id: 'environment',
-			title: interfaceMode.simple ? m.sidebar_main() : m.resource_environment_cap(),
+			title: m.sidebar_main(),
 			urls: getSettingsSubpageUrlsInNavOrder()
 		},
 		{ id: 'personal', title: m.personal(), urls: [accountPreferencesUrl] }

@@ -25,7 +25,7 @@ import { tryCatch } from '#lib/utils/try-catch.js';
 export function backupStatusLabel(status: BackupStatus): string {
 	if (status === 'succeeded') return m.volume_backup_status_succeeded();
 	if (status === 'failed') return m.common_failed();
-	return m.common_running();
+	return m.in_progress();
 }
 
 export function backupStatusVariant(status: BackupStatus): 'green' | 'red' | 'blue' {

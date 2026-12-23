@@ -29,7 +29,7 @@
 	import { extractApiErrorMessage, handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { confirmAndRemoveContainer, runContainerLifecycleAction } from '#lib/utils/container-actions.js';
-	import { getThemedIconUrl, parseImageRef } from '#lib/utils/docker.js';
+	import { getStatusLabel, getThemedIconUrl, parseImageRef } from '#lib/utils/docker.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
 	interface Props {
@@ -168,7 +168,8 @@
 			{@const running = item.status?.toLowerCase() === 'running'}
 			<div class="group rounded-lg px-2 py-1.5 transition-colors hover:bg-foreground/4 has-data-[state=open]:bg-foreground/7">
 				<div class="flex items-center gap-2">
-					<span class={cn('size-2 shrink-0 rounded-full', statusDotClass(item.status))} title={item.status}></span>
+					<span class={cn('size-2 shrink-0 rounded-full', statusDotClass(item.status))} title={getStatusLabel(item.status)}
+					></span>
 					<IconImage
 						src={getThemedIconUrl(item, mode.current)}
 						alt={item.name}

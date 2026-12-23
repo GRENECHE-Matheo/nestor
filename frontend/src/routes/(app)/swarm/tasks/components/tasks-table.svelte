@@ -9,6 +9,7 @@
 	import type { SwarmTaskSummary } from '#lib/types/swarm.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 	import type { SwarmTasksPaginatedResponse } from '#lib/types/ui/swarm.js';
+	import { getStatusLabel } from '#lib/utils/docker.js';
 	import type { EnvironmentPage, EnvironmentRow } from '#lib/utils/environments.js';
 	import { getSwarmTaskIconVariant, getSwarmTaskStateVariant } from '#lib/utils/swarm-tasks.js';
 
@@ -69,7 +70,7 @@
 		badges={[
 			(item: TaskRow) =>
 				(mobileFieldVisibility['currentState'] ?? true)
-					? { variant: getSwarmTaskStateVariant(item.currentState), text: item.currentState }
+					? { variant: getSwarmTaskStateVariant(item.currentState), text: getStatusLabel(item.currentState) }
 					: null
 		]}
 		fields={[
@@ -82,7 +83,7 @@
 			},
 			{
 				label: m.swarm_desired_state(),
-				getValue: (item: TaskRow) => item.desiredState,
+				getValue: (item: TaskRow) => getStatusLabel(item.desiredState),
 				icon: ConnectionIcon,
 				iconVariant: 'gray' as const,
 				show: mobileFieldVisibility['desiredState'] ?? false

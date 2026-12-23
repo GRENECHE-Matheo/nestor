@@ -177,7 +177,7 @@
 				<Button variant="ghost" onclick={skip}>{m.welcome_skip()}</Button>
 				<Button onclick={() => (step = 'modules')}>{m.welcome_next()}</Button>
 			{:else if step === 'modules'}
-				<Button variant="ghost" onclick={() => (step = 'mode')}>{m.welcome_back()}</Button>
+				<Button variant="ghost" onclick={() => (step = 'mode')}>{m.common_back()}</Button>
 				<Button onclick={next}>{m.welcome_done()}</Button>
 			{:else}
 				<span></span>

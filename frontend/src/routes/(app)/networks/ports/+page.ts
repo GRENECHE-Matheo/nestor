@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { portListQuery } from '#lib/query/networks.js';
 import { environmentStore } from '#lib/stores/environment.store.svelte.js';
 import { throwPageLoadError } from '#lib/utils/api.js';
@@ -16,7 +17,7 @@ export const load: PageLoad = async ({ parent }) => {
 
 	const ports = await queryClient
 		.query(portListQuery(scope, readableEnvironments('containers:list'), portRequestOptions))
-		.catch((err: unknown) => throwPageLoadError(err, 'Failed to load ports'));
+		.catch((err: unknown) => throwPageLoadError(err, m.common_load_failed({ resource: m.common_ports() })));
 
 	return {
 		ports,

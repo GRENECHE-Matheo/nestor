@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { projectListQuery, projectStatusCountsQuery } from '#lib/query/projects.js';
 import { projectTagsQuery } from '#lib/query/projects.js';
 import { environmentStore } from '#lib/stores/environment.store.svelte.js';
@@ -39,7 +40,7 @@ export const load: PageLoad = async ({ parent, url }) => {
 		queryClient.ensureQueryData({ ...projectListQuery(scope, environments, projectRequestOptions), revalidateIfStale: true })
 	);
 	if (projects.error !== null) {
-		throwPageLoadError(projects.error, 'Failed to load projects');
+		throwPageLoadError(projects.error, m.common_load_failed({ resource: m.projects_title() }));
 	}
 
 	return { projectRequestOptions, showArchived };

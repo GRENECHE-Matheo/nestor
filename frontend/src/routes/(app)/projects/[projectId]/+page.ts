@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/svelte-query';
 
+import { m } from '#lib/paraglide/messages.js';
 import { projectWorkspaceFolderQuery } from '#lib/query/projects.js';
 import { projectDetailQuery } from '#lib/query/projects.js';
 import { variableListQuery } from '#lib/query/variables.js';
@@ -26,7 +27,7 @@ export const load: PageLoad = async ({ params, parent, url }) => {
 		loadGlobalVariables(queryClient, userHasPermission(user, 'variables:list'))
 	]);
 	if (projectLoad.error !== null) {
-		throwPageLoadError(projectLoad.error, 'Failed to load project');
+		throwPageLoadError(projectLoad.error, m.common_load_failed({ resource: m.project() }));
 	}
 	const project = projectLoad.data;
 

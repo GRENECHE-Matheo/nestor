@@ -9,12 +9,13 @@
 	import type { ContainerResourceSample } from '#lib/types/container.js';
 	import { cn } from '#lib/utils.js';
 	import type { DashboardWidget } from '#lib/utils/dashboard-layout.js';
+	import { getStatusLabel } from '#lib/utils/docker.js';
 	import { rowKey } from '#lib/utils/environments.js';
 	import { bytes, formatElapsedTime, instantEpochMilliseconds } from '#lib/utils/formatting.js';
 
 	import { ContainerStatsManager } from '../../../containers/components/container-stats-manager.svelte';
 	import ContainerStatsSync from '../../../containers/components/container-stats-sync.svelte';
-	import { getContainerStatusLabel, getStateBadgeVariant, getUsageTone } from '../../../containers/container-table.helpers';
+	import { getStateBadgeVariant, getUsageTone } from '../../../containers/container-table.helpers';
 	import DashboardPanel from '../dashboard-panel.svelte';
 	import ContainerWidgetLink from './container-widget-link.svelte';
 	import WidgetStatus from './widget-status.svelte';
@@ -160,7 +161,7 @@
 			<div class="@container flex flex-col gap-4 py-1">
 				<div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
 					<Badge variant={getStateBadgeVariant(container.state.status)} size="sm">
-						{getContainerStatusLabel(container.state.status)}
+						{getStatusLabel(container.state.status)}
 					</Badge>
 					{#if health}
 						<Badge variant={health.variant} size="sm">{health.label()}</Badge>

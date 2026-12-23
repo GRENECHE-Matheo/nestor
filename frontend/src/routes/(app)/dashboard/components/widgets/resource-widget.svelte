@@ -14,10 +14,9 @@
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { runContainerLifecycleAction } from '#lib/utils/container-actions.js';
 	import type { DashboardWidget } from '#lib/utils/dashboard-layout.js';
-	import { getStatusVariant, getThemedIconUrl } from '#lib/utils/docker.js';
-	import { capitalizeFirstLetter } from '#lib/utils/formatting.js';
+	import { getStatusLabel, getStatusVariant, getThemedIconUrl } from '#lib/utils/docker.js';
 
-	import { getContainerStatusLabel, getStateBadgeVariant } from '../../../containers/container-table.helpers';
+	import { getStateBadgeVariant } from '../../../containers/container-table.helpers';
 	import { runProjectAction } from '../../../projects/projects-table.actions';
 	import DashboardPanel from '../dashboard-panel.svelte';
 	import WidgetStatus from './widget-status.svelte';
@@ -138,7 +137,7 @@
 						project.name,
 						getThemedIconUrl(project, mode.current),
 						resolve(`/(app)/projects/[projectId]?env=${encodeURIComponent(environmentId)}`, { projectId: project.id }),
-						capitalizeFirstLetter(project.status),
+						getStatusLabel(project.status),
 						getStatusVariant(project.status)
 					)}
 					{@render actions(project.status === 'running', !!project.isArchived)}
@@ -155,7 +154,7 @@
 						resolve(`/(app)/containers/[containerId]?env=${encodeURIComponent(environmentId)}`, {
 							containerId: container.id
 						}),
-						getContainerStatusLabel(container.state.status),
+						getStatusLabel(container.state.status),
 						getStateBadgeVariant(container.state.status)
 					)}
 					{@render actions(container.state.running, false)}

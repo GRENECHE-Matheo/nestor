@@ -65,7 +65,7 @@
 		bulkConfirmAndRun({
 			ids,
 			title: m.users_delete_selected_title({ count: ids.length }),
-			message: m.users_delete_selected_message({ count: ids.length, users: ids.length }),
+			message: m.users_delete_selected_message({ count: ids.length }),
 			confirmLabel: m.common_delete(),
 			destructive: true,
 			run: (userId) => userService.delete(userId),

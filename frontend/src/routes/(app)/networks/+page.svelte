@@ -76,7 +76,7 @@
 				id: 'create',
 				action: 'create',
 				placement: 'primary',
-				label: m.common_create_button({ resource: m.resource_network_cap() }),
+				label: m.create_network(),
 				onclick: () => (pageState.isCreateDialogOpen = true),
 				loading: createNetworkMutation.isPending,
 				disabled: !resourcesReady || createNetworkMutation.isPending
@@ -112,7 +112,7 @@
 	]);
 </script>
 
-<ResourcePageLayout title={m.resource_networks_cap()} {actionButtons} {statCards}>
+<ResourcePageLayout title={m.resource_networks_cap()} subtitle={m.networks_subtitle()} {actionButtons} {statCards}>
 	{#snippet mainContent()}
 		{#if resourcesReady}
 			{#key pageState.scope}

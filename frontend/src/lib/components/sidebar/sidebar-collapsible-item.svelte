@@ -21,6 +21,7 @@
 	}: {
 		item: {
 			title: string;
+			term?: string;
 			url: ResolvedPathname;
 			icon?: typeof ArrowRightIcon;
 			shortcut?: ShortcutKey[];
@@ -51,7 +52,9 @@
 					{#if item.icon}
 						<Icon />
 					{/if}
-					<span>{item.title}</span>
+					<span
+						>{item.title}{#if item.term}<small class="ml-1.5 text-muted-foreground">{item.term}</small>{/if}</span
+					>
 				</a>
 			{/snippet}
 		</Sidebar.MenuButton>

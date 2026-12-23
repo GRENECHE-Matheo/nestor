@@ -99,7 +99,7 @@
 								</div>
 								<div class="flex flex-wrap items-center gap-2">
 									{#if row.status?.clusterId}
-										<Badge variant="purple">{m.manager()}</Badge>
+										<Badge variant="purple">{m.swarm_manager_role()}</Badge>
 									{:else if row.status?.enabled}
 										<Badge variant="blue">{m.worker()}</Badge>
 									{:else}

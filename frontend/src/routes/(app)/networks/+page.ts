@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { networkListQuery } from '#lib/query/networks.js';
 import { environmentStore } from '#lib/stores/environment.store.svelte.js';
 import { throwPageLoadError } from '#lib/utils/api.js';
@@ -19,7 +20,7 @@ export const load: PageLoad = async ({ parent }) => {
 			...networkListQuery(scope, readableEnvironments('networks:list'), networkRequestOptions),
 			revalidateIfStale: true
 		})
-		.catch((err: unknown) => throwPageLoadError(err, 'Failed to load networks'));
+		.catch((err: unknown) => throwPageLoadError(err, m.common_load_failed({ resource: m.resource_networks_cap() })));
 
 	return {
 		scope,

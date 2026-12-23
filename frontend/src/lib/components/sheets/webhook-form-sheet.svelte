@@ -76,7 +76,7 @@
 			case 'updater':
 				return [{ value: 'run', label: m.webhook_action_type_run(), description: m.webhook_action_type_run_description() }];
 			case 'gitops':
-				return [{ value: 'sync', label: m.resource_sync_cap(), description: m.webhook_action_type_sync_description() }];
+				return [{ value: 'sync', label: m.start_sync(), description: m.webhook_action_type_sync_description() }];
 			default:
 				return [];
 		}

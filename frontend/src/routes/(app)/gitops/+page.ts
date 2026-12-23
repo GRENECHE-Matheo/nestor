@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { gitOpsSyncListQuery } from '#lib/query/gitops.js';
 import { environmentStore } from '#lib/stores/environment.store.svelte.js';
 import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
@@ -26,7 +27,7 @@ export const load: PageLoad = async ({ parent }) => {
 	const result = await tryCatch(
 		queryClient.query(gitOpsSyncListQuery(scope, readableEnvironments('gitops:list'), syncRequestOptions))
 	);
-	if (result.error !== null) throwPageLoadError(result.error, 'Failed to load GitOps syncs');
+	if (result.error !== null) throwPageLoadError(result.error, m.common_load_failed({ resource: m.git_syncs_title() }));
 
 	return { scope, syncs: result.data, syncRequestOptions };
 };

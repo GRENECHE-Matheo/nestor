@@ -24,6 +24,8 @@
 
 	interface Props {
 		title: string;
+		/** What Docker calls it, shown small beside the title. */
+		term?: string;
 		subtitle?: string;
 		actionButtons?: ActionButton[];
 		statCards?: StatCardConfig[];
@@ -34,6 +36,7 @@
 
 	let {
 		title,
+		term,
 		subtitle,
 		actionButtons = [],
 		statCards = [],
@@ -45,7 +48,10 @@
 
 <div class={cn('space-y-3 md:space-y-4', className)}>
 	<header class="flex flex-wrap items-start justify-between gap-x-4">
-		<h1 class="text-2xl font-semibold tracking-tight">{title}</h1>
+		<div class="flex flex-wrap items-baseline gap-x-2">
+			<h1 class="text-2xl font-semibold tracking-tight">{title}</h1>
+			{#if term}<span class="text-sm text-muted-foreground">{term}</span>{/if}
+		</div>
 		<div class="min-w-0 flex-1">
 			<ActionButtonGroup buttons={actionButtons} />
 		</div>

@@ -1161,9 +1161,9 @@
 		<div class="mb-4 rounded-full bg-muted/30 p-4">
 			<ContainersIcon class="size-10 text-muted-foreground opacity-70" />
 		</div>
-		<h2 class="mb-2 text-xl font-medium">{m.common_not_found_title({ resource: m.resource_volumes_cap() })}</h2>
+		<h2 class="mb-2 text-xl font-medium">{m.common_not_found_title({ resource: m.resource_volume_cap() })}</h2>
 		<p class="mb-6 text-muted-foreground">
-			{m.common_not_found_description({ resource: m.resource_volumes_cap().toLowerCase() })}
+			{m.page_not_found_hint()}
 		</p>
 
 		<ArcaneButton

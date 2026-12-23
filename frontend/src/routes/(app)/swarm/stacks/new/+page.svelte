@@ -90,7 +90,7 @@
 	const backHref = $derived(
 		isEditMode ? environmentHref(`/swarm/stacks/${encodeURIComponent(initialName)}`, destinationId) : '/swarm/stacks'
 	);
-	const submitLabel = $derived(isEditMode ? m.common_save() : m.common_create_button({ resource: m.swarm_stack() }));
+	const submitLabel = $derived(isEditMode ? m.common_save() : m.create_stack());
 	const submitLoadingLabel = $derived(isEditMode ? m.common_saving() : m.common_action_creating());
 
 	const initialFormData = untrack(getInitialFormData);

@@ -125,9 +125,9 @@ export function podmanKubeGenerateSourcesQuery(environmentId: string) {
 				...pods.data.map((pod) => ({ value: pod.name, label: pod.name, hint: m.podman_pod() })),
 				...containers.data.map((container) => {
 					const name = container.names[0] ?? container.id;
-					return { value: name, label: name, hint: m.resource_container() };
+					return { value: name, label: name, hint: m.container() };
 				}),
-				...volumes.data.map((volume) => ({ value: volume.name, label: volume.name, hint: m.resource_volume() }))
+				...volumes.data.map((volume) => ({ value: volume.name, label: volume.name, hint: m.resource_volume_cap() }))
 			].filter((item, index, all) => all.findIndex((other) => other.value === item.value) === index);
 		}
 	});

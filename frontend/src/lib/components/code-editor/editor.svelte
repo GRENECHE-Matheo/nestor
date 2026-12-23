@@ -946,12 +946,12 @@
 					{#if isDiffActive}
 						<div class="merge-shell">
 							<div class="merge-pane-header">
-								<div class="merge-pane-label merge-pane-label-new">New (editable)</div>
-								<div class="merge-pane-label merge-pane-label-old">Original (read-only)</div>
+								<div class="merge-pane-label merge-pane-label-new">{m.editor_diff_new()}</div>
+								<div class="merge-pane-label merge-pane-label-old">{m.editor_diff_original()}</div>
 							</div>
 							<div class="merge-legend">
-								<span class="merge-badge merge-badge-add">+ Added</span>
-								<span class="merge-badge merge-badge-del">- Removed</span>
+								<span class="merge-badge merge-badge-add">+ {m.added()}</span>
+								<span class="merge-badge merge-badge-del">- {m.removed()}</span>
 							</div>
 							<div class="merge-host" {@attach mergeHostAttachment}></div>
 						</div>
@@ -1010,8 +1010,8 @@
 
 	{#if statusBar && !statusHost}
 		<div class="editor-status">
-			<span>{diagnosticSummary.errors} {m.editor_errors()}</span>
-			<span>{diagnosticSummary.warnings} {m.editor_warnings()}</span>
+			<span>{m.count_errors({ count: diagnosticSummary.errors })}</span>
+			<span>{m.count_warnings({ count: diagnosticSummary.warnings })}</span>
 			<span>{m.editor_schema()}: {diagnosticSummary.schemaStatus}</span>
 			<span>{m.editor_line()} {diagnosticSummary.cursorLine}, {m.editor_column()} {diagnosticSummary.cursorCol}</span>
 			<span>{m.diagnostics()}: {countCurrentDiagnostics()}</span>

@@ -26,6 +26,7 @@
 		edit?: { label: string; onclick: () => void };
 		items: {
 			title: string;
+			term?: string;
 			url: ResolvedPathname;
 			icon?: typeof ArrowRightIcon;
 			shortcut?: ShortcutKey[];
@@ -81,7 +82,7 @@
 </script>
 
 {#snippet itemAnchor(
-	entry: { title: string; url: ResolvedPathname; icon?: typeof ArrowRightIcon },
+	entry: { title: string; term?: string; url: ResolvedPathname; icon?: typeof ArrowRightIcon },
 	props: Record<string, unknown>
 )}
 	{@const Icon = entry.icon}
@@ -89,12 +90,14 @@
 		{#if entry.icon}
 			<Icon />
 		{/if}
-		<span>{entry.title}</span>
+		<span
+			>{entry.title}{#if entry.term}<small class="ml-1.5 text-muted-foreground">{entry.term}</small>{/if}</span
+		>
 	</a>
 {/snippet}
 
 {#snippet menuEntry(
-	entry: { title: string; url: ResolvedPathname; icon?: typeof ArrowRightIcon; isActive: boolean },
+	entry: { title: string; term?: string; url: ResolvedPathname; icon?: typeof ArrowRightIcon; isActive: boolean },
 	tooltip: Snippet | undefined
 )}
 	<Sidebar.MenuItem>

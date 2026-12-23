@@ -56,7 +56,7 @@
 		const patch = item.lastPatch;
 		if (!patch) return null;
 		if (patch.status === 'failed') return { label: m.common_failed(), variant: 'red' };
-		if (patch.status !== 'completed') return { label: m.common_running(), variant: 'blue' };
+		if (patch.status !== 'completed') return { label: m.in_progress(), variant: 'blue' };
 		const scan = item.lastPatchScan;
 		if (!scan || scan.status === 'pending' || scan.status === 'scanning') {
 			return { label: m.security_verify_scan_pending(), variant: 'blue' };

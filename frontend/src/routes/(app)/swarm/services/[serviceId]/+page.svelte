@@ -357,8 +357,8 @@
 		// Captured now: the dialog outlives navigation to another service.
 		const target = { id: service.id, envId, name: serviceName };
 		openConfirmDialog({
-			title: m.common_delete_title({ resource: m.swarm_service() }),
-			message: m.common_delete_confirm({ resource: m.swarm_service() }),
+			title: m.common_delete_title({ resource: m.resource_service() }),
+			message: m.common_delete_confirm({ resource: `${m.resource_service()} "${target.name}"` }),
 			confirm: {
 				label: m.common_delete(),
 				destructive: true,
@@ -507,7 +507,7 @@
 	{#if editOpen}
 		<ServiceEditorDialog
 			bind:open={editOpen}
-			title={`${m.common_edit()} ${m.swarm_service()}`}
+			title={m.edit_service()}
 			description={m.common_edit_description()}
 			submitLabel={m.common_save()}
 			initialSpec={editSpec}

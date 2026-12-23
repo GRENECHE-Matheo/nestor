@@ -30,8 +30,8 @@
 	import type { SwarmNodesPaginatedResponse } from '#lib/types/ui/swarm.js';
 	import { extractApiErrorMessage, handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { hasAnyPermission, hasPermission } from '#lib/utils/auth.js';
+	import { getStatusLabel } from '#lib/utils/docker.js';
 	import { type EnvironmentPage, type EnvironmentRow } from '#lib/utils/environments.js';
-	import { capitalizeFirstLetter } from '#lib/utils/formatting.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
 	import { getSwarmNodeAgentActionLabel, getSwarmNodeAgentLabel, getSwarmNodeAgentVariant } from '../agent-status';
@@ -272,8 +272,8 @@
 
 	function removeNode(node: NodeRow) {
 		openConfirmDialog({
-			title: m.common_delete_title({ resource: m.swarm_node() }),
-			message: m.common_delete_confirm({ resource: `${m.swarm_node()} "${node.hostname}"` }),
+			title: m.common_delete_title({ resource: m.resource_node() }),
+			message: m.common_delete_confirm({ resource: `${m.resource_node()} "${node.hostname}"` }),
 			checkboxes: [{ id: 'force', label: m.images_remove_force_label(), initialState: false }],
 			confirm: {
 				label: m.common_delete(),
@@ -307,8 +307,8 @@
 
 	function removeLabel(node: NodeRow, key: string) {
 		openConfirmDialog({
-			title: m.common_remove_title({ resource: `label "${key}"` }),
-			message: m.common_remove_confirm({ resource: `label "${key}"` }),
+			title: m.common_remove_title({ resource: `${m.resource_label()} "${key}"` }),
+			message: m.common_remove_confirm({ resource: `${m.resource_label()} "${key}"` }),
 			confirm: {
 				label: m.common_remove(),
 				destructive: true,
@@ -355,15 +355,15 @@
 </script>
 
 {#snippet RoleCell({ value }: { value: unknown })}
-	<span class="text-sm">{capitalizeFirstLetter(String(value ?? ''))}</span>
+	<span class="text-sm">{getStatusLabel(String(value ?? ''))}</span>
 {/snippet}
 
 {#snippet StatusCell({ value }: { value: unknown })}
-	<Badge variant={statusVariant(String(value ?? ''))} minWidth="20">{String(value ?? m.common_unknown())}</Badge>
+	<Badge variant={statusVariant(String(value ?? ''))} minWidth="20">{getStatusLabel(String(value ?? ''))}</Badge>
 {/snippet}
 
 {#snippet AvailabilityCell({ value }: { value: unknown })}
-	<Badge variant={availabilityVariant(String(value ?? ''))} minWidth="20">{String(value ?? m.common_unknown())}</Badge>
+	<Badge variant={availabilityVariant(String(value ?? ''))} minWidth="20">{getStatusLabel(String(value ?? ''))}</Badge>
 {/snippet}
 
 {#snippet AgentCell({ value }: { value: unknown })}
@@ -407,7 +407,7 @@
 				onclick={() => openAddLabelDialog(item)}
 			>
 				<AddIcon class="size-3" />
-				{m.common_add_button({ resource: 'Label' })}
+				{m.add_label()}
 			</button>
 		{/if}
 	</div>
@@ -424,7 +424,9 @@
 		subtitle={(item: NodeRow) => ((mobileFieldVisibility['engineVersion'] ?? false) ? (item.engineVersion ?? '') : null)}
 		badges={[
 			(item: NodeRow) =>
-				(mobileFieldVisibility['status'] ?? true) ? { variant: statusVariant(item.status), text: item.status } : null,
+				(mobileFieldVisibility['status'] ?? true)
+					? { variant: statusVariant(item.status), text: getStatusLabel(item.status) }
+					: null,
 			(item: NodeRow) =>
 				(mobileFieldVisibility['agent'] ?? true)
 					? {
@@ -436,14 +438,14 @@
 		fields={[
 			{
 				label: m.common_role(),
-				getValue: (item: NodeRow) => capitalizeFirstLetter(item.role),
+				getValue: (item: NodeRow) => getStatusLabel(item.role),
 				icon: EnvironmentsIcon,
 				iconVariant: 'gray' as const,
 				show: mobileFieldVisibility['role'] ?? true
 			},
 			{
 				label: m.swarm_availability(),
-				getValue: (item: NodeRow) => capitalizeFirstLetter(item.availability),
+				getValue: (item: NodeRow) => getStatusLabel(item.availability),
 				icon: EnvironmentsIcon,
 				iconVariant: 'gray' as const,
 				show: mobileFieldVisibility['availability'] ?? true

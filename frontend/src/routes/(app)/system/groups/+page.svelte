@@ -33,7 +33,7 @@
 				id: 'create',
 				action: 'create',
 				placement: 'primary',
-				label: m.common_create_button({ resource: m.group() }),
+				label: m.create_group(),
 				onclick: () => goto(resolve('/(app)/system/groups/new'))
 			}
 		];

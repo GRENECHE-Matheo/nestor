@@ -39,7 +39,7 @@
 	]);
 </script>
 
-<ResourcePageLayout title={m.common_ports()} {actionButtons}>
+<ResourcePageLayout title={m.common_ports()} subtitle={m.ports_subtitle()} {actionButtons}>
 	{#snippet mainContent()}
 		{#if resourcesReady}
 			<PortTable

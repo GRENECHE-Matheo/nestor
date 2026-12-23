@@ -318,7 +318,7 @@
 	backUrl="/networks"
 	backLabel={m.resource_networks_cap()}
 	environmentId={data.envId}
-	title={network?.name ?? m.common_details_title({ resource: m.resource_network_cap() })}
+	title={network?.name ?? m.resource_network_cap()}
 	subtitle={`${m.common_id()}: ${shortId}`}
 	{actions}
 >
@@ -386,9 +386,9 @@
 			<div class="mb-4 rounded-full bg-muted/30 p-4">
 				<NetworksIcon class="size-10 text-muted-foreground opacity-70" />
 			</div>
-			<h2 class="mb-2 text-xl font-medium">{m.common_not_found_title({ resource: m.resource_networks_cap() })}</h2>
+			<h2 class="mb-2 text-xl font-medium">{m.common_not_found_title({ resource: m.resource_network_cap() })}</h2>
 			<p class="mb-6 text-muted-foreground">
-				{m.common_not_found_description({ resource: m.resource_networks_cap().toLowerCase() })}
+				{m.page_not_found_hint()}
 			</p>
 			<ArcaneButton
 				action="cancel"

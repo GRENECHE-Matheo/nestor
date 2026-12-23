@@ -125,7 +125,7 @@
 		{#if !createdToken}
 			<ArcaneButton
 				action="create"
-				customLabel={m.common_create_button({ resource: m.enrollment_token() })}
+				customLabel={m.create_enrollment_token()}
 				icon={AddIcon}
 				class="shrink-0"
 				onclick={() => (showCreateForm = true)}
@@ -224,7 +224,7 @@
 	open={showCreateForm}
 	onOpenChange={handleOpenChange}
 	variant="sheet"
-	title={m.common_create_button({ resource: m.enrollment_token() })}
+	title={m.create_enrollment_token()}
 	description={m.enrollment_tokens_description()}
 	contentClass="sm:max-w-125"
 >

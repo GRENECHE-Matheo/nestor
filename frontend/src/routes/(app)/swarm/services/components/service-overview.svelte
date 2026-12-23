@@ -51,7 +51,7 @@
 			<Card.Title>
 				<h2>{m.common_overview()}</h2>
 			</Card.Title>
-			<Card.Description>{m.common_details_description({ resource: m.swarm_service() })}</Card.Description>
+			<Card.Description>{m.service_overview_description()}</Card.Description>
 		</div>
 	</Card.Header>
 	<Card.Content>

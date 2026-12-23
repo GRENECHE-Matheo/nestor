@@ -134,7 +134,7 @@
 	});
 </script>
 
-<ResourcePageLayout title={m.git_repositories_title()} {actionButtons}>
+<ResourcePageLayout title={m.git_repositories_title()} subtitle={m.git_repositories_subtitle()} {actionButtons}>
 	{#snippet mainContent()}
 		{#if userStore.isGlobalAdmin()}<ForgePanel />{/if}
 		<RepositoryTable

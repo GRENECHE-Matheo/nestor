@@ -12,6 +12,7 @@
 	import { ClockIcon, ContainersIcon, InfoIcon, RestartIcon, TagIcon, TerminalIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PodInspect } from '#lib/types/podman.js';
+	import { getStatusLabel } from '#lib/utils/docker.js';
 	import { formatDateTime } from '#lib/utils/formatting.js';
 	import { podmanStateVariant } from '#lib/utils/podman.js';
 
@@ -54,7 +55,7 @@
 
 <div class="space-y-6">
 	<DetailMetaStrip items={metaItems}>
-		<Badge variant={podmanStateVariant(pod.state)} minWidth="20">{pod.state}</Badge>
+		<Badge variant={podmanStateVariant(pod.state)} minWidth="20">{getStatusLabel(pod.state)}</Badge>
 	</DetailMetaStrip>
 
 	<DetailSection title={m.common_overview()} icon={InfoIcon}>

@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { imageListQuery, imageUsageCountsQuery } from '#lib/query/images.js';
 import { environmentStore } from '#lib/stores/environment.store.svelte.js';
 import { featureStore } from '#lib/stores/features.store.svelte.js';
@@ -24,7 +25,7 @@ export const load: PageLoad = async ({ parent }) => {
 			featureStore.load(environments.map((env) => env.id))
 		])
 	);
-	if (result.error !== null) throwPageLoadError(result.error, 'Failed to load images');
+	if (result.error !== null) throwPageLoadError(result.error, m.common_load_failed({ resource: m.images() }));
 	const [images] = result.data;
 
 	return { images, imageRequestOptions };

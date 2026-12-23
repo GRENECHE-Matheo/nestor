@@ -5,6 +5,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import { CheckIcon, AddIcon } from '#lib/icons/index.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import { resolveThemePrimary } from '#lib/utils/theme.svelte.js';
 
 	import CustomColorDialog from './custom-color.svelte';
@@ -13,12 +14,12 @@
 
 	const defaultColors: Swatch[] = [
 		{ label: 'Turquoise', color: 'oklch(0.72 0.13 183)' },
-		{ label: 'Purple', color: 'oklch(0.606 0.25 292.717)' },
-		{ label: 'Rose', color: 'oklch(0.63 0.2 15)' },
-		{ label: 'Orange', color: 'oklch(0.68 0.2 50)' },
-		{ label: 'Amber', color: 'oklch(0.75 0.18 80)' },
-		{ label: 'Green', color: 'oklch(0.65 0.2 150)' },
-		{ label: 'Blue', color: 'oklch(0.6 0.2 240)' }
+		{ label: m.project_tags_color_purple(), color: 'oklch(0.606 0.25 292.717)' },
+		{ label: m.color_rose(), color: 'oklch(0.63 0.2 15)' },
+		{ label: m.project_tags_color_orange(), color: 'oklch(0.68 0.2 50)' },
+		{ label: m.application_theme_amber(), color: 'oklch(0.75 0.18 80)' },
+		{ label: m.project_tags_color_green(), color: 'oklch(0.65 0.2 150)' },
+		{ label: m.project_tags_color_blue(), color: 'oklch(0.6 0.2 240)' }
 	];
 
 	let {

@@ -18,6 +18,7 @@
 	import type { PodmanStatus, QuadletDetail } from '#lib/types/podman.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 	import { hasPermission } from '#lib/utils/auth.js';
+	import { getStatusLabel } from '#lib/utils/docker.js';
 	import type { EnvironmentPage, EnvironmentRow } from '#lib/utils/environments.js';
 	import { podmanStateVariant } from '#lib/utils/podman.js';
 
@@ -93,7 +94,7 @@
 {/snippet}
 
 {#snippet StatusCell({ item }: { item: QuadletRow })}
-	<Badge variant={podmanStateVariant(item.status)} minWidth="20">{item.status}</Badge>
+	<Badge variant={podmanStateVariant(item.status)} minWidth="20">{getStatusLabel(item.status)}</Badge>
 {/snippet}
 
 {#snippet UnitCell({ item }: { item: QuadletRow })}
@@ -110,7 +111,7 @@
 		icon={{ component: FileTextIcon, variant: podmanStateVariant(item.status) === 'green' ? 'emerald' : 'gray' }}
 		title={(item: QuadletRow) => item.name}
 		badges={(mobileFieldVisibility['status'] ?? true)
-			? [(item: QuadletRow) => ({ variant: podmanStateVariant(item.status), text: item.status })]
+			? [(item: QuadletRow) => ({ variant: podmanStateVariant(item.status), text: getStatusLabel(item.status) })]
 			: []}
 		fields={[
 			{

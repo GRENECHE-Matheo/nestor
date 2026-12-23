@@ -204,7 +204,7 @@
 					id: 'create',
 					action: 'create',
 					placement: 'primary',
-					label: m.common_add_button({ resource: m.resource_sync_cap() }),
+					label: m.add_sync(),
 					onclick: () => {
 						pickedEnvironmentId = '';
 						openCreateSyncDialog();
@@ -269,7 +269,7 @@
 	]);
 </script>
 
-<ResourcePageLayout title={m.git_syncs_title()} {actionButtons} {statCards}>
+<ResourcePageLayout title={m.git_syncs_title()} subtitle={m.git_syncs_subtitle()} {actionButtons} {statCards}>
 	{#snippet mainContent()}
 		<SyncTable
 			{syncs}

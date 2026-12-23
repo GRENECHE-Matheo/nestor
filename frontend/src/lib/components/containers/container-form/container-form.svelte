@@ -208,7 +208,7 @@
 										>
 											<span class="font-mono">{suggestion.name}</span>
 											{#if suggestion.official}
-												<Badge variant="secondary" size="xs" class="ml-2">official</Badge>
+												<Badge variant="secondary" size="xs" class="ml-2">{m.official_image()}</Badge>
 											{/if}
 										</button>
 									{/each}
@@ -436,7 +436,7 @@
 			disabled={submitting}
 			loading={submitting}
 			class="w-full sm:w-auto"
-			customLabel={mode === 'create' ? m.common_create_button({ resource: m.container() }) : m.common_save()}
+			customLabel={mode === 'create' ? m.create_container_title() : m.common_save()}
 		/>
 	</div>
 </form>

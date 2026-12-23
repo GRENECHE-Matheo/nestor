@@ -135,7 +135,7 @@
 					class="w-full"
 					disabled={isLoading}
 					loading={isLoading}
-					customLabel={role ? m.roles_save_changes() : m.common_create_button({ resource: m.roles_title() })}
+					customLabel={role ? m.roles_save_changes() : m.roles_create_title()}
 				/>
 			{/if}
 		</div>

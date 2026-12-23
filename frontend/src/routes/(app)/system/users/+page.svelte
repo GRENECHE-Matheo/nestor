@@ -221,7 +221,7 @@
 			id: 'create',
 			action: 'create',
 			placement: 'primary',
-			label: m.common_create_button({ resource: m.common_user() }),
+			label: m.create_user(),
 			onclick: openCreateDialog,
 			loading: isLoading.creating,
 			disabled: isLoading.creating

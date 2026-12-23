@@ -161,15 +161,16 @@
 	async function handleDeleteSelected(ids: string[]) {
 		bulkConfirmAndRun({
 			ids,
-			title: m.common_remove_title({ resource: `${ids.length} ${m.resource_sync()}(s)` }),
-			message: m.common_remove_message({ resource: `${ids.length} ${m.resource_sync()}(s)` }),
+			title: m.common_remove_title({ resource: m.count_syncs({ count: ids.length }) }),
+			message: m.common_remove_confirm({ resource: m.count_syncs({ count: ids.length }) }),
 			confirmLabel: m.common_remove(),
 			destructive: true,
 			runInEnvironment: (id, environmentId) => gitOpsSyncService.deleteSync(environmentId, id),
 			messages: {
-				success: (count) => m.common_delete_success({ resource: `${count} ${m.resource_sync()}(s)` }),
-				partial: (_success, _total, failed) => m.common_delete_failed({ resource: `${failed} items` }),
-				failure: () => m.common_delete_failed({ resource: `${ids.length} items` })
+				success: (count) => m.common_bulk_remove_success({ count, resource: m.git_syncs_title() }),
+				partial: (success, total, failed) =>
+					m.common_bulk_remove_partial({ success, total, failed, resource: m.git_syncs_title() }),
+				failure: () => m.common_bulk_remove_failed({ count: ids.length, resource: m.git_syncs_title() })
 			},
 			setLoading: (loading) => (isLoading.removing = loading),
 			onItemFailure: (key) => {

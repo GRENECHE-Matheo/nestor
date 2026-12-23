@@ -14,6 +14,7 @@
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { AUTO_UPDATE_LABEL, type AutoUpdateLabelControl, updateProtectionText } from '#lib/utils/container-auto-update.js';
+	import { getStatusLabel } from '#lib/utils/docker.js';
 	import { formatDateTimeShort, formatElapsedTime, formatRelativeTime, parseInstant } from '#lib/utils/formatting.js';
 	import { hardenedSupportSummary } from '#lib/utils/hardened-images.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
@@ -98,7 +99,7 @@
 		if (container.state?.running) {
 			items.push({ icon: PlayIcon, label: m.common_uptime(), value: formatElapsedTime(startedInstant) || m.common_na() });
 		} else {
-			items.push({ icon: StopIcon, value: container.state?.status || m.common_stopped() });
+			items.push({ icon: StopIcon, value: getStatusLabel(container.state?.status || 'stopped') });
 		}
 		items.push({ icon: NetworksIcon, value: primaryIpAddress, mono: true });
 		return items;
@@ -131,7 +132,7 @@
 			<div class="flex items-center gap-1.5">
 				<HealthIcon class="size-4 shrink-0 text-muted-foreground" />
 				<Badge variant={getHealthStatusVariant(container.state.health.status)} minWidth="20"
-					>{container.state.health.status}</Badge
+					>{getStatusLabel(container.state.health.status)}</Badge
 				>
 			</div>
 		{/if}
@@ -230,24 +231,20 @@
 			<KeyValueCard label={m.resource_volumes_cap()} valueFormat="text">
 				{#if onViewStorage}
 					<Button variant="link" size="inline" class="w-fit justify-start" onclick={onViewStorage}>
-						{mountCount}
-						{mountCount === 1 ? m.common_mount() : m.common_mounts()}
+						{m.count_mounts({ count: mountCount })}
 					</Button>
 				{:else}
-					{mountCount}
-					{mountCount === 1 ? m.common_mount() : m.common_mounts()}
+					{m.count_mounts({ count: mountCount })}
 				{/if}
 			</KeyValueCard>
 
 			<KeyValueCard label={m.resource_networks_cap()} valueFormat="text">
 				{#if onViewNetworks}
 					<Button variant="link" size="inline" class="w-fit justify-start" onclick={onViewNetworks}>
-						{networkCount}
-						{networkCount === 1 ? m.resource_network() : m.resource_networks()}
+						{m.count_networks({ count: networkCount })}
 					</Button>
 				{:else}
-					{networkCount}
-					{networkCount === 1 ? m.resource_network() : m.resource_networks()}
+					{m.count_networks({ count: networkCount })}
 				{/if}
 			</KeyValueCard>
 		</div>

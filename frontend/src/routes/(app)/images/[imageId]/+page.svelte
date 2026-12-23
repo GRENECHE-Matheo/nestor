@@ -491,7 +491,7 @@
 		</Tabs.Root>
 	{:else}
 		<div class="py-12 text-center">
-			<p class="text-lg font-medium text-muted-foreground">{m.common_not_found_title({ resource: m.images() })}</p>
+			<p class="text-lg font-medium text-muted-foreground">{m.common_not_found_title({ resource: m.common_image() })}</p>
 			<ArcaneButton
 				action="cancel"
 				customLabel={m.common_back_to({ resource: m.images() })}

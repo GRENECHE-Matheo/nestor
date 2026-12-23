@@ -33,7 +33,7 @@
 				id: 'create',
 				action: 'create',
 				placement: 'primary',
-				label: m.common_create_button({ resource: m.common_role() }),
+				label: m.roles_create_title(),
 				onclick: () => goto(resolve('/(app)/system/roles/new'))
 			}
 		];

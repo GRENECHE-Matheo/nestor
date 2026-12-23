@@ -84,27 +84,6 @@ export function getProjectName(container: ContainerSummary): string {
 	return projectLabel || m.no_project();
 }
 
-export function getContainerStatusLabel(state: string): string {
-	switch (state) {
-		case 'created':
-			return m.common_created();
-		case 'restarting':
-			return m.containers_status_restarting();
-		case 'running':
-			return m.common_running();
-		case 'removing':
-			return m.containers_status_removing();
-		case 'paused':
-			return m.paused();
-		case 'exited':
-			return m.containers_status_exited();
-		case 'dead':
-			return m.containers_status_dead();
-		default:
-			return state ? state.charAt(0).toUpperCase() + state.slice(1) : m.common_unknown();
-	}
-}
-
 export function formatUsagePercent(percent: number | undefined, stopped: boolean): string {
 	if (stopped) return m.common_na();
 	return percent === undefined ? '--' : `${percent.toFixed(1)}%`;

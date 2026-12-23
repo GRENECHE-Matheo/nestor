@@ -133,7 +133,7 @@
 	bind:open
 	onOpenChange={handleOpenChange}
 	variant="sheet"
-	title={isEditMode ? m.registries_edit_title() : m.common_add_button({ resource: m.common_registry() })}
+	title={isEditMode ? m.registries_edit_title() : m.templates_add_registry_button()}
 	description={isEditMode ? m.registries_edit_description() : m.registries_add_description()}
 	contentClass="sm:max-w-125"
 >
@@ -228,7 +228,7 @@
 			submitDisabled={isLoading}
 			submitLoading={isLoading}
 			onSubmit={handleSubmit}
-			submitLabel={isEditMode ? m.common_save_changes() : m.common_add_button({ resource: m.common_registry() })}
+			submitLabel={isEditMode ? m.common_save_changes() : m.templates_add_registry_button()}
 		/>
 	{/snippet}
 </ResponsiveDialog.Root>

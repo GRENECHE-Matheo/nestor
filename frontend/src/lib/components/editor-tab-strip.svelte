@@ -44,8 +44,8 @@
 {#snippet editorStatus(className: string)}
 	{#if status}
 		<div class={cn('items-center gap-3 text-2xs whitespace-nowrap text-muted-foreground', className)}>
-			<span>{status.errors} {m.editor_errors()}</span>
-			<span>{status.warnings} {m.editor_warnings()}</span>
+			<span>{m.count_errors({ count: status.errors })}</span>
+			<span>{m.count_warnings({ count: status.warnings })}</span>
 			<span>{m.editor_schema()}: {status.schemaStatus}</span>
 			<span>{m.editor_line()} {status.cursorLine}, {m.editor_column()} {status.cursorCol}</span>
 			<span>{m.diagnostics()}: {status.diagnostics}</span>

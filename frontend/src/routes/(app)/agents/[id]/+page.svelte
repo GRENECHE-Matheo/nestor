@@ -179,7 +179,7 @@
 			actions.push({
 				id: 'sync',
 				action: 'sync',
-				label: m.resource_sync_cap(),
+				label: m.start_sync(),
 				onclick: syncEnvironment,
 				disabled: isSyncing,
 				loading: isSyncing

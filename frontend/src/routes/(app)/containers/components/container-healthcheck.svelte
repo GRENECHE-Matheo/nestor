@@ -7,6 +7,7 @@
 	import { HealthIcon, SettingsIcon, FileTextIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ContainerDetails, ContainerHealthLogEntry, ContainerHealthcheck } from '#lib/types/container.js';
+	import { getStatusLabel } from '#lib/utils/docker.js';
 	import { formatDateTime, formatRelativeTime, parseInstant } from '#lib/utils/formatting.js';
 
 	interface Props {
@@ -125,7 +126,7 @@
 			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 				<KeyValueCard label={m.common_health_status()} valueFormat="custom" stacked
 					><div>
-						<Badge variant={statusVariant} minWidth="20">{health?.status ?? m.common_unknown()}</Badge>
+						<Badge variant={statusVariant} minWidth="20">{getStatusLabel(health?.status)}</Badge>
 					</div></KeyValueCard
 				>
 

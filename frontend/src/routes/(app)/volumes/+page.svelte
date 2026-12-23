@@ -80,7 +80,7 @@
 				id: 'create',
 				action: 'create',
 				placement: 'primary',
-				label: m.common_create_button({ resource: m.resource_volume_cap() }),
+				label: m.create_volume(),
 				onclick: () => (pageState.isCreateDialogOpen = true),
 				loading: createVolumeMutation.isPending,
 				disabled: !resourcesReady || createVolumeMutation.isPending
@@ -116,7 +116,7 @@
 	]);
 </script>
 
-<ResourcePageLayout title={m.resource_volumes_cap()} {actionButtons} {statCards}>
+<ResourcePageLayout title={m.resource_volumes_cap()} subtitle={m.volumes_subtitle()} {actionButtons} {statCards}>
 	{#snippet mainContent()}
 		{#if resourcesReady}
 			{#key pageState.scope}

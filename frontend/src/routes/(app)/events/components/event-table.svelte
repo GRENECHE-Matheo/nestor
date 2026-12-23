@@ -59,7 +59,7 @@
 	async function handleDeleteEvent(eventId: string, title: string) {
 		const safeTitle = title?.trim() || m.common_unknown();
 		openConfirmDialog({
-			title: m.common_delete_title({ resource: 'event' }),
+			title: m.common_delete_title({ resource: m.resource_event() }),
 			message: m.events_delete_confirm_message({ title: safeTitle }),
 			confirm: {
 				label: m.common_delete(),

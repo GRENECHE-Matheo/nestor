@@ -8,6 +8,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { swarmServiceTasksQuery } from '#lib/query/swarm.js';
 	import { hasPermission } from '#lib/utils/auth.js';
+	import { getStatusLabel } from '#lib/utils/docker.js';
 	import { getSwarmTaskStateVariant, sortSwarmTasks } from '#lib/utils/swarm-tasks.js';
 
 	let {
@@ -70,7 +71,9 @@
 								</div>
 								<div class="font-mono text-xs text-muted-foreground">{task.id.slice(0, 12)}</div>
 							</div>
-							<Badge variant={getSwarmTaskStateVariant(task.currentState)} minWidth="20">{task.currentState}</Badge>
+							<Badge variant={getSwarmTaskStateVariant(task.currentState)} minWidth="20"
+								>{getStatusLabel(task.currentState)}</Badge
+							>
 						</div>
 						<div class="grid grid-cols-2 gap-2">
 							<div>
@@ -86,7 +89,9 @@
 								<div class="mb-1 text-xs font-semibold text-muted-foreground">
 									{m.swarm_desired_state()}
 								</div>
-								<Badge variant={getSwarmTaskStateVariant(task.desiredState)} size="sm" minWidth="20">{task.desiredState}</Badge>
+								<Badge variant={getSwarmTaskStateVariant(task.desiredState)} size="sm" minWidth="20"
+									>{getStatusLabel(task.desiredState)}</Badge
+								>
 							</div>
 							{#if task.error}
 								<div class="col-span-2">

@@ -254,7 +254,7 @@
 
 	async function handleDelete(backup: VolumeBackupEntry) {
 		openConfirmDialog({
-			title: m.common_remove_title({ resource: m.volumes_workspace_backup() }),
+			title: m.common_remove_title({ resource: m.resource_backup() }),
 			message: m.volumes_backup_delete_confirm(),
 			confirm: {
 				label: m.common_remove(),
@@ -267,7 +267,7 @@
 						return;
 					}
 					toast.success(
-						m.common_delete_success({ resource: m.volumes_workspace_backup() }),
+						m.common_delete_success({ resource: m.resource_backup() }),
 						activityToastOptions(extractActivityId(deleted.data))
 					);
 					await invalidateBackups();

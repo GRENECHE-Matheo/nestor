@@ -29,6 +29,7 @@
 	import type { PodmanPodAction } from '#lib/types/ui/podman.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
+	import { getStatusLabel } from '#lib/utils/docker.js';
 	import { podmanStateVariant } from '#lib/utils/podman.js';
 
 	import PodContainers from '../components/pod-containers.svelte';
@@ -125,7 +126,7 @@
 						{pod.name}
 					</h1>
 				</div>
-				<Badge variant={podmanStateVariant(pod.state)} minWidth="20">{pod.state}</Badge>
+				<Badge variant={podmanStateVariant(pod.state)} minWidth="20">{getStatusLabel(pod.state)}</Badge>
 			</div>
 		{/snippet}
 

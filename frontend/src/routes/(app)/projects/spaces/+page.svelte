@@ -22,6 +22,7 @@
 	import * as ResponsiveDialog from '#lib/components/ui/responsive-dialog/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import { useAppFaces } from '#lib/hooks/use-app-faces.svelte.js';
 	import { AddIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { hostingOverviewQuery } from '#lib/query/hosting.js';
@@ -34,7 +35,21 @@
 	const env = LOCAL_DOCKER_ENVIRONMENT_ID;
 	const queryClient = useQueryClient();
 	const overviewQuery = createQuery(() => ({ ...hostingOverviewQuery(env), refetchInterval: 30_000 }));
-	const overview = $derived(overviewQuery.data);
+	// The apps go by the name they have on the home page.
+	const faces = useAppFaces(env);
+	const named = <App extends { projectId: string; name: string }>(app: App): App => ({
+		...app,
+		name: faces.of({ projectId: app.projectId, projectName: app.name }).name
+	});
+	const overview = $derived.by(() => {
+		const data = overviewQuery.data;
+		if (!data) return undefined;
+		return {
+			...data,
+			apps: data.apps.map(named),
+			spaces: data.spaces.map((space) => ({ ...space, apps: space.apps.map(named) }))
+		};
+	});
 
 	// Every change returns the new overview; one change at a time, so revisions stay current.
 	const change = createMutation(() => ({

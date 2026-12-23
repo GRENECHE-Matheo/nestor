@@ -165,7 +165,7 @@
 						<span class="inline-flex items-center gap-1 text-xs">
 							<ExternalLinkIcon class="size-3 text-primary" />
 							{#if item.linkTarget === '(external)'}
-								<span class="text-warning">(external)</span>
+								<span class="text-warning">({m.outside_link()})</span>
 							{/if}
 						</span>
 					</Tooltip.Trigger>

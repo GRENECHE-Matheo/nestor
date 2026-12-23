@@ -1,5 +1,6 @@
 import { isCancelledError } from '@tanstack/svelte-query';
 
+import { m } from '#lib/paraglide/messages.js';
 import { vulnerabilityListQuery, vulnerabilityOverviewQuery } from '#lib/query/vulnerabilities.js';
 import { environmentStore } from '#lib/stores/environment.store.svelte.js';
 import { featureStore } from '#lib/stores/features.store.svelte.js';
@@ -67,7 +68,7 @@ export const load: PageLoad = async ({ parent }) => {
 		])
 	);
 	if (securityData.error !== null && !isCancelledError(securityData.error)) {
-		throwPageLoadError(securityData.error, 'Failed to load security data');
+		throwPageLoadError(securityData.error, m.common_load_failed({ resource: m.security() }));
 	}
 
 	return {

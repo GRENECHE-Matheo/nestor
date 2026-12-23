@@ -81,7 +81,7 @@
 			case 'run':
 				return m.webhook_action_type_run();
 			case 'sync':
-				return m.resource_sync_cap();
+				return m.start_sync();
 			default:
 				return type;
 		}

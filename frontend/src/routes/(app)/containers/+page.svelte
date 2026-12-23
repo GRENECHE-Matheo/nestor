@@ -86,7 +86,7 @@
 				id: 'create',
 				action: 'create',
 				placement: 'primary',
-				label: m.common_create_button({ resource: m.container() }),
+				label: m.create_container_title(),
 				onclick: () => goto(resolve('/(app)/containers/new')),
 				disabled: !resourcesReady
 			});
@@ -165,7 +165,7 @@
 	<ContainerEnvironmentSync onActivate={handleEnvironmentChange} />
 {/key}
 
-<ResourcePageLayout title={m.containers()} {actionButtons} {statCards}>
+<ResourcePageLayout title={m.containers()} subtitle={m.containers_subtitle()} {actionButtons} {statCards}>
 	{#snippet mainContent()}
 		{#if resourcesReady}
 			<ContainerTable

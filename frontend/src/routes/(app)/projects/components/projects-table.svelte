@@ -51,7 +51,7 @@
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { hasAnyLoadingState } from '#lib/utils/bulk-actions.js';
-	import { getStatusVariant, getThemedIconUrl } from '#lib/utils/docker.js';
+	import { getStatusLabel, getStatusVariant, getThemedIconUrl } from '#lib/utils/docker.js';
 	import {
 		getProjectUpdateStatus,
 		getProjectUpdateText,
@@ -59,7 +59,7 @@
 		getProjectUpdateVariant
 	} from '#lib/utils/docker.js';
 	import { type EnvironmentPage, type EnvironmentRow, hasShownPermission, rowKey } from '#lib/utils/environments.js';
-	import { capitalizeFirstLetter, formatDateTimeShort } from '#lib/utils/formatting.js';
+	import { formatDateTimeShort } from '#lib/utils/formatting.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 	import { summarizeUpdateCheckResult } from '#lib/utils/update-actions.js';
 
@@ -405,7 +405,7 @@
 		<ArcaneTooltip.Root>
 			<ArcaneTooltip.Trigger>
 				<span class="inline-flex items-center gap-1.5">
-					<Badge variant={getStatusVariant(item.status)} minWidth="20">{capitalizeFirstLetter(item.status)}</Badge>
+					<Badge variant={getStatusVariant(item.status)} minWidth="20">{getStatusLabel(item.status)}</Badge>
 					{#if item.configurationError}
 						<AlertIcon class="size-4 text-warning" aria-label={m.env_file_unreadable_title()} />
 					{/if}
@@ -416,7 +416,7 @@
 			</ArcaneTooltip.Content>
 		</ArcaneTooltip.Root>
 	{:else}
-		<Badge variant={getStatusVariant(item.status)} minWidth="20">{capitalizeFirstLetter(item.status)}</Badge>
+		<Badge variant={getStatusVariant(item.status)} minWidth="20">{getStatusLabel(item.status)}</Badge>
 	{/if}
 {/snippet}
 
@@ -457,7 +457,7 @@
 				(mobileFieldVisibility['status'] ?? true)
 					? {
 							variant: getStatusVariant(item.status),
-							text: capitalizeFirstLetter(item.status),
+							text: getStatusLabel(item.status),
 							tooltip: getStatusTooltip(item)
 						}
 					: null,

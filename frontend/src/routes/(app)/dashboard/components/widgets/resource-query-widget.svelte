@@ -21,15 +21,10 @@
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import type { DashboardWidget } from '#lib/utils/dashboard-layout.js';
-	import { getStatusVariant } from '#lib/utils/docker.js';
+	import { getStatusLabel, getStatusVariant } from '#lib/utils/docker.js';
 	import type { EnvironmentFailure, EnvironmentRow } from '#lib/utils/environments.js';
-	import { capitalizeFirstLetter } from '#lib/utils/formatting.js';
 
-	import {
-		getContainerDisplayName,
-		getContainerStatusLabel,
-		getStateBadgeVariant
-	} from '../../../containers/container-table.helpers';
+	import { getContainerDisplayName, getStateBadgeVariant } from '../../../containers/container-table.helpers';
 	import { shouldLoadEnvironment } from '../../overview.helpers';
 	import DashboardPanel from '../dashboard-panel.svelte';
 	import { DEFAULT_RESOURCE_LIMIT, RESOURCE_KINDS } from './resource-kinds';
@@ -91,7 +86,7 @@
 			case 'containers':
 				return toResult(await queryClient.fetchQuery(containerListQuery(scope, targets, options)), (container) => ({
 					name: getContainerDisplayName(container),
-					status: getContainerStatusLabel(container.state),
+					status: getStatusLabel(container.state),
 					variant: getStateBadgeVariant(container.state),
 					href: resolve(`/(app)/containers/[containerId]?env=${encodeURIComponent(container.environmentId)}`, {
 						containerId: container.id
@@ -100,7 +95,7 @@
 			case 'projects':
 				return toResult(await queryClient.fetchQuery(projectListQuery(scope, targets, options)), (project) => ({
 					name: project.name,
-					status: capitalizeFirstLetter(project.status),
+					status: getStatusLabel(project.status),
 					variant: getStatusVariant(project.status),
 					href: resolve(`/(app)/projects/[projectId]?env=${encodeURIComponent(project.environmentId)}`, {
 						projectId: project.id

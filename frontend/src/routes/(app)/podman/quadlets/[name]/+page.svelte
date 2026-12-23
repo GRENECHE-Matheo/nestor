@@ -26,6 +26,7 @@
 	import type { PodmanQuadletAction } from '#lib/types/ui/podman.js';
 	import { extractApiErrorMessage, handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
+	import { getStatusLabel } from '#lib/utils/docker.js';
 	import { environmentHref } from '#lib/utils/environments.js';
 	import { podmanStateVariant } from '#lib/utils/podman.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
@@ -208,7 +209,7 @@
 					{quadlet.name}
 				</h1>
 			</div>
-			<Badge variant={podmanStateVariant(quadlet.status)} minWidth="20">{quadlet.status}</Badge>
+			<Badge variant={podmanStateVariant(quadlet.status)} minWidth="20">{getStatusLabel(quadlet.status)}</Badge>
 			{#if quadlet.template}
 				<Badge variant="gray" size="sm">{m.podman_quadlet_template()}</Badge>
 			{/if}
@@ -317,7 +318,7 @@
 											{container.podName}
 										</Badge>
 									{/if}
-									<Badge variant={podmanStateVariant(container.state)} size="sm">{container.state}</Badge>
+									<Badge variant={podmanStateVariant(container.state)} size="sm">{getStatusLabel(container.state)}</Badge>
 									{#if canViewLogs}
 										<ArcaneButton
 											action="base"

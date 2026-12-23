@@ -61,6 +61,7 @@
 		COMPOSE_PROJECT_LABEL,
 		SWARM_TASK_LABEL,
 		getContainerIpAddresses,
+		getStatusLabel,
 		getThemedIconUrl,
 		parseImageRef
 	} from '#lib/utils/docker.js';
@@ -86,7 +87,6 @@
 		getProjectName,
 		getStateBadgeVariant,
 		getUsageTone,
-		getContainerStatusLabel,
 		type ActionStatus
 	} from '../container-table.helpers';
 	import { ContainerResourcePoller } from './container-resource-poller.svelte';
@@ -897,7 +897,7 @@
 				</span>
 			</div>
 		{:else}
-			<Badge variant={getStateBadgeVariant(item.state)} minWidth="20">{getContainerStatusLabel(item.state)}</Badge>
+			<Badge variant={getStateBadgeVariant(item.state)} minWidth="20">{getStatusLabel(item.state)}</Badge>
 		{/if}
 		{#if view === 'list'}
 			<div class="flex items-center gap-1">
@@ -1017,7 +1017,7 @@
 				(mobileFieldVisibility['state'] ?? true)
 					? {
 							variant: getStateBadgeVariant(item.state),
-							text: getContainerStatusLabel(item.state)
+							text: getStatusLabel(item.state)
 						}
 					: null
 		]}
@@ -1322,13 +1322,13 @@
 		checked={showInternal}
 		onCheckedChange={(v) => setIncludeFlag('showInternalContainers', 'includeInternal', !!v)}
 	>
-		{`${m.common_show()} ${m.internal()} ${m.containers()}`}
+		{m.show_internal_containers()}
 	</DropdownMenu.CheckboxItem>
 	<DropdownMenu.CheckboxItem
 		checked={showHidden}
 		onCheckedChange={(v) => setIncludeFlag('showHiddenContainers', 'includeHidden', !!v)}
 	>
-		{`${m.common_show()} ${m.hidden()} ${m.containers()}`}
+		{m.show_hidden_containers()}
 	</DropdownMenu.CheckboxItem>
 	<DropdownMenu.CheckboxItem
 		checked={hideExposedPorts}

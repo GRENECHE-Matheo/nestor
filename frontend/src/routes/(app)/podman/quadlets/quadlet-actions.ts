@@ -44,7 +44,7 @@ export async function runQuadletAction(
 
 export function confirmRemoveQuadlet(name: string, environmentId: string, onDone: () => void | Promise<void>) {
 	openConfirmDialog({
-		title: m.common_remove_title({ resource: m.podman_quadlet() }),
+		title: m.common_remove_title({ resource: m.resource_quadlet() }),
 		message: m.common_remove_confirm({ resource: name }),
 		confirm: {
 			label: m.common_remove(),
