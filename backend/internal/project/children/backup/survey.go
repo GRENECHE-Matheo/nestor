@@ -718,17 +718,20 @@ func (s *Service) good(ctx context.Context, projectID string, triggers ...string
 	return good, nil
 }
 
-// keepers returns the backups that no cleanup deletes: the newest whole one, and the last one from before the data shrank.
-// Backups come newest first.
+// keepers returns the backups that no cleanup deletes: the newest one, the newest whole one, and the last one from before
+// the data shrank. Backups come newest first.
 func keepers(good []ProjectBackup, now time.Time) []string {
 	if len(good) == 0 {
 		return nil
 	}
+	kept := []string{good[0].ID}
 	// One made for a few volumes leaves the others out without a reason.
-	newest := slices.IndexFunc(good, func(entry ProjectBackup) bool {
+	whole := slices.IndexFunc(good, func(entry ProjectBackup) bool {
 		return entry.Unread == "" && !slices.ContainsFunc(entry.Volumes, func(volume types.ProjectBackupVolume) bool { return !volume.Included && volume.Skipped == "" })
 	})
-	kept := []string{good[max(newest, 0)].ID}
+	if whole > 0 {
+		kept = append(kept, good[whole].ID)
+	}
 	if fuller := beforeLoss(good, now); fuller != nil {
 		kept = append(kept, fuller.ID)
 	}
