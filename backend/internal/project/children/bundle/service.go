@@ -293,6 +293,7 @@ func (s *Service) manifest(project types.Project, request types.ExportProjectArc
 			ComposeName: project.ComposeName,
 		},
 		Volumes:       manifestVolumes,
+		Folders:       nil,
 		FormatVersion: types.ProjectManifestFormatVersion,
 		Consistent:    consistent,
 		ExternalEnv:   false,
