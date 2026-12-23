@@ -36,7 +36,7 @@ export function useAppFaces(environmentId: string) {
 
 	const containers = createQuery(() => ({
 		...containerInventoryQuery(environmentId),
-		enabled: hasPermission('containers:read', environmentId),
+		enabled: hasPermission('containers:list', environmentId),
 		refetchInterval: 30_000
 	}));
 	const references = createQuery(() => appReferencesQuery(environmentId));
@@ -45,17 +45,16 @@ export function useAppFaces(environmentId: string) {
 	);
 	const tiles = $derived.by(() => {
 		const detected = detectApps(containers.data?.data ?? [], page.url.hostname, page.url.origin, m.home_games_group());
-		const byProject = new Map<string, HomeTile[]>();
-		for (const tile of buildHome(detected, userStore.current?.preferences?.homeBoard, '').tiles) {
-			const project = tile.detected?.project;
-			if (project) byProject.set(project, [...(byProject.get(project) ?? []), tile]);
-		}
-		return byProject;
+		return buildHome(detected, userStore.current?.preferences?.homeBoard, '').tiles;
 	});
+	const byProject = $derived(Map.groupBy(tiles, (tile) => tile.detected?.project ?? ''));
 
 	return {
+		get tiles() {
+			return tiles;
+		},
 		of(project: { projectId: string; projectName: string }): AppFace {
-			return appFace(tiles.get(composeNames.get(project.projectId) ?? project.projectName) ?? [], project.projectName);
+			return appFace(byProject.get(composeNames.get(project.projectId) ?? project.projectName) ?? [], project.projectName);
 		}
 	};
 }

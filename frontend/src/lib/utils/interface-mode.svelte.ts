@@ -9,6 +9,7 @@ import { toast } from 'svelte-sonner';
 import { m } from '#lib/paraglide/messages.js';
 import userStore from '#lib/stores/user-store.svelte.js';
 import type { MenuLayout } from '#lib/types/user.js';
+import { onlyUsesApps } from '#lib/utils/auth.js';
 import { tryCatch } from '#lib/utils/try-catch.js';
 import { saveUserPreferences } from '#lib/utils/user-preferences.js';
 
@@ -38,8 +39,13 @@ class InterfaceMode {
 		this.requestedApp = request;
 	}
 
+	/** People who only use apps always have the simple interface, without its modules: the rest is out of their reach. */
+	get adjustable(): boolean {
+		return !onlyUsesApps(userStore.current);
+	}
+
 	get simple(): boolean {
-		return userStore.current?.preferences?.simpleMode === true;
+		return !this.adjustable || userStore.current?.preferences?.simpleMode === true;
 	}
 
 	get menuLayout(): MenuLayout | undefined {

@@ -22,6 +22,7 @@
 	import { BUILT_IN_ROLE_ADMIN, BUILT_IN_ROLE_EDITOR, BUILT_IN_ROLE_DEPLOYER, BUILT_IN_ROLE_VIEWER } from '#lib/types/role.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 	import { bulkConfirmAndRun, confirmAndRun } from '#lib/utils/bulk-actions.js';
+	import { roleDescription, roleName } from '#lib/utils/roles.js';
 
 	let {
 		roles,
@@ -161,13 +162,14 @@
 
 {#snippet NameCell({ item }: { item: Role })}
 	<div class="flex items-center gap-2">
-		<span class="font-medium">{item.name}</span>
+		<span class="font-medium">{roleName(item)}</span>
 	</div>
 {/snippet}
 
 {#snippet DescriptionCell({ item }: { item: Role })}
-	{#if item.description}
-		<span class="text-sm">{item.description}</span>
+	{@const description = roleDescription(item)}
+	{#if description}
+		<span class="text-sm">{description}</span>
 	{:else}
 		<span class="text-muted-foreground">-</span>
 	{/if}
@@ -196,8 +198,8 @@
 	<UniversalMobileCard
 		{item}
 		icon={{ component: ShieldAlertIcon, variant: getRoleIconVariant(item) }}
-		title={(item: Role) => item.name}
-		subtitle={(item: Role) => ((mobileFieldVisibility['description'] ?? true) && item.description ? item.description : null)}
+		title={(item: Role) => roleName(item)}
+		subtitle={(item: Role) => ((mobileFieldVisibility['description'] ?? true) && roleDescription(item)) || null}
 		badges={[
 			(item: Role) => ({
 				variant: item.builtIn ? 'amber' : 'blue',
@@ -226,7 +228,7 @@
 
 {#snippet RowActions({ item }: { item: Role })}
 	{#if isAdmin}
-		<RowActionsMenu name={item.name}>
+		<RowActionsMenu name={roleName(item)}>
 			<IfPermitted adminOnly>
 				<DropdownMenu.Item onclick={() => goto(resolve('/(app)/system/roles/[id]', { id: item.id }))}>
 					<EditIcon class="size-4" />

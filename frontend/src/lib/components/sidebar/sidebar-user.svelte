@@ -112,20 +112,22 @@
 						<span>{m.account_preferences()}</span>
 					</DropdownMenu.Item>
 
-					<DropdownMenu.CheckboxItem
-						checked={interfaceMode.simple}
-						onCheckedChange={(simple) => void interfaceMode.setSimple(simple)}
-					>
-						{m.interface_simple_mode()}
-					</DropdownMenu.CheckboxItem>
-					<DropdownMenu.Item onSelect={() => (interfaceMode.menuEditor = true)}>
-						<EditIcon class="size-4 shrink-0 text-muted-foreground" />
-						<span>{m.menu_customize()}</span>
-					</DropdownMenu.Item>
-					<DropdownMenu.Item onSelect={() => (interfaceMode.assistant = true)}>
-						<WidgetAddIcon class="size-4 shrink-0 text-muted-foreground" />
-						<span>{m.interface_assistant()}</span>
-					</DropdownMenu.Item>
+					{#if interfaceMode.adjustable}
+						<DropdownMenu.CheckboxItem
+							checked={interfaceMode.simple}
+							onCheckedChange={(simple) => void interfaceMode.setSimple(simple)}
+						>
+							{m.interface_simple_mode()}
+						</DropdownMenu.CheckboxItem>
+						<DropdownMenu.Item onSelect={() => (interfaceMode.menuEditor = true)}>
+							<EditIcon class="size-4 shrink-0 text-muted-foreground" />
+							<span>{m.menu_customize()}</span>
+						</DropdownMenu.Item>
+						<DropdownMenu.Item onSelect={() => (interfaceMode.assistant = true)}>
+							<WidgetAddIcon class="size-4 shrink-0 text-muted-foreground" />
+							<span>{m.interface_assistant()}</span>
+						</DropdownMenu.Item>
+					{/if}
 
 					<DropdownMenu.Item onSelect={() => (releaseNotesView.history = true)}>
 						<HistoryIcon class="size-4 shrink-0 text-muted-foreground" />

@@ -154,12 +154,16 @@
 		if (remove) toast.success(m.nestor_model_removed());
 	}
 
-	const shortcuts: { topic: Topic; label: string }[] = [
+	const shortcuts = $derived<{ topic: Topic; label: string }[]>([
 		{ topic: 'status', label: m.nestor_check() },
 		{ topic: 'issues', label: m.nestor_issues() },
-		{ topic: 'resources', label: m.nestor_slow() },
-		{ topic: 'catalogue', label: m.nav_add_app() }
-	];
+		...(interfaceMode.adjustable
+			? [
+					{ topic: 'resources' as const, label: m.nestor_slow() },
+					{ topic: 'catalogue' as const, label: m.nav_add_app() }
+				]
+			: [])
+	]);
 
 	const guides = {
 		catalogue: { id: 'route.projects.templates', text: m.nestor_catalogue_guide() },
@@ -420,7 +424,7 @@
 			{/if}
 		{/if}
 	</div>
-{:else}
+{:else if interfaceMode.adjustable}
 	<p class="text-xs text-muted-foreground">{m.nestor_admin_api()}</p>
 {/if}
 

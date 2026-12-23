@@ -16,6 +16,7 @@
 	import type { UserUpdate } from '#lib/types/ui/user.js';
 	import type { User } from '#lib/types/user.js';
 	import { changedFields } from '#lib/utils/payload.js';
+	import { roleName } from '#lib/utils/roles.js';
 	import { createForm, preventDefault } from '#lib/utils/settings.svelte.js';
 
 	type RoleAssignmentInput = UserRoleAssignmentInput;
@@ -256,9 +257,9 @@
 							>
 						</p>
 						<div class="mt-2 flex flex-wrap gap-2">
-							{#each oidcAssignments as assignment (`${assignment.source}-${assignment.roleId}-${assignment.environmentId ?? 'global'}`)}
+							{#each oidcAssignments as assignment (assignment)}
 								<Badge variant="outline">
-									{roles.find((r) => r.id === assignment.roleId)?.name ?? assignment.roleId}
+									{roleName(roles.find((r) => r.id === assignment.roleId) ?? { id: assignment.roleId })}
 									·
 									{environments.find((e) => e.id === assignment.environmentId)?.name ?? m.global_org_wide()}
 								</Badge>

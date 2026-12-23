@@ -164,7 +164,9 @@
 				label={m.sidebar_main()}
 				items={arrangedMainItems}
 				{activeUrl}
-				edit={{ label: m.menu_customize(), onclick: () => (interfaceMode.menuEditor = true) }}
+				edit={interfaceMode.adjustable
+					? { label: m.menu_customize(), onclick: () => (interfaceMode.menuEditor = true) }
+					: undefined}
 			/>
 		{/if}
 		<!-- The simple interface keeps the everyday entries only. -->
