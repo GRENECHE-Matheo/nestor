@@ -412,7 +412,7 @@ func RegisterProjects(api huma.API, h *ProjectHandler) {
 		Tags:        []string{"Projects"},
 		Security:    handlerutil.DefaultOperationSecurity(),
 	}, "view", map[string]string{
-		"projects": authz.PermProjectsList,
+		"projects": authz.PermProjectsRead,
 		"settings": authz.PermEnvironmentSettingsRead,
 	}, h.ListProjectsDirectories)
 

@@ -33,8 +33,9 @@ type (
 	}
 
 	containersAction struct {
-		Run   func(context.Context, string) (*types.ContainerActionResult, error)
-		Error string
+		Run        func(context.Context, string) (*types.ContainerActionResult, error)
+		Permission string
+		Error      string
 	}
 
 	ConvertDockerRunInput struct {
@@ -84,18 +85,25 @@ func (h *SystemHandler) GetHostingCapabilities(ctx context.Context, input *types
 func (h *SystemHandler) RunContainersAction(ctx context.Context, input *ContainersActionInput) (*handlerutil.Out[types.ContainerActionResult], error) {
 	action := map[string]containersAction{
 		"startall": {
-			Run:   h.systemService.StartAllContainers,
-			Error: "Failed to start containers: ",
+			Run:        h.systemService.StartAllContainers,
+			Permission: authz.PermContainersStart,
+			Error:      "Failed to start containers: ",
 		},
 		"startstopped": {
-			Run:   h.systemService.StartAllStoppedContainers,
-			Error: "Failed to start stopped containers: ",
+			Run:        h.systemService.StartAllStoppedContainers,
+			Permission: authz.PermContainersStart,
+			Error:      "Failed to start stopped containers: ",
 		},
 		"stopall": {
-			Run:   h.systemService.StopAllContainers,
-			Error: "Failed to stop containers: ",
+			Run:        h.systemService.StopAllContainers,
+			Permission: authz.PermContainersStop,
+			Error:      "Failed to stop containers: ",
 		},
 	}[input.Action]
+	// A right on a single container opens the route, but these actions reach all of them.
+	if err := middleware.RequirePermissions(ctx, input.EnvironmentID, []string{action.Permission}); err != nil {
+		return nil, err
+	}
 	result, err := action.Run(activity.ActivityRuntimeContext(ctx, h.appCtx), input.EnvironmentID)
 	if err != nil {
 		return nil, huma.Error500InternalServerError(action.Error + err.Error())
