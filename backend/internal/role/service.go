@@ -99,6 +99,10 @@ func (s *RoleService) EnsureBuiltInRoles(ctx context.Context) error {
 				Permissions: database.StringSlice(spec.perm),
 				BuiltIn:     true,
 			}
+			// A role someone made under this name before Nestor had its own keeps its rights under another one.
+			if err := tx.Model(&Role{}).Where("name = ? AND id <> ?", spec.name, id).Update("name", spec.name+" (custom)").Error; err != nil {
+				return fmt.Errorf("failed to free the name of built-in role %s: %w", id, err)
+			}
 			if err := tx.Save(&role).Error; err != nil {
 				return fmt.Errorf("failed to upsert built-in role %s: %w", id, err)
 			}

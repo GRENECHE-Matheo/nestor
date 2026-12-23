@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"sync"
 
 	composeTypes "github.com/compose-spec/compose-go/v2/types"
@@ -20,6 +21,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/middleware"
 	projectsync "getarcane.dev/arcane/v3/internal/project/children/sync"
 	"getarcane.dev/arcane/v3/pkg/authz"
+	"getarcane.dev/arcane/v3/pkg/pagination"
 	"getarcane.dev/arcane/v3/pkg/projects"
 	"getarcane.dev/types/v3"
 )
@@ -57,6 +59,26 @@ type (
 		tx *gorm.DB
 	}
 )
+
+// searchWithinRights searches the projects and returns the order to give them. The folders only count for a caller who may
+// read every project: anyone else could guess them, one letter after the other.
+func searchWithinRights(ctx context.Context, query *gorm.DB, params pagination.QueryParams) (*gorm.DB, string) {
+	const byName = "name LIKE ? OR status LIKE ? OR " +
+		"EXISTS (SELECT 1 FROM project_tags WHERE project_tags.project_id = projects.id AND LOWER(project_tags.name) LIKE ?)"
+	pattern := "%" + strings.TrimSpace(params.Search) + "%"
+	readsAll := middleware.AllowedProjectIDs(ctx, types.LocalDockerEnvironmentID, authz.PermProjectsRead) == nil
+	switch {
+	case pattern == "%%":
+	case readsAll:
+		query = query.Where(byName+" OR path LIKE ? OR COALESCE(dir_name, '') LIKE ?", pattern, pattern, strings.ToLower(pattern), pattern, pattern)
+	default:
+		query = query.Where(byName, pattern, pattern, strings.ToLower(pattern))
+	}
+	if !readsAll && strings.EqualFold(params.Sort, "path") {
+		return query, ""
+	}
+	return query, params.Sort
+}
 
 // hideSettings keeps what shows an app in the rows the caller may list but not read: neither its files nor how it is set.
 func hideSettings(ctx context.Context, items []types.Project) {

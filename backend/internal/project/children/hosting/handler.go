@@ -140,6 +140,9 @@ func (h *Handler) Groups(ctx context.Context, input *CapacityInput) (*handleruti
 	if allowed := middleware.AllowedProjectIDs(ctx, input.EnvironmentID, authz.PermProjectsList); allowed != nil {
 		groups = withOnly(groups, allowed)
 	}
+	if readable := middleware.AllowedProjectIDs(ctx, input.EnvironmentID, authz.PermProjectsRead); readable != nil && len(readable) == 0 {
+		groups = withoutShares(groups)
+	}
 	return &handlerutil.Out[[]types.HostingGroup]{Body: types.ApiResponse[[]types.HostingGroup]{Success: true, Data: groups}}, nil
 }
 
@@ -257,7 +260,7 @@ func (h *Handler) Release(ctx context.Context, input *SpaceRevisionInput) (*hand
 }
 
 func (h *Handler) List(ctx context.Context, input *ListSpacesInput) (*handlerutil.Page[types.HostingSpace], error) {
-	if err := middleware.RequirePermissions(ctx, input.EnvironmentID, []string{authz.PermProjectsList}); err != nil {
+	if err := middleware.RequirePermissions(ctx, input.EnvironmentID, []string{authz.PermProjectsRead}); err != nil {
 		return nil, err
 	}
 	spaces, page, err := h.spaces.List(ctx, pagination.Params{Start: input.Start, Limit: input.Limit}, input.Archived)

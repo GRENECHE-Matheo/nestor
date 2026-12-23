@@ -999,6 +999,10 @@ func resourcePermissionsToMap(ps *authz.PermissionSet) map[string][]types.Resour
 		grants := make([]types.ResourceGrant, 0, len(resources))
 		for key, perms := range resources {
 			list := slices.Collect(maps.Keys(perms))
+			// A right that means nothing on this kind of resource would only mislead the interface.
+			list = slices.DeleteFunc(list, func(perm string) bool {
+				return !slices.Contains(authz.ResourceTypesForPermission(perm), key.Type)
+			})
 			slices.Sort(list)
 			grants = append(grants, types.ResourceGrant{ //exhaustruct:enforce
 				Type:        key.Type,

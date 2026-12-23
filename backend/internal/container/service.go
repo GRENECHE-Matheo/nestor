@@ -2329,6 +2329,15 @@ func (s *ContainerService) resolveContainerAccess(ctx context.Context, envID, pe
 			return "", huma.Error403Forbidden("permission denied: " + perm)
 		}
 	}
+	if containerLabels := kit.FromPtr(inspected.Config).Labels; labels.IsArcaneContainer(containerLabels) {
+		readable, readErr := s.readable(ctx)
+		if readErr != nil {
+			return "", readErr
+		}
+		if !readable(inspected.ID, []string{inspected.Name}, containerLabels) {
+			return "", huma.Error403Forbidden("Nestor itself cannot be started or stopped with this access")
+		}
+	}
 	if inspected.ID == "" {
 		return "", huma.Error409Conflict("container identity is unavailable; refresh and retry")
 	}

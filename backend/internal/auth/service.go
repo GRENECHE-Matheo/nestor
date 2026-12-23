@@ -829,6 +829,9 @@ func (s *AuthService) ChangePassword(ctx context.Context, req ChangePasswordRequ
 	if validatePasswordPolicyErr := s.settingsService.GetSettingsConfig().PasswordPolicy().Validate(req.NewPassword); validatePasswordPolicyErr != nil {
 		return common.Classify(common.ErrValidation, &types.FieldError{Field: "newPassword", Err: validatePasswordPolicyErr})
 	}
+	if localUser.RequiresPasswordChange && req.NewPassword == req.CurrentPassword {
+		return common.Classify(common.ErrValidation, &types.FieldError{Field: "newPassword", Err: errors.New("choose a password other than the temporary one")})
+	}
 
 	if _, err = s.userService.SetPasswordAndRevokeSessionsExcept(ctx, localUser, user.PasswordChange{
 		Password:        req.NewPassword,

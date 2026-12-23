@@ -58,6 +58,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/image"
 	"getarcane.dev/arcane/v3/internal/imageupdate"
 	"getarcane.dev/arcane/v3/internal/kv"
+	"getarcane.dev/arcane/v3/internal/middleware"
 	"getarcane.dev/arcane/v3/internal/project/children/bundle"
 	"getarcane.dev/arcane/v3/internal/project/children/deployment"
 	projectdetails "getarcane.dev/arcane/v3/internal/project/children/details"
@@ -69,6 +70,7 @@ import (
 	registryInternal "getarcane.dev/arcane/v3/internal/registry"
 	"getarcane.dev/arcane/v3/internal/settings"
 	"getarcane.dev/arcane/v3/internal/upload"
+	"getarcane.dev/arcane/v3/pkg/authz"
 	"getarcane.dev/arcane/v3/pkg/httpx"
 	"getarcane.dev/arcane/v3/pkg/iconcatalog"
 	"getarcane.dev/arcane/v3/pkg/imageref"
@@ -11699,4 +11701,29 @@ func TestProjectBundleRoundTripsSharedExternalVolume(t *testing.T) {
 	assert.Equal(t, "copy", imported.Name)
 	assert.Equal(t, []string{"shared-data"}, restored)
 	assert.Equal(t, []types.ComposeVolumeTarget{{Labels: sourceLabels, Project: "copy", Key: "first", External: true}}, targets)
+}
+
+func TestProjectService_ListProjects_HiddenFolderCannotBeGuessed(t *testing.T) {
+	svc, db, projectsDir := setupProjectDestroyTestService(t)
+	require.NoError(t, db.Create(&Project{
+		ID:      "project-hidden",
+		Name:    "photos",
+		DirName: new("private-folder"),
+		Path:    filepath.Join(projectsDir, "private-folder"),
+		Status:  ProjectStatusStopped,
+	}).Error)
+	names := func(perms ...string) []string {
+		ps := authz.NewPermissionSet()
+		ps.AddEnv(types.LocalDockerEnvironmentID, perms...)
+		ctx := context.WithValue(t.Context(), middleware.ContextKeyUserPermissions, ps)
+		items, _, err := svc.ListProjects(ctx, pagination.QueryParams{SearchQuery: pagination.SearchQuery{Search: "private-f"}, Limit: -1})
+		require.NoError(t, err)
+		found := make([]string, 0, len(items))
+		for _, item := range items {
+			found = append(found, item.Name)
+		}
+		return found
+	}
+	assert.Equal(t, []string{"photos"}, names(authz.PermProjectsList, authz.PermProjectsRead))
+	assert.Empty(t, names(authz.PermProjectsList))
 }
