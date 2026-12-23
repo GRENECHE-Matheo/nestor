@@ -632,7 +632,7 @@ func unread(files []string) error {
 
 func (s *Service) saveSnapshots(entry *ProjectBackup) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
-		return s.deps.DB.WithContext(ctx).Model(entry).Select("local_snapshot_id", "remote_snapshot_id", "size", "stopped_containers").Updates(entry).Error
+		return s.deps.DB.WithContext(ctx).Model(entry).Select("local_snapshot_id", "remote_snapshot_id", "size", "stopped_containers", "unread").Updates(entry).Error
 	}
 }
 
