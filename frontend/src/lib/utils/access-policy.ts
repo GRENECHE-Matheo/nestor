@@ -1,6 +1,6 @@
 import type { AccessSurface, PermissionsManifest } from '#lib/types/role.js';
 import { GLOBAL_SCOPE, SUDO_PERMISSION } from '#lib/types/role.js';
-import type { User } from '#lib/types/user.js';
+import type { ResourcePermissionGrant, User } from '#lib/types/user.js';
 
 type SurfaceIndex = Map<string, AccessSurface>;
 
@@ -104,10 +104,9 @@ function hasPermissionForScope(
 		case 'any-effective-scope':
 			return (
 				Object.values(user.permissionsByEnv ?? {}).some((permissions) => permissions.includes(permission)) ||
-				(isResourceTargetablePermission(permission) &&
-					Object.values(user.resourcePermissionsByEnv ?? {}).some((grants) =>
-						grants.some((grant) => grant.permissions.includes(permission))
-					))
+				Object.values(user.resourcePermissionsByEnv ?? {}).some((grants) =>
+					grants.some((grant) => grantAllows(grant, permission))
+				)
 			);
 		default:
 			return false;
@@ -169,7 +168,14 @@ const resourceTargetablePermissions = new Set([
 	'volumes:upload'
 ]);
 
-export const isResourceTargetablePermission = (perm: string): boolean => resourceTargetablePermissions.has(perm);
+const PROJECT_IMAGE_PERMISSIONS = ['images:list', 'images:read'];
+
+/** Whether a right given on one resource counts for that kind of resource, as the server decides it. */
+export function grantAllows({ type, permissions }: ResourcePermissionGrant, permission: string): boolean {
+	if (!permissions.includes(permission) || !resourceTargetablePermissions.has(permission)) return false;
+	if (type === 'project') return !permission.startsWith('images:') || PROJECT_IMAGE_PERMISSIONS.includes(permission);
+	return permission.startsWith(type === 'gitops' ? 'gitops:' : `${type}s:`);
+}
 
 function permissionsForEnv(user: User, envId: string | undefined): Set<string> {
 	const out = new Set<string>();
@@ -182,7 +188,7 @@ function permissionsForEnv(user: User, envId: string | undefined): Set<string> {
 		if (resourceScoped) {
 			for (const grant of resourceScoped) {
 				for (const permission of grant.permissions) {
-					if (isResourceTargetablePermission(permission)) out.add(permission);
+					if (grantAllows(grant, permission)) out.add(permission);
 				}
 			}
 		}
