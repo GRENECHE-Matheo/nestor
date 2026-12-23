@@ -8021,5 +8021,19 @@
   "role_app_operator_text": "Open, start and stop apps, without seeing their settings",
   "role_app_user_text": "Open apps, without seeing their settings",
   "accounts_login_taken": "This name is already taken.",
-  "accounts_delete_failed": "The account “{name}” could not be deleted"
+  "accounts_delete_failed": "The account “{name}” could not be deleted",
+  "accounts_apps_unavailable": "The apps cannot be shown right now.",
+  "accounts_saved_kept": "Saved. The access that comes from a group or a sign-in service stays on top of it.",
+  "first_login_error_same": "Choose a password other than the one you were given.",
+  "manage_action_ask": "Ask the person who looks after this server.",
+  "accounts_apps_gone": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} chosen app no longer exists.",
+        "countPlural=*": "{count} chosen apps no longer exist."
+      }
+    }
+  ]
 }

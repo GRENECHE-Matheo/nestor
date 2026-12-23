@@ -8483,5 +8483,19 @@
   "role_app_operator_text": "Ouvre, démarre et arrête les applis, sans voir leurs réglages",
   "role_app_user_text": "Ouvre les applis, sans voir leurs réglages",
   "accounts_login_taken": "Ce nom est déjà pris.",
-  "accounts_delete_failed": "Le compte « {name} » n'a pas pu être supprimé"
+  "accounts_delete_failed": "Le compte « {name} » n'a pas pu être supprimé",
+  "accounts_apps_unavailable": "Impossible d'afficher les applis pour l'instant.",
+  "accounts_saved_kept": "Enregistré. L'accès qui vient d'un groupe ou d'un service de connexion s'y ajoute.",
+  "first_login_error_same": "Choisissez un mot de passe différent de celui qu'on vous a donné.",
+  "manage_action_ask": "Demandez à la personne qui s'occupe de ce serveur.",
+  "accounts_apps_gone": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} appli choisie n'existe plus.",
+        "countPlural=*": "{count} applis choisies n'existent plus."
+      }
+    }
+  ]
 }

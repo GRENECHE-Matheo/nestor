@@ -40,6 +40,10 @@
 		.refine((data) => data.newPassword === data.confirmPassword, {
 			message: m.first_login_error_mismatch(),
 			path: ['confirmPassword']
+		})
+		.refine((data) => data.newPassword !== data.currentPassword, {
+			message: m.first_login_error_same(),
+			path: ['newPassword']
 		});
 	const validation = $derived(formSchema.safeParse({ currentPassword, newPassword, confirmPassword }));
 	const changePasswordMutation = createMutation(() => ({

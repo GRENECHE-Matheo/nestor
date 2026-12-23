@@ -63,7 +63,7 @@
 				<li>
 					<AccountRow
 						{user}
-						apps={choices.list}
+						{choices}
 						you={isYou(user)}
 						onOpen={() => {
 							chosen = user.id;
@@ -80,15 +80,14 @@
 </div>
 
 {#if adding}
-	<AddAccountDialog bind:open={adding} {users} apps={choices.list} loadingApps={choices.pending} />
+	<AddAccountDialog bind:open={adding} {users} {choices} />
 {/if}
 {#if shown}
 	{#key open}
 		<AccountSheet
 			bind:open
 			user={shown}
-			apps={choices.list}
-			loadingApps={choices.pending}
+			{choices}
 			you={isYou(shown)}
 			onNewPassword={() => {
 				open = false;

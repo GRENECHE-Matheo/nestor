@@ -8,7 +8,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import type { AppChoice } from '#lib/hooks/use-app-choices.svelte.js';
+	import type { AppChoices } from '#lib/hooks/use-app-choices.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { roleService } from '#lib/services/role-service.js';
@@ -24,15 +24,13 @@
 	let {
 		open = $bindable(false),
 		user,
-		apps,
-		loadingApps,
+		choices,
 		you,
 		onNewPassword
 	}: {
 		open?: boolean;
 		user: User;
-		apps: AppChoice[];
-		loadingApps: boolean;
+		choices: AppChoices;
 		you: boolean;
 		onNewPassword: () => void;
 	} = $props();
@@ -63,7 +61,8 @@
 		if (error) {
 			problem = extractApiErrorMessage(error);
 		} else {
-			toast.success(m.accounts_saved());
+			if (keepsOtherAccess(user)) toast.warning(m.accounts_saved_kept());
+			else toast.success(m.accounts_saved());
 			open = false;
 		}
 		await queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
@@ -111,13 +110,13 @@
 				<p class="text-sm text-muted-foreground">{m.accounts_yours()}</p>
 				<Button variant="outline" class="mobile-layout:h-11" href={resolve('/(app)/account')}>{m.accounts_profile()}</Button>
 			{:else}
-				{#if saved === 'custom'}
+				{#if saved === 'custom' || keepsOtherAccess(user)}
 					<div class="flex flex-col items-start gap-2 rounded-xl border p-3 text-sm">
 						<p>{keepsOtherAccess(user) ? m.accounts_custom_kept() : m.accounts_custom()}</p>
 						<Button size="sm" variant="outline" href={resolve('/(app)/system/users')}>{m.accounts_open_advanced()}</Button>
 					</div>
 				{/if}
-				<AccessPicker bind:value={access} {apps} loading={loadingApps} disabled={saving} />
+				<AccessPicker bind:value={access} {choices} disabled={saving} />
 
 				<section class="flex flex-col items-start gap-2 border-t pt-5">
 					<h3 class="text-sm font-medium">{m.accounts_forgot()}</h3>

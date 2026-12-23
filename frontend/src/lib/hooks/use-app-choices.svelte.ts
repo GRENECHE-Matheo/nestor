@@ -4,10 +4,24 @@ import { appFace, useAppFaces } from '#lib/hooks/use-app-faces.svelte.js';
 import { containerInventoryQuery } from '#lib/query/containers.js';
 import { appReferencesQuery } from '#lib/query/projects.js';
 import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
-import type { AppKey } from '#lib/utils/account-access.js';
+import type { AccountAccess, AppKey } from '#lib/utils/account-access.js';
 
 /** An app someone can be given. One that Nestor does not manage is given container by container. */
-export type AppChoice = { id: string; keys: AppKey[]; name: string; icon?: string };
+export type AppChoice = {
+	id: string;
+	keys: AppKey[];
+	/** Every way it may have been given: also its containers, from before Nestor managed it. */
+	covers: AppKey[];
+	name: string;
+	icon?: string;
+	isArchived: boolean;
+};
+
+export type AppChoices = ReturnType<typeof useAppChoices>;
+
+export function isGiven(app: AppChoice, access: AccountAccess | undefined): boolean {
+	return !!access && access.apps !== 'all' && app.covers.some((key) => access.apps.includes(key));
+}
 
 /** Every app of this server except Nestor itself, with the name and icon of the home page. */
 export function useAppChoices() {
@@ -17,16 +31,21 @@ export function useAppChoices() {
 	const references = createQuery(() => appReferencesQuery(env));
 
 	const list = $derived.by((): AppChoice[] => {
-		const own = (containers.data?.data ?? []).find((entry) => entry.labels['com.getarcaneapp.arcane'] === 'true');
+		const inventory = containers.data?.data ?? [];
+		const own = inventory.find((entry) => entry.labels['com.getarcaneapp.arcane'] === 'true');
 		const ownProject = own?.labels['com.docker.compose.project'];
-		const managed = (references.data ?? []).filter((project) => !project.isArchived);
+		const inProject = Map.groupBy(inventory, (entry) => entry.labels['com.docker.compose.project'] ?? '');
+		const managed = references.data ?? [];
 		const managedNames = new Set(managed.map((project) => project.composeProjectName || project.name));
 
 		const choices = managed
 			.filter((project) => (project.composeProjectName || project.name) !== ownProject)
 			.map((project): AppChoice => {
 				const { name, icon } = faces.of({ projectId: project.id, projectName: project.name });
-				return { id: project.id, keys: [`project:${project.id}`], name, icon };
+				const parts = inProject.get(project.composeProjectName || project.name) ?? [];
+				const keys: AppKey[] = [`project:${project.id}`];
+				const covers = [...keys, ...parts.map((part): AppKey => `container:${(part.names[0] ?? part.id).replace(/^\//, '')}`)];
+				return { id: project.id, keys, covers, name, icon, isArchived: project.isArchived };
 			});
 
 		const others = faces.tiles.flatMap((tile) => {
@@ -40,7 +59,8 @@ export function useAppChoices() {
 				parts.map(({ tile }) => tile),
 				project ?? container.name
 			);
-			choices.push({ id, keys: parts.map((part): AppKey => `container:${part.container.name}`), name, icon });
+			const keys = parts.map((part): AppKey => `container:${part.container.name}`);
+			choices.push({ id, keys, covers: keys, name, icon, isArchived: false });
 		}
 		return choices.toSorted((one, other) => one.name.localeCompare(other.name));
 	});
@@ -49,11 +69,16 @@ export function useAppChoices() {
 		get list() {
 			return list;
 		},
-		get pending() {
-			return containers.isPending || references.isPending;
+		/** The list is complete: an app missing from it no longer exists. */
+		get ready() {
+			return !!containers.data && !!references.data;
 		},
-		get error() {
-			return containers.error ?? references.error;
+		get loading() {
+			return containers.isLoading || references.isLoading;
+		},
+		retry() {
+			void containers.refetch();
+			void references.refetch();
 		}
 	};
 }

@@ -1,23 +1,22 @@
 <script lang="ts">
 	import AppIcon from '#lib/components/app-icon.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
-	import type { AppChoice } from '#lib/hooks/use-app-choices.svelte.js';
+	import { isGiven, type AppChoice, type AppChoices } from '#lib/hooks/use-app-choices.svelte.js';
 	import { CheckIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { AccessLevel, AccountAccess } from '#lib/utils/account-access.js';
 
 	let {
 		value = $bindable(),
-		apps,
-		loading = false,
+		choices,
 		disabled = false
 	}: {
 		/** Nothing chosen yet: the access was set in more detail than this can show. */
 		value?: AccountAccess;
-		apps: AppChoice[];
-		loading?: boolean;
+		choices: AppChoices;
 		disabled?: boolean;
 	} = $props();
 
@@ -28,7 +27,11 @@
 		{ level: 'admin', title: m.accounts_level_admin(), text: m.accounts_level_admin_text() }
 	];
 
-	const isPicked = (app: AppChoice) => value?.apps !== 'all' && app.keys.some((key) => value?.apps.includes(key));
+	const shown = $derived(choices.list.filter((app) => !app.isArchived || isGiven(app, value)));
+	const gone = $derived.by(() => {
+		if (!value || value.apps === 'all' || !choices.ready) return [];
+		return value.apps.filter((key) => !choices.list.some((app) => app.covers.includes(key)));
+	});
 
 	// Going through « all » or « manage everything » and back keeps the apps already picked.
 	let lastPicked: AccountAccess['apps'] = [];
@@ -45,8 +48,13 @@
 
 	function toggle(app: AppChoice) {
 		if (!value || value.apps === 'all') return;
-		const others = value.apps.filter((key) => !app.keys.includes(key));
-		value = { ...value, apps: isPicked(app) ? others : [...others, ...app.keys] };
+		const others = value.apps.filter((key) => !app.covers.includes(key));
+		value = { ...value, apps: isGiven(app, value) ? others : [...others, ...app.keys] };
+	}
+
+	function dropGone() {
+		if (!value || value.apps === 'all') return;
+		value = { ...value, apps: value.apps.filter((key) => !gone.includes(key)) };
 	}
 </script>
 
@@ -93,12 +101,17 @@
 		</RadioGroup.Root>
 
 		{#if value.apps !== 'all'}
-			{#if loading}
+			{#if choices.loading}
 				<Skeleton class="h-24 w-full" />
+			{:else if !choices.ready}
+				<div class="flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm" role="alert">
+					<span class="flex-1">{m.accounts_apps_unavailable()}</span>
+					<Button size="sm" variant="outline" onclick={choices.retry}>{m.common_retry()}</Button>
+				</div>
 			{:else}
 				<div class="grid grid-cols-3 gap-2 min-[26rem]:grid-cols-4" role="group" aria-labelledby="{id}-apps">
-					{#each apps as app (app.id)}
-						{@const on = isPicked(app)}
+					{#each shown as app (app.id)}
+						{@const on = isGiven(app, value)}
 						<button
 							type="button"
 							role="checkbox"
@@ -118,6 +131,12 @@
 							{/if}
 						</button>
 					{/each}
+				</div>
+			{/if}
+			{#if gone.length > 0}
+				<div class="flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm">
+					<span class="flex-1">{m.accounts_apps_gone({ count: gone.length })}</span>
+					<Button size="sm" variant="outline" {disabled} onclick={dropGone}>{m.common_remove()}</Button>
 				</div>
 			{/if}
 		{/if}

@@ -6,7 +6,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as ResponsiveDialog from '#lib/components/ui/responsive-dialog/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import type { AppChoice } from '#lib/hooks/use-app-choices.svelte.js';
+	import type { AppChoices } from '#lib/hooks/use-app-choices.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { roleService } from '#lib/services/role-service.js';
@@ -21,12 +21,7 @@
 	import PasswordField from './password-field.svelte';
 	import SignInCard from './sign-in-card.svelte';
 
-	let {
-		open = $bindable(false),
-		users,
-		apps,
-		loadingApps
-	}: { open?: boolean; users: User[]; apps: AppChoice[]; loadingApps: boolean } = $props();
+	let { open = $bindable(false), users, choices }: { open?: boolean; users: User[]; choices: AppChoices } = $props();
 
 	const queryClient = useQueryClient();
 
@@ -115,7 +110,7 @@
 				{/if}
 			</div>
 			<PasswordField bind:password bind:temporary disabled={saving} />
-			<AccessPicker bind:value={access} {apps} loading={loadingApps} disabled={saving} />
+			<AccessPicker bind:value={access} {choices} disabled={saving} />
 		</form>
 	{/if}
 

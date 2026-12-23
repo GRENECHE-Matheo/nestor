@@ -117,7 +117,8 @@
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.containers.listPrefix(environmentId) }),
 		onError: (error) => {
 			const reason = extractApiErrorMessage(error);
-			toast.error(m.manage_action_failed(), { description: startErrorText(reason) ?? reason });
+			const said = interfaceMode.adjustable ? reason : m.manage_action_ask();
+			toast.error(m.manage_action_failed(), { description: startErrorText(reason) ?? said });
 		}
 	}));
 

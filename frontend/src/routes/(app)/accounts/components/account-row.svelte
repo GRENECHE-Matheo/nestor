@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import type { AppChoice } from '#lib/hooks/use-app-choices.svelte.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import { isGiven, type AppChoices } from '#lib/hooks/use-app-choices.svelte.js';
 	import { ArrowRightIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -10,7 +11,7 @@
 
 	import AccountAvatar from './account-avatar.svelte';
 
-	let { user, apps, you, onOpen }: { user: User; apps: AppChoice[]; you: boolean; onOpen: () => void } = $props();
+	let { user, choices, you, onOpen }: { user: User; choices: AppChoices; you: boolean; onOpen: () => void } = $props();
 
 	const NAMED_APPS = 3;
 	const summary = $derived.by(() => {
@@ -20,7 +21,9 @@
 		if (access.level === 'admin') return m.accounts_sum_admin();
 		const say = access.level === 'operate' ? m.accounts_sum_operate : m.accounts_sum_open;
 		if (access.apps === 'all') return say({ apps: m.accounts_sum_all() });
-		const names = apps.filter((app) => app.keys.some((key) => access.apps.includes(key))).map((app) => app.name);
+		if (choices.loading) return undefined;
+		if (!choices.ready) return say({ apps: m.accounts_sum_count({ count: access.apps.length }) });
+		const names = choices.list.filter((app) => !app.isArchived && isGiven(app, access)).map((app) => app.name);
 		if (names.length === 0) return m.accounts_sum_none();
 		return say({
 			apps:
@@ -43,7 +46,11 @@
 			{#if you}<Badge variant="secondary">{m.accounts_you()}</Badge>{/if}
 			{#if user.disabled}<Badge variant="outline">{m.common_disabled()}</Badge>{/if}
 		</span>
-		<span class="text-sm wrap-anywhere text-muted-foreground">{summary}</span>
+		{#if summary}
+			<span class="text-sm wrap-anywhere text-muted-foreground">{summary}</span>
+		{:else}
+			<Skeleton class="h-5 w-48 max-w-full" />
+		{/if}
 		{#if !you}
 			<span class="text-xs text-muted-foreground">
 				{user.lastLogin ? m.accounts_last({ when: formatRelativeTime(user.lastLogin) }) : m.accounts_never()}

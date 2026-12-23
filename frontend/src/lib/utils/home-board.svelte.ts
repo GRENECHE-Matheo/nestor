@@ -304,7 +304,7 @@ export function detectApps(
 		const endpoint = portUrl(ports, host, container.image) ?? hostAppUrl(container, host);
 		const url = label(labels, 'url', 'href') ?? traefikUrl(labels) ?? endpoint;
 		// Nestor itself is already open.
-		if (url && safeOrigin(url) === ownOrigin) continue;
+		if (labels['com.getarcaneapp.arcane'] === 'true' || (url && safeOrigin(url) === ownOrigin)) continue;
 		const group = label(labels, 'group');
 		const labelIcon = label(labels, 'icon');
 		const webPages = [
