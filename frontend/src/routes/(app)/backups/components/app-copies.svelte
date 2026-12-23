@@ -13,6 +13,7 @@
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import type { ProjectBackup, ProjectBackupStatus } from '#lib/types/project.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
+	import { pathEnd } from '#lib/utils/app-backups.js';
 	import { bytes, formatDateTimeShort, formatRelativeTime } from '#lib/utils/formatting.js';
 
 	let {
@@ -38,7 +39,12 @@
 			...queryKeys.projects.backupListPrefix(LOCAL_DOCKER_ENVIRONMENT_ID, app.projectId),
 			{ latest: app.lastGood?.id, undo: app.undo?.id, count: app.count }
 		],
-		queryFn: () => projectService.listBackups(app.projectId, { pagination: { page: 1, limit: 60 } }, LOCAL_DOCKER_ENVIRONMENT_ID),
+		queryFn: () =>
+			projectService.listBackups(
+				app.projectId,
+				{ pagination: { page: 1, limit: 60 }, filters: { quick: true } },
+				LOCAL_DOCKER_ENVIRONMENT_ID
+			),
 		placeholderData: keepPreviousData
 	}));
 	const copies = $derived((query.data?.data ?? []).filter((copy) => copy.status === 'succeeded'));
@@ -49,16 +55,21 @@
 		[
 			formatRelativeTime(copy.createdAt),
 			bytes.format(copy.size),
-			copy.trigger === 'safety' ? m.app_backups_made_before() : undefined
+			copy.trigger === 'safety' ? m.app_backups_made_before() : undefined,
+			copy.unread ? m.app_backups_copy_incomplete() : undefined
 		]
 			.filter(Boolean)
 			.join(' · ');
 
 	function goBack(copy: ProjectBackup) {
-		const text = m.app_backups_go_back_text({ name: face.name });
+		const message = [
+			m.app_backups_go_back_text({ name: face.name }),
+			copy.unread ? m.app_backups_go_back_incomplete({ name: pathEnd(copy.unread, 2) }) : undefined,
+			face.minecraft ? m.app_backups_players() : undefined
+		];
 		openConfirmDialog({
 			title: m.app_backups_go_back_title({ date: formatDateTimeShort(copy.createdAt) }),
-			message: face.minecraft ? `${text}\n\n${m.app_backups_players()}` : text,
+			message: message.filter(Boolean).join('\n\n'),
 			confirm: { label: m.app_backups_go_back(), action: () => backups.goBack(app.projectId, copy) }
 		});
 	}

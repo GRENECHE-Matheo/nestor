@@ -183,7 +183,11 @@
 			if (canTrackActivities) return undefined;
 			const id = projectId;
 			return async (environmentId) => {
-				const result = await projectService.listBackups(id, { pagination: { page: 1, limit: 100 } }, environmentId);
+				const result = await projectService.listBackups(
+					id,
+					{ pagination: { page: 1, limit: 100 }, filters: { quick: true } },
+					environmentId
+				);
 				return result.data.filter((backup) => backup.status === 'running').map((backup) => backup.id);
 			};
 		}
@@ -814,7 +818,12 @@
 	<div class="grid min-w-0 gap-y-4 py-4" data-testid="project-restore-dialog">
 		<Alert.Root variant="warning">
 			<AlertIcon class="size-4" />
-			<Alert.Description>{m.restore_replaces_current_data()}</Alert.Description>
+			<Alert.Description>
+				<p>{m.restore_replaces_current_data()}</p>
+				{#if restoreItem?.unread}
+					<p class="wrap-anywhere">{m.app_backups_go_back_incomplete({ name: restoreItem.unread })}</p>
+				{/if}
+			</Alert.Description>
 		</Alert.Root>
 		<div class="min-w-0 space-y-2">
 			<p class="text-sm font-medium">{m.what_to_restore()}</p>

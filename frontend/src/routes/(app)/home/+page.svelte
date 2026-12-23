@@ -22,7 +22,7 @@
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { HomeBoard, HomeWidgetType } from '#lib/types/user.js';
-	import { appBackupLabel, needsAttention } from '#lib/utils/app-backups.js';
+	import { appBackupLabel, urgency } from '#lib/utils/app-backups.js';
 	import { canReachAccessSurfaceUrl, hasPermission } from '#lib/utils/auth.js';
 	import {
 		buildHome,
@@ -101,7 +101,9 @@
 		refetchInterval: 60_000
 	}));
 	const unsaved = $derived.by(() => {
-		const app = backups.data?.apps.find(needsAttention);
+		const app = (backups.data?.apps ?? [])
+			.filter((app) => urgency(app) > 0)
+			.toSorted((one, other) => urgency(other) - urgency(one))[0];
 		const project = app && references.data?.find((p) => p.id === app.projectId);
 		const composeName = project?.composeProjectName || project?.name || app?.projectName;
 		const tiles = layout.tiles.filter((tile) => tile.detected?.project === composeName);

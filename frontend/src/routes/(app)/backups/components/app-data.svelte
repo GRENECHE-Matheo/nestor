@@ -70,7 +70,8 @@
 	}
 
 	function volumePart(volume: ProjectBackupVolume): Part {
-		const on = goesIn(volume, choices.volumes?.[volume.key]);
+		const gone = volume.skipped === 'missing';
+		const on = goesIn(volume, choices.volumes?.[volume.key]) && !gone;
 		const inside = m.app_backups_data_inside();
 		const elsewhere = !!volume.kind && volume.kind !== 'named';
 		return {
@@ -78,7 +79,8 @@
 			name: volumes.length === 1 ? inside : `${inside} (${prettyName(volume.key)})`,
 			details: elsewhere ? m.app_backups_data_elsewhere() : details(volume, on),
 			on,
-			choose: elsewhere ? undefined : (next) => onChoose({ ...choices, volumes: { ...choices.volumes, [volume.key]: next } })
+			choose:
+				elsewhere || gone ? undefined : (next) => onChoose({ ...choices, volumes: { ...choices.volumes, [volume.key]: next } })
 		};
 	}
 </script>

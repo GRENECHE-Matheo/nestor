@@ -12,7 +12,7 @@
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
-	import { needsAttention } from '#lib/utils/app-backups.js';
+	import { urgency } from '#lib/utils/app-backups.js';
 	import { bytes } from '#lib/utils/formatting.js';
 
 	import AppBackupsSheet from './components/app-backups-sheet.svelte';
@@ -30,10 +30,7 @@
 	const apps = $derived(
 		(overview?.apps ?? [])
 			.map((app) => ({ app, face: faces.of(app) }))
-			.toSorted(
-				(one, other) =>
-					Number(needsAttention(other.app)) - Number(needsAttention(one.app)) || one.face.name.localeCompare(other.face.name)
-			)
+			.toSorted((one, other) => urgency(other.app) - urgency(one.app) || one.face.name.localeCompare(other.face.name))
 	);
 
 	// A link can open an app right away, as the home page does.

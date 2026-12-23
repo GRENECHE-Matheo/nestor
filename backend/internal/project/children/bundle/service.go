@@ -93,6 +93,7 @@ type (
 		BackupID       string
 		Request        types.RestoreProjectBackupAsNewRequest
 		RestoreVolumes bool
+		RestoreFolders bool
 	}
 
 	exportState struct {
@@ -600,10 +601,11 @@ func (s *Service) RestoreAsNew(ctx context.Context, opts RestoreAsNewOptions) (s
 						Level: types.ActivityMessageLevelWarning, Message: message,
 					})
 				},
-				ProjectID:   opts.ProjectID,
-				BackupID:    opts.BackupID,
-				ProjectPath: projectPath,
-				OwnEnv:      true,
+				ProjectID:       opts.ProjectID,
+				BackupID:        opts.BackupID,
+				ProjectPath:     projectPath,
+				OwnEnv:          true,
+				MayWriteFolders: opts.RestoreFolders,
 			})
 		},
 		ID:   newID,

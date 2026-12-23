@@ -165,11 +165,12 @@ func projectFolders(project types.Project, root string, keep map[string]bool) []
 	return folders
 }
 
-// otherWriters names the containers of other apps that write to a folder or inside it.
+// otherWriters names the containers that write to a folder or inside it, but for those of the app of this name.
 func otherWriters(folder, composeName string, containers []mobyContainer.Summary) []string {
 	var writers []string
 	for _, c := range containers {
-		if docker.ComposeProjectLabel(c.Labels) == composeName || volumes.IsHelperContainer(c) || labels.IsArcaneContainer(c.Labels) {
+		own := composeName != "" && docker.ComposeProjectLabel(c.Labels) == composeName
+		if own || volumes.IsHelperContainer(c) || labels.IsArcaneContainer(c.Labels) {
 			continue
 		}
 		if slices.ContainsFunc(c.Mounts, func(mounted mobyContainer.MountPoint) bool {
@@ -301,14 +302,4 @@ func restoredFolders(manifest types.ProjectManifest, root string, keys []string)
 		}
 	}
 	return written, untouched, nil
-}
-
-// holds tells whether a backup has a folder's data. A backup made before folders were listed has those of the project's
-// own folder.
-func holds(files bool, folders []types.ProjectFolder, folder types.ProjectFolder) bool {
-	index := slices.IndexFunc(folders, func(kept types.ProjectFolder) bool { return kept.Key == folder.Key })
-	if index < 0 {
-		return files && folder.ProjectPath != ""
-	}
-	return folders[index].Included
 }

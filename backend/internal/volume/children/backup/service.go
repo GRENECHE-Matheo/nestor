@@ -536,6 +536,10 @@ func (s *Service) captureSnapshot(
 			return fmt.Errorf("failed to create %s Rustic snapshot: %w", kit.Ternary(plan.LocalEnabled, "local", "S3"), snapshotErr)
 		}
 		snapshot = created
+		if len(created.Unread) > 0 && entry.Trigger == types.VolumeBackupTriggerSafety {
+			// The restore that follows deletes what its backup does not hold: this copy is the only way back.
+			return fmt.Errorf("could not read %d of the files of volume %s, such as %s", len(created.Unread), entry.VolumeName, created.Unread[0])
+		}
 		return nil
 	})
 	if err != nil {
@@ -595,7 +599,7 @@ func (s *Service) UploadBackup(ctx context.Context, backupID, s3DestinationID st
 	if err != nil {
 		return nil, err
 	}
-	snapshot, err := s.deps.Engine.Replicate(ctx, dockerClient, localRepository, entry.LocalSnapshotID, remoteRepository, password, entry.VolumeName, source.Tags...)
+	snapshot, err := s.deps.Engine.Replicate(ctx, dockerClient, localRepository, source, remoteRepository, password, entry.VolumeName, source.Tags...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to upload Rustic snapshot to S3: %w", err)
 	}

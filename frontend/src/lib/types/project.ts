@@ -401,13 +401,23 @@ export type ProjectBackup = BackupRun & {
 	/** What went wrong, when it is one of the known reasons, and the folder or volume it is about. */
 	errorCode?: ProjectBackupErrorCode;
 	errorAbout?: string;
+	/** One of the files it misses because they could not be read. */
+	unread?: string;
 	volumes: ProjectBackupVolume[];
 	folders: ProjectBackupFolder[];
 	stoppedContainers: boolean;
 	files: boolean;
 };
 
-export type ProjectBackupErrorCode = 'diskFull' | 'tooBig' | 'missing' | 'compose' | 'interrupted' | 'restart' | 'saving';
+export type ProjectBackupErrorCode =
+	| 'diskFull'
+	| 'tooBig'
+	| 'missing'
+	| 'compose'
+	| 'interrupted'
+	| 'restart'
+	| 'saving'
+	| 'unread';
 
 export interface ProjectBackupPolicy {
 	lastRun?: ProjectBackup;

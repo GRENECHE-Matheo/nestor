@@ -165,9 +165,10 @@ func (s *Service) shown(ctx context.Context, standings map[string]standing) (map
 	if err != nil {
 		return nil, err
 	}
+	opts := DTOOptions{Restricted: restricted(ctx)}
 	shown := make(map[string]*types.ProjectBackup, len(entries))
 	for _, entry := range entries {
-		shown[entry.ID] = new(entry.DTO(DTOOptions{}))
+		shown[entry.ID] = new(entry.DTO(opts))
 	}
 	return shown, nil
 }
@@ -243,7 +244,7 @@ func (s *Service) store(ctx context.Context) *types.ProjectBackupStore {
 	if err != nil {
 		return nil
 	}
-	usage, _, err := s.storeDisk(ctx, dockerClient)
+	usage, err := s.storeDisk(ctx, dockerClient)
 	if err != nil {
 		slog.DebugContext(ctx, "Could not read the disk that holds the backups", "error", err)
 		return nil
@@ -361,11 +362,11 @@ func (s *Service) lastRestore(ctx context.Context, projectID, composeName string
 		latest.DownSince = kit.Ternary(stayedDown(containers, *latest.DownSince, *latest.EndedAt), latest.DownSince, nil)
 	}
 	if latest.Unsettled {
-		made, findErr := s.lastGood(ctx, projectID, types.VolumeBackupTriggerManual)
+		made, findErr := s.good(ctx, projectID, types.VolumeBackupTriggerManual)
 		if findErr != nil {
 			return latest, findErr
 		}
-		latest.Unsettled = made == nil || made.CreatedAt.Before(*latest.EndedAt)
+		latest.Unsettled = len(made) == 0 || made[0].CreatedAt.Before(*latest.EndedAt)
 	}
 	return latest, nil
 }

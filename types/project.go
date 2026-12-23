@@ -119,7 +119,7 @@ type (
 		Project       ProjectManifestProject `json:"project"`
 		ProjectDirs   []string               `json:"projectDirs,omitempty" doc:"The project directory as configured and fully resolved, which links into it may name"`
 		Volumes       []ProjectVolume        `json:"volumes"`
-		Folders       []ProjectFolder        `json:"folders,omitempty" doc:"Folders of the server the project's services mount"`
+		Folders       []ProjectFolder        `json:"folders,omitzero" doc:"Folders of the server the project's services mount; missing from a backup made before they were listed"`
 		FormatVersion int                    `json:"formatVersion"`
 		Consistent    bool                   `json:"consistent" doc:"True only when no project container ran, and no other running container mounted an included volume, while the volumes were copied"`
 		ExternalEnv   bool                   `json:"externalEnv,omitempty" doc:"True when the .env links outside the project directory and the backup stored its contents"`
@@ -187,7 +187,7 @@ type (
 		Key      string            `json:"key" doc:"Volume key in the compose file"`
 		Name     string            `json:"name" doc:"Docker volume name"`
 		Kind     ProjectVolumeKind `json:"kind,omitempty" enum:"named,external,driverOpts" doc:"How the compose file declares the volume; an external one keeps its name in a project restored as new"`
-		Skipped  ProjectBackupSkip `json:"skipped,omitempty" enum:"tooBig,excluded" doc:"Why the backup leaves out a volume it could copy"`
+		Skipped  ProjectBackupSkip `json:"skipped,omitempty" enum:"tooBig,excluded,missing" doc:"Why the backup leaves out a volume it could copy, or that earlier ones hold"`
 		Size     int64             `json:"size,omitempty" doc:"Size of its data in bytes; at least this much when it is left out as too big"`
 		Included bool              `json:"included" doc:"Whether the volume's data is in the backup"`
 	}
@@ -212,8 +212,9 @@ type (
 		S3DestinationName string                  `json:"s3DestinationName,omitempty"`
 		PolicyID          string                  `json:"policyId,omitempty" doc:"Backup policy that scheduled the backup"`
 		Error             string                  `json:"error,omitempty"`
-		ErrorCode         ProjectBackupErrorCode  `json:"errorCode,omitempty" enum:"diskFull,tooBig,missing,compose,interrupted,restart,saving" doc:"What went wrong, when it is one of the known reasons"`
-		ErrorAbout        string                  `json:"errorAbout,omitempty" doc:"The folder or volume that is missing"`
+		ErrorCode         ProjectBackupErrorCode  `json:"errorCode,omitempty" enum:"diskFull,tooBig,missing,compose,interrupted,restart,saving,unread" doc:"What went wrong, when it is a known reason"`
+		ErrorAbout        string                  `json:"errorAbout,omitempty" doc:"The folder or volume that is missing, or a file that could not be read"`
+		Unread            string                  `json:"unread,omitempty" doc:"One of the files the backup misses because they could not be read"`
 		Volumes           []ProjectBackupVolume   `json:"volumes"`
 		Folders           []ProjectFolder         `json:"folders" doc:"Folders of the server the project's services mount"`
 		Size              int64                   `json:"size" doc:"Total size of the captured files"`
@@ -329,6 +330,8 @@ type (
 		Untouched   []string
 		LockVolumes bool
 		OwnEnv      bool
+		// MayWriteFolders lets a new project have back the folders outside its own one that this server lacks.
+		MayWriteFolders bool
 	}
 
 	ProjectBackupRestoreVolume struct {
@@ -889,6 +892,7 @@ const (
 	ProjectBackupErrorInterrupted ProjectBackupErrorCode = "interrupted"
 	ProjectBackupErrorRestart     ProjectBackupErrorCode = "restart"
 	ProjectBackupErrorSaving      ProjectBackupErrorCode = "saving"
+	ProjectBackupErrorUnread      ProjectBackupErrorCode = "unread"
 
 	// ProjectBackupFormatVersion marks a backup that keeps folders apart or leaves some out: an older version would restore
 	// it without the first and empty the second, so it must refuse it.

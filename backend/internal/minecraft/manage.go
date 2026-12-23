@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/containerd/errdefs"
 	mobyStdCopy "github.com/moby/moby/api/pkg/stdcopy"
@@ -311,6 +312,7 @@ func (s *MinecraftService) Backup(ctx context.Context, id string) (io.ReadCloser
 		return nil, "", err
 	}
 	running := mcserver.Running(inspected)
+	copyID := uuid.New().String()
 	name := strings.TrimPrefix(inspected.Name, "/")
 	filename := fmt.Sprintf("%s-%s-%s.tar.gz", name, level, time.Now().Format("2006-01-02-1504"))
 
@@ -318,13 +320,13 @@ func (s *MinecraftService) Backup(ctx context.Context, id string) (io.ReadCloser
 	go func() {
 		copyCtx := context.WithoutCancel(ctx)
 		if running != nil {
-			held, pauseErr := mcserver.PauseSaving(copyCtx, dockerClient, *running)
+			held, pauseErr := mcserver.PauseSaving(copyCtx, dockerClient, *running, copyID)
 			if pauseErr != nil {
 				slog.WarnContext(copyCtx, "Minecraft server could not pause its saves for a copy of its world", "container", id, "error", pauseErr)
 			}
 			if held {
 				defer func() {
-					if resumeErr := mcserver.ResumeSaving(copyCtx, dockerClient, *running); resumeErr != nil {
+					if resumeErr := mcserver.ResumeSaving(copyCtx, dockerClient, *running, copyID); resumeErr != nil {
 						slog.ErrorContext(copyCtx, "Minecraft server could not be told to save its world again", "container", id, "error", resumeErr)
 					}
 				}()

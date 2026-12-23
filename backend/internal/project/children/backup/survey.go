@@ -26,6 +26,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/backup"
 	"getarcane.dev/arcane/v3/internal/common"
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
+	"getarcane.dev/arcane/v3/pkg/authz"
 	"getarcane.dev/arcane/v3/pkg/projects"
 	"getarcane.dev/arcane/v3/pkg/volumes"
 	"getarcane.dev/types/v3"
@@ -41,30 +42,61 @@ type (
 		about string
 	}
 
-	// survey is what a look at a project's data found: the size of each part, without the listed folders it holds, and the
-	// kind of each folder. A folder without a kind is gone. The sizes are too small when the look is partial.
+	// survey is what a look at a project's data found.
 	survey struct {
-		sizes   map[string]int64
-		kinds   map[string]string
-		partial bool
+		// sizes are those of the project's own folder, of each listed one without the listed ones it holds, and of each volume.
+		sizes map[string]int64
+		// kinds tells what each folder is, or that it is gone. One that nobody wants may not have been looked at.
+		kinds map[string]string
+		// alone marks the folders that a copy of the one holding them misses, as only a link leads to them there.
+		alone map[string]bool
+		// short marks what is too big to be counted in time: its size is what was counted by then.
+		short map[string]bool
 	}
 
 	surveyPart struct {
-		// inner gives the listed folders this part holds, by where they are in it.
-		inner  map[string]string
+		// name is what the part's size goes by.
+		name   string
 		target string
-		size   string
+		// inner are the listed folders it holds, by where they are in it. Each is a part of its own.
+		inner []string
+	}
+
+	// kept is what a backup says of a volume or folder, or nothing when it does not list it.
+	kept struct {
+		skipped  types.ProjectBackupSkip
+		size     int64
+		included bool
+	}
+
+	// trace is what the earlier backups of a project hold of a volume or folder.
+	trace struct {
+		// in is the newest backup that holds it.
+		in *ProjectBackup
+		// size is what that one holds, or nothing once someone accepted to go on without it.
+		size int64
 	}
 )
 
 const (
 	// largeData is the size from which data stays out of the backups until someone asks for it, such as a film library.
 	largeData = 20 << 30
-	// spareDisk is what a backup leaves free: 5 % of the disk, between these two.
-	minSpareDisk = 2 << 30
-	maxSpareDisk = 10 << 30
-	// surveyTimeout bounds a look; past it, the sizes counted so far are used.
-	surveyTimeout = 10 * time.Minute
+	// surveyTimeout is the time each part has to be counted.
+	surveyTimeout = 5 * time.Minute
+	// surveyBatch is how many folders are read at once.
+	surveyBatch = 200
+	// readFolders reads the folders it is given, each with what is in it or everything below it, and tells how each went.
+	readFolders = `root=$1; shift
+while test $# -gt 0; do
+	if test "$1" = list; then
+		all=$(acfs list --root "$root" --path "$2"); code=$?
+		test $code -ne 0 || printf '%s\n' "$all"
+	else
+		acfs walk --root "$root" --path "$2"; code=$?
+	fi
+	printf '%s\n' $code
+	shift 2
+done`
 
 	kindDirectory = "directory"
 	kindLink      = "symbolic link"
@@ -103,28 +135,23 @@ func (s *Service) settle(ctx context.Context, dockerClient *mobyClient.Client, i
 	var found survey
 	switch {
 	case image == volumes.ToolsImage(s.deps.Settings.GetSettingsConfig().ToolsImageRegistry.Value):
-		found, err = s.look(ctx, dockerClient, image, projectMounts, p)
-	case len(p.Folders) > 0:
-		err = errors.New("the helper image that measures the project's folders could not be downloaded")
-	default:
-		found.partial = true
+		found, err = s.look(ctx, dockerClient, image, projectMounts, p, p.wants)
+	case len(p.Folders) > 0 || !p.Safety:
+		err = errors.New("the helper image that measures the project's data could not be downloaded")
 	}
 	if err != nil {
 		return plan{}, err
 	}
-	last, err := s.lastGood(ctx, project.ID)
+	past, err := s.good(ctx, project.ID)
 	if err != nil {
 		return plan{}, err
 	}
-	held := kit.FromPtr(last)
-	p, err = p.decide(found, held)
+	p, err = p.decide(found, past)
 	if err != nil {
 		return plan{}, err
 	}
-	if p.LocalEnabled {
-		if spaceErr := s.checkSpace(ctx, dockerClient, p.Size-kit.Ternary(held.LocalSnapshotID != "", held.Size, 0)); spaceErr != nil {
-			return plan{}, spaceErr
-		}
+	if spaceErr := s.checkSpace(ctx, dockerClient, p); spaceErr != nil {
+		return plan{}, spaceErr
 	}
 	p.Settled = true
 	return p, nil
@@ -152,19 +179,29 @@ func (s *Service) describeFolders(ctx context.Context, dockerClient *mobyClient.
 	if err != nil {
 		return fmt.Errorf("read where Docker keeps its data: %w", err)
 	}
-	own := []string{p.Root, info.Info.DockerRootDir}
+	// Copying a part of the backups would make each one hold the ones before it.
+	stores, own := []string{info.Info.DockerRootDir}, []string{p.Root}
 	mounts, _ := projects.GetCurrentContainerMounts(ctx, dockerClient)
 	for _, mounted := range mounts {
-		if mounted.Destination == "/app/data" || mounted.Destination == "/backups" {
+		switch mounted.Destination {
+		case "/app/data":
 			own = append(own, mounted.Source)
+		case "/backups":
+			stores = append(stores, mounted.Source)
 		}
+	}
+	if store, inspectErr := dockerClient.VolumeInspect(ctx, s.deps.Repository.StorageVolume(ctx), mobyClient.VolumeInspectOptions{}); inspectErr == nil {
+		stores = append(stores, store.Volume.Options["device"])
 	}
 	for index, folder := range p.Folders {
 		if folder.ProjectPath != "" {
 			continue
 		}
 		p.Folders[index].SharedWith = otherWriters(folder.Path, project.ComposeName, listed.Items)
-		if sameOrWithin(info.Info.DockerRootDir, folder.Path) || slices.ContainsFunc(own, func(kept string) bool { return kept != "" && sameOrWithin(folder.Path, kept) }) {
+		if slices.ContainsFunc(stores, func(store string) bool {
+			return store != "" && (sameOrWithin(store, folder.Path) || sameOrWithin(folder.Path, store))
+		}) ||
+			slices.ContainsFunc(own, func(kept string) bool { return kept != "" && sameOrWithin(folder.Path, kept) }) {
 			p.Folders[index].Skipped = types.ProjectBackupSkipProtected
 		}
 	}
@@ -186,12 +223,16 @@ func (p plan) wants(folder types.ProjectFolder) bool {
 	return folder.Skipped == ""
 }
 
-// look measures what a copy would read.
-func (s *Service) look(ctx context.Context, dockerClient *mobyClient.Client, image string, projectMounts []mobyMount.Mount, p plan) (survey, error) {
-	found := survey{sizes: map[string]int64{}, kinds: map[string]string{}}
+// look measures what a copy would read. A folder that no opened one holds is only opened when it is wanted.
+func (s *Service) look(
+	ctx context.Context, dockerClient *mobyClient.Client, image string, projectMounts []mobyMount.Mount, p plan, wants func(types.ProjectFolder) bool,
+) (survey, error) {
+	found := survey{sizes: map[string]int64{}, kinds: map[string]string{}, alone: map[string]bool{}, short: map[string]bool{}}
+	var parts []surveyPart
 	var opened []place
 	if len(projectMounts) > 0 {
 		opened = append(opened, place{Path: p.Root, Target: path.Join(backup.SnapshotRoot, projectPart)})
+		parts = append(parts, surveyPart{name: p.Root, target: opened[0].Target, inner: p.listedIn(p.Root)})
 	}
 	holders := func() []string {
 		paths := make([]string, 0, len(opened))
@@ -202,7 +243,7 @@ func (s *Service) look(ctx context.Context, dockerClient *mobyClient.Client, ima
 	}
 	var standing []types.ProjectFolder
 	for _, folder := range p.Folders {
-		if p.wants(folder) && closest(holders(), folder.Path) < 0 {
+		if wants(folder) && closest(holders(), folder.Path) < 0 {
 			standing = append(standing, folder)
 			opened = append(opened, place{Path: folder.Path, Target: path.Join(backup.SnapshotRoot, foldersPart, folder.Key)})
 		}
@@ -210,6 +251,7 @@ func (s *Service) look(ctx context.Context, dockerClient *mobyClient.Client, ima
 	mounts := slices.Clone(projectMounts)
 	for _, name := range p.volumeNames() {
 		mounts = append(mounts, backup.VolumePart(name))
+		parts = append(parts, surveyPart{name: volumeSize(name), target: backup.VolumePart(name).Target, inner: nil})
 	}
 	if len(mounts)+len(standing) == 0 {
 		return found, nil
@@ -222,65 +264,77 @@ func (s *Service) look(ctx context.Context, dockerClient *mobyClient.Client, ima
 	opened = slices.DeleteFunc(opened, func(held place) bool { return slices.Contains(gone, held.Path) })
 
 	targets := map[string]string{}
+	var reached []types.ProjectFolder
 	for _, folder := range p.Folders {
 		if index := slices.IndexFunc(opened, func(held place) bool { return held.Path == folder.Path }); index >= 0 {
 			targets[folder.Path] = opened[index].Target
 		} else if holder := closest(holders(), folder.Path); holder >= 0 {
 			at, _ := within(opened[holder].Path, folder.Path)
 			targets[folder.Path] = path.Join(opened[holder].Target, at)
+			reached = append(reached, folder)
 		}
 	}
 	if kindErr := s.readKinds(ctx, dockerClient, helperID, targets, found); kindErr != nil {
 		return survey{}, kindErr
 	}
-	parts := make([]surveyPart, 0, len(opened)+len(p.Volumes))
-	for _, held := range opened {
-		if kind, listed := found.kinds[held.Path]; listed && kind != kindDirectory {
-			continue
+	for _, folder := range p.Folders {
+		if found.kinds[folder.Path] == "" && wants(folder) {
+			found.kinds[folder.Path] = kindGone
 		}
-		inner := map[string]string{}
-		for _, folder := range p.Folders {
-			if at, ok := within(held.Path, folder.Path); ok {
-				inner["/"+at] = folder.Path
-			}
+		if _, keep := p.Keep[folder.Path]; found.kinds[folder.Path] == kindDirectory && (keep || !p.Safety) {
+			parts = append(parts, surveyPart{name: folder.Path, target: targets[folder.Path], inner: p.listedIn(folder.Path)})
 		}
-		parts = append(parts, surveyPart{target: held.Target, size: held.Path, inner: inner})
 	}
-	for _, name := range p.volumeNames() {
-		parts = append(parts, surveyPart{target: backup.VolumePart(name).Target, size: volumeSize(name), inner: nil})
-	}
-	walkCtx, cancel := context.WithTimeout(ctx, surveyTimeout)
-	defer cancel()
 	for _, part := range parts {
-		// A file that goes away while it is counted ends the walk; what was counted by then is good enough.
-		if walkErr := walk(walkCtx, dockerClient, helperID, part, found.sizes); walkErr != nil {
-			if ctx.Err() != nil {
-				return survey{}, ctx.Err()
-			}
-			slog.WarnContext(ctx, "Could not measure all of a project's data", "projectId", p.ProjectID, "part", part.target, "error", walkErr)
-			found.partial = true
+		size, short, measureErr := measure(ctx, dockerClient, helperID, part)
+		if ctx.Err() != nil {
+			return survey{}, ctx.Err()
 		}
+		if measureErr != nil {
+			return survey{}, fmt.Errorf("measure the project's data: %w", measureErr)
+		}
+		if short {
+			slog.WarnContext(ctx, "A part of a project's data is too big to be counted in time", "projectId", p.ProjectID, "part", part.target, "counted", size)
+		}
+		found.sizes[part.name], found.short[part.name] = size, short
 	}
-	return s.lookBehindLinks(ctx, dockerClient, image, p, found)
+	return s.lookBehindLinks(ctx, dockerClient, image, p, found, reached)
 }
 
-// lookBehindLinks measures the folders that are links inside the folder that holds them: Docker follows such a link when
-// it mounts the folder, while a copy of the holder only keeps the link.
-func (s *Service) lookBehindLinks(ctx context.Context, dockerClient *mobyClient.Client, image string, p plan, found survey) (survey, error) {
-	linked := slices.DeleteFunc(slices.Clone(p.Folders), func(folder types.ProjectFolder) bool { return found.kinds[folder.Path] != kindLink || !p.wants(folder) })
+// listedIn returns where the listed folders are inside another one.
+func (p plan) listedIn(holder string) []string {
+	var inner []string
+	for _, folder := range p.Folders {
+		if at, ok := within(holder, folder.Path); ok {
+			inner = append(inner, "/"+at)
+		}
+	}
+	return inner
+}
+
+// lookBehindLinks looks for the folders that only a link leads to from the folder that holds them: Docker follows it when
+// it mounts them, while a copy of the holder only keeps the link.
+func (s *Service) lookBehindLinks(
+	ctx context.Context, dockerClient *mobyClient.Client, image string, p plan, found survey, reached []types.ProjectFolder,
+) (survey, error) {
+	linked := slices.DeleteFunc(slices.Clone(reached), func(folder types.ProjectFolder) bool {
+		return found.kinds[folder.Path] != kindGone && found.kinds[folder.Path] != kindLink
+	})
 	if len(linked) == 0 {
 		return found, nil
 	}
-	behind, err := s.look(ctx, dockerClient, image, nil, plan{ProjectID: p.ProjectID, Root: p.Root, Folders: linked, Choices: p.Choices, Keep: p.Keep, Safety: p.Safety})
+	all := func(types.ProjectFolder) bool { return true }
+	behind, err := s.look(ctx, dockerClient, image, nil, plan{ProjectID: p.ProjectID, Root: p.Root, Folders: linked, Keep: p.Keep, Safety: p.Safety}, all)
 	if err != nil {
 		return survey{}, err
 	}
-	found.partial = found.partial || behind.partial
+	var seen []string
 	for _, folder := range linked {
-		found.sizes[folder.Path] = behind.sizes[folder.Path]
-		if behind.kinds[folder.Path] == "" {
-			delete(found.kinds, folder.Path)
+		if behind.kinds[folder.Path] != kindGone {
+			found.alone[folder.Path] = behind.alone[folder.Path] || closest(seen, folder.Path) < 0
+			seen = append(seen, folder.Path)
 		}
+		found.kinds[folder.Path], found.sizes[folder.Path], found.short[folder.Path] = behind.kinds[folder.Path], behind.sizes[folder.Path], behind.short[folder.Path]
 	}
 	return found, nil
 }
@@ -347,6 +401,106 @@ func (s *Service) createFiles(ctx context.Context, dockerClient *mobyClient.Clie
 	return nil
 }
 
+// vacantFolders returns the folders kept apart that a new project does not find on this server, or finds empty: they are
+// for the restore to bring back. It leaves the others as they are.
+func (s *Service) vacantFolders(
+	ctx context.Context, dockerClient *mobyClient.Client, manifest types.ProjectManifest, root string, opts types.ProjectBackupRestore,
+) ([]types.ProjectFolder, error) {
+	apart := apartFolders(manifest.Folders)
+	if len(apart) == 0 {
+		return nil, nil
+	}
+	running, err := volumes.ListRunningContainers(ctx, dockerClient)
+	if err != nil {
+		return nil, err
+	}
+	image, err := volumes.ResolveHelperImage(ctx, dockerClient, volumes.ToolsImage(s.deps.Settings.GetSettingsConfig().ToolsImageRegistry.Value))
+	if err != nil {
+		return nil, err
+	}
+	var vacant []types.ProjectFolder
+	for _, folder := range apart {
+		folder.Path = locate(folder, root)
+		var why string
+		switch {
+		case isSystemFolder(folder.Path):
+			why = "it is part of the server itself"
+		case folder.File && folder.ProjectPath != "":
+			why = "only a link leads to it"
+		case folder.ProjectPath == "" && !opts.MayWriteFolders:
+			why = "restoring it requires " + authz.PermProjectsRestore
+		case len(otherWriters(folder.Path, "", running)) > 0:
+			why = "a running app uses the one on the server"
+		default:
+			empty, lookErr := s.vacant(ctx, dockerClient, image, folder)
+			if lookErr == nil && empty {
+				vacant = append(vacant, folder)
+				continue
+			}
+			why = "the one on the server holds data already"
+			if lookErr != nil {
+				why = lookErr.Error()
+			}
+		}
+		opts.Report(ctx, fmt.Sprintf("Folder %s was left as it is: %s", folder.Path, why))
+	}
+	return vacant, nil
+}
+
+// vacant tells whether there is nothing at a folder's place, which it creates when it can.
+func (s *Service) vacant(ctx context.Context, dockerClient *mobyClient.Client, image string, folder types.ProjectFolder) (bool, error) {
+	source, command := folder.Path, []string{"acfs", "list", "--root", "/place", "--path", "/"}
+	if folder.File {
+		source = path.Dir(slashed(folder.Path))
+		command = []string{"sh", "-c", `if test -s "$1"; then printf '{"entries":[{}]}'; else printf '{"entries":[]}'; fi`, "sh", path.Join("/place", path.Base(slashed(folder.Path)))}
+	}
+	helperID, remove, err := backup.StartHelper(ctx, s.deps.Docker, image, []mobyMount.Mount{{
+		Type: mobyMount.TypeBind, Source: source, Target: "/place", ReadOnly: true, BindOptions: &mobyMount.BindOptions{CreateMountpoint: true},
+	}})
+	if err != nil {
+		return false, err
+	}
+	defer remove()
+	var out bytes.Buffer
+	if listErr := backup.HelperOutput(ctx, dockerClient, helperID, &out, command...); listErr != nil {
+		return false, listErr
+	}
+	var found struct {
+		Entries []jsontext.Value `json:"entries"`
+	}
+	if err = json.Unmarshal(out.Bytes(), &found); err != nil {
+		return false, fmt.Errorf("look into folder %s: %w", folder.Path, err)
+	}
+	return len(found.Entries) == 0, nil
+}
+
+// emptyFolders empties again the folders that a restore found vacant.
+func (s *Service) emptyFolders(ctx context.Context, dockerClient *mobyClient.Client, folders []types.ProjectFolder) error {
+	if len(folders) == 0 {
+		return nil
+	}
+	image, err := volumes.ResolveHelperImage(ctx, dockerClient, volumes.ToolsImage(s.deps.Settings.GetSettingsConfig().ToolsImageRegistry.Value))
+	if err != nil {
+		return err
+	}
+	command := []string{"sh", "-c", `for place; do if test -d "$place"; then rm -rf "$place"/* "$place"/.[!.]* "$place"/..?*; else : > "$place"; fi || exit 1; done`, "sh"}
+	mounts := make([]mobyMount.Mount, 0, len(folders))
+	for _, folder := range folders {
+		target := path.Join("/places", folder.Key)
+		command = append(command, target)
+		mounts = append(mounts, mobyMount.Mount{Type: mobyMount.TypeBind, Source: folder.Path, Target: target})
+	}
+	helperID, remove, err := backup.StartHelper(ctx, s.deps.Docker, image, mounts)
+	if err != nil {
+		return err
+	}
+	defer remove()
+	if err = backup.HelperOutput(ctx, dockerClient, helperID, io.Discard, command...); err != nil {
+		return fmt.Errorf("remove what the restore wrote: %w", err)
+	}
+	return nil
+}
+
 func standingMounts(folders []types.ProjectFolder) []mobyMount.Mount {
 	mounts := make([]mobyMount.Mount, 0, len(folders))
 	for _, folder := range folders {
@@ -379,9 +533,6 @@ func (s *Service) readKinds(ctx context.Context, dockerClient *mobyClient.Client
 	}
 	for index, line := range lines {
 		kind, size, _ := strings.Cut(strings.TrimSpace(line), "|")
-		if kind == kindGone {
-			continue
-		}
 		found.kinds[paths[index]] = kind
 		if kind != kindDirectory {
 			found.sizes[paths[index]], _ = strconv.ParseInt(size, 10, 64)
@@ -390,56 +541,109 @@ func (s *Service) readKinds(ctx context.Context, dockerClient *mobyClient.Client
 	return nil
 }
 
-// walk adds up a part's files, each counted for the closest listed folder that holds it.
-func walk(ctx context.Context, dockerClient *mobyClient.Client, helperID string, part surveyPart, sizes map[string]int64) error {
-	reader, writer := io.Pipe()
-	go func() {
-		_ = writer.CloseWithError(backup.HelperOutput(ctx, dockerClient, helperID, writer, "acfs", "walk", "--root", part.target, "--path", "/"))
-	}()
-	inner := make([]string, 0, len(part.inner))
-	for at := range part.inner {
-		inner = append(inner, at)
+// measure adds up what a part holds, apart from the listed folders inside it, and tells whether the time ran out first.
+func measure(ctx context.Context, dockerClient *mobyClient.Client, helperID string, part surveyPart) (size int64, short bool, err error) {
+	limited, cancel := context.WithTimeout(ctx, surveyTimeout)
+	defer cancel()
+	for left := []string{"/"}; len(left) > 0; {
+		batch := left[:min(len(left), surveyBatch)]
+		counted, missed, readErr := read(limited, dockerClient, helperID, part, batch)
+		size += counted
+		if readErr != nil && limited.Err() != nil && ctx.Err() == nil {
+			return size, true, nil
+		}
+		if readErr != nil {
+			return size, false, readErr
+		}
+		left = append(missed, left[len(batch):]...)
 	}
-	decoder := jsontext.NewDecoder(reader)
-	for {
-		var record acfstypes.WalkRecord
-		if err := json.UnmarshalDecode(decoder, &record); err != nil {
-			_ = reader.CloseWithError(err)
-			return kit.Ternary(errors.Is(err, io.EOF), nil, err)
-		}
-		if record.Entry == nil || record.Entry.IsDirectory {
-			continue
-		}
-		counted := part.size
-		if index := closest(inner, record.Entry.Path); index >= 0 {
-			counted = part.inner[inner[index]]
-		}
-		sizes[counted] += record.Entry.Size
-	}
+	return size, false, nil
 }
 
-// decide settles what the copy holds. What the latest backup held stays in however much it grew, so that nothing leaves
-// the backups unnoticed.
-func (p plan) decide(found survey, held ProjectBackup) (plan, error) {
-	if files := found.sizes[p.Root]; p.Files && files > largeData && !p.Safety && !p.Choices.Files && !held.Files {
+// read adds up what some folders of a part hold, and returns the folders inside them that are still to be read. The reader
+// stops at a folder that goes away under it: the ones it had not reached yet are read on their own.
+func read(ctx context.Context, dockerClient *mobyClient.Client, helperID string, part surveyPart, folders []string) (size int64, left []string, err error) {
+	command := []string{"sh", "-c", readFolders, "sh", part.target}
+	holdsListed := make([]bool, 0, len(folders))
+	for _, folder := range folders {
+		holds := slices.ContainsFunc(part.inner, func(at string) bool { _, inside := within(folder, at); return inside })
+		holdsListed = append(holdsListed, holds)
+		command = append(command, kit.Ternary(holds, "list", "walk"), folder)
+	}
+	reader, writer := io.Pipe()
+	go func() {
+		_ = writer.CloseWithError(backup.HelperOutput(ctx, dockerClient, helperID, writer, command...))
+	}()
+	defer func() { _ = reader.Close() }()
+	decoder := jsontext.NewDecoder(reader)
+	for _, holds := range holdsListed {
+		unread, empty := map[string]bool{}, true
+		for decoder.PeekKind() == jsontext.KindBeginObject {
+			var record struct {
+				Entry   *acfstypes.Entry  `json:"entry"`
+				Entries []acfstypes.Entry `json:"entries"`
+			}
+			if entryErr := json.UnmarshalDecode(decoder, &record); entryErr != nil {
+				return size, nil, entryErr
+			}
+			if record.Entry != nil {
+				record.Entries = append(record.Entries, *record.Entry)
+			}
+			for _, entry := range record.Entries {
+				empty = false
+				delete(unread, path.Dir(entry.Path))
+				if entry.IsDirectory {
+					unread[entry.Path] = true
+				} else {
+					size += entry.Size
+				}
+			}
+		}
+		var code int
+		if codeErr := json.UnmarshalDecode(decoder, &code); codeErr != nil {
+			return size, nil, codeErr
+		}
+		if holds || (code != 0 && !empty) {
+			for folder := range unread {
+				if !slices.Contains(part.inner, folder) {
+					left = append(left, folder)
+				}
+			}
+		}
+	}
+	return size, left, nil
+}
+
+// decide settles what the copy holds. What an earlier backup held stays in however much it grew, so that nothing leaves the
+// backups unnoticed.
+func (p plan) decide(found survey, past []ProjectBackup) (plan, error) {
+	files := found.sizes[p.Root]
+	if p.Files && (files > largeData || found.short[p.Root]) && !p.Safety && !p.Choices.Files && !slices.ContainsFunc(past, func(entry ProjectBackup) bool { return entry.Files }) {
 		return plan{}, &codedError{code: types.ProjectBackupErrorTooBig, error: common.Classify(common.ErrValidation, fmt.Errorf(
-			"the project's own folder holds %d GB, more than a backup copies without being asked to", files>>30,
+			"the project's own folder holds %d GB or more, too much for a backup that was not asked to copy it", files>>30,
 		))}
 	}
-	p.Size = kit.Ternary(p.Files, found.sizes[p.Root], 0)
+	p.Size = kit.Ternary(p.Files, files, 0)
 	p.Volumes = slices.Clone(p.Volumes)
 	p.Captured = make([]types.ProjectBackupVolume, 0, len(p.Volumes))
 	for index, volume := range p.Volumes {
-		size := found.sizes[volumeSize(volume.Name)]
+		name := volumeSize(volume.Name)
+		size := found.sizes[name]
 		var skipped types.ProjectBackupSkip
-		if !p.Requested && !p.Safety && (volume.Included || volume.Missing) {
-			chosen, decided := p.Choices.Volumes[volume.Key]
-			before := slices.IndexFunc(held.Volumes, func(kept types.ProjectBackupVolume) bool { return kept.Key == volume.Key && kept.Included })
-			skipped = skip(chosen, decided, before >= 0, size)
-			if before >= 0 && skipped == "" {
-				if err := p.vanished(found, volume.Name, held.Volumes[before].Size, size); err != nil {
-					return plan{}, err
-				}
+		// A backup made for a few volumes leaves the others out without a reason.
+		if !p.Safety && (volume.Included || (volume.Missing && !p.Requested)) {
+			before := traceOf(past, func(entry *ProjectBackup) kept { return keptVolume(entry, volume.Key) })
+			if chosen, decided := p.Choices.Volumes[volume.Key]; !p.Requested {
+				skipped = skip(chosen, decided, before.in != nil, size > largeData || found.short[name])
+			}
+			if skipped == "" && size == 0 && before.size > 0 && !p.AllowMissing {
+				return plan{}, vanished(volume.Name)
+			}
+			if skipped == "" && volume.Missing && before.in != nil {
+				skipped = types.ProjectBackupSkipMissing
+			}
+			if found.short[name] {
+				size = max(size, before.size)
 			}
 		}
 		included := volume.Included && skipped == ""
@@ -454,46 +658,115 @@ func (p plan) decide(found survey, held ProjectBackup) (plan, error) {
 			Included: included,
 		})
 	}
-	return p.decideFolders(found, held)
+	p, err := p.decideFolders(found, past)
+	if err != nil {
+		return plan{}, err
+	}
+	p.Needed = p.growth(files, past)
+	return p, nil
 }
 
-func skip(chosen, decided, before bool, size int64) types.ProjectBackupSkip {
+// growth estimates what the copy adds to the backups of this server, which do not store twice what one of them holds.
+func (p plan) growth(files int64, past []ProjectBackup) int64 {
+	needed := p.Size
+	for index := range past {
+		entry := &past[index]
+		if entry.LocalSnapshotID == "" {
+			continue
+		}
+		stored := kit.Ternary(p.Files && entry.Files, files, 0)
+		for _, volume := range p.Captured {
+			stored += kit.Ternary(volume.Included && keptVolume(entry, volume.Key).included, volume.Size, 0)
+		}
+		for _, folder := range p.Folders {
+			stored += kit.Ternary(folder.Included && keptFolder(entry, folder, folder.Size).included, folder.Size, 0)
+		}
+		needed = min(needed, p.Size-min(stored, entry.Size))
+	}
+	return needed
+}
+
+func keptVolume(entry *ProjectBackup, key string) kept {
+	for _, volume := range entry.Volumes {
+		if volume.Key == key {
+			return kept{skipped: volume.Skipped, size: volume.Size, included: volume.Included}
+		}
+	}
+	return kept{skipped: "", size: 0, included: false}
+}
+
+// keptFolder also finds a folder of the project's own one in a backup that does not list it: that backup may be older than
+// the lists, or than the folder's own place in them. It then holds about as much without a name.
+func keptFolder(entry *ProjectBackup, folder types.ProjectFolder, size int64) kept {
+	unnamed := entry.Size
+	for _, listed := range entry.Folders {
+		if listed.Key == folder.Key {
+			return kept{skipped: listed.Skipped, size: listed.Size, included: listed.Included}
+		}
+		unnamed -= kit.Ternary(listed.Included, listed.Size, 0)
+	}
+	for _, volume := range entry.Volumes {
+		unnamed -= kit.Ternary(volume.Included, volume.Size, 0)
+	}
+	return kept{skipped: "", size: 0, included: entry.Files && folder.ProjectPath != "" && (entry.Folders == nil || unnamed >= size/2)}
+}
+
+// traceOf goes back through the backups of a project, newest first, up to the one that settles whether they hold something.
+// One made for a few volumes says nothing of the others.
+func traceOf(past []ProjectBackup, look func(entry *ProjectBackup) kept) trace {
+	accepted := false
+	for index := range past {
+		found := look(&past[index])
+		switch {
+		case found.included:
+			return trace{in: &past[index], size: kit.Ternary(accepted, 0, found.size)}
+		case found.skipped == types.ProjectBackupSkipMissing:
+			accepted = true
+		case found.skipped != "":
+			return trace{in: nil, size: 0}
+		}
+	}
+	return trace{in: nil, size: 0}
+}
+
+func skip(chosen, decided, before, large bool) types.ProjectBackupSkip {
 	switch {
 	case decided && !chosen:
 		return types.ProjectBackupSkipExcluded
-	case !decided && !before && size > largeData:
+	case !decided && !before && large:
 		return types.ProjectBackupSkipTooBig
 	}
 	return ""
 }
 
-func (p plan) decideFolders(found survey, held ProjectBackup) (plan, error) {
+func (p plan) decideFolders(found survey, past []ProjectBackup) (plan, error) {
 	var holders []string
 	copied := map[string]bool{p.Root: p.Files}
 	if p.Files {
 		holders = append(holders, p.Root)
 	}
 	folders := make([]types.ProjectFolder, 0, len(p.Folders))
+	traces := make([]trace, 0, len(p.Folders))
 	for _, folder := range p.Folders {
 		kind, size := found.kinds[folder.Path], found.sizes[folder.Path]
 		holder := closest(holders, folder.Path)
-		inside := holder >= 0 && copied[holders[holder]] && kind != kindLink
+		inside := holder >= 0 && copied[holders[holder]] && !found.alone[folder.Path]
 		file := strings.HasPrefix(kind, "regular")
-		if (file && (inside || path.Dir(folder.Path) == "/etc")) || (kind != "" && kind != kindDirectory && kind != kindLink && !file) {
+		if (file && (inside || path.Dir(folder.Path) == "/etc")) || (!file && !slices.Contains([]string{"", kindDirectory, kindGone}, kind)) {
 			// A file goes with the folder that holds it, /etc is the server's, and a socket or a device holds no data.
 			continue
 		}
-		apart, keep := p.Keep[folder.Path]
-		skipped := p.skipFolder(folder, kind, size, inside, holds(held.Files, held.Folders, folder))
-		if skipped == "" || skipped == types.ProjectBackupSkipMissing {
-			if err := p.vanished(found, folder.Path, sizeIn(held.Folders, folder.Key), size); err != nil {
-				return plan{}, err
-			}
+		before := traceOf(past, func(entry *ProjectBackup) kept { return keptFolder(entry, folder, size) })
+		if found.short[folder.Path] {
+			size = max(size, before.size)
 		}
+		apart, keep := p.Keep[folder.Path]
+		skipped := p.skipFolder(folder, kind, inside, before.in != nil, size > largeData || found.short[folder.Path])
 		included := skipped == ""
 		holders = append(holders, folder.Path)
 		copied[folder.Path] = included
 		p.Size += kit.Ternary(included, size, 0)
+		traces = append(traces, before)
 		folders = append(folders, types.ProjectFolder{ //exhaustruct:enforce
 			Key:         folder.Key,
 			Path:        folder.Path,
@@ -507,92 +780,101 @@ func (p plan) decideFolders(found survey, held ProjectBackup) (plan, error) {
 		})
 	}
 	p.Folders = folders
+	if p.Safety || p.AllowMissing {
+		return p, nil
+	}
+	// The deepest folder comes first: it is the one to name when a disk mounted inside another folder is gone.
+	for index, folder := range slices.Backward(folders) {
+		chosen, decided := p.Choices.Folders[folder.Path]
+		expected := folder.Included || (folder.Skipped == types.ProjectBackupSkipMissing && (chosen || !decided))
+		if expected && traces[index].size > 0 && found.now(folder, folders, traces[index].in) == 0 {
+			return plan{}, vanished(folder.Path)
+		}
+	}
 	return p, nil
 }
 
-// vanished stops a backup that would go on without data the latest one holds, as when a disk is unplugged: the good
-// copies would expire one after the other.
-func (p plan) vanished(found survey, name string, held, size int64) error {
-	if held == 0 || size > 0 || found.partial || p.Safety || p.AllowMissing {
-		return nil
+// now tells how much there is of what a backup holds of a folder: the ones listed since then were a part of it.
+func (f survey) now(folder types.ProjectFolder, folders []types.ProjectFolder, held *ProjectBackup) int64 {
+	size := f.sizes[folder.Path]
+	for _, inner := range folders {
+		if _, inside := within(folder.Path, inner.Path); inside && !slices.ContainsFunc(held.Folders, func(listed types.ProjectFolder) bool { return listed.Key == inner.Key }) {
+			size += f.sizes[inner.Path]
+		}
 	}
+	return size
+}
+
+// vanished stops a backup that would go on without data an earlier one holds, as when a disk is unplugged: the good copies
+// would expire one after the other.
+func vanished(name string) error {
 	return &codedError{code: types.ProjectBackupErrorMissing, about: name, error: common.Classify(common.ErrConflict, fmt.Errorf(
-		"%s, which the latest backup holds, is empty or gone now: a disk may be unplugged", name,
+		"%s, which an earlier backup holds, is empty or gone now: a disk may be unplugged", name,
 	))}
 }
 
-func (p plan) skipFolder(folder types.ProjectFolder, kind string, size int64, inside, before bool) types.ProjectBackupSkip {
+func (p plan) skipFolder(folder types.ProjectFolder, kind string, inside, before, large bool) types.ProjectBackupSkip {
 	_, keep := p.Keep[folder.Path]
 	chosen, decided := p.Choices.Folders[folder.Path]
 	switch {
 	case folder.Skipped == types.ProjectBackupSkipProtected:
 		return types.ProjectBackupSkipProtected
-	case kind == "" && (inside || p.wants(folder)):
+	case kind == kindGone:
 		return types.ProjectBackupSkipMissing
 	case keep:
 		return ""
-	case p.Safety && !inside:
+	case p.Safety:
+		// The restore leaves this folder as it is.
 		return types.ProjectBackupSkipExcluded
 	case !inside && !decided && folder.Skipped == types.ProjectBackupSkipReadOnly:
 		return types.ProjectBackupSkipReadOnly
 	}
-	return skip(chosen, decided, before, size)
+	return skip(chosen, decided, before, large)
 }
 
-func sizeIn(folders []types.ProjectFolder, key string) int64 {
-	index := slices.IndexFunc(folders, func(folder types.ProjectFolder) bool { return folder.Key == key && folder.Included })
-	if index < 0 {
-		return 0
-	}
-	return folders[index].Size
-}
-
-// lastGood returns the newest backup of a project that can be restored, safety backups aside. Triggers narrow it down.
-func (s *Service) lastGood(ctx context.Context, projectID string, triggers ...string) (*ProjectBackup, error) {
+// good returns the backups of a project that can be restored, newest first, safety backups aside. Triggers narrow them down.
+func (s *Service) good(ctx context.Context, projectID string, triggers ...string) ([]ProjectBackup, error) {
 	query := s.deps.DB.WithContext(ctx).
 		Where("project_id = ? AND status = ? AND trigger <> ?", projectID, types.VolumeBackupStatusSucceeded, types.VolumeBackupTriggerSafety)
 	if len(triggers) > 0 {
 		query = query.Where("trigger IN ?", triggers)
 	}
-	var latest []ProjectBackup
-	if err := query.Order("created_at DESC").Limit(1).Find(&latest).Error; err != nil {
-		return nil, fmt.Errorf("failed to load the latest project backup: %w", err)
+	var good []ProjectBackup
+	if err := query.Order("created_at DESC").Find(&good).Error; err != nil {
+		return nil, fmt.Errorf("failed to load the project's backups: %w", err)
 	}
-	if len(latest) == 0 {
-		return nil, nil
-	}
-	return &latest[0], nil
+	return good, nil
 }
 
 // storeDisk reads the disk that keeps the backups of this server: the one mounted for them, or Docker's. It cannot read
 // the disk of a volume that someone placed elsewhere without mounting it here.
-func (s *Service) storeDisk(ctx context.Context, dockerClient *mobyClient.Client) (usage *disk.UsageStat, spare int64, err error) {
-	usage, err = disk.UsageWithContext(ctx, "/backups")
-	if err != nil {
-		name := s.deps.Repository.StorageVolume(ctx)
-		inspected, inspectErr := dockerClient.VolumeInspect(ctx, name, mobyClient.VolumeInspectOptions{})
-		if inspectErr == nil && inspected.Volume.Options["device"] != "" {
-			return nil, 0, fmt.Errorf("volume %s is on a disk of its own", name)
-		}
-		usage, err = disk.UsageWithContext(ctx, "/")
+func (s *Service) storeDisk(ctx context.Context, dockerClient *mobyClient.Client) (*disk.UsageStat, error) {
+	usage, err := disk.UsageWithContext(ctx, "/backups")
+	if err == nil {
+		return usage, nil
 	}
-	if err != nil {
-		return nil, 0, err
+	name := s.deps.Repository.StorageVolume(ctx)
+	inspected, inspectErr := dockerClient.VolumeInspect(ctx, name, mobyClient.VolumeInspectOptions{})
+	if inspectErr == nil && inspected.Volume.Options["device"] != "" {
+		return nil, fmt.Errorf("volume %s is on a disk of its own", name)
 	}
-	return usage, min(max(minSpareDisk, int64(usage.Total/20)), maxSpareDisk), nil
+	return disk.UsageWithContext(ctx, "/")
 }
 
-// checkSpace refuses a copy that would fill the server's disk, which would take every app down.
-func (s *Service) checkSpace(ctx context.Context, dockerClient *mobyClient.Client, needed int64) error {
-	usage, spare, err := s.storeDisk(ctx, dockerClient)
+// checkSpace refuses a copy that would fill the server's disk.
+func (s *Service) checkSpace(ctx context.Context, dockerClient *mobyClient.Client, p plan) error {
+	if !p.LocalEnabled {
+		return nil
+	}
+	usage, err := s.storeDisk(ctx, dockerClient)
 	if err != nil {
 		slog.WarnContext(ctx, "Could not read the free space left for the backups", "error", err)
 		return nil
 	}
-	if free := int64(usage.Free); free-max(needed, 0) < spare {
-		return &codedError{code: types.ProjectBackupErrorDiskFull, error: common.Classify(common.ErrConflict, fmt.Errorf(
-			"the backup may need %d MB, but only %d MB are free and %d MB must stay free for the server", max(needed, 0)>>20, free>>20, spare>>20,
-		))}
+	spare := backup.SpareDisk(usage)
+	if p.Safety {
+		// A disk that is nearly full must not be in the way of a restore that hardly needs any room.
+		spare = min(spare, int64(usage.Free/2))
 	}
-	return nil
+	return backup.CheckRoom(usage, p.Needed, spare)
 }

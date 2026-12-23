@@ -614,7 +614,7 @@ func (s *Service) executeBackup(ctx context.Context, prepared *preparedSystemBac
 	if progressErr := progress("remote", types.RunStatusRunning, ""); progressErr != nil {
 		return run, progressErr
 	}
-	snapshot, err := s.engine.Replicate(ctx, dockerClient, repository, staged.ID, remote, key, "arcane-system-recovery", backup.RunSnapshotTag(run.ID))
+	snapshot, err := s.engine.Replicate(ctx, dockerClient, repository, staged, remote, key, "arcane-system-recovery", backup.RunSnapshotTag(run.ID))
 	if err != nil {
 		return run, fmt.Errorf("failed to create S3 system recovery snapshot: %w", err)
 	}
@@ -1128,7 +1128,7 @@ func (s *Service) UploadBackup(ctx context.Context, id string, request types.Upl
 	if err != nil {
 		return nil, err
 	}
-	snapshot, err := s.engine.Replicate(ctx, dockerClient, localRepository, run.LocalSnapshotID, remoteRepository, key, "arcane-system-recovery")
+	snapshot, err := s.engine.Replicate(ctx, dockerClient, localRepository, backup.Snapshot{ID: run.LocalSnapshotID, Size: run.Size}, remoteRepository, key, "arcane-system-recovery")
 	if err != nil {
 		return nil, fmt.Errorf("failed to upload system recovery snapshot: %w", err)
 	}
@@ -2441,7 +2441,8 @@ func (s *Service) reconcileBackup(
 		return outcome, err
 	}
 	if checkpoint.LocalEnabled && staged.ID == "" && run.RemoteSnapshotID != "" {
-		if staged, err = s.engine.Replicate(ctx, dockerClient, remote, run.RemoteSnapshotID, local, key, "arcane-system-recovery", backup.RunSnapshotTag(run.ID)); err != nil {
+		source := backup.Snapshot{ID: run.RemoteSnapshotID, Size: run.Size}
+		if staged, err = s.engine.Replicate(ctx, dockerClient, remote, source, local, key, "arcane-system-recovery", backup.RunSnapshotTag(run.ID)); err != nil {
 			return outcome, err
 		}
 	}
@@ -2459,7 +2460,7 @@ func (s *Service) reconcileBackup(
 	// A missing remote snapshot implies a staged one; the rerun above handled neither surviving.
 	remoteSnapshotID := run.RemoteSnapshotID
 	if checkpoint.S3Enabled && run.RemoteSnapshotID == "" {
-		snapshot, replicateErr := s.engine.Replicate(ctx, dockerClient, local, staged.ID, remote, key, "arcane-system-recovery", backup.RunSnapshotTag(run.ID))
+		snapshot, replicateErr := s.engine.Replicate(ctx, dockerClient, local, staged, remote, key, "arcane-system-recovery", backup.RunSnapshotTag(run.ID))
 		if replicateErr != nil {
 			return outcome, replicateErr
 		}

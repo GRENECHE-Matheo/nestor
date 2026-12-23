@@ -6,10 +6,12 @@
 	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import LabeledSwitch from '#lib/components/form/labeled-switch.svelte';
 	import ProjectVolumeChecklist from '#lib/components/project-volume-checklist.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { ResponsiveDialog } from '#lib/components/ui/responsive-dialog/index.js';
+	import { AlertIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { projectService } from '#lib/services/project-service.js';
 	import type { ProjectBackup, ProjectVolume } from '#lib/types/project.js';
@@ -38,6 +40,7 @@
 	const canStart = $derived(hasPermission('projects:deploy', environmentId));
 	const name = $derived(nameOverride ?? (backup ? `${backup.projectName}-restored` : ''));
 	const volumes = $derived(restorableVolumes(backup?.volumes ?? []));
+	const folders = $derived((backup?.folders ?? []).filter((folder) => folder.apart).map((folder) => folder.path));
 	// A project restored as new keeps an external volume's name, so the volume is restored only when chosen.
 	const restoreByDefault = (volume: ProjectVolume) => volume.kind !== 'external';
 	const selectedVolumes = $derived(volumes.filter((volume) => overrides[volume.key] ?? restoreByDefault(volume)));
@@ -100,6 +103,12 @@
 	dismissible={!restoring}
 >
 	<div class="grid min-w-0 gap-y-4 py-4" data-testid="project-restore-as-new-dialog">
+		{#if backup?.unread}
+			<Alert.Root variant="warning">
+				<AlertIcon class="size-4" />
+				<Alert.Description class="wrap-anywhere">{m.app_backups_go_back_incomplete({ name: backup.unread })}</Alert.Description>
+			</Alert.Root>
+		{/if}
 		<div class="space-y-2">
 			<Label for="project-restore-as-new-name">{m.project_name()}</Label>
 			<Input
@@ -125,6 +134,9 @@
 				idPrefix="project-restore-as-new-volume"
 				disabled={restoring}
 			/>
+			{#if folders.length > 0}
+				<p class="text-xs wrap-anywhere text-muted-foreground">{m.restore_as_new_folders({ folders: folders.join(', ') })}</p>
+			{/if}
 		</div>
 		<LabeledSwitch
 			id="project-restore-as-new-share-external"

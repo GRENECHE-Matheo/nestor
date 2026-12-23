@@ -29,6 +29,7 @@ import (
 	mobyContainer "github.com/moby/moby/api/types/container"
 	mobyMount "github.com/moby/moby/api/types/mount"
 	mobyClient "github.com/moby/moby/client"
+	"github.com/shirou/gopsutil/v4/disk"
 	"gorm.io/gorm"
 
 	kit "kit.getarcane.app"
@@ -66,7 +67,9 @@ type (
 	Snapshot struct {
 		ID   string   `json:"id"`
 		Tags []string `json:"-"`
-		Size int64    `json:"-"`
+		// Unread are the files and folders it misses because they could not be read, known right after it is made.
+		Unread []string `json:"-"`
+		Size   int64    `json:"-"`
 	}
 
 	VolumeOwner struct {
@@ -286,7 +289,9 @@ const (
 	rusticRepositoryMissingMessage = "No repository config file found"
 	rusticWrongPasswordMessage     = "No suitable key found"
 	DeletionBatchSize              = 500
-	dataDirectory                  = "data"
+	// ReplicaPrefix names the volumes a snapshot goes through to reach another repository.
+	ReplicaPrefix = "arcane-rustic-copy-"
+	dataDirectory = "data"
 
 	RemoteDisabledMessage = "S3 backup storage is missing. Remote backups were disabled; edit the policy to resume."
 
@@ -305,6 +310,10 @@ var (
 	ErrRecoveryKeyNotConfigured = errors.New("recovery key is not configured")
 	ErrBackupSettled            = errors.New("the checkpointed backup already failed")
 	RecoveryKeyFormat           = regexp.MustCompile(`^[A-Z2-7]{6}(-[A-Z2-7]{6}){7}$`)
+	// GlobEscaper makes Rustic take a path as it is.
+	GlobEscaper = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`, `]`, `\]`, `{`, `\{`, `}`, `\}`)
+	// nothingAtPath is how Rustic answers for a path its snapshot does not have.
+	nothingAtPath = regexp.MustCompile("Node `.*` (?:not found in tree|is not a directory)")
 
 	ErrRemoteRepositoryMissing = errors.New("S3 backup storage is missing")
 	ErrRemoteOnlyDisabled      = errors.New("the policy's only destination is missing its S3 repository, so the policy was disabled")
@@ -446,8 +455,11 @@ func (e *Engine) CreateSnapshot(ctx context.Context, dockerClient *mobyClient.Cl
 		return Snapshot{}, err
 	}
 	output, err := e.run(ctx, dockerClient, repository, password, command, input.Mounts...)
+	var unread []string
 	if exitErr, ok := errors.AsType[*rustic.ExitError](err); ok && exitErr.Code == rustic.ExitIncompleteSnapshot {
-		slog.WarnContext(ctx, "Rustic created an incomplete snapshot because some source files could not be read", "label", label, "rusticMessage", exitErr.Message)
+		if unread = exitErr.Unread; len(unread) > 0 {
+			slog.WarnContext(ctx, "Rustic created an incomplete snapshot because some source files could not be read", "label", label, "count", len(unread), "first", unread[0])
+		}
 		err = nil
 	}
 	if err != nil {
@@ -461,7 +473,7 @@ func (e *Engine) CreateSnapshot(ctx context.Context, dockerClient *mobyClient.Cl
 		return Snapshot{}, errors.New("rustic did not return a snapshot ID")
 	}
 	e.queueStats(ctx, dockerClient, repository, password)
-	return Snapshot{ID: decoded.ID, Size: decoded.Summary.TotalBytesProcessed}, nil
+	return Snapshot{ID: decoded.ID, Unread: unread, Size: decoded.Summary.TotalBytesProcessed}, nil
 }
 
 func (e *Engine) RestoreSnapshot(ctx context.Context, dockerClient *mobyClient.Client, repository Repository, password, snapshotID string, target mobyMount.Mount, options RestoreOptions) error {
@@ -553,6 +565,18 @@ func markSnapshotDirectories(files []string, longOutput string) ([]string, error
 		}
 	}
 	return marked, nil
+}
+
+// SnapshotHolds tells whether a snapshot has something at a path.
+func (e *Engine) SnapshotHolds(ctx context.Context, dockerClient *mobyClient.Client, repository Repository, password, snapshotID, filePath string) (bool, error) {
+	_, err := e.run(ctx, dockerClient, repository, password, []string{"ls", "--json", "--", snapshotID + ":/" + filePath})
+	if exitErr, ok := errors.AsType[*rustic.ExitError](err); ok && nothingAtPath.MatchString(exitErr.Message) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("look for %s in the Rustic snapshot: %w", filePath, err)
+	}
+	return true, nil
 }
 
 func (e *Engine) ReadSnapshotTextFile(ctx context.Context, dockerClient *mobyClient.Client, repository Repository, password, snapshotID, filePath string) (string, error) {
@@ -921,15 +945,22 @@ func (e *Engine) RekeyRepositories(ctx context.Context, dockerClient *mobyClient
 	return nil
 }
 
-func (e *Engine) Replicate(ctx context.Context, dockerClient *mobyClient.Client, from Repository, fromSnapshotID string, to Repository, password, label string, tags ...string) (Snapshot, error) {
-	temporaryVolume := "arcane-rustic-copy-" + uuid.New().String()
-	if _, err := dockerClient.VolumeCreate(ctx, mobyClient.VolumeCreateOptions{Name: temporaryVolume, Labels: volumes.Labels()}); err != nil {
+// Replicate makes the same snapshot in another repository. It goes through a volume, so Docker's disk needs room for it.
+func (e *Engine) Replicate(ctx context.Context, dockerClient *mobyClient.Client, from Repository, source Snapshot, to Repository, password, label string, tags ...string) (Snapshot, error) {
+	usage, err := disk.UsageWithContext(ctx, "/")
+	if err != nil {
+		slog.WarnContext(ctx, "Could not read the free space left on Docker's disk", "error", err)
+	} else if roomErr := CheckRoom(usage, source.Size, SpareDisk(usage)); roomErr != nil {
+		return Snapshot{}, fmt.Errorf("unpack the snapshot to replicate it: %w", roomErr)
+	}
+	temporaryVolume := ReplicaPrefix + uuid.New().String()
+	if _, err = dockerClient.VolumeCreate(ctx, mobyClient.VolumeCreateOptions{Name: temporaryVolume, Labels: volumes.Labels()}); err != nil {
 		return Snapshot{}, fmt.Errorf("failed to create temporary Rustic copy volume: %w", err)
 	}
 	defer func() {
 		_, _ = dockerClient.VolumeRemove(context.WithoutCancel(ctx), temporaryVolume, mobyClient.VolumeRemoveOptions{Force: true})
 	}()
-	if err := e.RestoreSnapshot(ctx, dockerClient, from, password, fromSnapshotID, mobyMount.Mount{
+	if err = e.RestoreSnapshot(ctx, dockerClient, from, password, source.ID, mobyMount.Mount{
 		Type:   mobyMount.TypeVolume,
 		Source: temporaryVolume,
 		Target: "/volume",
@@ -944,6 +975,9 @@ func (e *Engine) Replicate(ctx context.Context, dockerClient *mobyClient.Client,
 	}, tags...))
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("failed to replicate Rustic snapshot: %w", err)
+	}
+	if len(snapshot.Unread) > 0 {
+		return Snapshot{}, fmt.Errorf("the replicated snapshot misses %d files, such as %s", len(snapshot.Unread), snapshot.Unread[0])
 	}
 	return snapshot, nil
 }
@@ -1580,10 +1614,6 @@ func HandedBack(ctx context.Context) bool {
 	return resumable && errors.Is(context.Cause(ctx), context.Canceled)
 }
 
-func DiskFull(err error) bool {
-	return err != nil && strings.Contains(strings.ToLower(err.Error()), "no space left on device")
-}
-
 func SettleFailure(ctx context.Context, err error, fail func(ctx context.Context, message string) error) error {
 	if err == nil || HandedBack(ctx) || (ctx.Err() == nil && errors.Is(err, actor.ErrJobRejected)) || errors.Is(err, ErrBackupSettled) {
 		return err
@@ -1838,7 +1868,7 @@ func (r *VolumeRepository) WriteRunSnapshots(ctx context.Context, dockerClient *
 			if findErr != nil {
 				return Snapshot{}, findErr
 			}
-			snapshot, replicateErr := r.deps.Engine.Replicate(ctx, dockerClient, local, *run.Snapshots.LocalID, repository, password, run.Label, source.Tags...)
+			snapshot, replicateErr := r.deps.Engine.Replicate(ctx, dockerClient, local, source, repository, password, run.Label, source.Tags...)
 			if replicateErr != nil {
 				return Snapshot{}, fmt.Errorf("failed to create S3 Rustic snapshot: %w", replicateErr)
 			}
@@ -1922,7 +1952,8 @@ func (r *VolumeRepository) AdoptRunSnapshots(ctx context.Context, dockerClient *
 	}
 	if run.Local && *snapshots.LocalID == "" && *snapshots.RemoteID != "" {
 		tags := kit.Ternary(remoteSnapshot.ID != "", remoteSnapshot.Tags, run.Tags)
-		snapshot, replicateErr := r.deps.Engine.Replicate(ctx, dockerClient, remote, *snapshots.RemoteID, local, password, run.Label, tags...)
+		source := Snapshot{ID: *snapshots.RemoteID, Size: *snapshots.Size}
+		snapshot, replicateErr := r.deps.Engine.Replicate(ctx, dockerClient, remote, source, local, password, run.Label, tags...)
 		if replicateErr != nil {
 			return replicateErr
 		}
