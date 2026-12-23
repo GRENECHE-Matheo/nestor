@@ -127,7 +127,7 @@ func (s *Service) Overview(ctx context.Context) (types.ProjectBackupsOverview, e
 // standingsOf reads backups sorted newest first.
 func standingsOf(runs []ProjectBackup, restores map[string]*types.ProjectRestoreStatus, now time.Time) map[string]standing {
 	standings := map[string]standing{}
-	good := map[string][]ProjectBackup{}
+	good, safety := map[string][]ProjectBackup{}, map[string][]ProjectBackup{}
 	for i := range runs {
 		run := &runs[i]
 		at := standings[run.ProjectID]
@@ -135,8 +135,7 @@ func standingsOf(runs []ProjectBackup, restores map[string]*types.ProjectRestore
 		switch {
 		case run.Trigger == types.VolumeBackupTriggerSafety:
 			if succeeded && undoes(run, restores[run.ProjectID], now) {
-				// The oldest one was taken before anything was changed.
-				at.undo = run.ID
+				safety[run.ProjectID] = append(safety[run.ProjectID], *run)
 			}
 		case succeeded:
 			good[run.ProjectID] = append(good[run.ProjectID], *run)
@@ -153,19 +152,47 @@ func standingsOf(runs []ProjectBackup, restores map[string]*types.ProjectRestore
 		}
 		standings[projectID] = at
 	}
+	for projectID, taken := range safety {
+		at := standings[projectID]
+		at.undo = taken[nextUndo(taken)].ID
+		standings[projectID] = at
+	}
 	return standings
 }
 
-// undoes tells whether a safety backup puts its project back as it was before the latest restore, or before the first one
-// when several failed in a row and left it half restored. After a failed undo, it is the one that undo was going back to.
+// undoes tells whether a safety backup holds how its project was before one of the latest restores that is still to undo:
+// the latest one, and the failed ones in a row before it. What came after the one an undo goes back to is undone with it.
 func undoes(safety *ProjectBackup, latest *types.ProjectRestoreStatus, now time.Time) bool {
 	switch {
-	case latest == nil, now.Sub(latest.StartedAt) >= undoWindow && !latest.Unsettled:
+	case latest == nil, now.Sub(latest.StartedAt) >= undoWindow && !latest.Unsettled, safety.CreatedAt.Before(latest.Since):
 		return false
-	case latest.Undo && latest.Status == types.VolumeBackupStatusFailed:
-		return safety.ID == latest.BackupID
+	case latest.Undo && latest.Status == types.VolumeBackupStatusSucceeded:
+		return safety.CreatedAt.Before(latest.BackedUpAt)
 	}
-	return !safety.CreatedAt.Before(latest.Since)
+	return !latest.Undo || !safety.CreatedAt.After(latest.BackedUpAt)
+}
+
+// nextUndo returns which of the safety backups still to undo comes next: the oldest one that holds all that the newer ones
+// do, as it was taken before anything of that was changed. Backups come newest first, and there is at least one.
+func nextUndo(safety []ProjectBackup) int {
+	next := 0
+	for index := range safety {
+		if !slices.ContainsFunc(safety[:index], func(newer ProjectBackup) bool { return !holdsAll(&safety[index], &newer) }) {
+			next = index
+		}
+	}
+	return next
+}
+
+// holdsAll tells whether a backup covers everything that another one does.
+func holdsAll(entry, other *ProjectBackup) bool {
+	return (entry.Files || !other.Files) &&
+		!slices.ContainsFunc(other.Volumes, func(volume types.ProjectBackupVolume) bool {
+			return volume.Included && !keptVolume(entry, volume.Key).included
+		}) &&
+		!slices.ContainsFunc(other.Folders, func(folder types.ProjectFolder) bool {
+			return folder.Included && !keptFolder(entry, folder, folder.Size).included
+		})
 }
 
 func (s *Service) shown(ctx context.Context, standings map[string]standing) (map[string]*types.ProjectBackup, error) {
@@ -340,7 +367,8 @@ func (s *Service) endRestore(ctx context.Context, projectID string, cause error)
 	}
 	status.EndedAt = new(time.Now())
 	if cause == nil {
-		status.Status, status.DownSince, status.Unsettled = types.VolumeBackupStatusSucceeded, nil, false
+		// An undo may bring back what a failed restore before the one it undid had left.
+		status.Status, status.DownSince, status.Unsettled = types.VolumeBackupStatusSucceeded, nil, status.Undo && status.Since.Before(status.BackedUpAt)
 		s.noteRestore(ctx, projectID, status)
 		return
 	}

@@ -151,9 +151,9 @@
 		restore.undo ? putBackAction : undefined,
 		restore.error
 	)}
-{:else if restore?.status === 'succeeded' && restore.undo && recent}
+{:else if restore?.status === 'succeeded' && restore.undo && !restore.unsettled && recent}
 	{@render notice('border-primary/30 bg-primary/5', m.app_backups_undone())}
-{:else if restore?.status === 'succeeded' && !restore.undo && app.undo}
+{:else if restore?.status === 'succeeded' && !restore.undo && !restore.unsettled && app.undo}
 	{@render notice(
 		'border-primary/30 bg-primary/5',
 		m.app_backups_back_at({ date: formatDateTimeShort(restore.backedUpAt) }),

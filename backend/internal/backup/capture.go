@@ -181,7 +181,7 @@ func CheckNoWriters(ctx context.Context, dockerService *dockerInternal.DockerCli
 	for _, c := range running {
 		for _, m := range c.Mounts {
 			if m.Type == mobyMount.TypeVolume && m.RW && slices.Contains(names, m.Name) {
-				return common.Classify(common.ErrConflict, fmt.Errorf("container %s writes to volume %s; stop it and try again", docker.ContainerNameFromNames(c.Names), m.Name))
+				return common.Classify(common.ErrConflict, fmt.Errorf("another running container writes to volume %s; stop it and try again", m.Name))
 			}
 		}
 	}

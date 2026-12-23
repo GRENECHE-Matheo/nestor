@@ -2094,13 +2094,13 @@ func (s *ProjectService) soleDirectory(ctx context.Context, project types.Projec
 		}
 	}
 	var others []Project
-	if err = s.db.WithContext(ctx).Select("name", "path").Where("id <> ?", project.ID).Find(&others).Error; err != nil {
+	if err = s.db.WithContext(ctx).Select("path").Where("id <> ?", project.ID).Find(&others).Error; err != nil {
 		return fmt.Errorf("list projects: %w", err)
 	}
 	for _, other := range others {
 		if holds(other.Path) {
 			return common.Classify(common.ErrValidation, fmt.Errorf(
-				"the directory of project %s holds project %s, so its files are shared with another project", project.Name, other.Name,
+				"the directory of project %s holds another project, so its files are shared with it", project.Name,
 			))
 		}
 	}

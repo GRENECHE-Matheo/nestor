@@ -1273,9 +1273,11 @@ func (s *Service) resumeBackup(ctx context.Context, previous types.SchedulerRun,
 	if err != nil {
 		return err
 	}
-	if adoptErr := s.deps.Repository.AdoptRunSnapshots(ctx, dockerClient, snapshotRun(entry, checkpoint), previous); adoptErr != nil {
-		return adoptErr
+	missed, err := s.deps.Repository.AdoptRunSnapshots(ctx, dockerClient, snapshotRun(entry, checkpoint), previous)
+	if err != nil {
+		return err
 	}
+	entry.Error = cmp.Or(entry.Error, backup.Incomplete(missed))
 	if saveErr := s.deps.Store.Save(ctx, entry); saveErr != nil {
 		return saveErr
 	}

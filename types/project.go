@@ -144,7 +144,7 @@ type (
 	ProjectRestoreStatus struct {
 		BackedUpAt time.Time  `json:"backedUpAt" doc:"When the backup it went back to was taken"`
 		StartedAt  time.Time  `json:"startedAt"`
-		Since      time.Time  `json:"since" doc:"When this restore began, or the first of the failed ones that left the project as it is"`
+		Since      time.Time  `json:"since" doc:"When the first of the restores that are still to undo began; an undo with none left after it counts from the backup it goes back to"`
 		EndedAt    *time.Time `json:"endedAt,omitempty"`
 		DownSince  *time.Time `json:"downSince,omitempty" doc:"Set while the project is still stopped because of a failed restore: when that one began"`
 		BackupID   string     `json:"backupId" doc:"The backup it went back to"`
@@ -161,7 +161,7 @@ type (
 		LastRun     *ProjectBackup         `json:"lastRun,omitempty" doc:"Newest backup when it is still running or failed"`
 		LastRestore *ProjectRestoreStatus  `json:"lastRestore,omitempty"`
 		Fuller      *ProjectBackup         `json:"fuller,omitempty" doc:"Latest backup that held more than twice what the newest one does of the same data, for a month"`
-		Undo        *ProjectBackup         `json:"undo,omitempty" doc:"Safety backup that puts things back as they were before the latest restore, or before the failed ones in a row"`
+		Undo        *ProjectBackup         `json:"undo,omitempty" doc:"Safety backup that puts things back as they were before the latest restore, or before several in a row when it covers them all"`
 		NextRun     *time.Time             `json:"nextRun,omitempty" doc:"When a schedule backs the project up next; missing when none does"`
 		ProjectID   string                 `json:"projectId"`
 		ProjectName string                 `json:"projectName"`

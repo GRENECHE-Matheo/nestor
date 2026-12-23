@@ -82,7 +82,7 @@ const (
 	largeData = 20 << 30
 	// smallData is the size below which data comes and goes without anyone having to know.
 	smallData = 1 << 20
-	// lossWindow is how long a backup stays because it held far more data than the newest one.
+	// lossWindow is how long a backup stays because it held far more data than those after it.
 	lossWindow = 30 * 24 * time.Hour
 	// surveyTimeout is the time each part has to be counted.
 	surveyTimeout = 5 * time.Minute
@@ -725,9 +725,12 @@ func keepers(good []ProjectBackup, now time.Time) []string {
 		return nil
 	}
 	kept := []string{good[0].ID}
-	// One made for a few volumes leaves the others out without a reason.
+	// One made for a few volumes leaves out, without a reason, others that a backup can hold.
 	whole := slices.IndexFunc(good, func(entry ProjectBackup) bool {
-		return entry.Unread == "" && !slices.ContainsFunc(entry.Volumes, func(volume types.ProjectBackupVolume) bool { return !volume.Included && volume.Skipped == "" })
+		return entry.Unread == "" && !slices.ContainsFunc(entry.Volumes, func(volume types.ProjectBackupVolume) bool {
+			return !volume.Included && volume.Skipped == "" &&
+				slices.ContainsFunc(good, func(other ProjectBackup) bool { return keptVolume(&other, volume.Key).included })
+		})
 	})
 	if whole > 0 {
 		kept = append(kept, good[whole].ID)
@@ -738,14 +741,11 @@ func keepers(good []ProjectBackup, now time.Time) []string {
 	return kept
 }
 
-// beforeLoss returns the last backup of the past month that held more than twice what the newest one does of the same
-// data: the rest may have gone by accident, before the good copies do. Backups come newest first.
+// beforeLoss returns the last backup that held more than twice what the newest one does of the same data, for a month from
+// the first one that lacks it: the rest may have gone by accident, before the good copies do. Backups come newest first.
 func beforeLoss(good []ProjectBackup, now time.Time) *ProjectBackup {
-	for index := range good {
+	for index := 1; index < len(good) && now.Sub(good[index-1].CreatedAt) < lossWindow; index++ {
 		earlier := &good[index]
-		if now.Sub(earlier.CreatedAt) >= lossWindow {
-			break
-		}
 		same := earlier.Size
 		for _, volume := range earlier.Volumes {
 			same -= kit.Ternary(volume.Included && !keptVolume(&good[0], volume.Key).included, volume.Size, 0)

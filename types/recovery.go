@@ -62,6 +62,7 @@ type (
 		ProjectScanMaxDepthSetting string                 `json:"projectScanMaxDepthSetting,omitempty"`
 		ProjectScanSkipDirsSetting string                 `json:"projectScanSkipDirsSetting,omitempty"`
 		NetworkMode                string                 `json:"networkMode,omitempty"`
+		Missing                    string                 `json:"missing,omitempty"`
 		Stages                     []RecoveryRestoreStage `json:"stages"`
 		RollbackStages             []RecoveryRestoreStage `json:"rollbackStages,omitempty"`
 		Size                       int64                  `json:"size,omitempty"`
@@ -79,6 +80,7 @@ type (
 		CreatedAt       time.Time `json:"createdAt"`
 		ID              string    `json:"id"`
 		LocalSnapshotID string    `json:"localSnapshotId"`
+		Missing         string    `json:"missing,omitempty"`
 		Size            int64     `json:"size"`
 	}
 )
