@@ -5970,5 +5970,14 @@
   "app_backups_return_interrupted": "Nestor was stopped while going back.",
   "app_backups_start_folder": "Folder not found on the server: “{name}”. A disk may be unplugged.",
   "app_backups_start_port": "Something else on the server already uses port {port}.",
-  "app_backups_start_image": "This version of the app can no longer be downloaded."
+  "app_backups_start_image": "This version of the app can no longer be downloaded.",
+  "app_backups_incomplete": "The latest copy is incomplete",
+  "app_backups_incomplete_text": "Nestor could not read some files, such as “{name}”, so the latest copy does not hold them. A disk may be damaged.",
+  "app_backups_copy_incomplete": "incomplete",
+  "app_backups_go_back_incomplete": "This copy is incomplete: it misses files that Nestor could not read, such as “{name}”. The app will no longer have them.",
+  "app_backups_offline": "The latest copy did not go online",
+  "app_backups_offline_text": "The copy is on this server, but Nestor could not send it online.",
+  "app_backups_offline_room": "The copy is on this server, but there is not enough free space to prepare sending it online.",
+  "app_backups_return_unread": "Nestor first copies the app as it is, so that you can undo. It could not read “{name}”.",
+  "restore_as_new_folders": "These folders come back to their place only if they are missing or empty on this server. Otherwise, the new project uses the ones that are there: {folders}"
 }

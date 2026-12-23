@@ -4,7 +4,7 @@ import { extractApiErrorField, extractApiErrorMessage, extractApiErrorValue } fr
 import { bytes, formatRelativeTime, instantEpochMilliseconds } from '#lib/utils/formatting.js';
 
 /** Where the backups of an app stand; the first ones matter most. */
-export type AppBackupState = 'restoring' | 'copying' | 'stuck' | 'asleep' | 'failed' | 'late' | 'never' | 'saved';
+export type AppBackupState = 'restoring' | 'copying' | 'stuck' | 'asleep' | 'failed' | 'late' | 'partial' | 'never' | 'saved';
 
 export function appBackupState(app: ProjectBackupStatus): AppBackupState {
 	if (app.lastRestore?.status === 'running') return 'restoring';
@@ -13,7 +13,14 @@ export function appBackupState(app: ProjectBackupStatus): AppBackupState {
 	if (app.asleep) return 'asleep';
 	if (app.lastRun) return 'failed';
 	if (app.late) return 'late';
+	if (copyGap(app.lastGood)) return 'partial';
 	return app.lastGood ? 'saved' : 'never';
+}
+
+/** What a good copy lacks: files that could not be read, or its place online. */
+export function copyGap(copy: ProjectBackup | undefined): 'unread' | 'offline' | undefined {
+	if (copy?.unread) return 'unread';
+	return copy?.s3DestinationId && !copy.remoteSnapshotId ? 'offline' : undefined;
 }
 
 export function isWorking(app: ProjectBackupStatus): boolean {
@@ -21,7 +28,7 @@ export function isWorking(app: ProjectBackupStatus): boolean {
 }
 
 export function needsAttention(app: ProjectBackupStatus): boolean {
-	return ['stuck', 'asleep', 'failed', 'late'].includes(appBackupState(app));
+	return ['stuck', 'asleep', 'failed', 'late', 'partial'].includes(appBackupState(app));
 }
 
 /** The bytes that the latest copy leaves out for being too big, without anyone having asked for it. */
@@ -52,6 +59,8 @@ export function appBackupLabel(app: ProjectBackupStatus): string {
 			return m.app_backups_failed();
 		case 'late':
 			return m.app_backups_late({ when });
+		case 'partial':
+			return copyGap(app.lastGood) === 'unread' ? m.app_backups_incomplete() : m.app_backups_offline();
 		case 'never':
 			return m.app_backups_never();
 		case 'saved':
@@ -82,6 +91,12 @@ export function backupErrorText(backup: ProjectBackup): string {
 	}
 }
 
+/** What a good copy lacks, in plain words. */
+export function copyGapText(copy: ProjectBackup): string {
+	if (copy.unread) return m.app_backups_incomplete_text({ name: pathEnd(copy.unread, 2) });
+	return copy.errorCode === 'diskFull' ? m.app_backups_offline_room() : m.app_backups_offline_text();
+}
+
 /** What kept Docker from starting an app, in plain words for the usual reasons. */
 export function startErrorText(error = ''): string | undefined {
 	const folder =
@@ -102,6 +117,8 @@ function obstacleText(obstacle: string | undefined, name = ''): string | undefin
 			return m.app_backups_error_disk_full();
 		case 'interrupted':
 			return m.app_backups_return_interrupted();
+		case 'unread':
+			return m.app_backups_return_unread({ name: pathEnd(name, 2) });
 		case 'busy':
 			return m.app_backups_refused_busy();
 		case 'folder':

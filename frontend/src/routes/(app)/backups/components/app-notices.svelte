@@ -6,7 +6,7 @@
 	import type { AppBackups } from '#lib/hooks/use-app-backups.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ProjectBackup, ProjectBackupStatus } from '#lib/types/project.js';
-	import { appBackupState, backupErrorText, restoreErrorText, startErrorText } from '#lib/utils/app-backups.js';
+	import { appBackupState, backupErrorText, copyGapText, restoreErrorText, startErrorText } from '#lib/utils/app-backups.js';
 	import { formatDateTimeShort, instantEpochMilliseconds } from '#lib/utils/formatting.js';
 
 	// What happened to the app's backups that someone should know, each with the way out.
@@ -132,6 +132,14 @@
 		backupErrorText(app.lastRun),
 		missingPath,
 		choosable ? copyActions : undefined
+	)}
+{:else if state === 'partial' && app.lastGood}
+	{@render notice(
+		'border-warning/40 bg-warning/5',
+		copyGapText(app.lastGood),
+		app.lastGood.unread,
+		undefined,
+		app.lastGood.error
 	)}
 {/if}
 

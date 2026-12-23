@@ -38,6 +38,7 @@
 	const canStart = $derived(hasPermission('projects:deploy', environmentId));
 	const name = $derived(nameOverride ?? (backup ? `${backup.projectName}-restored` : ''));
 	const volumes = $derived(restorableVolumes(backup?.volumes ?? []));
+	const folders = $derived((backup?.folders ?? []).filter((folder) => folder.apart).map((folder) => folder.path));
 	// A project restored as new keeps an external volume's name, so the volume is restored only when chosen.
 	const restoreByDefault = (volume: ProjectVolume) => volume.kind !== 'external';
 	const selectedVolumes = $derived(volumes.filter((volume) => overrides[volume.key] ?? restoreByDefault(volume)));
@@ -125,6 +126,9 @@
 				idPrefix="project-restore-as-new-volume"
 				disabled={restoring}
 			/>
+			{#if folders.length > 0}
+				<p class="text-xs wrap-anywhere text-muted-foreground">{m.restore_as_new_folders({ folders: folders.join(', ') })}</p>
+			{/if}
 		</div>
 		<LabeledSwitch
 			id="project-restore-as-new-share-external"

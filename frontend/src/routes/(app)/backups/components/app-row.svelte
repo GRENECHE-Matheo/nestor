@@ -16,6 +16,7 @@
 		asleep: 'bg-destructive',
 		failed: 'bg-warning',
 		late: 'bg-warning',
+		partial: 'bg-warning',
 		never: 'bg-muted-foreground/50',
 		saved: 'bg-success'
 	};
