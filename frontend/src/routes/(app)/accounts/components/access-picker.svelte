@@ -27,7 +27,7 @@
 		{ level: 'admin', title: m.accounts_level_admin(), text: m.accounts_level_admin_text() }
 	];
 
-	const shown = $derived(choices.list.filter((app) => !app.isArchived || isGiven(app, value)));
+	const shown = $derived(choices.list.filter((app) => !app.isSetAside || isGiven(app, value)));
 	const gone = $derived.by(() => {
 		if (!value || value.apps === 'all' || !choices.ready) return [];
 		return value.apps.filter((key) => !choices.list.some((app) => app.covers.includes(key)));

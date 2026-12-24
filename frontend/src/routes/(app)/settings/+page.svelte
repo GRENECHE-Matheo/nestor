@@ -3,7 +3,7 @@
 
 	import SettingsIndexPage from '#lib/components/settings/settings-index-page.svelte';
 	import { getSettingsSubpageUrlsInNavOrder } from '#lib/config/navigation-config.js';
-	import { GlobeIcon, UserIcon, UsersIcon } from '#lib/icons/index.js';
+	import { FolderOpenIcon, GlobeIcon, UserIcon, UsersIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { canReachAccessSurfaceUrl } from '#lib/utils/auth.js';
 
@@ -14,8 +14,10 @@
 	const accountPreferencesUrl = '/account?tab=preferences';
 	const accountsUrl = resolve('/(app)/accounts');
 	const remoteUrl = resolve('/(app)/remote');
+	const sharingUrl = resolve('/(app)/sharing');
 	const canSeeAccounts = $derived(canReachAccessSurfaceUrl(data.permissionsManifest, accountsUrl, data.user));
 	const canSeeRemote = $derived(canReachAccessSurfaceUrl(data.permissionsManifest, remoteUrl, data.user));
+	const canSeeSharing = $derived(canReachAccessSurfaceUrl(data.permissionsManifest, sharingUrl, data.user));
 </script>
 
 <SettingsIndexPage
@@ -23,11 +25,11 @@
 	title={m.settings()}
 	searchPlaceholder={m.settings_search_placeholder()}
 	groups={[
-		{ id: 'people', title: m.settings_people(), urls: [accountsUrl, remoteUrl, accountPreferencesUrl] },
+		{ id: 'people', title: m.settings_people(), urls: [accountsUrl, sharingUrl, remoteUrl, accountPreferencesUrl] },
 		{
 			id: 'technical',
 			title: m.settings_technical(),
-			urls: getSettingsSubpageUrlsInNavOrder().filter((url) => url !== accountsUrl && url !== remoteUrl)
+			urls: getSettingsSubpageUrlsInNavOrder().filter((url) => url !== accountsUrl && url !== sharingUrl && url !== remoteUrl)
 		}
 	]}
 	extraCategories={[
@@ -39,6 +41,17 @@
 						description: m.accounts_description(),
 						icon: UsersIcon,
 						href: accountsUrl
+					}
+				]
+			: []),
+		...(canSeeSharing
+			? [
+					{
+						id: 'sharing',
+						title: m.sharing_title(),
+						description: m.sharing_description(),
+						icon: FolderOpenIcon,
+						href: sharingUrl
 					}
 				]
 			: []),

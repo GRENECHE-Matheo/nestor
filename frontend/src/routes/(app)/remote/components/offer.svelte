@@ -1,11 +1,10 @@
 <script lang="ts">
+	import Step from '#lib/components/guide-step.svelte';
 	import Nestor from '#lib/components/nestor/nestor.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { ShieldCheckIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-
-	import Step from './step.svelte';
 
 	let { busy, onTurnOn }: { busy: boolean; onTurnOn: () => void } = $props();
 </script>

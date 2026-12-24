@@ -139,6 +139,12 @@ export const queryKeys = {
 	remoteAccess: {
 		all: ['remote-access'] as const
 	},
+	fileSharing: {
+		all: ['file-sharing'] as const
+	},
+	serverFolders: {
+		inside: (path: string) => ['server-folders', path] as const
+	},
 	users: {
 		all: ['users'] as const,
 		list: (options: SearchPaginationSortRequest) => ['users', stableSerialize(options)] as const

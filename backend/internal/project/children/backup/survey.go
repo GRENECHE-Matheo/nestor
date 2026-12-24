@@ -202,9 +202,9 @@ func (s *Service) describeFolders(ctx context.Context, dockerClient *mobyClient.
 		}
 		p.Folders[index].SharedWith = otherWriters(folder.Path, project.ComposeName, listed.Items)
 		if slices.ContainsFunc(stores, func(store string) bool {
-			return store != "" && (sameOrWithin(store, folder.Path) || sameOrWithin(folder.Path, store))
+			return store != "" && (projects.HoldsFolder(store, folder.Path) || projects.HoldsFolder(folder.Path, store))
 		}) ||
-			slices.ContainsFunc(own, func(kept string) bool { return kept != "" && sameOrWithin(folder.Path, kept) }) {
+			slices.ContainsFunc(own, func(kept string) bool { return kept != "" && projects.HoldsFolder(folder.Path, kept) }) {
 			p.Folders[index].Skipped = types.ProjectBackupSkipProtected
 		}
 	}
@@ -272,7 +272,7 @@ func (s *Service) look(
 		if index := slices.IndexFunc(opened, func(held place) bool { return held.Path == folder.Path }); index >= 0 {
 			targets[folder.Path] = opened[index].Target
 		} else if holder := closest(holders(), folder.Path); holder >= 0 {
-			at, _ := within(opened[holder].Path, folder.Path)
+			at, _ := projects.FolderWithin(opened[holder].Path, folder.Path)
 			targets[folder.Path] = path.Join(opened[holder].Target, at)
 			reached = append(reached, folder)
 		}
@@ -308,7 +308,7 @@ func (s *Service) look(
 func (p plan) listedIn(holder string) []string {
 	var inner []string
 	for _, folder := range p.Folders {
-		if at, ok := within(holder, folder.Path); ok {
+		if at, ok := projects.FolderWithin(holder, folder.Path); ok {
 			inner = append(inner, "/"+at)
 		}
 	}
@@ -438,7 +438,7 @@ func read(ctx context.Context, dockerClient *mobyClient.Client, helperID string,
 	command := []string{"sh", "-c", readFolders, "sh", part.target}
 	holdsListed := make([]bool, 0, len(folders))
 	for _, folder := range folders {
-		holds := slices.ContainsFunc(part.inner, func(at string) bool { _, inside := within(folder, at); return inside })
+		holds := slices.ContainsFunc(part.inner, func(at string) bool { _, inside := projects.FolderWithin(folder, at); return inside })
 		holdsListed = append(holdsListed, holds)
 		command = append(command, kit.Ternary(holds, "list", "walk"), folder)
 	}
@@ -670,7 +670,7 @@ func (p plan) decideFolders(found survey, past []ProjectBackup) (plan, error) {
 func (f survey) now(folder types.ProjectFolder, folders []types.ProjectFolder, held *ProjectBackup) int64 {
 	size := f.sizes[folder.Path]
 	for _, inner := range folders {
-		if _, inside := within(folder.Path, inner.Path); inside && !slices.ContainsFunc(held.Folders, func(listed types.ProjectFolder) bool { return listed.Key == inner.Key }) {
+		if _, inside := projects.FolderWithin(folder.Path, inner.Path); inside && !slices.ContainsFunc(held.Folders, func(listed types.ProjectFolder) bool { return listed.Key == inner.Key }) {
 			size += f.sizes[inner.Path]
 		}
 	}

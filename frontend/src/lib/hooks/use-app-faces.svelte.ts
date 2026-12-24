@@ -18,12 +18,15 @@ export type AppFace = {
 	minecraft: boolean;
 };
 
+/** The project Nestor makes to share files. Its own page stands for it: it has no tile on the home page. */
+export const SHARING_PROJECT = 'nestor-files';
+
 /** The face of an app out of its tiles: one shown in several parts goes by its own name. */
 export function appFace(tiles: HomeTile[], projectName: string): AppFace {
 	const shown = tiles.filter((tile) => !tile.hidden);
 	const only = shown.length === 1 ? shown[0] : undefined;
 	return {
-		name: only?.name ?? prettyName(projectName),
+		name: only?.name ?? (projectName === SHARING_PROJECT ? m.sharing_title() : prettyName(projectName)),
 		icon: (only ?? shown[0] ?? tiles[0])?.icon,
 		parts: only ? [] : shown.map((tile) => tile.name),
 		minecraft: tiles.some((tile) => /minecraft/i.test(tile.detected?.container.image ?? ''))

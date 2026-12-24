@@ -26,6 +26,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/role"
 	"getarcane.dev/arcane/v3/internal/scheduler"
 	"getarcane.dev/arcane/v3/internal/settings"
+	"getarcane.dev/arcane/v3/internal/sharing"
 	"getarcane.dev/arcane/v3/internal/takeover"
 	"getarcane.dev/arcane/v3/internal/template"
 	"getarcane.dev/arcane/v3/internal/user"
@@ -47,6 +48,7 @@ var (
 			),
 			takeover.NewTakeoverService,
 			remote.NewRemoteService,
+			sharing.NewSharingService,
 			installer.NewInstallerService,
 			federated.NewFederatedCredentialService,
 			group.NewGroupService,

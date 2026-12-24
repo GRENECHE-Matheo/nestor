@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -277,4 +279,31 @@ func projectEnvDetails(ctx context.Context, projectPath string) (string, bool, e
 	}
 	content, err := projectsync.ResolveStoredEffectiveEnvContent(envState)
 	return content, envState.HasEffective || envState.HasGitSource || envState.HasOverride, err
+}
+
+// opensSharedFolders tells the Compose file of the project that shares folders. That project holds what people put there
+// and what opens it.
+func opensSharedFolders(compose string) bool {
+	return strings.Contains(compose, types.FileSharingKey+":")
+}
+
+// holdsSharedFiles tells whether a folder of the project keeps files that people put there through the file sharing.
+func holdsSharedFiles(ctx context.Context, projectPath string) (bool, error) {
+	// An app whose files are gone or damaged can still be deleted.
+	compose, _, _ := projects.ReadProjectFiles(ctx, projectPath, "")
+	if !opensSharedFolders(compose) {
+		return false, nil
+	}
+	held := false
+	err := filepath.WalkDir(projectPath, func(name string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() || filepath.Dir(name) == filepath.Clean(projectPath) {
+			return nil
+		}
+		held = true
+		return filepath.SkipAll
+	})
+	return held, err
 }

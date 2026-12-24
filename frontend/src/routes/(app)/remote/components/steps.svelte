@@ -1,13 +1,13 @@
 <script lang="ts">
+	import Step from '#lib/components/guide-step.svelte';
 	import Nestor from '#lib/components/nestor/nestor.svelte';
+	import Problem from '#lib/components/plain-problem.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { RemoteAccess } from '#lib/types/remote-access.js';
 
 	import OpenLink from './open-link.svelte';
-	import Problem from './problem.svelte';
-	import Step from './step.svelte';
 
 	let { access, busy, onRetry, onTurnOff }: { access: RemoteAccess; busy: boolean; onRetry: () => void; onTurnOff: () => void } =
 		$props();

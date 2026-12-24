@@ -1970,6 +1970,10 @@ func (s *ProjectService) destroyProject(ctx context.Context, projectID string, o
 		return soleErr
 	}
 
+	if held, heldErr := holdsSharedFiles(ctx, proj.Path); held || heldErr != nil {
+		return common.Classify(common.ErrConflict, errors.Join(errors.New("people keep files in the shared folders of this project: move or delete these files first"), heldErr))
+	}
+
 	if opts.RemoveFiles {
 		if accessErr := projects.CheckDirectoryRemoval(ctx, proj.Path); accessErr != nil {
 			return common.Classify(common.ErrConflict, fmt.Errorf("cannot safely remove all project files, keep files or check directory permissions before stopping the app: %w", accessErr))
@@ -4458,6 +4462,16 @@ func (s *ProjectService) GetProjectWorkspace(ctx context.Context, projectID, fol
 	}
 	ownedPaths, ownedErr := s.gitOpsOwnedWorkspacePaths(ctx, proj)
 	return s.workspace.Read(ctx, proj.Path, s.workspaceComposeFileName(ctx, proj), folderPath, kit.Ternary(ownedErr == nil, ownedPaths, nil))
+}
+
+// SharesFolders tells whether this is the project of the file sharing.
+func (s *ProjectService) SharesFolders(ctx context.Context, projectID string) (bool, error) {
+	proj, err := s.GetProjectFromDatabaseByID(ctx, projectID)
+	if err != nil {
+		return false, err
+	}
+	compose, _, err := projects.ReadProjectFiles(ctx, proj.Path, "")
+	return opensSharedFolders(compose), err
 }
 
 func (s *ProjectService) GetProjectWorkspaceFile(ctx context.Context, projectID, relativePath string) (*types.WorkspaceFileContent, error) {
