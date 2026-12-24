@@ -1,6 +1,7 @@
 import { toast } from 'svelte-sonner';
 
 import { m } from '#lib/paraglide/messages.js';
+import { notePrivateAddress } from '#lib/stores/private-address.svelte.js';
 import { downloadFromUrl } from '#lib/utils/browser-download.js';
 import { tryCatch } from '#lib/utils/try-catch.js';
 
@@ -360,6 +361,7 @@ class APIClient {
 			let response: Response;
 			try {
 				response = await fetch(withSearchParams(requestUrl, config.params), init);
+				notePrivateAddress(response.headers);
 			} finally {
 				clearTimeout(headersTimer);
 			}

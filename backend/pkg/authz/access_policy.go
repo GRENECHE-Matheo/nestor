@@ -66,6 +66,8 @@ var (
 		routeSurface("route.backups", "/backups", "App backups", AccessScopeModeEnvPlusGlobal, []string{PermProjectsBackup, PermProjectsRestore}, 0),
 		// « Comptes »: who can sign in to Nestor, and what each person can do.
 		allOfRouteSurface("route.accounts", "/accounts", "Accounts", AccessScopeModeGlobalOnly, AllPermissions()),
+		// « Accéder de partout »: the private address of Nestor and its apps.
+		routeSurface("route.remote", "/remote", "Access from anywhere", AccessScopeModeGlobalOnly, []string{PermSettingsUpdate}, 0),
 		routeSurface("route.environments", "/agents", "Environments", AccessScopeModeGlobalOnly, []string{PermEnvironmentsList, PermEnvironmentsRead}, 130),
 		routeSurface("route.environments.detail", "/agents/{id}", "Environment", AccessScopeModeGlobalOnly, []string{PermEnvironmentsList, PermEnvironmentsRead}, 0),
 		// « Mes PC »: the PCs of the manager's home network that Nestor can wake up.

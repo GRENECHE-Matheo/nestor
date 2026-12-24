@@ -60,6 +60,8 @@ const (
 	checkTTL    = 2 * time.Minute
 	// checkedPorts is how many ports are tried before Nestor says that it reaches no app.
 	checkedPorts = 6
+	// privateHeader tells the interface that it is open on the private address, where every app answers over HTTPS.
+	privateHeader = "X-Nestor-Private-Address"
 )
 
 // hostApps are the apps that use the network of the server directly, so that Docker does not know their port. The home
@@ -265,7 +267,10 @@ func privateServer(web *http.Server) *http.Server {
 	protocols.SetHTTP1(true)
 	protocols.SetHTTP2(true)
 	return &http.Server{
-		Handler:           web.Handler,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set(privateHeader, "1")
+			web.Handler.ServeHTTP(w, r)
+		}),
 		Protocols:         &protocols,
 		ReadHeaderTimeout: web.ReadHeaderTimeout,
 		IdleTimeout:       web.IdleTimeout,

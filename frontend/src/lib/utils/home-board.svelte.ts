@@ -1,5 +1,6 @@
 // Home page (Homarr-style board): apps are found in Docker with no setup, then the user may rename,
 // move, hide or add apps by hand. Only the user's changes are stored, in their preferences.
+import { appOrigin, privateAddress } from '#lib/stores/private-address.svelte.js';
 import userStore from '#lib/stores/user-store.svelte.js';
 import type { ContainerPort, ContainerSummary } from '#lib/types/container.js';
 import type { HostingGroup } from '#lib/types/hosting.js';
@@ -186,10 +187,13 @@ function portUrl(ports: ContainerPort[], host: string, image = ''): string | und
 		usable.find((entry) => entry.privatePort === preferred[service]) ??
 		usable.toSorted((a, b) => portRank(a.privatePort) - portRank(b.privatePort) || a.publicPort! - b.publicPort!)[0];
 	if (!best?.publicPort) return undefined;
+	// Nestor itself holds these two ports of its private address.
+	if (privateAddress.here && [80, 443].includes(best.publicPort)) return undefined;
 	const hostPart = publicHost(best, host);
 	let scheme = HTTPS_PORTS.has(best.privatePort) ? 'https' : 'http';
 	if (service === 'all-in-one' && best.privatePort === 8080) scheme = 'https';
 	if (service === 'code-server' && best.privatePort === 8443) scheme = 'http';
+	if (privateAddress.here) scheme = 'https';
 	let path = '';
 	if (service === 'pihole') path = '/admin/';
 	if (service === 'plex' || service === 'pms-docker') path = '/web/';
@@ -200,12 +204,13 @@ function portUrl(ports: ContainerPort[], host: string, image = ''): string | und
 
 function hostAppUrl(container: ContainerSummary, host: string) {
 	if (container.hostConfig?.networkMode !== 'host') return;
-	if (/(?:^|\/)home-assistant(?:[:@]|$)/i.test(container.image)) return `http://${host}:8123`;
-	if (/(?:^|\/)(?:plex|pms-docker)(?:[:@]|$)/i.test(container.image)) return `http://${host}:32400/web/`;
+	if (/(?:^|\/)home-assistant(?:[:@]|$)/i.test(container.image)) return appOrigin(host, 8123);
+	if (/(?:^|\/)(?:plex|pms-docker)(?:[:@]|$)/i.test(container.image)) return `${appOrigin(host, 32400)}/web/`;
 }
 
 function publicHost(port: ContainerPort, host: string): string {
-	const boundTo = port.ip && port.ip !== '0.0.0.0' && port.ip !== '::' ? port.ip : host;
+	const everywhere = privateAddress.here || !port.ip || port.ip === '0.0.0.0' || port.ip === '::';
+	const boundTo = everywhere ? host : port.ip!;
 	return boundTo.includes(':') && !boundTo.startsWith('[') ? `[${boundTo}]` : boundTo;
 }
 
@@ -216,6 +221,15 @@ function gameAddress(ports: ContainerPort[], host: string): string | undefined {
 			candidate.publicPort && GAME_PORTS.has(candidate.privatePort) && !(candidate.ip && /^(127\.|::1$)/.test(candidate.ip))
 	);
 	return port?.publicPort ? `${publicHost(port, host)}:${port.publicPort}` : undefined;
+}
+
+/** The address someone saved for an app at home, turned into the one that answers here. */
+function reachable(saved: string, app: DetectedApp): string {
+	const link = safeLink(saved);
+	if (!privateAddress.here || !link || !URL.canParse(link)) return saved;
+	const { port, pathname, search, hash } = new URL(link);
+	const known = [app.url, ...app.webPages].find((page) => page && port && new URL(page).port === port);
+	return known ? `${new URL(known).origin}${pathname}${search}${hash}` : saved;
 }
 
 /** Address from a Traefik router rule such as Host(`films.example.com`). */
@@ -458,7 +472,7 @@ export function buildHome(
 	const tiles: HomeTile[] = [];
 	for (const app of detected.toSorted((a, b) => a.name.localeCompare(b.name))) {
 		const change = saved.get(app.id);
-		const url = safeLink(change?.url || app.url);
+		const url = safeLink(change?.url ? reachable(change.url, app) : app.url);
 		const holder = app.project ? holders.get(app.project) : undefined;
 		const section =
 			shared.moving?.[app.id] ?? (shared.managed ? (holder ?? change?.section) : (change?.section ?? holder)) ?? app.section?.id;

@@ -95,6 +95,9 @@ const (
 	keepInterval = time.Minute
 	// askInterval spaces the questions to the network's operator.
 	askInterval = 30 * time.Second
+	// linkTimeout bounds the wait for a sign-in link, looked for every linkInterval.
+	linkTimeout  = 15 * time.Second
+	linkInterval = 200 * time.Millisecond
 	// certificateTimeout covers the first certificate, which goes through a DNS record.
 	certificateTimeout = 3 * time.Minute
 	minDelay           = 15 * time.Second
@@ -163,9 +166,27 @@ func (n *Node) Logout(ctx context.Context) error {
 	return n.client.Logout(ctx)
 }
 
-// Renew asks for a new sign-in link; the device keeps working until someone uses it.
+// Renew asks for a new sign-in link, and waits for it; the device keeps working until someone uses it.
 func (n *Node) Renew(ctx context.Context) error {
-	return n.client.StartLoginInteractive(ctx)
+	if err := n.client.StartLoginInteractive(ctx); err != nil {
+		return err
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, linkTimeout)
+	defer cancel()
+	for {
+		status, err := n.client.StatusWithoutPeers(waitCtx)
+		if err != nil {
+			return err
+		}
+		if status.AuthURL != "" {
+			return nil
+		}
+		select {
+		case <-waitCtx.Done():
+			return waitCtx.Err()
+		case <-time.After(linkInterval):
+		}
+	}
 }
 
 func (n *Node) Status(ctx context.Context) (Status, error) {

@@ -17,6 +17,7 @@
 	import { installService } from '#lib/services/install-service.js';
 	import { projectService } from '#lib/services/project-service.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
+	import { appOrigin } from '#lib/stores/private-address.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { AppReference, InstallContext, InstallQuestion } from '#lib/types/install.js';
 	import type { Template } from '#lib/types/template.js';
@@ -260,7 +261,7 @@
 		if (!address || !/adguard[ -]?home/i.test(name) || !URL.canParse(address)) return;
 		const setup = job?.ports?.find((port) => port.container === 3000 && port.host === Number(new URL(address).port));
 		const web = job?.ports?.find((port) => port.service === setup?.service && port.container === 80);
-		if (setup && web) return `http://${page.url.hostname}:${web.host}`;
+		if (setup && web) return appOrigin(page.url.hostname, web.host);
 		return undefined;
 	});
 	const site = $derived(dashboard ?? installed?.url ?? address);
