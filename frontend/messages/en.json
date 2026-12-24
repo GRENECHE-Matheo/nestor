@@ -8086,13 +8086,19 @@
   "remote_apps_blocked": "Nestor cannot reach your apps",
   "remote_apps_blocked_text": "A firewall on the server probably stops it. Nestor itself still opens.",
   "remote_share": "Give someone access",
-  "remote_share_text": "Invite the person on your private network, then create an account for them in Nestor.",
-  "remote_share_invite": "Invite",
+  "remote_share_text": "“Share” opens the page of your devices: in the “…” menu of “nestor”, choose “Share”. The invitation is for this server only. Then create a Nestor account for the person.",
+  "remote_share_invite": "Share",
   "remote_expires": "The sign-in of the server ends {when}",
   "remote_expires_text": "Sign in again before then to keep the access. It only takes a moment.",
   "remote_renew": "Sign in again",
   "remote_turn_off": "Turn the access off",
   "remote_turn_off_text": "The address stops answering right away. Your apps and your data stay as they are.",
   "remote_turn_off_here": "You are using this address right now: this page will stop answering. You can turn the access back on from home only.",
-  "remote_public_name": "The name of the address is public, as with every secure site, but it only opens on your devices."
+  "remote_public_name": "The name of the address is public, as with every secure site, but it only opens on your devices.",
+  "remote_share_apps": "Your apps will open for this person too: keep a password on each of them.",
+  "remote_expires_never": "To never have to do it again: in the “…” menu of “nestor”, choose “Disable key expiry”.",
+  "remote_machines": "Open the page of your devices",
+  "remote_expired": "The access from anywhere has stopped: your server has to sign in to Tailscale again.",
+  "remote_trouble": "Your address still works, but Nestor ran into a problem. It keeps trying by itself.",
+  "remote_ends": "The access from anywhere ends {when}."
 }

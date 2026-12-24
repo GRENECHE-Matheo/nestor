@@ -13,9 +13,11 @@
 	import type { RemoteAccess } from '#lib/types/remote-access.js';
 	import { cn } from '#lib/utils.js';
 	import { formatRelativeTime } from '#lib/utils/formatting.js';
+	import { signInEndsSoon } from '#lib/utils/remote-access.js';
 
 	import Devices from './devices.svelte';
 	import OpenLink from './open-link.svelte';
+	import Problem from './problem.svelte';
 
 	let {
 		access,
@@ -31,12 +33,10 @@
 		onTurnOff: () => void;
 	} = $props();
 
-	const inviteUrl = 'https://login.tailscale.com/admin/users';
-	const warnBefore = 21 * 24 * 60 * 60 * 1000;
+	const machinesUrl = 'https://login.tailscale.com/admin/machines';
 
 	const clipboard = new UseClipboard({ delay: 2000 });
 	const address = $derived(access.address ?? '');
-	const expiring = $derived(!!access.expiresAt && new Date(access.expiresAt).getTime() - Date.now() < warnBefore);
 	const card = 'rounded-2xl border bg-card mobile-layout:rounded-3xl mobile-layout:border-0';
 </script>
 
@@ -76,7 +76,9 @@
 	<div class="shrink-0 mobile-layout:hidden"><QrCode value={address} label={m.remote_address_code()} size={148} /></div>
 </section>
 
-{#if expiring || access.actionUrl}
+{#if access.problem}<Problem text={m.remote_trouble()} details={access.problem} />{/if}
+
+{#if signInEndsSoon(access) || access.actionUrl}
 	<section class="grid gap-2 rounded-2xl border border-warning/40 bg-warning/10 p-4 sm:p-5">
 		<h2 class="flex items-center gap-2 font-semibold">
 			<AlertIcon class="size-5 shrink-0 text-warning" />
@@ -90,6 +92,15 @@
 				{#if busy}<Spinner />{/if}{m.remote_renew()}
 			</Button>
 		{/if}
+		<p class="text-sm text-muted-foreground">
+			{m.remote_expires_never()}
+			<a
+				class="text-primary-text underline underline-offset-4"
+				href={machinesUrl}
+				target="_blank"
+				rel="external noopener noreferrer">{m.remote_machines()}</a
+			>
+		</p>
 	</section>
 {/if}
 
@@ -121,10 +132,11 @@
 		<div class="grid min-w-0 flex-1 basis-64 gap-0.5">
 			<h2 class="text-sm font-medium">{m.remote_share()}</h2>
 			<p class="text-sm text-muted-foreground">{m.remote_share_text()}</p>
+			{#if access.apps}<p class="text-sm text-muted-foreground">{m.remote_share_apps()}</p>{/if}
 		</div>
 		<div class="flex gap-2">
 			<a
-				href={inviteUrl}
+				href={machinesUrl}
 				target="_blank"
 				rel="external noopener noreferrer"
 				class={cn(buttonVariants({ variant: 'outline' }), 'mobile-layout:h-11')}

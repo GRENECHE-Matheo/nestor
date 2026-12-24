@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strconv"
@@ -28,16 +29,25 @@ import (
 type (
 	// serverApps reaches the apps of the server from Nestor, by the ports they publish at home.
 	serverApps struct {
-		hostsAt   time.Time
-		checkedAt time.Time
-		docker    *dockerInternal.DockerClientService
-		hosts     []string
-		// networks are the Docker networks of Nestor's own container.
-		networks []string
-		mu       sync.Mutex
+		// placeUntil is when the place has to be looked at again.
+		placeUntil time.Time
+		checkedAt  time.Time
+		docker     *dockerInternal.DockerClientService
+		place      place
+		mu         sync.Mutex
 		// hidden is true when the user keeps the apps at home.
 		hidden   atomic.Bool
 		noAnswer bool
+	}
+
+	// place is where Nestor runs.
+	place struct {
+		// hosts are the addresses of the server, seen from Nestor's container.
+		hosts []string
+		// networks are the Docker networks of that container.
+		networks []string
+		// inside are the addresses that exist only inside the server, between its containers.
+		inside []netip.Prefix
 	}
 
 	// appPort is where an app answers.
@@ -56,13 +66,16 @@ type (
 
 const (
 	dialTimeout = 3 * time.Second
-	hostsTTL    = 5 * time.Minute
-	checkTTL    = 2 * time.Minute
+	placeTTL    = 5 * time.Minute
+	// placeRetry comes sooner, after Docker did not answer.
+	placeRetry   = 15 * time.Second
+	placeTimeout = 10 * time.Second
+	checkTTL     = 2 * time.Minute
 	// checkedPorts is how many ports are tried before Nestor says that it reaches no app.
 	checkedPorts = 6
 	// besideNestor is added to the ports 80 and 443 of the apps, which Nestor itself holds on the private address. The
-	// interface adds it too.
-	besideNestor = 10_000
+	// interface adds it too. Browsers refuse to open 10080.
+	besideNestor = 20_000
 	// privateHeader tells the interface that it is open on the private address, where every app answers over HTTPS.
 	privateHeader = "X-Nestor-Private-Address"
 )
@@ -74,7 +87,7 @@ var hostApps = []hostApp{
 	{image: regexp.MustCompile(`(?i)(?:^|/)(?:plex|pms-docker)(?:[:@]|$)`), port: 32400},
 }
 
-// dial connects to the app published on a port. A port open on the server itself only stays there.
+// dial connects to the app published on a port. A port that only the server itself or its containers can open stays there.
 func (a *serverApps) dial(ctx context.Context, port uint16) (net.Conn, error) {
 	if a.hidden.Load() {
 		return nil, tailnet.ErrNoApp
@@ -100,7 +113,7 @@ func (a *serverApps) ports(ctx context.Context) (map[uint16]appPort, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, networks := a.server(ctx)
+	here := a.whereabouts(ctx)
 	ports := map[uint16]appPort{}
 	for _, c := range containers {
 		if c.State != mobyContainer.StateRunning || labels.IsArcaneContainer(c.Labels) {
@@ -118,8 +131,11 @@ func (a *serverApps) ports(ctx context.Context) (map[uint16]appPort, error) {
 			if port.Type != "tcp" || port.PublicPort == 0 || port.IP.IsLoopback() {
 				continue
 			}
-			app := appPort{direct: directAddresses(c.NetworkSettings, networks, port.PrivatePort)}
+			app := appPort{direct: directAddresses(c.NetworkSettings, here.networks, port.PrivatePort)}
 			if port.IP.IsValid() && !port.IP.IsUnspecified() {
+				if !here.opensAtHome(port.IP) {
+					continue
+				}
 				app.address = port.IP.String()
 			}
 			ports[port.PublicPort] = app
@@ -152,7 +168,7 @@ func (a *serverApps) connect(ctx context.Context, app appPort, port uint16) (net
 	}
 	hosts := []string{app.address}
 	if app.address == "" {
-		hosts, _ = a.server(ctx)
+		hosts = a.whereabouts(ctx).hosts
 	}
 	for _, host := range hosts {
 		conn, err := (&net.Dialer{Timeout: dialTimeout}).DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(int(port))))
@@ -165,65 +181,97 @@ func (a *serverApps) connect(ctx context.Context, app appPort, port uint16) (net
 	return nil, cmp.Or(errors.Join(failures...), errors.New("the server does not answer Nestor"))
 }
 
-// server lists the addresses of the server, seen from Nestor's container: the gateways of its networks, then the names
-// Docker Desktop and Podman give it. It lists the networks of that container too.
-func (a *serverApps) server(ctx context.Context) (hosts, networks []string) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if len(a.hosts) == 0 || time.Since(a.hostsAt) >= hostsTTL {
-		var err error
-		if a.hosts, a.networks, err = a.find(ctx); err != nil {
-			slog.WarnContext(ctx, "Failed to find the address of the server from Nestor's container", "error", err)
-		}
-		a.hostsAt = time.Now()
-	}
-	return slices.Clone(a.hosts), slices.Clone(a.networks)
+// opensAtHome tells whether the home network reaches an address of the server. Unknown means no.
+func (p place) opensAtHome(address netip.Addr) bool {
+	return len(p.inside) > 0 && !slices.ContainsFunc(p.inside, func(prefix netip.Prefix) bool { return prefix.Contains(address.Unmap()) })
 }
 
-func (a *serverApps) find(ctx context.Context) (hosts, networks []string, err error) {
-	if !selfcontainer.RunningInContainer() {
-		return []string{"127.0.0.1"}, nil, nil
+// whereabouts looks at Docker from time to time, and keeps what it knows while Docker does not answer.
+func (a *serverApps) whereabouts(ctx context.Context) place {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if time.Now().Before(a.placeUntil) {
+		return a.place
 	}
-	names := []string{"host.docker.internal", "host.containers.internal"}
+	// The answer serves everyone: it does not depend on the one who asked first.
+	findCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), placeTimeout)
+	defer cancel()
+	found, err := a.find(findCtx)
+	if err != nil {
+		slog.WarnContext(ctx, "Failed to find the address of the server from Nestor's container", "error", err)
+		a.placeUntil = time.Now().Add(placeRetry)
+		if len(a.place.hosts) == 0 {
+			a.place = found
+		}
+		return a.place
+	}
+	a.place, a.placeUntil = found, time.Now().Add(placeTTL)
+	return a.place
+}
+
+// find lists the addresses of the server: the gateways of the networks of Nestor's container, then the names Docker
+// Desktop and Podman give it.
+func (a *serverApps) find(ctx context.Context) (place, error) {
+	contained := selfcontainer.RunningInContainer()
+	found := place{hosts: []string{"127.0.0.1"}}
+	if contained {
+		found.hosts = []string{"host.docker.internal", "host.containers.internal"}
+	}
 	dockerClient, err := a.docker.GetClient(ctx)
 	if err != nil {
-		return names, nil, err
+		return found, err
+	}
+	// Without this list, the apps on Nestor's own networks still answer.
+	known, listErr := dockerClient.NetworkList(ctx, mobyClient.NetworkListOptions{})
+	bridges := map[string]bool{}
+	for _, network := range known.Items {
+		// The addresses of another kind of network are those of the home network.
+		if network.Driver != "bridge" {
+			continue
+		}
+		bridges[network.ID] = true
+		for _, addresses := range network.IPAM.Config {
+			if addresses.Subnet.IsValid() {
+				found.inside = append(found.inside, addresses.Subnet)
+			}
+		}
+	}
+	if !contained {
+		return found, listErr
 	}
 	self, err := selfcontainer.InspectCurrentArcaneContainer(ctx, dockerClient)
 	if err != nil {
-		return names, nil, err
+		return found, errors.Join(listErr, err)
 	}
 	if self.HostConfig != nil && self.HostConfig.NetworkMode.IsHost() {
-		return []string{"127.0.0.1"}, nil, nil
+		found.hosts = []string{"127.0.0.1"}
+		return found, listErr
 	}
 	if self.NetworkSettings == nil {
-		return names, nil, nil
+		return found, listErr
 	}
 	var gateways []string
 	for _, endpoint := range self.NetworkSettings.Networks {
 		if endpoint == nil {
 			continue
 		}
-		networks = append(networks, endpoint.NetworkID)
-		if !endpoint.Gateway.IsValid() {
-			continue
-		}
-		// The gateway of another kind of network is the home router, not the server.
-		network, inspectErr := dockerClient.NetworkInspect(ctx, endpoint.NetworkID, mobyClient.NetworkInspectOptions{})
-		if inspectErr == nil && network.Network.Driver == "bridge" {
+		found.networks = append(found.networks, endpoint.NetworkID)
+		if endpoint.Gateway.IsValid() && bridges[endpoint.NetworkID] {
 			gateways = append(gateways, endpoint.Gateway.String())
 		}
 	}
 	slices.Sort(gateways)
-	return append(gateways, names...), networks, nil
+	found.hosts = append(gateways, found.hosts...)
+	return found, listErr
 }
 
 // prefer tries first the address that answered last.
 func (a *serverApps) prefer(host string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if index := slices.Index(a.hosts, host); index > 0 {
-		a.hosts = slices.Insert(slices.Delete(a.hosts, index, index+1), 0, host)
+	if index := slices.Index(a.place.hosts, host); index > 0 {
+		others := slices.Delete(slices.Clone(a.place.hosts), index, index+1)
+		a.place.hosts = slices.Insert(others, 0, host)
 	}
 }
 
@@ -239,7 +287,7 @@ func (a *serverApps) blocked(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
-	checkCtx, cancel := context.WithTimeout(ctx, dialTimeout)
+	checkCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dialTimeout)
 	defer cancel()
 	answers := make(chan bool, checkedPorts)
 	tried := 0

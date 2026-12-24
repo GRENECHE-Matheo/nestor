@@ -9,6 +9,8 @@ export interface RemoteDevice {
 
 export interface RemoteAccess {
 	state: RemoteAccessState;
+	/** The server already joined the private network once, and still knows its place there. */
+	linked: boolean;
 	/** Page of the private network where the user has something to accept. */
 	actionUrl?: string;
 	address?: string;

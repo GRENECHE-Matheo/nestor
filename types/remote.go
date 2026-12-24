@@ -13,6 +13,7 @@ type (
 		Problem   string     `json:"problem,omitempty" doc:"What went wrong, in the words of the private network"`
 		// Devices are the other devices of the same person.
 		Devices []RemoteDevice `json:"devices"`
+		Linked  bool           `json:"linked" doc:"Whether the server already joined the private network once, and still knows its place there"`
 		Apps    bool           `json:"apps" doc:"Whether the apps answer on the private address too"`
 		// AppsBlocked is true when Nestor itself cannot reach the apps of the server, for example behind a firewall.
 		AppsBlocked bool `json:"appsBlocked"`

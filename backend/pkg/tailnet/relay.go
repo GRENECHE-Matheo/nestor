@@ -44,8 +44,14 @@ type (
 	}
 
 	secureAnswer struct {
-		at     time.Time
+		until  time.Time
 		secure bool
+	}
+
+	// clientHello is what a client says before its connection is encrypted.
+	clientHello struct {
+		name      string
+		protocols []string
 	}
 
 	// handedListener gives an HTTP server the connections that were already accepted.
@@ -77,6 +83,9 @@ const (
 	silentClient = 250 * time.Millisecond
 	// secureTTL is how long Nestor remembers whether an app itself speaks HTTPS.
 	secureTTL = 10 * time.Minute
+	// unsureTTL is shorter, for an app that answered neither way: it may be starting.
+	unsureTTL   = 2 * time.Second
+	webProtocol = "http/1.1"
 	// maxHello is the biggest first record of a TLS connection, with its header.
 	maxHello     = 5 + 1<<14 + 256
 	tlsHandshake = 0x16
@@ -87,7 +96,7 @@ var errHelloRead = errors.New("the server name is known")
 func newAppRelay(dial func(context.Context, uint16) (net.Conn, error), certificate getCertificate, host func() string) *appRelay {
 	relay := &appRelay{
 		host:     host,
-		config:   &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"}, GetCertificate: certificate},
+		config:   &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{webProtocol}, GetCertificate: certificate},
 		listener: &handedListener{connections: make(chan net.Conn), closed: make(chan struct{})},
 	}
 	relay.dial = func(ctx context.Context, port uint16) (net.Conn, error) {
@@ -155,7 +164,7 @@ func (a *appRelay) handle(conn net.Conn) {
 		case <-app.started:
 		}
 	}
-	if client.hasStarted() && (app == nil || !app.hasStarted()) && a.isForUs(client) {
+	if client.hasStarted() && (app == nil || !app.hasStarted()) && a.isForUs(ctx, client) {
 		if app != nil {
 			_ = app.Close()
 		}
@@ -188,13 +197,21 @@ func (a *appRelay) reach(ctx context.Context, client net.Conn) *startedConn {
 	return startReading(app, 1<<12)
 }
 
-// isForUs tells whether a client wants HTTPS with the private address, rather than with a name the app knows.
-func (a *appRelay) isForUs(client *startedConn) bool {
+// isForUs tells whether a client wants a web page of the private address, rather than a name the app knows or another
+// protocol, such as mail.
+func (a *appRelay) isForUs(ctx context.Context, client *startedConn) bool {
 	if client.first != tlsHandshake {
 		return false
 	}
-	name := serverName(client.reader)
-	return name != "" && strings.EqualFold(name, a.host())
+	hello := readHello(client.reader)
+	if hello.name == "" || !strings.EqualFold(hello.name, a.host()) {
+		return false
+	}
+	if len(hello.protocols) > 0 {
+		return slices.Contains(hello.protocols, webProtocol)
+	}
+	// This client is no browser. An app that encrypts by itself understands it better than Nestor does.
+	return !a.speaksTLS(ctx, portOf(client))
 }
 
 // proxy answers browsers that opened an app over HTTPS.
@@ -226,6 +243,10 @@ func (a *appRelay) proxy() http.Handler {
 			if errors.Is(err, ErrNoApp) {
 				status, message = http.StatusNotFound, "Aucune appli à cette adresse. / No app at this address."
 			}
+			if !errors.Is(err, context.Canceled) {
+				// It may have changed between HTTP and HTTPS.
+				a.secure.Delete(requestPort(r))
+			}
 			slog.DebugContext(r.Context(), "An app did not answer the private network", "port", requestPort(r), "error", err)
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			w.WriteHeader(status)
@@ -237,7 +258,7 @@ func (a *appRelay) proxy() http.Handler {
 // speaksTLS tells whether an app expects HTTPS itself, by trying.
 func (a *appRelay) speaksTLS(ctx context.Context, port uint16) bool {
 	if known, ok := a.secure.Load(port); ok {
-		if answer, valid := known.(secureAnswer); valid && time.Since(answer.at) < secureTTL {
+		if answer, valid := known.(secureAnswer); valid && time.Now().Before(answer.until) {
 			return answer.secure
 		}
 	}
@@ -248,9 +269,16 @@ func (a *appRelay) speaksTLS(ctx context.Context, port uint16) bool {
 		return false
 	}
 	defer func() { _ = conn.Close() }()
-	secure := tls.Client(conn, a.transport.TLSClientConfig).HandshakeContext(tryCtx) == nil
-	a.secure.Store(port, secureAnswer{at: time.Now(), secure: secure})
-	return secure
+	err = tls.Client(conn, a.transport.TLSClientConfig).HandshakeContext(tryCtx)
+	if ctx.Err() != nil {
+		return false
+	}
+	answer := secureAnswer{until: time.Now().Add(secureTTL), secure: err == nil}
+	if _, plain := errors.AsType[tls.RecordHeaderError](err); err != nil && !plain {
+		answer.until = time.Now().Add(unsureTTL)
+	}
+	a.secure.Store(port, answer)
+	return answer.secure
 }
 
 func (c *appConn) Close() error {
@@ -316,25 +344,25 @@ func (c helloConn) Read(p []byte) (int, error) { return c.Reader.Read(p) }
 
 func (c helloConn) Write(p []byte) (int, error) { return len(p), nil }
 
-// serverName reads the name a TLS client asks for, and leaves the connection as it was.
-func serverName(reader *bufio.Reader) string {
+// readHello reads what a TLS client asks for, and leaves the connection as it was.
+func readHello(reader *bufio.Reader) clientHello {
 	header, err := reader.Peek(5)
 	if err != nil {
-		return ""
+		return clientHello{}
 	}
 	record, err := reader.Peek(min(5+int(header[3])<<8+int(header[4]), maxHello))
 	if err != nil {
-		return ""
+		return clientHello{}
 	}
-	var name string
+	var asked clientHello
 	_ = tls.Server(helloConn{Reader: bytes.NewReader(record)}, &tls.Config{
 		MinVersion: tls.VersionTLS12,
 		GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
-			name = hello.ServerName
+			asked = clientHello{name: hello.ServerName, protocols: hello.SupportedProtos}
 			return nil, errHelloRead
 		},
 	}).Handshake()
-	return name
+	return asked
 }
 
 func copyThenClose(to, from net.Conn) {

@@ -9,7 +9,7 @@
 	import Problem from './problem.svelte';
 	import Step from './step.svelte';
 
-	let { access, busy, onRetry, onCancel }: { access: RemoteAccess; busy: boolean; onRetry: () => void; onCancel: () => void } =
+	let { access, busy, onRetry, onTurnOff }: { access: RemoteAccess; busy: boolean; onRetry: () => void; onTurnOff: () => void } =
 		$props();
 
 	const securing = $derived(access.state === 'https' || access.state === 'certificate');
@@ -65,4 +65,6 @@
 	</ol>
 {/if}
 
-<Button variant="ghost" class="self-center" disabled={busy} onclick={onCancel}>{m.common_cancel()}</Button>
+<Button variant="ghost" class="self-center" disabled={busy} onclick={onTurnOff}>
+	{access.linked ? m.remote_turn_off() : m.common_cancel()}
+</Button>

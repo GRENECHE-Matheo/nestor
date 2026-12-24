@@ -51,6 +51,8 @@ type (
 		Account string
 		Problem string
 		Devices []Device
+		// Linked is true once someone has signed the device in, until Logout.
+		Linked bool
 	}
 
 	// Device is another device of the same person.
@@ -64,6 +66,7 @@ type (
 	Node struct {
 		httpsAskedAt  time.Time
 		loginWantedAt time.Time
+		certifiedAt   time.Time
 		server        *tsnet.Server
 		client        *local.Client
 		apps          *appRelay
@@ -74,8 +77,10 @@ type (
 		options  Options
 		httpsURL string
 		problem  string
-		mu       sync.Mutex
-		serving  bool
+		// certified is the name of the certificate looked at last, at certifiedAt. Only run uses them.
+		certified string
+		mu        sync.Mutex
+		serving   bool
 	}
 )
 
@@ -95,6 +100,13 @@ const (
 	keepInterval = time.Minute
 	// askInterval spaces the questions to the network's operator.
 	askInterval = 30 * time.Second
+	askTimeout  = 10 * time.Second
+	// certificateInterval is how often the certificate is looked at, which renews it in time.
+	certificateInterval = time.Hour
+	// certificateMargin is what is left of a certificate when its renewal has clearly failed.
+	certificateMargin = 3 * 24 * time.Hour
+	// goodbyeTimeout is how long the open pages may finish before the device leaves.
+	goodbyeTimeout = time.Second
 	// linkTimeout bounds the wait for a sign-in link, looked for every linkInterval.
 	linkTimeout  = 15 * time.Second
 	linkInterval = 200 * time.Millisecond
@@ -111,6 +123,8 @@ var (
 	ErrNoApp = errors.New("no app on this port")
 
 	errCertificate = errors.New("get the certificate")
+	// errRenewal leaves a certificate that still works for a few days.
+	errRenewal = fmt.Errorf("%w again", errCertificate)
 )
 
 // Start connects the device. It returns before the network answers: Status tells what is left to do.
@@ -147,15 +161,27 @@ func Start(ctx context.Context, options Options) (*Node, error) {
 	return node, nil
 }
 
-// Close leaves the network until the next Start. The device stays known.
+// Close leaves the network until the next Start. The device stays known. A library that takes longer than ctx, which
+// happens in the middle of a certificate, finishes on its own.
 func (n *Node) Close(ctx context.Context) error {
 	n.cancel()
-	<-n.done
-	if err := n.options.Web.Shutdown(ctx); err != nil {
-		// Pages that stay open keep a connection: they do not hold Nestor back.
-		_ = n.options.Web.Close()
+	closed := make(chan error, 1)
+	go func() {
+		<-n.done
+		pagesCtx, cancel := context.WithTimeout(ctx, goodbyeTimeout)
+		defer cancel()
+		if err := n.options.Web.Shutdown(pagesCtx); err != nil {
+			// Pages that stay open keep a connection: they do not hold Nestor back.
+			_ = n.options.Web.Close()
+		}
+		closed <- errors.Join(n.apps.close(), ignoreClosed(n.server.Close()))
+	}()
+	select {
+	case err := <-closed:
+		return err
+	case <-ctx.Done():
+		return fmt.Errorf("close the private network: %w", ctx.Err())
 	}
-	return errors.Join(n.apps.close(), ignoreClosed(n.server.Close()))
 }
 
 // CloseApps ends the connections to the apps that are open now.
@@ -197,7 +223,7 @@ func (n *Node) Status(ctx context.Context) (Status, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 
-	status := Status{State: StateStarting, ActionURL: raw.AuthURL, Host: hostOf(raw), Problem: n.problem}
+	status := Status{State: StateStarting, ActionURL: raw.AuthURL, Host: hostOf(raw), Problem: n.problem, Linked: raw.HaveNodeKey}
 	switch raw.BackendState {
 	case ipn.NeedsLogin.String():
 		if raw.AuthURL != "" {
@@ -294,13 +320,34 @@ func (n *Node) advance(ctx context.Context) error {
 	if len(status.CertDomains) == 0 {
 		return n.askForHTTPS(ctx)
 	}
+	certificateErr := n.certify(ctx, status.CertDomains[0])
+	if certificateErr != nil && !errors.Is(certificateErr, errRenewal) {
+		return certificateErr
+	}
+	return errors.Join(n.serve(ctx), certificateErr)
+}
+
+// certify gets the certificate, and renews it in time when nobody opens the address.
+func (n *Node) certify(ctx context.Context, domain string) error {
+	if n.certified == domain && time.Since(n.certifiedAt) < certificateInterval {
+		return nil
+	}
 	certificateCtx, cancel := context.WithTimeout(ctx, certificateTimeout)
 	defer cancel()
-	// Also renews the certificate in time when nobody opens the address.
-	if _, _, err = n.client.CertPair(certificateCtx, status.CertDomains[0]); err != nil {
+	chain, key, err := n.client.CertPair(certificateCtx, domain)
+	if err != nil {
 		return fmt.Errorf("%w: %w", errCertificate, err)
 	}
-	return n.serve(ctx)
+	pair, err := tls.X509KeyPair(chain, key)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errCertificate, err)
+	}
+	// A renewal that fails gives the previous certificate, without an error.
+	if left := time.Until(pair.Leaf.NotAfter); left < certificateMargin {
+		return fmt.Errorf("%w: the current one ends on %s", errRenewal, pair.Leaf.NotAfter.Format(time.DateOnly))
+	}
+	n.certified, n.certifiedAt = domain, time.Now()
+	return nil
 }
 
 // askForSignIn asks for a link when none came by itself, which happens once a sign-in has expired.
@@ -320,18 +367,24 @@ func (n *Node) askForSignIn(ctx context.Context) error {
 // askForHTTPS finds the page where the user turns HTTPS on for their network.
 func (n *Node) askForHTTPS(ctx context.Context) error {
 	n.mu.Lock()
-	defer n.mu.Unlock()
-	if n.httpsURL != "" && time.Since(n.httpsAskedAt) < askInterval {
+	due := n.httpsURL == "" || time.Since(n.httpsAskedAt) >= askInterval
+	n.mu.Unlock()
+	if !due {
 		return nil
 	}
-	n.httpsAskedAt = time.Now()
-	answer, err := n.client.QueryFeature(ctx, "serve")
+	askCtx, cancel := context.WithTimeout(ctx, askTimeout)
+	defer cancel()
+	page := dnsURL
+	answer, err := n.client.QueryFeature(askCtx, "serve")
 	if err != nil {
-		n.httpsURL = dnsURL
-		return fmt.Errorf("ask for HTTPS: %w", err)
+		err = fmt.Errorf("ask for HTTPS: %w", err)
+	} else {
+		page = cmp.Or(answer.URL, dnsURL)
 	}
-	n.httpsURL = cmp.Or(answer.URL, dnsURL)
-	return nil
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.httpsURL, n.httpsAskedAt = page, time.Now()
+	return err
 }
 
 func (n *Node) serve(ctx context.Context) error {

@@ -81,7 +81,7 @@
 			{access}
 			{busy}
 			onRetry={() => run(() => remoteAccessService.connect())}
-			onCancel={() => run(() => remoteAccessService.disconnect())}
+			onTurnOff={access.linked ? turnOff : () => run(() => remoteAccessService.disconnect())}
 		/>
 	{/if}
 </div>

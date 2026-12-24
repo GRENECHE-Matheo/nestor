@@ -10,7 +10,7 @@ export function notePrivateAddress(headers: Headers) {
 
 /** Nestor itself holds the ports 80 and 443 of its private address: an app that has one of them answers beside. */
 export function appPort(port: number): number {
-	return privateAddress.here && (port === 80 || port === 443) ? port + 10_000 : port;
+	return privateAddress.here && (port === 80 || port === 443) ? port + 20_000 : port;
 }
 
 /** Address of an app by the port it publishes; the private address answers over HTTPS on all of them. */

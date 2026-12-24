@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/semaphore"
+
 	"getarcane.dev/arcane/v3/internal/common"
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
 	"getarcane.dev/arcane/v3/internal/kv"
@@ -30,15 +32,16 @@ type (
 	}
 
 	RemoteService struct {
-		life    context.Context //nolint:containedctx // The device outlives the request that turns it on.
-		kv      *kv.KVService
-		server  *serverApps
-		web     *http.Server
-		node    *tailnet.Node
+		life   context.Context //nolint:containedctx // The device outlives the request that turns it on.
+		kv     *kv.KVService
+		server *serverApps
+		web    *http.Server
+		node   *tailnet.Node
+		// work is held while the choices change, and while the device starts or leaves the network.
+		work    *semaphore.Weighted
 		problem string
-		// work is held while the device starts or leaves the network; mu protects the fields above.
-		work sync.Mutex
-		mu   sync.Mutex
+		// mu protects life, web, node and problem.
+		mu sync.Mutex
 	}
 )
 
@@ -55,7 +58,7 @@ const (
 	stateFailed = "failed"
 	// answerDelay leaves the time to answer someone who turns the access off through the private address itself.
 	answerDelay  = time.Second
-	closeTimeout = 2 * time.Second
+	closeTimeout = 4 * time.Second
 	// logoutTimeout bounds the goodbye to the network, for a server without Internet.
 	logoutTimeout = 10 * time.Second
 )
@@ -63,7 +66,7 @@ const (
 var errOff = common.Classify(common.ErrConflict, errors.New("the access from anywhere is off"))
 
 func NewRemoteService(kvService *kv.KVService, docker *dockerInternal.DockerClientService) *RemoteService {
-	return &RemoteService{kv: kvService, server: &serverApps{docker: docker}}
+	return &RemoteService{kv: kvService, server: &serverApps{docker: docker}, work: semaphore.NewWeighted(1)}
 }
 
 // Start takes the access up again if the user turned it on. Web is the server of the home address: the private one
@@ -72,6 +75,10 @@ func (s *RemoteService) Start(ctx context.Context, web *http.Server) error {
 	s.mu.Lock()
 	s.life, s.web = ctx, web
 	s.mu.Unlock()
+	if err := s.work.Acquire(ctx, 1); err != nil {
+		return err
+	}
+	defer s.work.Release(1)
 	chosen, err := s.choices(ctx)
 	if err != nil {
 		return err
@@ -87,13 +94,17 @@ func (s *RemoteService) Start(ctx context.Context, web *http.Server) error {
 }
 
 func (s *RemoteService) Stop(ctx context.Context) error {
-	s.work.Lock()
-	defer s.work.Unlock()
+	waitCtx, cancel := context.WithTimeout(ctx, closeTimeout)
+	defer cancel()
+	if err := s.work.Acquire(waitCtx, 1); err != nil {
+		return fmt.Errorf("wait for the private network: %w", err)
+	}
+	defer s.work.Release(1)
 	node := s.take()
 	if node == nil {
 		return nil
 	}
-	return closeNode(ctx, node)
+	return closeNode(waitCtx, node)
 }
 
 func (s *RemoteService) Status(ctx context.Context) (types.RemoteAccess, error) {
@@ -121,6 +132,7 @@ func (s *RemoteService) Status(ctx context.Context) (types.RemoteAccess, error) 
 		return types.RemoteAccess{}, err
 	}
 	access.State, access.ActionURL, access.Account, access.Problem = string(status.State), status.ActionURL, status.Account, status.Problem
+	access.Linked = status.Linked
 	if status.Host != "" {
 		access.Address = "https://" + status.Host
 	}
@@ -136,6 +148,10 @@ func (s *RemoteService) Status(ctx context.Context) (types.RemoteAccess, error) 
 
 // Connect turns the access on.
 func (s *RemoteService) Connect(ctx context.Context) (types.RemoteAccess, error) {
+	if err := s.work.Acquire(ctx, 1); err != nil {
+		return types.RemoteAccess{}, err
+	}
+	defer s.work.Release(1)
 	chosen, err := s.choices(ctx)
 	if err != nil {
 		return types.RemoteAccess{}, err
@@ -152,6 +168,10 @@ func (s *RemoteService) Connect(ctx context.Context) (types.RemoteAccess, error)
 
 // Update chooses whether the apps answer on the private address too.
 func (s *RemoteService) Update(ctx context.Context, input types.RemoteAccessInput) (types.RemoteAccess, error) {
+	if err := s.work.Acquire(ctx, 1); err != nil {
+		return types.RemoteAccess{}, err
+	}
+	defer s.work.Release(1)
 	chosen, err := s.choices(ctx)
 	if err != nil {
 		return types.RemoteAccess{}, err
@@ -186,18 +206,21 @@ func (s *RemoteService) Renew(ctx context.Context) (types.RemoteAccess, error) {
 
 // Disconnect turns the access off and forgets the sign-in.
 func (s *RemoteService) Disconnect(ctx context.Context) (types.RemoteAccess, error) {
-	chosen, err := s.choices(ctx)
-	if err != nil {
+	if err := s.work.Acquire(ctx, 1); err != nil {
 		return types.RemoteAccess{}, err
 	}
-	chosen.Enabled = false
-	if saveErr := s.keep(ctx, chosen); saveErr != nil {
-		return types.RemoteAccess{}, saveErr
+	chosen, err := s.choices(ctx)
+	if err == nil {
+		chosen.Enabled = false
+		err = s.keep(ctx, chosen)
 	}
-	s.work.Lock()
+	if err != nil {
+		s.work.Release(1)
+		return types.RemoteAccess{}, err
+	}
 	node := s.take()
 	go func() {
-		defer s.work.Unlock()
+		defer s.work.Release(1)
 		s.forget(context.WithoutCancel(ctx), node)
 	}()
 	return s.Status(ctx)
@@ -227,10 +250,8 @@ func (s *RemoteService) forget(ctx context.Context, node *tailnet.Node) {
 	}
 }
 
-// join starts the device, unless it already runs.
+// join starts the device, unless it already runs. The caller holds work.
 func (s *RemoteService) join() error {
-	s.work.Lock()
-	defer s.work.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.node != nil {

@@ -217,7 +217,11 @@ function publicHost(port: ContainerPort, host: string): string {
 function gameAddress(ports: ContainerPort[], host: string): string | undefined {
 	const port = ports.find(
 		(candidate) =>
-			candidate.publicPort && GAME_PORTS.has(candidate.privatePort) && !(candidate.ip && /^(127\.|::1$)/.test(candidate.ip))
+			candidate.publicPort &&
+			GAME_PORTS.has(candidate.privatePort) &&
+			!(candidate.ip && /^(127\.|::1$)/.test(candidate.ip)) &&
+			// The private address only carries TCP.
+			!(privateAddress.here && candidate.type === 'udp')
 	);
 	return port?.publicPort ? `${publicHost(port, host)}:${port.publicPort}` : undefined;
 }
@@ -227,13 +231,13 @@ const HOME_HOST =
 	/^(?:[^.:]+|.+\.(?:local|lan|home|internal|home\.arpa)|(?:10|127|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.[\d.]+)$/i;
 
 /** The address someone saved for an app at home, turned into the one that answers here. */
-function reachable(saved: string, app: DetectedApp): string {
+function reachable(saved: string, pages: (string | undefined)[]): string {
 	const link = safeLink(saved);
 	if (!privateAddress.here || !link || !URL.canParse(link)) return saved;
 	const { hostname, port, protocol, pathname, search, hash } = new URL(link);
 	if (!HOME_HOST.test(hostname)) return saved;
 	const here = String(appPort(Number(port) || (protocol === 'https:' ? 443 : 80)));
-	const known = [app.url, ...app.webPages].find((page) => page && new URL(page).port === here);
+	const known = pages.find((page) => page && new URL(page).port === here);
 	return known ? `${new URL(known).origin}${pathname}${search}${hash}` : saved;
 }
 
@@ -321,18 +325,14 @@ export function detectApps(
 		// Docker forgets the ports of a stopped app: without them its tile would leave the page.
 		const ports = container.ports?.length ? container.ports : (container.stoppedPorts ?? []);
 		const endpoint = portUrl(ports, host, container.image) ?? hostAppUrl(container, host);
-		const url = label(labels, 'url', 'href') ?? traefikUrl(labels) ?? endpoint;
+		const pages = ports.map((port) => portUrl([port], host, container.image));
+		const labelUrl = label(labels, 'url', 'href');
+		const url = (labelUrl && reachable(labelUrl, [endpoint, ...pages])) ?? traefikUrl(labels) ?? endpoint;
 		// Nestor itself is already open.
 		if (labels['com.getarcaneapp.arcane'] === 'true' || (url && safeOrigin(url) === ownOrigin)) continue;
 		const group = label(labels, 'group');
 		const labelIcon = label(labels, 'icon');
-		const webPages = [
-			...new Set(
-				ports
-					.map((port) => portUrl([port], host, container.image))
-					.filter((u): u is string => !!u && u !== url && safeOrigin(u) !== ownOrigin)
-			)
-		];
+		const webPages = [...new Set(pages.filter((u): u is string => !!u && u !== url && safeOrigin(u) !== ownOrigin))];
 		// A web app forwarding a game port (a proxy, say) is not a game server.
 		const game = GAME_IMAGES.test(container.image) || (!url && ports.some((port) => GAME_PORTS.has(port.privatePort)));
 		let section: DetectedApp['section'];
@@ -477,7 +477,7 @@ export function buildHome(
 	const tiles: HomeTile[] = [];
 	for (const app of detected.toSorted((a, b) => a.name.localeCompare(b.name))) {
 		const change = saved.get(app.id);
-		const url = safeLink(change?.url ? reachable(change.url, app) : app.url);
+		const url = safeLink(change?.url ? reachable(change.url, [app.url, ...app.webPages]) : app.url);
 		const holder = app.project ? holders.get(app.project) : undefined;
 		const section =
 			shared.moving?.[app.id] ?? (shared.managed ? (holder ?? change?.section) : (change?.section ?? holder)) ?? app.section?.id;
