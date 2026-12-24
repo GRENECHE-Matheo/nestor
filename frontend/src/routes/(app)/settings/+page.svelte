@@ -3,7 +3,7 @@
 
 	import SettingsIndexPage from '#lib/components/settings/settings-index-page.svelte';
 	import { getSettingsSubpageUrlsInNavOrder } from '#lib/config/navigation-config.js';
-	import { UserIcon, UsersIcon } from '#lib/icons/index.js';
+	import { GlobeIcon, UserIcon, UsersIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { canReachAccessSurfaceUrl } from '#lib/utils/auth.js';
 
@@ -13,7 +13,9 @@
 
 	const accountPreferencesUrl = '/account?tab=preferences';
 	const accountsUrl = resolve('/(app)/accounts');
+	const remoteUrl = resolve('/(app)/remote');
 	const canSeeAccounts = $derived(canReachAccessSurfaceUrl(data.permissionsManifest, accountsUrl, data.user));
+	const canSeeRemote = $derived(canReachAccessSurfaceUrl(data.permissionsManifest, remoteUrl, data.user));
 </script>
 
 <SettingsIndexPage
@@ -21,11 +23,11 @@
 	title={m.settings()}
 	searchPlaceholder={m.settings_search_placeholder()}
 	groups={[
-		{ id: 'people', title: m.settings_people(), urls: [accountsUrl, accountPreferencesUrl] },
+		{ id: 'people', title: m.settings_people(), urls: [accountsUrl, remoteUrl, accountPreferencesUrl] },
 		{
 			id: 'technical',
 			title: m.settings_technical(),
-			urls: getSettingsSubpageUrlsInNavOrder().filter((url) => url !== accountsUrl)
+			urls: getSettingsSubpageUrlsInNavOrder().filter((url) => url !== accountsUrl && url !== remoteUrl)
 		}
 	]}
 	extraCategories={[
@@ -37,6 +39,17 @@
 						description: m.accounts_description(),
 						icon: UsersIcon,
 						href: accountsUrl
+					}
+				]
+			: []),
+		...(canSeeRemote
+			? [
+					{
+						id: 'remote',
+						title: m.remote_title(),
+						description: m.remote_description(),
+						icon: GlobeIcon,
+						href: remoteUrl
 					}
 				]
 			: []),

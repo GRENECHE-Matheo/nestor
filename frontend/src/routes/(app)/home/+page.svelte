@@ -51,6 +51,7 @@
 	import GroupDialog from './components/group-dialog.svelte';
 	import GroupHeader from './components/group-header.svelte';
 	import NotesWidget from './components/notes-widget.svelte';
+	import RemoteNotice from './components/remote-notice.svelte';
 	import SystemWidget from './components/system-widget.svelte';
 	import WeatherWidget from './components/weather-widget.svelte';
 
@@ -552,6 +553,7 @@
 			>
 		</div>
 	{/if}
+	<RemoteNotice />
 	{#if interfaceMode.simple && !query && (interfaceMode.adjustable || editing || attention)}
 		<div
 			class="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/20 bg-linear-to-r from-primary/10 to-card/60 px-4 py-3 mobile-layout:rounded-3xl mobile-layout:border-0 mobile-layout:bg-(--m3-surface-container)"

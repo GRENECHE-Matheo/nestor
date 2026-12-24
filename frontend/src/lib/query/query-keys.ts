@@ -136,6 +136,9 @@ export const queryKeys = {
 		roles: (groupId: string) => ['groups', 'detail', groupId, 'roles'] as const,
 		idpMappings: (groupId?: string) => ['groups', 'idp-mappings', groupId ?? 'all'] as const
 	},
+	remoteAccess: {
+		all: ['remote-access'] as const
+	},
 	users: {
 		all: ['users'] as const,
 		list: (options: SearchPaginationSortRequest) => ['users', stableSerialize(options)] as const

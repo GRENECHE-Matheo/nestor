@@ -1,5 +1,6 @@
 // Home page (Homarr-style board): apps are found in Docker with no setup, then the user may rename,
 // move, hide or add apps by hand. Only the user's changes are stored, in their preferences.
+import { appOrigin, appPort, privateAddress } from '#lib/stores/private-address.svelte.js';
 import userStore from '#lib/stores/user-store.svelte.js';
 import type { ContainerPort, ContainerSummary } from '#lib/types/container.js';
 import type { HostingGroup } from '#lib/types/hosting.js';
@@ -190,22 +191,25 @@ function portUrl(ports: ContainerPort[], host: string, image = ''): string | und
 	let scheme = HTTPS_PORTS.has(best.privatePort) ? 'https' : 'http';
 	if (service === 'all-in-one' && best.privatePort === 8080) scheme = 'https';
 	if (service === 'code-server' && best.privatePort === 8443) scheme = 'http';
+	if (privateAddress.here) scheme = 'https';
 	let path = '';
 	if (service === 'pihole') path = '/admin/';
 	if (service === 'plex' || service === 'pms-docker') path = '/web/';
 	if (service === 'sftpgo' && best.privatePort === 8080) path = '/web/admin';
-	const defaultPort = (scheme === 'http' && best.publicPort === 80) || (scheme === 'https' && best.publicPort === 443);
-	return `${scheme}://${hostPart}${defaultPort ? '' : `:${best.publicPort}`}${path}`;
+	const port = appPort(best.publicPort);
+	const defaultPort = (scheme === 'http' && port === 80) || (scheme === 'https' && port === 443);
+	return `${scheme}://${hostPart}${defaultPort ? '' : `:${port}`}${path}`;
 }
 
 function hostAppUrl(container: ContainerSummary, host: string) {
 	if (container.hostConfig?.networkMode !== 'host') return;
-	if (/(?:^|\/)home-assistant(?:[:@]|$)/i.test(container.image)) return `http://${host}:8123`;
-	if (/(?:^|\/)(?:plex|pms-docker)(?:[:@]|$)/i.test(container.image)) return `http://${host}:32400/web/`;
+	if (/(?:^|\/)home-assistant(?:[:@]|$)/i.test(container.image)) return appOrigin(host, 8123);
+	if (/(?:^|\/)(?:plex|pms-docker)(?:[:@]|$)/i.test(container.image)) return `${appOrigin(host, 32400)}/web/`;
 }
 
 function publicHost(port: ContainerPort, host: string): string {
-	const boundTo = port.ip && port.ip !== '0.0.0.0' && port.ip !== '::' ? port.ip : host;
+	const everywhere = privateAddress.here || !port.ip || port.ip === '0.0.0.0' || port.ip === '::';
+	const boundTo = everywhere ? host : port.ip!;
 	return boundTo.includes(':') && !boundTo.startsWith('[') ? `[${boundTo}]` : boundTo;
 }
 
@@ -213,9 +217,28 @@ function publicHost(port: ContainerPort, host: string): string {
 function gameAddress(ports: ContainerPort[], host: string): string | undefined {
 	const port = ports.find(
 		(candidate) =>
-			candidate.publicPort && GAME_PORTS.has(candidate.privatePort) && !(candidate.ip && /^(127\.|::1$)/.test(candidate.ip))
+			candidate.publicPort &&
+			GAME_PORTS.has(candidate.privatePort) &&
+			!(candidate.ip && /^(127\.|::1$)/.test(candidate.ip)) &&
+			// The private address only carries TCP.
+			!(privateAddress.here && candidate.type === 'udp')
 	);
 	return port?.publicPort ? `${publicHost(port, host)}:${port.publicPort}` : undefined;
+}
+
+/** Names and addresses that only mean something at home; a public name keeps working from anywhere. */
+const HOME_HOST =
+	/^(?:[^.:]+|.+\.(?:local|lan|home|internal|home\.arpa)|(?:10|127|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.[\d.]+)$/i;
+
+/** The address someone saved for an app at home, turned into the one that answers here. */
+function reachable(saved: string, pages: (string | undefined)[]): string {
+	const link = safeLink(saved);
+	if (!privateAddress.here || !link || !URL.canParse(link)) return saved;
+	const { hostname, port, protocol, pathname, search, hash } = new URL(link);
+	if (!HOME_HOST.test(hostname)) return saved;
+	const here = String(appPort(Number(port) || (protocol === 'https:' ? 443 : 80)));
+	const known = pages.find((page) => page && new URL(page).port === here);
+	return known ? `${new URL(known).origin}${pathname}${search}${hash}` : saved;
 }
 
 /** Address from a Traefik router rule such as Host(`films.example.com`). */
@@ -302,18 +325,14 @@ export function detectApps(
 		// Docker forgets the ports of a stopped app: without them its tile would leave the page.
 		const ports = container.ports?.length ? container.ports : (container.stoppedPorts ?? []);
 		const endpoint = portUrl(ports, host, container.image) ?? hostAppUrl(container, host);
-		const url = label(labels, 'url', 'href') ?? traefikUrl(labels) ?? endpoint;
+		const pages = ports.map((port) => portUrl([port], host, container.image));
+		const labelUrl = label(labels, 'url', 'href');
+		const url = (labelUrl && reachable(labelUrl, [endpoint, ...pages])) ?? traefikUrl(labels) ?? endpoint;
 		// Nestor itself is already open.
 		if (labels['com.getarcaneapp.arcane'] === 'true' || (url && safeOrigin(url) === ownOrigin)) continue;
 		const group = label(labels, 'group');
 		const labelIcon = label(labels, 'icon');
-		const webPages = [
-			...new Set(
-				ports
-					.map((port) => portUrl([port], host, container.image))
-					.filter((u): u is string => !!u && u !== url && safeOrigin(u) !== ownOrigin)
-			)
-		];
+		const webPages = [...new Set(pages.filter((u): u is string => !!u && u !== url && safeOrigin(u) !== ownOrigin))];
 		// A web app forwarding a game port (a proxy, say) is not a game server.
 		const game = GAME_IMAGES.test(container.image) || (!url && ports.some((port) => GAME_PORTS.has(port.privatePort)));
 		let section: DetectedApp['section'];
@@ -458,7 +477,7 @@ export function buildHome(
 	const tiles: HomeTile[] = [];
 	for (const app of detected.toSorted((a, b) => a.name.localeCompare(b.name))) {
 		const change = saved.get(app.id);
-		const url = safeLink(change?.url || app.url);
+		const url = safeLink(change?.url ? reachable(change.url, [app.url, ...app.webPages]) : app.url);
 		const holder = app.project ? holders.get(app.project) : undefined;
 		const section =
 			shared.moving?.[app.id] ?? (shared.managed ? (holder ?? change?.section) : (change?.section ?? holder)) ?? app.section?.id;

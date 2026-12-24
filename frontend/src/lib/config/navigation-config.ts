@@ -137,6 +137,12 @@ export const navigationItems: NavigationSections = {
 					accessSurfaceId: 'route.accounts'
 				},
 				{
+					title: m.remote_title(),
+					url: resolve('/(app)/remote'),
+					icon: GlobeIcon,
+					accessSurfaceId: 'route.remote'
+				},
+				{
 					title: m.storage_limits(),
 					url: resolve('/(app)/settings/storage'),
 					icon: VolumesIcon,

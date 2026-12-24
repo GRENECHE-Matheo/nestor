@@ -28,6 +28,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/notification"
 	"getarcane.dev/arcane/v3/internal/oidc"
 	"getarcane.dev/arcane/v3/internal/passkey"
+	"getarcane.dev/arcane/v3/internal/remote"
 	"getarcane.dev/arcane/v3/internal/role"
 	"getarcane.dev/arcane/v3/internal/search"
 	"getarcane.dev/arcane/v3/internal/takeover"
@@ -58,6 +59,7 @@ type ManagerHandlerDeps struct {
 	Minecraft    *minecraft.MinecraftService
 	Takeover     *takeover.TakeoverService
 	Installer    *installer.InstallerService
+	Remote       *remote.RemoteService
 	Webhook      *webhook.Module
 	Role         *role.Module
 	Group        *group.Module
@@ -96,6 +98,7 @@ func registerManagerRoutes(api huma.API, p SetupParams) {
 	assistant.RegisterRoutes(api)
 	takeover.RegisterTakeover(api, p.ManagerDeps.Takeover)
 	installer.RegisterInstaller(api, p.ManagerDeps.Installer)
+	remote.RegisterRemote(api, p.ManagerDeps.Remote)
 	p.ManagerDeps.Role.RegisterRoutes(api)
 	p.ManagerDeps.Group.RegisterRoutes(api)
 	appimages.RegisterAppImages(api, p.ManagerDeps.AppImages)

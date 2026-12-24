@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"bytes"
 	"cmp"
 	"log/slog"
 	"net"
@@ -242,6 +243,11 @@ func WarnUntrustedForwardedFor(trustedProxyNets []*net.IPNet) echo.MiddlewareFun
 	}
 }
 
+// isTailnetDevice recognizes the addresses that Tailscale gives to devices, one each and all in the same /64.
+func isTailnetDevice(ip net.IP) bool {
+	return bytes.HasPrefix(ip.To16(), []byte{0xfd, 0x7a, 0x11, 0x5c, 0xa1, 0xe0})
+}
+
 func clientIPForRateLimit(c *echo.Context) string {
 	host := strings.TrimSpace(c.RealIP())
 	if host == "" {
@@ -250,7 +256,7 @@ func clientIPForRateLimit(c *echo.Context) string {
 			host = c.Request().RemoteAddr
 		}
 	}
-	if ip := net.ParseIP(host); ip != nil && ip.To4() == nil {
+	if ip := net.ParseIP(host); ip != nil && ip.To4() == nil && !isTailnetDevice(ip) {
 		return ip.Mask(net.CIDRMask(64, 128)).String() + "/64"
 	}
 	return host
