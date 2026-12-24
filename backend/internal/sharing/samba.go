@@ -58,6 +58,7 @@ type (
 		Security      []string          `yaml:"security_opt"`
 		Configs       []fileMount       `yaml:"configs"`
 		Volumes       []folderMount     `yaml:"volumes,omitempty"`
+		Memory        []string          `yaml:"tmpfs"`
 		Healthcheck   healthcheck       `yaml:"healthcheck"`
 		Init          bool              `yaml:"init"`
 	}
@@ -196,7 +197,9 @@ func (s setup) render() (compose, env string, err error) {
 			{Source: "groups", Target: "/etc/group", Mode: "0444"},
 		},
 		Volumes: nil,
-		Init:    true,
+		// The image asks for a volume there, and Docker would leave an empty one behind at each break.
+		Memory: []string{"/data"},
+		Init:   true,
 	}
 	for index, shared := range s.Shares {
 		people := append(append([]string{}, shared.Writers...), shared.Readers...)
