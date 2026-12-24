@@ -31,6 +31,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/remote"
 	"getarcane.dev/arcane/v3/internal/role"
 	"getarcane.dev/arcane/v3/internal/search"
+	"getarcane.dev/arcane/v3/internal/sharing"
 	"getarcane.dev/arcane/v3/internal/takeover"
 	"getarcane.dev/arcane/v3/internal/telemetry"
 	"getarcane.dev/arcane/v3/internal/template"
@@ -60,6 +61,7 @@ type ManagerHandlerDeps struct {
 	Takeover     *takeover.TakeoverService
 	Installer    *installer.InstallerService
 	Remote       *remote.RemoteService
+	Sharing      *sharing.SharingService
 	Webhook      *webhook.Module
 	Role         *role.Module
 	Group        *group.Module
@@ -99,6 +101,7 @@ func registerManagerRoutes(api huma.API, p SetupParams) {
 	takeover.RegisterTakeover(api, p.ManagerDeps.Takeover)
 	installer.RegisterInstaller(api, p.ManagerDeps.Installer)
 	remote.RegisterRemote(api, p.ManagerDeps.Remote)
+	sharing.RegisterSharing(api, p.ManagerDeps.Sharing)
 	p.ManagerDeps.Role.RegisterRoutes(api)
 	p.ManagerDeps.Group.RegisterRoutes(api)
 	appimages.RegisterAppImages(api, p.ManagerDeps.AppImages)

@@ -16,6 +16,7 @@ import (
 
 	"getarcane.dev/arcane/v3/internal/backup"
 	"getarcane.dev/arcane/v3/pkg/authz"
+	"getarcane.dev/arcane/v3/pkg/projects"
 	"getarcane.dev/arcane/v3/pkg/volumes"
 	"getarcane.dev/types/v3"
 )
@@ -119,12 +120,12 @@ func (s *Service) vacantFolders(
 		folder.Path = locate(folder, root)
 		// The folder that holds it comes back with its link.
 		linked := slices.ContainsFunc(vacant, func(holder types.ProjectFolder) bool {
-			_, inside := within(holder.Path, folder.Path)
+			_, inside := projects.FolderWithin(holder.Path, folder.Path)
 			return inside
 		})
 		var why string
 		switch {
-		case isSystemFolder(folder.Path):
+		case projects.IsSystemFolder(folder.Path):
 			why = "it is part of the server itself"
 		case linked || (folder.File && folder.ProjectPath != ""):
 			why = "only a link leads to it"
@@ -160,7 +161,7 @@ func (s *Service) atPlace(ctx context.Context, dockerClient *mobyClient.Client, 
 	}
 	source, name := folder.Path, ""
 	if folder.File {
-		source, name = path.Split(slashed(folder.Path))
+		source, name = path.Split(projects.ServerPath(folder.Path))
 	}
 	helperID, remove, err := backup.StartHelper(ctx, s.deps.Docker, image, []mobyMount.Mount{{
 		Type: mobyMount.TypeBind, Source: path.Clean(source), Target: "/place", BindOptions: &mobyMount.BindOptions{CreateMountpoint: true},
@@ -182,7 +183,7 @@ func staged(folders []types.ProjectFolder, stage string) []types.ProjectFolder {
 	aside := slices.Clone(folders)
 	for index, folder := range aside {
 		if folder.File {
-			holder, name := path.Split(slashed(folder.Path))
+			holder, name := path.Split(projects.ServerPath(folder.Path))
 			aside[index].Path = path.Join(holder, stage, name)
 		} else {
 			aside[index].Path = path.Join(folder.Path, stage)
@@ -198,9 +199,9 @@ func (s *Service) createFiles(ctx context.Context, dockerClient *mobyClient.Clie
 	for _, folder := range folders {
 		if folder.File {
 			target := path.Join("/holders", folder.Key)
-			command = append(command, path.Join(target, path.Base(slashed(folder.Path))))
+			command = append(command, path.Join(target, path.Base(projects.ServerPath(folder.Path))))
 			mounts = append(mounts, mobyMount.Mount{
-				Type: mobyMount.TypeBind, Source: path.Dir(slashed(folder.Path)), Target: target, BindOptions: &mobyMount.BindOptions{CreateMountpoint: true},
+				Type: mobyMount.TypeBind, Source: path.Dir(projects.ServerPath(folder.Path)), Target: target, BindOptions: &mobyMount.BindOptions{CreateMountpoint: true},
 			})
 		}
 	}

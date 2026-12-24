@@ -1,6 +1,6 @@
 import { createQuery } from '@tanstack/svelte-query';
 
-import { appFace, useAppFaces } from '#lib/hooks/use-app-faces.svelte.js';
+import { appFace, SHARING_PROJECT, useAppFaces } from '#lib/hooks/use-app-faces.svelte.js';
 import { containerInventoryQuery } from '#lib/query/containers.js';
 import { appReferencesQuery } from '#lib/query/projects.js';
 import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
@@ -14,7 +14,8 @@ export type AppChoice = {
 	covers: AppKey[];
 	name: string;
 	icon?: string;
-	isArchived: boolean;
+	/** Only shown to someone who already has it: an archived app, or the file sharing, which has its own names and passwords. */
+	isSetAside: boolean;
 };
 
 export type AppChoices = ReturnType<typeof useAppChoices>;
@@ -45,7 +46,7 @@ export function useAppChoices() {
 				const parts = inProject.get(project.composeProjectName || project.name) ?? [];
 				const keys: AppKey[] = [`project:${project.id}`];
 				const covers = [...keys, ...parts.map((part): AppKey => `container:${(part.names[0] ?? part.id).replace(/^\//, '')}`)];
-				return { id: project.id, keys, covers, name, icon, isArchived: project.isArchived };
+				return { id: project.id, keys, covers, name, icon, isSetAside: project.isArchived || project.name === SHARING_PROJECT };
 			});
 
 		const others = faces.tiles.flatMap((tile) => {
@@ -60,7 +61,7 @@ export function useAppChoices() {
 				project ?? container.name
 			);
 			const keys = parts.map((part): AppKey => `container:${part.container.name}`);
-			choices.push({ id, keys, covers: keys, name, icon, isArchived: false });
+			choices.push({ id, keys, covers: keys, name, icon, isSetAside: false });
 		}
 		return choices.toSorted((one, other) => one.name.localeCompare(other.name));
 	});

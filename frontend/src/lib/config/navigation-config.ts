@@ -27,6 +27,7 @@ import {
 	ShieldAlertIcon,
 	HammerIcon,
 	TemplateIcon,
+	FolderOpenIcon,
 	GlobeIcon,
 	UpdateIcon,
 	VariableIcon,
@@ -141,6 +142,12 @@ export const navigationItems: NavigationSections = {
 					url: resolve('/(app)/remote'),
 					icon: GlobeIcon,
 					accessSurfaceId: 'route.remote'
+				},
+				{
+					title: m.sharing_title(),
+					url: resolve('/(app)/sharing'),
+					icon: FolderOpenIcon,
+					accessSurfaceId: 'route.sharing'
 				},
 				{
 					title: m.storage_limits(),

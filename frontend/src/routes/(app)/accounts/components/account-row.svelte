@@ -23,7 +23,7 @@
 		if (access.apps === 'all') return say({ apps: m.accounts_sum_all() });
 		if (choices.loading) return undefined;
 		if (!choices.ready) return say({ apps: m.accounts_sum_count({ count: access.apps.length }) });
-		const names = choices.list.filter((app) => !app.isArchived && isGiven(app, access)).map((app) => app.name);
+		const names = choices.list.filter((app) => !app.isSetAside && isGiven(app, access)).map((app) => app.name);
 		if (names.length === 0) return m.accounts_sum_none();
 		return say({
 			apps:

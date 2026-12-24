@@ -68,6 +68,8 @@ var (
 		allOfRouteSurface("route.accounts", "/accounts", "Accounts", AccessScopeModeGlobalOnly, AllPermissions()),
 		// « Accéder de partout »: the private address of Nestor and its apps.
 		routeSurface("route.remote", "/remote", "Access from anywhere", AccessScopeModeGlobalOnly, []string{PermSettingsUpdate}, 0),
+		// « Partage de fichiers »: the folders of the server that the home network can open.
+		allOfRouteSurface("route.sharing", "/sharing", "File sharing", AccessScopeModeGlobalOnly, AllPermissions()),
 		routeSurface("route.environments", "/agents", "Environments", AccessScopeModeGlobalOnly, []string{PermEnvironmentsList, PermEnvironmentsRead}, 130),
 		routeSurface("route.environments.detail", "/agents/{id}", "Environment", AccessScopeModeGlobalOnly, []string{PermEnvironmentsList, PermEnvironmentsRead}, 0),
 		// « Mes PC »: the PCs of the manager's home network that Nestor can wake up.

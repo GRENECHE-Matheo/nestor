@@ -40,74 +40,15 @@ type (
 const (
 	projectPart = "project"
 	foldersPart = "folders"
-	// The PC's own disks, as Docker Desktop names them.
-	desktopDisks = "/run/desktop/mnt/host"
 )
 
-var (
-	// systemFolders are part of the server itself: no app keeps its data there, and an old copy put back would break it.
-	systemFolders = []string{
-		"/bin", "/boot", "/dev", "/etc/docker", "/etc/pam.d", "/etc/ssh", "/etc/ssl", "/etc/systemd", "/lib", "/lib32", "/lib64", "/proc", "/run",
-		"/sbin", "/sys", "/usr/bin", "/usr/lib", "/usr/sbin", "/usr/share", "/var/log", "/var/run",
-	}
-	// systemParents hold them.
-	systemParents = []string{"/", "/etc", "/usr", "/var", "/var/lib"}
-	notInKeys     = regexp.MustCompile(`[^a-z0-9]+`)
-)
-
-func isSystemFolder(folder string) bool {
-	folder = slashed(folder)
-	if kit.FilePathMatches(folder, desktopDisks) {
-		return false
-	}
-	return slices.Contains(systemParents, folder) ||
-		slices.ContainsFunc(systemFolders, func(system string) bool { return kit.FilePathMatches(folder, system) })
-}
-
-// slashed writes a folder of the server in one way only: Docker Desktop gives those of the PC two names.
-func slashed(folder string) string {
-	if disk, found := strings.CutPrefix(folder, desktopDisks+"/"); found && (len(disk) == 1 || strings.Index(disk, "/") == 1) {
-		folder = disk[:1] + ":/" + disk[min(2, len(disk)):]
-	}
-	return cleaned(folder)
-}
-
-// cleaned writes a folder with one kind of slash: Compose gives those of a Windows PC with either.
-func cleaned(folder string) string {
-	if projects.IsWindowsDrivePath(folder) {
-		folder = strings.ReplaceAll(folder, `\`, "/")
-	}
-	return path.Clean(folder)
-}
-
-// within tells where a folder sits inside another one. Both are paths of the server, which may be a Windows PC.
-func within(holder, folder string) (string, bool) {
-	holder, folder = strings.TrimSuffix(slashed(holder), "/")+"/", slashed(folder)
-	if len(folder) <= len(holder) {
-		return "", false
-	}
-	head, rest := folder[:len(holder)], folder[len(holder):]
-	if head != holder && (!projects.IsWindowsDrivePath(holder) || !strings.EqualFold(head, holder)) {
-		return "", false
-	}
-	return rest, true
-}
-
-func sameOrWithin(holder, folder string) bool {
-	_, inside := within(holder, folder)
-	return inside || sameFolder(holder, folder)
-}
-
-func sameFolder(one, other string) bool {
-	one, other = slashed(one), slashed(other)
-	return one == other || (projects.IsWindowsDrivePath(one) && strings.EqualFold(one, other))
-}
+var notInKeys = regexp.MustCompile(`[^a-z0-9]+`)
 
 // closest returns the index of the deepest of the folders that holds this one, or -1.
 func closest(holders []string, folder string) int {
 	found := -1
 	for index, holder := range holders {
-		if _, inside := within(holder, folder); inside && (found < 0 || len(slashed(holder)) > len(slashed(holders[found]))) {
+		if _, inside := projects.FolderWithin(holder, folder); inside && (found < 0 || len(projects.ServerPath(holder)) > len(projects.ServerPath(holders[found]))) {
 			found = index
 		}
 	}
@@ -115,7 +56,7 @@ func closest(holders []string, folder string) int {
 }
 
 func folderKey(folder types.ProjectFolder) string {
-	name := strings.Trim(notInKeys.ReplaceAllString(strings.ToLower(path.Base(slashed(folder.Path))), "-"), "-")
+	name := strings.Trim(notInKeys.ReplaceAllString(strings.ToLower(path.Base(projects.ServerPath(folder.Path))), "-"), "-")
 	identity := sha256.Sum256([]byte(kit.Ternary(folder.ProjectPath != "", "./"+folder.ProjectPath, folder.Path)))
 	return strings.TrimPrefix(fmt.Sprintf("%.40s-%x", name, identity[:4]), "-")
 }
@@ -126,9 +67,9 @@ func projectFolders(project types.Project, root string, keep map[string]bool) []
 	written := map[string]bool{}
 	add := func(source string, readOnly bool) {
 		// Apps read the server's clock and name in files such as /etc/localtime.
-		clock := readOnly && path.Dir(slashed(source)) == "/etc"
-		if source != "" && !sameFolder(source, root) && !isSystemFolder(source) && !clock {
-			written[cleaned(source)] = written[cleaned(source)] || !readOnly
+		clock := readOnly && path.Dir(projects.ServerPath(source)) == "/etc"
+		if source != "" && !projects.SameFolder(source, root) && !projects.IsSystemFolder(source) && !clock {
+			written[projects.CleanServerPath(source)] = written[projects.CleanServerPath(source)] || !readOnly
 		}
 	}
 	for i := range project.Services {
@@ -148,7 +89,7 @@ func projectFolders(project types.Project, root string, keep map[string]bool) []
 	}
 	folders := make([]types.ProjectFolder, 0, len(written))
 	for _, source := range slices.Sorted(maps.Keys(written)) {
-		inProject, _ := within(root, source)
+		inProject, _ := projects.FolderWithin(root, source)
 		folder := types.ProjectFolder{Path: source, ProjectPath: inProject}
 		folders = append(folders, types.ProjectFolder{ //exhaustruct:enforce
 			Key:         folderKey(folder),
@@ -174,7 +115,7 @@ func otherWriters(folder, composeName string, containers []mobyContainer.Summary
 			continue
 		}
 		if slices.ContainsFunc(c.Mounts, func(mounted mobyContainer.MountPoint) bool {
-			return mounted.Type == mobyMount.TypeBind && mounted.RW && sameOrWithin(folder, mounted.Source)
+			return mounted.Type == mobyMount.TypeBind && mounted.RW && projects.HoldsFolder(folder, mounted.Source)
 		}) {
 			writers = append(writers, docker.ContainerNameFromNames(c.Names))
 		}
@@ -210,7 +151,7 @@ func masks(base string, opened []place, apart []types.ProjectFolder, hidden []st
 	for _, holder := range places {
 		var inside []string
 		for _, folder := range hidden {
-			if at, ok := within(holder.Path, folder); ok && !slices.Contains(inside, at) {
+			if at, ok := projects.FolderWithin(holder.Path, folder); ok && !slices.Contains(inside, at) {
 				inside = append(inside, at)
 			}
 		}
@@ -254,7 +195,7 @@ func apartFolders(folders []types.ProjectFolder) []types.ProjectFolder {
 
 // locate returns where a backup's folder is on the server now: the project may have moved since.
 func locate(folder types.ProjectFolder, root string) string {
-	return cleaned(kit.Ternary(folder.ProjectPath != "", strings.TrimSuffix(root, "/")+"/"+folder.ProjectPath, folder.Path))
+	return projects.CleanServerPath(kit.Ternary(folder.ProjectPath != "", strings.TrimSuffix(root, "/")+"/"+folder.ProjectPath, folder.Path))
 }
 
 // chosenFolders returns the keys of the folders a restore writes besides the project's own.
@@ -291,7 +232,7 @@ func restoredFolders(manifest types.ProjectManifest, root string, keys []string)
 		at := locate(folder, root)
 		wanted := folder.Included && folder.Apart && slices.Contains(keys, folder.Key)
 		switch {
-		case wanted && isSystemFolder(at):
+		case wanted && projects.IsSystemFolder(at):
 			return nil, nil, common.Classify(common.ErrValidation, fmt.Errorf("folder %s is part of the server itself, so it cannot be restored", at))
 		case wanted:
 			written = append(written, types.ProjectFolder{ //exhaustruct:enforce

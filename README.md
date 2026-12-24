@@ -25,6 +25,8 @@ Nestor gère ton serveur maison depuis une interface web simple, en français et
   sans la redémarrer.
 - **Accéder de partout** : Nestor rejoint tout seul ton réseau privé Tailscale, et t'ouvre tes applis hors de chez toi en
   HTTPS, sans rien ouvrir sur Internet.
+- **Partage de fichiers** : les dossiers de ton serveur s'ouvrent sur Windows, Mac, Linux, iPhone et Android, avec un nom et
+  un mot de passe par personne.
 - **Appli de bureau** pour Windows et Linux : elle trouve ton serveur toute seule et se met à jour.
 - Le reste d'un gestionnaire Docker complet (piles Compose, images, volumes, réseaux, journaux, mises à jour),
   rangé dans « Avancé ».

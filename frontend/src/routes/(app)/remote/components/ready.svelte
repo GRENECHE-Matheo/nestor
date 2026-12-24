@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 
 	import Nestor from '#lib/components/nestor/nestor.svelte';
+	import Problem from '#lib/components/plain-problem.svelte';
 	import QrCode from '#lib/components/qr-code.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -17,7 +18,6 @@
 
 	import Devices from './devices.svelte';
 	import OpenLink from './open-link.svelte';
-	import Problem from './problem.svelte';
 
 	let {
 		access,

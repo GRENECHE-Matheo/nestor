@@ -22,6 +22,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/middleware"
 	"getarcane.dev/arcane/v3/internal/scheduler/runs"
 	"getarcane.dev/arcane/v3/pkg/authz"
+	"getarcane.dev/arcane/v3/pkg/projects"
 	"getarcane.dev/arcane/v3/pkg/volumes"
 	"getarcane.dev/types/v3"
 )
@@ -133,11 +134,11 @@ func nestedTargets(mounts []mobyMount.Mount) []string {
 func (p plan) onServer(file string) string {
 	at := strings.TrimPrefix(file, backup.SnapshotRoot+"/")
 	if inProject, found := strings.CutPrefix(at, projectPart+"/"); found {
-		return path.Join(slashed(p.Root), inProject)
+		return path.Join(projects.ServerPath(p.Root), inProject)
 	}
 	for _, folder := range apartFolders(p.Folders) {
 		if inFolder, found := strings.CutPrefix(at+"/", path.Join(foldersPart, folder.Key)+"/"); found {
-			return path.Join(slashed(folder.Path), inFolder)
+			return path.Join(projects.ServerPath(folder.Path), inFolder)
 		}
 	}
 	return strings.TrimPrefix(at, "volumes/")

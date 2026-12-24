@@ -2218,7 +2218,7 @@ func comesAlong(folder types.ProjectFolder, opened []place, untouched []string) 
 	if holder < 0 {
 		return ""
 	}
-	at, _ := within(opened[holder].Path, folder.Path)
+	at, _ := projects.FolderWithin(opened[holder].Path, folder.Path)
 	return path.Join(opened[holder].Target, at)
 }
 

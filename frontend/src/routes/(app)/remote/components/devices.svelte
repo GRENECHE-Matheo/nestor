@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Step from '#lib/components/guide-step.svelte';
 	import QrCode from '#lib/components/qr-code.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import { AddIcon, ComputerIcon, ExternalLinkIcon, SmartphoneIcon, TvIcon } from '#lib/icons/index.js';
@@ -6,8 +7,6 @@
 	import type { RemoteAccess, RemoteDevice } from '#lib/types/remote-access.js';
 	import { cn } from '#lib/utils.js';
 	import { formatRelativeTime } from '#lib/utils/formatting.js';
-
-	import Step from './step.svelte';
 
 	let { access }: { access: RemoteAccess } = $props();
 

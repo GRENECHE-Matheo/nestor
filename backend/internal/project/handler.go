@@ -810,6 +810,9 @@ func (h *ProjectHandler) ExportProjectArchive(ctx context.Context, input *Export
 	if permErr := middleware.RequireResourcePermissions(ctx, input.EnvironmentID, authz.ResourceTypeProject, input.ProjectID, required); permErr != nil {
 		return nil, permErr
 	}
+	if guardErr := h.guardSharedFolders(ctx, input.EnvironmentID, input.ProjectID); guardErr != nil {
+		return nil, guardErr
+	}
 
 	var session *types.UploadSession
 	runtimeCtx := activitylib.ActivityRuntimeContext(ctx, h.appCtx)
@@ -909,6 +912,12 @@ func (h *ProjectHandler) getProjectDetailsWithOptions(ctx context.Context, input
 			return nil, huma.NewError(apiErr.HTTPStatus(), apiErr.Message)
 		}
 		return nil, huma.Error500InternalServerError("Failed to get project details: " + err.Error())
+	}
+
+	// The « .env » file of the shared folders holds what opens them.
+	mayChange := middleware.RequireResourcePermissions(ctx, input.EnvironmentID, authz.ResourceTypeProject, input.ProjectID, []string{authz.PermProjectsUpdate}) == nil
+	if !mayChange && opensSharedFolders(details.ComposeContent) {
+		details.EnvContent = ""
 	}
 
 	return &handlerutil.Out[types.Project]{
@@ -1213,7 +1222,27 @@ func projectWorkspaceHTTPError(err error) error {
 	return huma.Error500InternalServerError("internal error")
 }
 
+// guardSharedFolders keeps what people put in the shared folders, and what opens these, from an account that may only look
+// at the project.
+func (h *ProjectHandler) guardSharedFolders(ctx context.Context, environmentID, projectID string) error {
+	refused := middleware.RequireResourcePermissions(ctx, environmentID, authz.ResourceTypeProject, projectID, []string{authz.PermProjectsUpdate})
+	if refused == nil {
+		return nil
+	}
+	shares, err := h.projectService.SharesFolders(ctx, projectID)
+	if err != nil {
+		return projectWorkspaceHTTPError(err)
+	}
+	if shares {
+		return refused
+	}
+	return nil
+}
+
 func (h *ProjectHandler) GetProjectWorkspace(ctx context.Context, input *GetProjectWorkspaceInput) (*handlerutil.Out[types.Workspace], error) {
+	if err := h.guardSharedFolders(ctx, input.EnvironmentID, input.ProjectID); err != nil {
+		return nil, err
+	}
 	result, err := h.projectService.GetProjectWorkspace(ctx, input.ProjectID, input.Path)
 	if err != nil {
 		return nil, projectWorkspaceHTTPError(err)
@@ -1222,6 +1251,9 @@ func (h *ProjectHandler) GetProjectWorkspace(ctx context.Context, input *GetProj
 }
 
 func (h *ProjectHandler) GetProjectWorkspaceFile(ctx context.Context, input *GetProjectWorkspaceFileInput) (*handlerutil.Out[types.WorkspaceFileContent], error) {
+	if err := h.guardSharedFolders(ctx, input.EnvironmentID, input.ProjectID); err != nil {
+		return nil, err
+	}
 	result, err := h.projectService.GetProjectWorkspaceFile(ctx, input.ProjectID, input.RelativePath)
 	if err != nil {
 		return nil, projectWorkspaceHTTPError(err)
@@ -1230,6 +1262,9 @@ func (h *ProjectHandler) GetProjectWorkspaceFile(ctx context.Context, input *Get
 }
 
 func (h *ProjectHandler) DownloadProjectWorkspaceFile(ctx context.Context, input *GetProjectWorkspaceFileInput) (*huma.StreamResponse, error) {
+	if err := h.guardSharedFolders(ctx, input.EnvironmentID, input.ProjectID); err != nil {
+		return nil, err
+	}
 	reader, size, name, err := h.projectService.DownloadProjectWorkspaceFile(ctx, input.ProjectID, input.RelativePath)
 	if err != nil {
 		return nil, projectWorkspaceHTTPError(err)
