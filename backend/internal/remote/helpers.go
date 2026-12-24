@@ -60,6 +60,9 @@ const (
 	checkTTL    = 2 * time.Minute
 	// checkedPorts is how many ports are tried before Nestor says that it reaches no app.
 	checkedPorts = 6
+	// besideNestor is added to the ports 80 and 443 of the apps, which Nestor itself holds on the private address. The
+	// interface adds it too.
+	besideNestor = 10_000
 	// privateHeader tells the interface that it is open on the private address, where every app answers over HTTPS.
 	privateHeader = "X-Nestor-Private-Address"
 )
@@ -81,6 +84,10 @@ func (a *serverApps) dial(ctx context.Context, port uint16) (net.Conn, error) {
 		return nil, err
 	}
 	app, found := ports[port]
+	if !found && (port == besideNestor+80 || port == besideNestor+443) {
+		port -= besideNestor
+		app, found = ports[port]
+	}
 	if !found {
 		return nil, tailnet.ErrNoApp
 	}

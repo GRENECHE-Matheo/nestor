@@ -1,6 +1,6 @@
 // Home page (Homarr-style board): apps are found in Docker with no setup, then the user may rename,
 // move, hide or add apps by hand. Only the user's changes are stored, in their preferences.
-import { appOrigin, privateAddress } from '#lib/stores/private-address.svelte.js';
+import { appOrigin, appPort, privateAddress } from '#lib/stores/private-address.svelte.js';
 import userStore from '#lib/stores/user-store.svelte.js';
 import type { ContainerPort, ContainerSummary } from '#lib/types/container.js';
 import type { HostingGroup } from '#lib/types/hosting.js';
@@ -187,8 +187,6 @@ function portUrl(ports: ContainerPort[], host: string, image = ''): string | und
 		usable.find((entry) => entry.privatePort === preferred[service]) ??
 		usable.toSorted((a, b) => portRank(a.privatePort) - portRank(b.privatePort) || a.publicPort! - b.publicPort!)[0];
 	if (!best?.publicPort) return undefined;
-	// Nestor itself holds these two ports of its private address.
-	if (privateAddress.here && [80, 443].includes(best.publicPort)) return undefined;
 	const hostPart = publicHost(best, host);
 	let scheme = HTTPS_PORTS.has(best.privatePort) ? 'https' : 'http';
 	if (service === 'all-in-one' && best.privatePort === 8080) scheme = 'https';
@@ -198,8 +196,9 @@ function portUrl(ports: ContainerPort[], host: string, image = ''): string | und
 	if (service === 'pihole') path = '/admin/';
 	if (service === 'plex' || service === 'pms-docker') path = '/web/';
 	if (service === 'sftpgo' && best.privatePort === 8080) path = '/web/admin';
-	const defaultPort = (scheme === 'http' && best.publicPort === 80) || (scheme === 'https' && best.publicPort === 443);
-	return `${scheme}://${hostPart}${defaultPort ? '' : `:${best.publicPort}`}${path}`;
+	const port = appPort(best.publicPort);
+	const defaultPort = (scheme === 'http' && port === 80) || (scheme === 'https' && port === 443);
+	return `${scheme}://${hostPart}${defaultPort ? '' : `:${port}`}${path}`;
 }
 
 function hostAppUrl(container: ContainerSummary, host: string) {
@@ -223,12 +222,18 @@ function gameAddress(ports: ContainerPort[], host: string): string | undefined {
 	return port?.publicPort ? `${publicHost(port, host)}:${port.publicPort}` : undefined;
 }
 
+/** Names and addresses that only mean something at home; a public name keeps working from anywhere. */
+const HOME_HOST =
+	/^(?:[^.:]+|.+\.(?:local|lan|home|internal|home\.arpa)|(?:10|127|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.[\d.]+)$/i;
+
 /** The address someone saved for an app at home, turned into the one that answers here. */
 function reachable(saved: string, app: DetectedApp): string {
 	const link = safeLink(saved);
 	if (!privateAddress.here || !link || !URL.canParse(link)) return saved;
-	const { port, pathname, search, hash } = new URL(link);
-	const known = [app.url, ...app.webPages].find((page) => page && port && new URL(page).port === port);
+	const { hostname, port, protocol, pathname, search, hash } = new URL(link);
+	if (!HOME_HOST.test(hostname)) return saved;
+	const here = String(appPort(Number(port) || (protocol === 'https:' ? 443 : 80)));
+	const known = [app.url, ...app.webPages].find((page) => page && new URL(page).port === here);
 	return known ? `${new URL(known).origin}${pathname}${search}${hash}` : saved;
 }
 

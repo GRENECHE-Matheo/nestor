@@ -41,7 +41,12 @@
 		openConfirmDialog({
 			title: m.remote_turn_off(),
 			message: privateAddress.here ? m.remote_turn_off_here() : m.remote_turn_off_text(),
-			confirm: { label: m.remote_turn_off(), destructive: true, action: () => run(() => remoteAccessService.disconnect()) }
+			confirm: {
+				label: m.remote_turn_off(),
+				destructive: true,
+				button: 'stop',
+				action: () => run(() => remoteAccessService.disconnect())
+			}
 		});
 </script>
 

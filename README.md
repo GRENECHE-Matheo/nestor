@@ -23,6 +23,8 @@ Nestor gère ton serveur maison depuis une interface web simple, en français et
 - **Serveurs de jeu** (Minecraft…) affichés avec l'adresse à donner aux joueurs.
 - **Gérer une appli au même endroit** : démarrer, arrêter, redémarrer, et régler sa mémoire et son processeur,
   sans la redémarrer.
+- **Accéder de partout** : Nestor rejoint tout seul ton réseau privé Tailscale, et t'ouvre tes applis hors de chez toi en
+  HTTPS, sans rien ouvrir sur Internet.
 - **Appli de bureau** pour Windows et Linux : elle trouve ton serveur toute seule et se met à jour.
 - Le reste d'un gestionnaire Docker complet (piles Compose, images, volumes, réseaux, journaux, mises à jour),
   rangé dans « Avancé ».
@@ -63,8 +65,10 @@ whoever runs the server can create it. The desktop app is in the [releases](http
 
 ## Sécurité · Security
 
-- Garde Nestor sur ton réseau local, ou derrière un proxy inverse en HTTPS : il contrôle Docker.
-  _Keep Nestor on your local network, or behind an HTTPS reverse proxy: it controls Docker._
+- Garde Nestor sur ton réseau local, sur ton réseau privé (« Accéder de partout ») ou derrière un proxy inverse en HTTPS :
+  il contrôle Docker.
+  _Keep Nestor on your local network, on your private network ("Access from anywhere") or behind an HTTPS reverse proxy:
+  it controls Docker._
 - Donne-lui Docker au travers d'un proxy de socket filtrant plutôt que le socket brut.
   _Give it Docker through a filtering socket proxy rather than the raw socket._
 - Une faille ? Signale-la en privé : onglet **Security** → **Report a vulnerability** (voir [SECURITY.md](SECURITY.md)).
