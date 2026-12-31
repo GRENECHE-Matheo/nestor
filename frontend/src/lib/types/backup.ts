@@ -85,6 +85,8 @@ export type SystemBackupOption = {
 };
 
 export type SystemBackupPolicyCollection = {
+	/** When the newest copy of Nestor that is also kept away from this server was made. */
+	awayAt?: string;
 	policies: SystemBackupPolicy[];
 	recoveryKeyStored: boolean;
 	localDockerEnabled?: boolean;

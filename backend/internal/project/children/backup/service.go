@@ -1272,6 +1272,13 @@ func (s *Service) admitScheduled(
 		release(context.WithoutCancel(ctx), leases)
 		return admittedRun{}, err
 	}
+	lost, err := s.lostProjects(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	if lost[projectID] {
+		return fail(policies.ErrProjectLost)
+	}
 	request, err := read(ctx)
 	if err != nil {
 		return fail(err)

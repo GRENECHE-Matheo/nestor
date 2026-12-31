@@ -1,3 +1,4 @@
+import type { SystemBackupPolicy, UpdateSystemBackupPolicy } from '#lib/types/backup.js';
 import type { GlobalProjectBackupPolicy, UpdateGlobalProjectBackupPolicy } from '#lib/types/project.js';
 import { backupPolicyUpdateFromPolicy } from '#lib/utils/backups.js';
 import { formatTime } from '#lib/utils/formatting.js';
@@ -114,6 +115,61 @@ export function changeBackupPlan(
 	};
 	const others = policies.filter((policy) => policy.id !== plan.policy?.id).map(projectPolicyUpdate);
 	return [...others, updated];
+}
+
+/** Every schedule of the apps, sending its copies to a storage too. The automatic backups start when they were off. */
+export function sendPlanAway(
+	policies: GlobalProjectBackupPolicy[],
+	s3DestinationId: string,
+	clockOffset: number
+): UpdateGlobalProjectBackupPolicy[] {
+	const running = policies.some((policy) => policy.enabled)
+		? policies.map(projectPolicyUpdate)
+		: changeBackupPlan(policies, { on: true }, clockOffset);
+	return running.map((policy) => (policy.enabled ? { ...policy, s3Enabled: true, s3DestinationId } : policy));
+}
+
+export function keepPlanHere(policies: GlobalProjectBackupPolicy[]): UpdateGlobalProjectBackupPolicy[] {
+	return policies.map((policy) => ({
+		...projectPolicyUpdate(policy),
+		localEnabled: true,
+		s3Enabled: false,
+		s3DestinationId: ''
+	}));
+}
+
+const nestorPolicyUpdate = (policy: SystemBackupPolicy): UpdateSystemBackupPolicy => ({
+	...backupPolicyUpdateFromPolicy(policy),
+	selectionMode: policy.selectionMode,
+	environmentIds: policy.environmentIds
+});
+
+/** The schedules of Nestor's own copies, one of them sending to a storage: an hour after the apps when it is a new one. */
+export function sendNestorAway(
+	policies: SystemBackupPolicy[],
+	s3DestinationId: string,
+	appsTime: number,
+	clockOffset: number
+): UpdateSystemBackupPolicy[] {
+	const sending = policies.find((policy) => policy.enabled) ?? policies[0];
+	const base: UpdateSystemBackupPolicy = sending
+		? nestorPolicyUpdate(sending)
+		: {
+				id: '',
+				schedule: dailySchedule(appsTime + 60, clockOffset),
+				retentionCount: USUAL_COPIES,
+				enabled: true,
+				localEnabled: true,
+				s3Enabled: true,
+				selectionMode: 'all',
+				environmentIds: []
+			};
+	const others = policies.filter((policy) => policy !== sending).map(nestorPolicyUpdate);
+	return [...others, { ...base, enabled: true, s3Enabled: true, s3DestinationId }];
+}
+
+export function keepNestorHere(policies: SystemBackupPolicy[]): UpdateSystemBackupPolicy[] {
+	return policies.map((policy) => ({ ...nestorPolicyUpdate(policy), localEnabled: true, s3Enabled: false, s3DestinationId: '' }));
 }
 
 /** A time of the day, in minutes, as this person reads times. */

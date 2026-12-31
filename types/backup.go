@@ -114,6 +114,7 @@ type (
 	}
 
 	SystemBackupPolicyCollection struct {
+		AwayAt            *time.Time           `json:"awayAt,omitempty" doc:"When the newest system backup that is also kept away from this server was made"`
 		Policies          []SystemBackupPolicy `json:"policies"`
 		RecoveryKeyStored bool                 `json:"recoveryKeyStored"`
 		// Lets users who cannot list environments still see that system backups need the manager's Docker.

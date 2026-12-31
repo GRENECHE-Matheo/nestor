@@ -18,7 +18,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
-	import { AlertIcon, ApiKeyIcon, LockIcon, UserIcon, GithubIcon, OpenIdIcon } from '#lib/icons/index.js';
+	import { AlertIcon, ApiKeyIcon, HistoryIcon, LockIcon, UserIcon, GithubIcon, OpenIdIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { authService, MFARequiredError } from '#lib/services/auth-service.js';
@@ -27,6 +27,7 @@
 	import type { AuthenticationResponse, MFAChallenge as MFAChallengeData } from '#lib/types/auth.js';
 	import { cn } from '#lib/utils.js';
 	import { normalizeAuthenticationError } from '#lib/utils/auth.js';
+	import { isOldServerBack } from '#lib/utils/away-copies.js';
 	import { logoBranding } from '#lib/utils/branding.js';
 	import { getApplicationLogo } from '#lib/utils/docker.js';
 	import { getEffectiveLandingPage } from '#lib/utils/navigation.js';
@@ -36,6 +37,7 @@
 
 	let { data }: PageProps = $props();
 
+	const oldServerBack = isOldServerBack();
 	let error = $state<string | null>(null);
 	let username = $state('');
 	let password = $state('');
@@ -211,6 +213,9 @@
 					</div>
 
 					<div class="space-y-4">
+						{#if oldServerBack}
+							<Alert.Root icon={HistoryIcon} heading={m.old_server_back()} description={m.old_server_login()} />
+						{/if}
 						{#if data.error}
 							<Alert.Root variant="destructive">
 								<AlertIcon class="size-4" />

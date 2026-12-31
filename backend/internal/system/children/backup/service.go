@@ -80,6 +80,7 @@ type (
 		ExpiredUnmanagedRunIDs    func(ctx context.Context, sweep types.UnmanagedBackupSweep) ([]string, error)
 		RunsByID                  func(ctx context.Context, ids []string) ([]*types.SystemBackupRun, error)
 		LatestPolicyRun           func(ctx context.Context, policyID string) (*types.SystemBackupRun, error)
+		LatestRemoteRun           func(ctx context.Context) (*types.SystemBackupRun, error)
 		RemoteSnapshotIDs         func(ctx context.Context, destinationID string) ([]string, error)
 		LocalSnapshotIDs          func(ctx context.Context) ([]string, error)
 		CountRuns                 func(ctx context.Context) (int64, error)
@@ -1824,7 +1825,17 @@ func (s *Service) GetPolicies(ctx context.Context) (*types.SystemBackupPolicyCol
 			}(),
 		})
 	}
+	away, err := s.store.LatestRemoteRun(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load the latest system backup kept elsewhere: %w", err)
+	}
 	return &types.SystemBackupPolicyCollection{
+		AwayAt: func() *time.Time {
+			if away == nil {
+				return nil
+			}
+			return &away.CreatedAt
+		}(),
 		Policies:           decorated,
 		RecoveryKeyStored:  configured,
 		LocalDockerEnabled: s.dockerService.LocalDockerEnabled(),

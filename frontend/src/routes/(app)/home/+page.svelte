@@ -24,7 +24,7 @@
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { HomeBoard, HomeWidgetType } from '#lib/types/user.js';
 	import { appBackupLabel, urgency } from '#lib/utils/app-backups.js';
-	import { canReachAccessSurfaceUrl, hasPermission } from '#lib/utils/auth.js';
+	import { canReachAccessSurfaceUrl, hasPermission, isGlobalAdmin } from '#lib/utils/auth.js';
 	import {
 		buildHome,
 		changeApp,
@@ -719,6 +719,9 @@
 				<div class="flex flex-col items-center gap-3 px-6 py-12 text-center">
 					<h2 class="text-lg font-semibold">{m.home_empty_title()}</h2>
 					<p class="max-w-md text-sm text-muted-foreground">{m.home_empty_text()}</p>
+					{#if isGlobalAdmin()}
+						<Button variant="link" size="inline" href={resolve('/(app)/backups?recover=1')}>{m.old_server_button()}</Button>
+					{/if}
 					<div class="flex gap-2">
 						<Button onclick={() => newApp()}><AddIcon class="size-4" />{m.add_shortcut()}</Button>
 						{#if layout.hidden.length > 0}
