@@ -24,7 +24,7 @@ import (
 
 	kit "kit.getarcane.app"
 	"kit.getarcane.app/concurrency"
-	dockertypes "kit.getarcane.app/docker/types"
+	"kit.getarcane.app/docker"
 	"kit.getarcane.app/normalization"
 	"kit.getarcane.app/sys/crypto"
 
@@ -1006,7 +1006,7 @@ func (s *WebhookService) runWebhookActivity(
 				Output:      io.Discard,
 				DefaultStep: cfg.WriterStep,
 			})
-			actionCtx = context.WithValue(runtimeCtx, dockertypes.ProgressWriterKey{}, writer)
+			actionCtx = context.WithValue(runtimeCtx, docker.ProgressWriterKey{}, writer)
 		}
 	}
 
