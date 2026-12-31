@@ -2,10 +2,13 @@ package project
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"time"
 
+	composeTypes "github.com/compose-spec/compose-go/v2/types"
 	"github.com/danielgtaylor/huma/v2"
 	mobyContainer "github.com/moby/moby/api/types/container"
 
@@ -22,12 +25,14 @@ import (
 	"getarcane.dev/arcane/v3/internal/project/children/hosting"
 	"getarcane.dev/arcane/v3/internal/project/children/listing"
 	"getarcane.dev/arcane/v3/internal/project/children/transfer"
+	"getarcane.dev/arcane/v3/internal/project/children/trial"
 	registryInternal "getarcane.dev/arcane/v3/internal/registry"
 	"getarcane.dev/arcane/v3/internal/s3"
 	"getarcane.dev/arcane/v3/internal/scheduler/flow"
 	"getarcane.dev/arcane/v3/internal/scheduler/runs"
 	"getarcane.dev/arcane/v3/pkg/authz"
 	"getarcane.dev/arcane/v3/pkg/handlerutil"
+	"getarcane.dev/arcane/v3/pkg/projects"
 	"getarcane.dev/arcane/v3/pkg/timeouts"
 	"getarcane.dev/types/v3"
 )
@@ -42,6 +47,7 @@ type (
 		bundles   *bundle.Service
 		spaces    *hosting.Spaces
 		placement *hosting.Placement
+		trials    *trial.Service
 	}
 
 	ModuleParams struct {
@@ -76,6 +82,19 @@ func New(p ModuleParams) *Module {
 		projects: p.Service,
 		deps:     p.Transfer,
 	}
+	runsArcane := func(ctx context.Context, projectID string) (bool, error) {
+		proj, err := p.Service.GetProjectFromDatabaseByID(ctx, projectID)
+		if err != nil {
+			return false, err
+		}
+		return p.Service.runsArcane(ctx, proj), nil
+	}
+	pullImage := func(ctx context.Context, ref string, user types.Actor) error {
+		return p.Service.imageService.Pull(ctx, image.PullRequest{Ref: ref, Progress: io.Discard, User: user})
+	}
+	latestDigest := func(ctx context.Context, ref string) (string, error) {
+		return p.Service.containerRegistryService.ImageDigest(registryInternal.WithFreshImageDigests(ctx), ref)
+	}
 	backups := projectbackup.NewService(projectbackup.Dependencies{
 		DB:             p.Service.db,
 		Docker:         p.Service.dockerService,
@@ -92,13 +111,7 @@ func New(p ModuleParams) *Module {
 		BackupStore:    p.Backups.Repository.StorageVolume,
 		LockProject:    p.Service.LockProject,
 		SoleDirectory:  p.Service.soleDirectory,
-		RunsArcane: func(ctx context.Context, projectID string) (bool, error) {
-			proj, err := p.Service.GetProjectFromDatabaseByID(ctx, projectID)
-			if err != nil {
-				return false, err
-			}
-			return p.Service.runsArcane(ctx, proj), nil
-		},
+		RunsArcane:     runsArcane,
 		ProjectContainers: func(ctx context.Context, projectID string) ([]mobyContainer.Summary, error) {
 			proj, err := p.Service.GetProjectFromDatabaseByID(ctx, projectID)
 			if err != nil {
@@ -118,13 +131,9 @@ func New(p ModuleParams) *Module {
 		Deploy: func(ctx context.Context, projectID string, user types.Actor, pinnedImages map[string]string) error {
 			return p.Service.deployProject(ctx, projectID, user, nil, pinnedImages)
 		},
-		Recreate: p.Service.recreateProject,
-		PullImage: func(ctx context.Context, ref string, user types.Actor) error {
-			return p.Service.imageService.Pull(ctx, image.PullRequest{Ref: ref, Progress: io.Discard, User: user})
-		},
-		LatestDigest: func(ctx context.Context, ref string) (string, error) {
-			return p.Service.containerRegistryService.ImageDigest(registryInternal.WithFreshImageDigests(ctx), ref)
-		},
+		Recreate:     p.Service.recreateProject,
+		PullImage:    pullImage,
+		LatestDigest: latestDigest,
 		NameImages: func(ctx context.Context, project types.Project, images map[string]string) error {
 			changes := make(map[string]updatertypes.ServiceImageChange, len(images))
 			for _, service := range project.Services {
@@ -143,7 +152,15 @@ func New(p ModuleParams) *Module {
 			}
 			return proj.Name, nil
 		},
-		ListProjects: p.Service.ListProjectReferences,
+		// A copy on trial is itself made from a backup, and goes away: the schedules leave it out.
+		ListProjects: func(ctx context.Context) ([]types.ProjectReference, error) {
+			references, err := p.Service.ListProjectReferences(ctx)
+			if err != nil {
+				return nil, err
+			}
+			copies, err := p.Service.hostingSpaces.Copies(ctx)
+			return slices.DeleteFunc(references, func(project types.ProjectReference) bool { return copies[project.ID] != "" }), err
+		},
 		SyncProjects: p.Service.SyncProjectsFromFileSystem,
 		ProjectRoot:  p.Service.ProjectRootDirectory,
 		Projects: func(ctx context.Context) ([]types.ProjectRecord, error) {
@@ -206,12 +223,71 @@ func New(p ModuleParams) *Module {
 		},
 		Activities: p.Activity,
 	})
+	var trials *trial.Service
+	placement := hosting.NewPlacement(p.Service.hostingSpaces, hosting.PlacementDependencies{
+		Apply: p.ApplyLimits, Server: p.MeasureServer, Warn: p.WarnUser, Stop: p.Service.stopForGood,
+		Keep: func(ctx context.Context, projectID string, user types.Actor) error {
+			return trials.Keep(ctx, projectID, user)
+		},
+		Left: func(ctx context.Context) ([]string, error) { return trials.Left(ctx) },
+	})
+	trials = trial.NewService(trial.Dependencies{
+		Docker:   p.Service.dockerService,
+		Backups:  backups,
+		Room:     placement,
+		Marks:    p.Backups.KV,
+		Projects: p.Service.ListProjectReferences,
+		Folder: func(ctx context.Context, projectID string) (string, error) {
+			project, err := p.Service.GetProjectFromDatabaseByID(ctx, projectID)
+			if err != nil {
+				return "", err
+			}
+			return project.Path, nil
+		},
+		Project:           base.Project,
+		RunsArcane:        runsArcane,
+		SoleDirectory:     p.Service.soleDirectory,
+		Load:              p.Service.loadComposeAt,
+		ProjectsDirectory: p.Service.GetProjectsDirectory,
+		HostPath:          p.Service.hostPath,
+		NameTaken: func(ctx context.Context, name string) (bool, error) {
+			references, err := p.Service.ListProjectReferences(ctx)
+			if err != nil || slices.ContainsFunc(references, func(project types.ProjectReference) bool {
+				return projects.NormalizeProjectName(project.Name) == projects.NormalizeProjectName(name)
+			}) {
+				return true, err
+			}
+			return base.ComposeProjectInUse(ctx, projects.NormalizeProjectName(name))
+		},
+		Server:       p.MeasureServer,
+		LatestDigest: latestDigest,
+		PullImage:    pullImage,
+		LockProject:  p.Service.LockProject,
+		Copy: func(ctx context.Context, copied trial.Copy) (string, error) {
+			return bundles.RestoreAsNew(ctx, bundle.RestoreAsNewOptions{
+				User:           copied.User,
+				ProjectID:      copied.ProjectID,
+				BackupID:       copied.BackupID,
+				Request:        types.RestoreProjectBackupAsNewRequest{Name: copied.Name},
+				RestoreVolumes: true,
+				RestoreFolders: true,
+				Adapt:          copied.Adapt,
+			})
+		},
+		Deploy: func(ctx context.Context, projectID string, user types.Actor) error {
+			return p.Service.DeployProject(ctx, projectID, user, &types.ProjectDeployOptions{PullPolicy: composeTypes.PullPolicyMissing})
+		},
+		Remove: func(ctx context.Context, projectID string, user types.Actor) error {
+			return p.Service.DestroyProject(ctx, projectID, types.ProjectDestroyOptions{RemoveFiles: true, RemoveVolumes: true}, user)
+		},
+	})
 	return &Module{
 		service:   p.Service,
 		activity:  p.Activity,
 		bundles:   bundles,
 		spaces:    p.Service.hostingSpaces,
-		placement: hosting.NewPlacement(p.Service.hostingSpaces, p.ApplyLimits, p.MeasureServer, p.WarnUser),
+		placement: placement,
+		trials:    trials,
 		transfer: transfer.NewService(transfer.Dependencies{
 			Environment: transfer.Environments{
 				Local: localTransferEnvironment{
@@ -255,6 +331,11 @@ func (m *Module) FollowUsage(ctx context.Context) error {
 	return m.placement.Follow(ctx)
 }
 
+// EndTrials stops the apps of the temporary spaces whose time is over, and removes the copies that were never finished.
+func (m *Module) EndTrials(ctx context.Context) error {
+	return errors.Join(m.trials.RemoveInterrupted(ctx), m.placement.EndTrials(ctx))
+}
+
 func (m *Module) ReconcileInterruptedBackups(ctx context.Context, protectedIDs ...string) error {
 	return m.backups.ReconcileInterruptedBackups(ctx, protectedIDs...)
 }
@@ -277,6 +358,7 @@ func (m *Module) RegisterRoutes(api huma.API, appCtx handlerutil.ActivityAppCont
 		hosting.RegisterRoutes(api, hosting.NewHandler(nil, nil))
 		transfer.RegisterRoutes(api, transfer.NewHandler(nil))
 		projectbackup.RegisterRoutes(api, projectbackup.NewHandler(nil, appCtx.Context()))
+		trial.RegisterRoutes(api, trial.NewHandler(nil, nil, appCtx.Context()))
 		return
 	}
 	RegisterProjects(api, &ProjectHandler{
@@ -289,6 +371,7 @@ func (m *Module) RegisterRoutes(api huma.API, appCtx handlerutil.ActivityAppCont
 	hosting.RegisterRoutes(api, hosting.NewHandler(m.spaces, m.placement))
 	transfer.RegisterRoutes(api, transfer.NewHandler(m.transfer))
 	projectbackup.RegisterRoutes(api, projectbackup.NewHandler(m.backups, appCtx.Context()))
+	trial.RegisterRoutes(api, trial.NewHandler(m.trials, m.activity, appCtx.Context()))
 }
 
 func RegisterProjects(api huma.API, h *ProjectHandler) {

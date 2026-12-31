@@ -2203,3 +2203,22 @@ func TestMigration00137_ProjectBackupImagesUpDown(t *testing.T) {
 	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM project_backups WHERE id = 'old'`).Scan(&count))
 	assert.Equal(t, 1, count, "the backup itself stays")
 }
+
+func TestMigration00138_HostingTrialsUpDown(t *testing.T) {
+	ctx := t.Context()
+	rawDB, _ := newSQLiteSQLDB(t, t.TempDir(), "nestor-hosting-trials.db")
+	rawDB.SetMaxOpenConns(1)
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 137))
+	_, err := rawDB.ExecContext(ctx, `INSERT INTO hosting_spaces (id, name, created_at) VALUES ('kept', 'Photos', CURRENT_TIMESTAMP)`)
+	require.NoError(t, err)
+
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 138))
+	var ends stdsql.NullTime
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT trial_ends_at FROM hosting_spaces WHERE id = 'kept'`).Scan(&ends))
+	assert.False(t, ends.Valid, "a space made before trials is there to stay")
+
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{AllowDowngrade: true}, 137))
+	var count int
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM hosting_spaces WHERE id = 'kept'`).Scan(&count))
+	assert.Equal(t, 1, count, "the space itself stays")
+}

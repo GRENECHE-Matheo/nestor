@@ -69,11 +69,7 @@ const (
 )
 
 var (
-	// takenPortError finds the port Docker could not publish, in "Bind for 0.0.0.0:8080 failed: port is already
-	// allocated", "listen tcp4 0.0.0.0:53: bind: address already in use", or on Windows "listen tcp 0.0.0.0:8113:
-	// bind: Only one usage of each socket address…".
-	takenPortError = regexp.MustCompile(`(?i):(\d{2,5})\b[^\n]{0,40}?(?:port is already allocated|address already in use|only one usage of each socket address)`)
-	projectChars   = regexp.MustCompile(`[^a-z0-9-]+`)
+	projectChars = regexp.MustCompile(`[^a-z0-9-]+`)
 
 	errMissingAnswers = errors.New("some settings are missing")
 	errInstalled      = errors.New("this app is already on the server: open it, start it again, or ask for another copy")
@@ -206,7 +202,7 @@ func (s *InstallerService) run(ctx context.Context, actor types.Actor, installin
 		if err == nil {
 			break
 		}
-		port := takenPort(err)
+		port := dockerInternal.TakenPort(err)
 		if port == 0 || try >= deployTries || f.fixed[port] || !f.repick(port) {
 			s.fail(ctx, installing, err)
 			return
@@ -265,7 +261,11 @@ func (s *InstallerService) inUse(ctx context.Context) (inUse, error) {
 	if err != nil {
 		return inUse{}, fmt.Errorf("list containers: %w", err)
 	}
-	used := inUse{ports: map[int]bool{}, containers: map[string]bool{}, projects: map[string]bool{}}
+	cli, err := s.docker.GetClient(ctx)
+	if err != nil {
+		return inUse{}, err
+	}
+	used := inUse{ports: dockerInternal.PublishedPorts(ctx, cli, listed.Items), containers: map[string]bool{}, projects: map[string]bool{}}
 	saved, err := s.projects.ArchivedComposeProjects(ctx)
 	if err != nil {
 		return inUse{}, err
@@ -274,28 +274,6 @@ func (s *InstallerService) inUse(ctx context.Context) (inUse, error) {
 		used.projects[name] = true
 	}
 	for _, summary := range listed.Items {
-		// Docker omits the published ports of stopped apps from the list. Reserve their bindings too.
-		if summary.State == "exited" || summary.State == "created" {
-			cli, clientErr := s.docker.GetClient(ctx)
-			if clientErr != nil {
-				return inUse{}, clientErr
-			}
-			inspected, inspectErr := cli.ContainerInspect(ctx, summary.ID, mobyClient.ContainerInspectOptions{})
-			if inspectErr == nil && inspected.Container.HostConfig != nil {
-				for _, bindings := range inspected.Container.HostConfig.PortBindings {
-					for _, binding := range bindings {
-						if port, parseErr := strconv.Atoi(binding.HostPort); parseErr == nil && port > 0 {
-							used.ports[port] = true
-						}
-					}
-				}
-			}
-		}
-		for _, port := range summary.Ports {
-			if port.PublicPort > 0 {
-				used.ports[int(port.PublicPort)] = true
-			}
-		}
 		for _, name := range summary.Names {
 			used.containers[strings.TrimPrefix(name, "/")] = true
 		}
@@ -403,15 +381,6 @@ func freeName(base string, used inUse) string {
 		}
 	}
 	return base
-}
-
-func takenPort(err error) int {
-	match := takenPortError.FindStringSubmatch(err.Error())
-	if match == nil {
-		return 0
-	}
-	port, _ := strconv.Atoi(match[1])
-	return port
 }
 
 func orEmpty[T any](items []T) []T {

@@ -65,6 +65,7 @@ type (
 		BackupRepositoryPrune *scheduler.BackupRepositoryPruneJob
 		ProjectDiscovery      *scheduler.ProjectBackupDiscoveryJob
 		SpacesBalance         *scheduler.SpacesBalanceJob
+		SpacesTrials          *scheduler.SpacesTrialsJob
 	}
 
 	registerManagerJobsParams struct {
@@ -284,7 +285,8 @@ func registerJobs(params registerJobsParams) error {
 		params.UpgradeLogCleanup,
 	}
 	if params.Config.LocalDockerEnabled {
-		jobs = append(jobs, params.PruningVolumeHelper, params.BackupRepositoryPrune, params.ProjectDiscovery, params.SpacesBalance, params.OldVersionsCleanup)
+		jobs = append(jobs, params.PruningVolumeHelper, params.BackupRepositoryPrune, params.ProjectDiscovery, params.SpacesBalance, params.SpacesTrials,
+			params.OldVersionsCleanup)
 	}
 	for _, job := range jobs {
 		if err := params.Scheduler.RegisterJob(job); err != nil {

@@ -16,11 +16,13 @@
 	} from '#lib/components/arcane-table/index.js';
 	import ImageReleaseNotesDialog from '#lib/components/dialogs/image-release-notes-dialog.svelte';
 	import IfPermitted from '#lib/components/if-permitted.svelte';
+	import CopyDialog from '#lib/components/trial/copy-dialog.svelte';
+	import { canCopyApps } from '#lib/components/trial/trial.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { ProjectsIcon, ImagesIcon, UpdateIcon, FileTextIcon } from '#lib/icons/index.js';
+	import { CopyIcon, ProjectsIcon, ImagesIcon, UpdateIcon, FileTextIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
-	import { environmentStore } from '#lib/stores/environment.store.svelte.js';
+	import { environmentStore, LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import type { Paginated } from '#lib/types/base.js';
 	import type { ImageUpdateResponse } from '#lib/types/imageupdate.js';
 	import type { Project } from '#lib/types/project.js';
@@ -73,6 +75,8 @@
 	let bulkUpdating = $state(false);
 	let releaseNotesTarget = $state<ProjectUpdateRow | null>(null);
 	let releaseNotesOpen = $state(false);
+	let copied = $state.raw<ProjectUpdateRow>();
+	let copying = $state(false);
 
 	function mapProjectRow(project: ProjectRow): ProjectUpdateRow {
 		const updateInfo = project.updateInfo;
@@ -251,6 +255,22 @@
 				</IfPermitted>
 			{/if}
 
+			{#if item.environmentId === LOCAL_DOCKER_ENVIRONMENT_ID && canCopyApps()}
+				<ArcaneButton
+					action="base"
+					tone="ghost"
+					size="icon"
+					class="size-7"
+					icon={CopyIcon}
+					customLabel={m.copy_try_first()}
+					title={m.copy_try_first()}
+					onclick={() => {
+						copied = { ...item };
+						copying = true;
+					}}
+				/>
+			{/if}
+
 			<IfPermitted perm="image-updates:apply" envId={item.environmentId}>
 				<ArcaneButton
 					action="base"
@@ -315,6 +335,12 @@
 	mobileCard={ProjectUpdatesMobileCard}
 	withoutFilters
 />
+
+{#if copied}
+	{#key copied}
+		<CopyDialog bind:open={copying} app={{ projectId: copied.projectId, projectName: copied.name, name: copied.name }} newest />
+	{/key}
+{/if}
 
 {#if releaseNotesTarget}
 	<ImageReleaseNotesDialog

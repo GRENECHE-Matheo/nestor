@@ -67,12 +67,24 @@ export interface HostingOverview {
 	freeMemoryBytes: number;
 }
 
+export interface HostingGroupApp {
+	projectId: string;
+	name: string;
+	composeProject: string;
+	/** The app this one is a copy of, made to try something. */
+	copyOf?: string;
+}
+
 /** A space as the home page shows it: a group that has a share of the server. */
 export interface HostingGroup {
 	id: string;
 	name: string;
-	apps: { projectId: string; name: string; composeProject: string }[];
+	apps: HostingGroupApp[];
 	revision: number;
+	/** When its apps stop by themselves; missing for a group that is there to stay. */
+	trialEndsAt?: string;
+	/** When they were stopped, once they were. */
+	trialEndedAt?: string;
 	/** The group's share of the server; zero before one is set. */
 	cpuNano: number;
 	memoryBytes: number;
@@ -87,4 +99,6 @@ export interface SaveHostingGroup {
 	cpus: number;
 	memoryMiB: number;
 	revision?: number;
+	/** Days from now until its apps stop, 0 for a group that stays; left as it is when missing. */
+	trialDays?: number;
 }

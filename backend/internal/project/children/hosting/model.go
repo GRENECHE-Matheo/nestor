@@ -10,7 +10,11 @@ import (
 type (
 	Space struct {
 		database.BaseModel
-		ArchivedAt       *time.Time `gorm:"column:archived_at"`
+		ArchivedAt *time.Time `gorm:"column:archived_at"`
+		// When the apps of a temporary space stop, when to say so beforehand, and when they were stopped.
+		TrialEndsAt      *time.Time `gorm:"column:trial_ends_at"`
+		TrialWarnAt      *time.Time `gorm:"column:trial_warn_at"`
+		TrialEndedAt     *time.Time `gorm:"column:trial_ended_at"`
 		Name             string     `gorm:"column:name"`
 		Description      string     `gorm:"column:description"`
 		Usage            string     `gorm:"column:usage"`
@@ -28,6 +32,8 @@ type (
 		AttachedAt     time.Time                `gorm:"column:attached_at"`
 		ProjectID      string                   `gorm:"column:project_id;primaryKey"`
 		SpaceID        string                   `gorm:"column:space_id"`
+		// The app this one is a copy of, made to try something.
+		CopyOf string `gorm:"column:copy_of"`
 		// The app's part of its space's share; zero before it gets one.
 		CPUNano     int64 `gorm:"column:cpu_nano"`
 		MemoryBytes int64 `gorm:"column:memory_bytes"`

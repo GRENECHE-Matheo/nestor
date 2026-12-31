@@ -283,27 +283,43 @@ type (
 
 	// HostingGroup is a space as the home page shows it, read from Nestor's records without measuring the server.
 	HostingGroup struct {
-		ID          string            `json:"id"`
-		Name        string            `json:"name"`
-		Problem     string            `json:"problem,omitempty" doc:"After a change: why some limits could not be set yet; Nestor keeps trying"`
-		Apps        []HostingGroupApp `json:"apps"`
-		Revision    int64             `json:"revision"`
-		CPUNano     int64             `json:"cpuNano" doc:"The space's share; zero before one is set"`
-		MemoryBytes int64             `json:"memoryBytes"`
+		TrialEndsAt  *time.Time        `json:"trialEndsAt,omitempty" doc:"When the apps of a temporary space stop by themselves; missing when it is there to stay"`
+		TrialEndedAt *time.Time        `json:"trialEndedAt,omitempty" doc:"When they were stopped, once they were. Nothing is deleted then"`
+		ID           string            `json:"id"`
+		Name         string            `json:"name"`
+		Problem      string            `json:"problem,omitempty" doc:"After a change: why some limits could not be set yet; Nestor keeps trying"`
+		Apps         []HostingGroupApp `json:"apps"`
+		Revision     int64             `json:"revision"`
+		CPUNano      int64             `json:"cpuNano" doc:"The space's share; zero before one is set"`
+		MemoryBytes  int64             `json:"memoryBytes"`
 	}
 
 	HostingGroupApp struct {
 		ProjectID      string `json:"projectId"`
 		Name           string `json:"name"`
 		ComposeProject string `json:"composeProject"`
+		CopyOf         string `json:"copyOf,omitempty" doc:"ID of the app this one is a copy of, made to try something"`
 	}
 
 	SaveHostingGroup struct {
+		TrialDays  *int     `json:"trialDays,omitempty" minimum:"0" maximum:"365" doc:"Days from now until its apps stop, zero for a space that stays; left as it is when missing"`
 		Name       string   `json:"name" minLength:"1" maxLength:"63"`
 		ProjectIDs []string `json:"projectIds" maxItems:"256" doc:"Every app of the space; those that are in another space leave it"`
 		CPUs       float64  `json:"cpus" minimum:"0.01" maximum:"9223372036" doc:"CPU share in cores"`
 		MemoryMiB  int64    `json:"memoryMiB" minimum:"16" maximum:"8796093022207"`
 		Revision   int64    `json:"revision,omitempty" minimum:"0" doc:"Current revision of the space; not used to create one"`
+	}
+
+	// HostingCopy is a copy of an app that gets a temporary space of its own.
+	HostingCopy struct {
+		GroupName string
+		ProjectID string
+		CopyOf    string
+		Days      int
+	}
+
+	SetHostingTrial struct {
+		Days int `json:"days" minimum:"0" maximum:"365" doc:"Days from now after which the apps of the space stop by themselves; zero for a space that stays"`
 	}
 
 	SetHostingSpaceShare struct {

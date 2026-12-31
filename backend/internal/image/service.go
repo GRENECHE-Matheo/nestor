@@ -959,6 +959,10 @@ func (s *ImageService) GetUpdateInfoByContainers(ctx context.Context, containers
 		if cnt.ID == "" || imageref.IsUpdateCheckDisabled(cnt.Labels) {
 			continue
 		}
+		// A copy on trial holds to one version on purpose: an update is for the app it is a copy of.
+		if cnt.Labels[types.TrialCopyLabel] != "" && refs.IsDigestPinnedReference(cnt.Image) {
+			continue
+		}
 		policy, policyErr := tagpolicy.Resolve(cnt.Image, s.buildService.TagPolicy(ctx, cnt.Image, cnt.Labels))
 		if policyErr == nil && policy.Strategy == "digest" {
 			if imageID := strings.TrimSpace(cnt.ImageID); imageID != "" {
@@ -1020,6 +1024,10 @@ func (s *ImageService) GetUpdateInfoByImageRefs(ctx context.Context, imageRefs [
 	lookups := make([]imageRefUpdateLookup, 0, len(imageRefs))
 	seenRefs := make(map[string]struct{}, len(imageRefs))
 	for _, rawRef := range imageRefs {
+		// A pinned image never changes: what is known of its tag is about the apps that follow it.
+		if refs.IsDigestPinnedReference(rawRef) {
+			continue
+		}
 		originalRef, tag, repositoryCandidates, ok := imageref.ParseUpdateLookup(rawRef)
 		if !ok {
 			continue

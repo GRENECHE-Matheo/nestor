@@ -7,12 +7,14 @@
 		ArrowDownIcon,
 		ArrowUpIcon,
 		BackupIcon,
+		ClockIcon,
 		EditIcon,
 		EllipsisIcon,
 		MemoryStickIcon,
 		TrashIcon
 	} from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { formatElapsedTime } from '#lib/utils/formatting.js';
 	import { DEFAULT_SECTION_ID, type HomeGroup } from '#lib/utils/home-board.svelte.js';
 
 	let {
@@ -24,6 +26,7 @@
 		backupsHref,
 		onToggle,
 		onEdit,
+		onTrial,
 		onMove,
 		onRemove
 	}: {
@@ -38,6 +41,8 @@
 		backupsHref?: string;
 		onToggle: () => void;
 		onEdit: () => void;
+		/** Opens what can be done of a group that stops by itself. */
+		onTrial: () => void;
 		onMove: (step: -1 | 1) => void;
 		onRemove: () => void;
 	} = $props();
@@ -48,9 +53,14 @@
 			? m.spaces_app_part({ memory: memory(group.space.memoryBytes), cpu: cpu(group.space.cpuNano) })
 			: undefined
 	);
+	const trial = $derived.by(() => {
+		if (!editable || !group.space?.trialEndsAt) return undefined;
+		if (group.space.trialEndedAt) return m.trial_ended();
+		return m.trial_left({ time: formatElapsedTime(group.space.trialEndsAt) });
+	});
 </script>
 
-<div class="flex min-w-0 items-center gap-1.5">
+<div class="flex min-w-0 items-center gap-1.5 {trial ? 'mobile-layout:flex-wrap' : ''}">
 	<button
 		type="button"
 		class="flex min-h-8 min-w-0 items-center gap-1.5 text-sm font-semibold tracking-wide text-muted-foreground uppercase transition-colors hover:text-foreground mobile-layout:min-h-10"
@@ -62,17 +72,33 @@
 		<span class="text-xs font-normal">{group.tiles.length}</span>
 	</button>
 
-	{#if share}
-		<button
-			type="button"
-			class="inline-flex min-w-0 items-center gap-1 rounded-full bg-primary/12 px-2.5 py-1 text-xs font-medium text-primary-text transition-colors hover:bg-primary/20"
-			title={m.spaces_share()}
-			aria-label="{m.spaces_share()} · {share}"
-			onclick={onEdit}
-		>
-			<MemoryStickIcon class="size-3.5 shrink-0" aria-hidden="true" />
-			<span class="truncate tabular-nums">{share}</span>
-		</button>
+	{#if share || trial}
+		<!-- On a phone, the two of them go under the name. -->
+		<div class="flex min-w-0 items-center gap-1.5 {trial ? 'mobile-layout:order-last mobile-layout:w-full' : ''}">
+			{#if share}
+				<button
+					type="button"
+					class="inline-flex min-w-0 items-center gap-1 rounded-full bg-primary/12 px-2.5 py-1 text-xs font-medium text-primary-text transition-colors hover:bg-primary/20"
+					title={m.spaces_share()}
+					aria-label="{m.spaces_share()} · {share}"
+					onclick={onEdit}
+				>
+					<MemoryStickIcon class="size-3.5 shrink-0" aria-hidden="true" />
+					<span class="truncate tabular-nums">{share}</span>
+				</button>
+			{/if}
+
+			{#if trial}
+				<button
+					type="button"
+					class="inline-flex min-w-0 items-center gap-1 rounded-full bg-warning/12 px-2.5 py-1 text-xs font-medium transition-colors hover:bg-warning/20"
+					onclick={onTrial}
+				>
+					<ClockIcon class="size-3.5 shrink-0 text-warning" aria-hidden="true" />
+					<span class="truncate">{trial}</span>
+				</button>
+			{/if}
+		</div>
 	{/if}
 
 	{#if busy}

@@ -1,5 +1,6 @@
 // Home page (Homarr-style board): apps are found in Docker with no setup, then the user may rename,
 // move, hide or add apps by hand. Only the user's changes are stored, in their preferences.
+import { m } from '#lib/paraglide/messages.js';
 import { appOrigin, appPort, privateAddress } from '#lib/stores/private-address.svelte.js';
 import userStore from '#lib/stores/user-store.svelte.js';
 import type { ContainerPort, ContainerSummary } from '#lib/types/container.js';
@@ -293,6 +294,8 @@ export type DetectedApp = {
 	setupUrl?: string;
 	description?: string;
 	section?: { id: string; name: string };
+	/** The app this one is a copy of, made to try something. */
+	original?: string;
 	/** A game or voice server: shown even without a web page, with the address players connect to. */
 	game: boolean;
 	address?: string;
@@ -317,6 +320,7 @@ export function detectApps(
 	gamesGroupName: string
 ): DetectedApp[] {
 	const apps: DetectedApp[] = [];
+	const copies: { app: DetectedApp; of: string }[] = [];
 	for (const container of containers) {
 		const labels = container.labels ?? {};
 		if (/^(true|1|yes)$/i.test(label(labels, 'hide') ?? '')) continue;
@@ -339,7 +343,7 @@ export function detectApps(
 		let section: DetectedApp['section'];
 		if (group) section = { id: `label:${slugify(group)}`, name: group };
 		else if (game && !url) section = { id: GAMES_SECTION_ID, name: gamesGroupName };
-		apps.push({
+		const app: DetectedApp = {
 			project,
 			service,
 			webPages,
@@ -374,7 +378,15 @@ export function detectApps(
 							: undefined,
 				image: container.image
 			}
-		});
+		};
+		apps.push(app);
+		const copyOf = label(labels, 'copy-of');
+		if (copyOf) copies.push({ app, of: copyOf });
+	}
+	for (const { app, of } of copies) {
+		const original = apps.find((other) => other.project === of && other.service === app.service);
+		app.original = original?.id;
+		app.name = m.copy_tile_name({ name: original?.name ?? app.name });
 	}
 	// Same name twice: the container's name tells them apart.
 	const counts = new Map<string, number>();
@@ -479,16 +491,18 @@ export function buildHome(
 	const tiles: HomeTile[] = [];
 	for (const app of detected.toSorted((a, b) => a.name.localeCompare(b.name))) {
 		const change = saved.get(app.id);
+		// A copy looks like the original, as this user has set it.
+		const source = app.original ? saved.get(app.original) : undefined;
 		const url = safeLink(change?.url ? reachable(change.url, [app.url, ...app.webPages]) : app.url);
 		const holder = app.project ? holders.get(app.project) : undefined;
 		const section =
 			shared.moving?.[app.id] ?? (shared.managed ? (holder ?? change?.section) : (change?.section ?? holder)) ?? app.section?.id;
 		tiles.push({
 			id: app.id,
-			name: change?.name || app.name,
+			name: change?.name || (source?.name ? m.copy_tile_name({ name: source.name }) : app.name),
 			url,
-			icon: change?.icon || app.icon || iconCatalog.guess(app.iconCandidates),
-			description: change?.description || app.description,
+			icon: change?.icon || source?.icon || app.icon || iconCatalog.guess(app.iconCandidates),
+			description: change?.description || source?.description || app.description,
 			section: pickSection(section, sectionIds),
 			space: holder && spaces.get(holder)?.id,
 			order: change?.order ?? Number.MAX_SAFE_INTEGER,

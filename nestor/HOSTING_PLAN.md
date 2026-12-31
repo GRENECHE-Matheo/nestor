@@ -272,7 +272,7 @@ Les statuts concernent la fonction complète décrite, pas la seule présence de
 | H10 | P1       | Commandes Hosting dans la CLI existante                               | H02, H05, H08                            | Commencé : diagnostic, espaces, réservations, plan et journal ; orchestration complète à faire   |
 | H11 | P1       | Vue consommation/budgets/plafonds, alertes et historique              | H03, H05                                 | Fait en 0.4.39 : mesures datées, historique de 7 jours, alertes                                  |
 | H12 | P1       | Sauvegarde/restauration d'espace et retour à une version              | H02, H05 ; sauvegardes existantes        | Fait en 0.4.40 : copie par groupe, version des images, copie avant chaque mise à jour            |
-| H13 | P1       | Espaces de test temporaires, expiration et arrêt automatique          | H05, H12                                 | À faire                                                                                          |
+| H13 | P1       | Espaces de test temporaires, expiration et arrêt automatique          | H05, H12                                 | Fait en 0.4.41 : durée au choix, arrêt sans suppression, copie d'une appli à côté                |
 | H14 | P2       | Isolation par VM pour les usages qui la nécessitent                   | MVP Docker qualifié                      | À étudier                                                                                        |
 | H15 | P2       | Placement et gestion d'espaces sur plusieurs hôtes                    | H01–H12 ; agents existants               | À faire                                                                                          |
 

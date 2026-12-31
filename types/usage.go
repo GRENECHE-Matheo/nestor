@@ -49,7 +49,7 @@ type (
 
 	UsageAlert struct {
 		Since     time.Time      `json:"since"`
-		Code      UsageAlertCode `json:"code" enum:"disk-full,server-memory,server-cpu,app-memory,app-cpu"`
+		Code      UsageAlertCode `json:"code" enum:"disk-full,server-memory,server-cpu,app-memory,app-cpu,trial-ending,trial-ended"`
 		ProjectID string         `json:"projectId,omitempty" doc:"The app the alert is about, or the one that uses the most when it is about the server"`
 		Name      string         `json:"name,omitempty"`
 		Used      int64          `json:"used" doc:"Bytes, or billionths of a processor core"`
@@ -65,4 +65,7 @@ const (
 	UsageAlertServerCPU    UsageAlertCode = "server-cpu"
 	UsageAlertAppMemory    UsageAlertCode = "app-memory"
 	UsageAlertAppCPU       UsageAlertCode = "app-cpu"
+	// The apps of a temporary space stop soon, or did. Name is the space's, and Since the moment they stop.
+	UsageAlertTrialEnding UsageAlertCode = "trial-ending"
+	UsageAlertTrialEnded  UsageAlertCode = "trial-ended"
 )

@@ -74,6 +74,9 @@ func (s *Spaces) Create(ctx context.Context, request types.CreateHostingSpace, o
 		MemoryBudgetMiB:  input.MemoryBudgetMiB,
 		StorageBudgetMiB: input.StorageBudgetMiB,
 		ProjectCount:     0,
+		TrialEndsAt:      nil,
+		TrialWarnAt:      nil,
+		TrialEndedAt:     nil,
 	}
 	if err := s.db.WithContext(ctx).Create(&record).Error; err != nil {
 		return types.HostingSpace{}, spaceNameError(s.db.DB, err)
@@ -215,6 +218,7 @@ func (s *Spaces) Attach(ctx context.Context, id, projectID string, revision int6
 			MemoryBytes:    0,
 			Weight:         defaultAppWeight,
 			PreviousLimits: map[string]ServiceLimits{},
+			CopyOf:         "",
 		}
 		if createErr := tx.Create(&membership).Error; createErr != nil {
 			if database.IsDuplicateKeyError(tx, createErr) {
@@ -423,4 +427,32 @@ func validateSpace(input types.CreateHostingSpace) error {
 		}
 	}
 	return nil
+}
+
+// HoldsCopies tells whether some apps, or those of a space, are copies on trial.
+func (s *Spaces) HoldsCopies(ctx context.Context, spaceID string, projectIDs []string) (bool, error) {
+	if spaceID == "" && len(projectIDs) == 0 {
+		return false, nil
+	}
+	var held int64
+	if err := s.db.WithContext(ctx).Model(&Membership{}).
+		Where("copy_of <> '' AND (space_id = ? OR project_id IN ?) AND space_id IN (SELECT id FROM hosting_spaces WHERE trial_ends_at IS NOT NULL)", spaceID, projectIDs).
+		Count(&held).Error; err != nil {
+		return false, fmt.Errorf("read which apps are copies: %w", err)
+	}
+	return held > 0, nil
+}
+
+// Copies returns the apps that are a copy on trial, with the app each one is a copy of.
+func (s *Spaces) Copies(ctx context.Context) (map[string]string, error) {
+	var members []Membership
+	if err := s.db.WithContext(ctx).Where("copy_of <> '' AND space_id IN (SELECT id FROM hosting_spaces WHERE trial_ends_at IS NOT NULL)").
+		Find(&members).Error; err != nil {
+		return nil, fmt.Errorf("read which apps are copies: %w", err)
+	}
+	copies := make(map[string]string, len(members))
+	for _, member := range members {
+		copies[member.ProjectID] = member.CopyOf
+	}
+	return copies, nil
 }

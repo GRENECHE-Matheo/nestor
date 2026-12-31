@@ -646,9 +646,33 @@ func (s *Service) ImageChanges(ctx context.Context, effective *composeTypes.Proj
 	return changes, nil
 }
 
+// CheckMainFile tells why fields of a service cannot be changed in the main Compose file of a project: another of its files
+// may set them, and would win.
+func CheckMainFile(ctx context.Context, project *composeTypes.Project, service string, fields ...string) error {
+	if len(project.ComposeFiles) == 0 {
+		return errors.New("the project has no Compose file")
+	}
+	for _, file := range project.ComposeFiles[1:] {
+		content, err := acfs.Host{}.ReadFile(ctx, file)
+		if err != nil {
+			return fmt.Errorf("read %s: %w", filepath.Base(file), err)
+		}
+		elsewhere, err := projects.SetsServiceFields(content, service, fields...)
+		if err != nil {
+			return fmt.Errorf("read %s: %w", filepath.Base(file), err)
+		}
+		if elsewhere {
+			return fmt.Errorf("service %s is also described in %s; change it in the project's files", service, filepath.Base(file))
+		}
+	}
+	return nil
+}
+
 func (s *Service) ApplyImageChanges(ctx context.Context, projectPath string, effective *composeTypes.Project, changes map[string]updatertypes.ServiceImageChange) ([]string, error) {
-	if len(effective.ComposeFiles) != 1 {
-		return nil, errors.New("tag updates require one authoritative Compose file; multi-file selections and overrides must be updated manually")
+	for service := range changes {
+		if err := CheckMainFile(ctx, effective, service, "image", "build"); err != nil {
+			return nil, err
+		}
 	}
 	logical, err := acfs.Root{Path: projectPath}.LogicalPath(effective.ComposeFiles[0])
 	if err != nil {

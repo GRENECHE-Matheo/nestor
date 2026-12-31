@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/containerd/errdefs"
 	"github.com/docker/compose/v5/pkg/api"
 	mobyContainer "github.com/moby/moby/api/types/container"
 	mobySystem "github.com/moby/moby/api/types/system"
@@ -66,6 +67,8 @@ type (
 const (
 	hostingObservationMaxAge = 30 * time.Second
 	hostingInventoryLimit    = 256
+	inventoryTries           = 4
+	inventoryPause           = 250 * time.Millisecond
 	// A running container without a limit counts as what it uses now plus a margin: twice its CPU (at least
 	// 0.05 CPU, and half the server for all of them at most) and a quarter more memory plus 32 MiB. It is an
 	// estimate, not a limit Docker enforces.
@@ -78,6 +81,8 @@ const (
 	memberShares      = `SELECT p.name, p.compose_project_name, m.cpu_nano, m.memory_bytes
 FROM hosting_space_projects m JOIN projects p ON p.id = m.project_id WHERE m.cpu_nano > 0 AND m.memory_bytes > 0`
 )
+
+var errInventoryChanged = common.Classify(common.ErrConflict, errors.New("the hosting container inventory changed during observation"))
 
 // observeCapacity measures the server and what the apps in no space hold or use, with the part of it each Compose
 // project counts for.
@@ -102,6 +107,15 @@ func (s *Spaces) observeCapacity(ctx context.Context) (types.HostingCapacityObse
 			return types.HostingCapacityObservation{}, capabilityErr
 		}
 		inventory, inventoryErr := s.observeInventory(ctx, cli, before.Info, shares)
+		// Containers come and go, such as the ones that copy data: one that did meanwhile does not make the server unreadable.
+		for try := 1; errors.Is(inventoryErr, errInventoryChanged) && try < inventoryTries; try++ {
+			select {
+			case <-ctx.Done():
+				return types.HostingCapacityObservation{}, ctx.Err()
+			case <-time.After(inventoryPause):
+			}
+			inventory, inventoryErr = s.observeInventory(ctx, cli, before.Info, shares)
+		}
 		if inventoryErr != nil {
 			return types.HostingCapacityObservation{}, inventoryErr
 		}
@@ -178,6 +192,9 @@ func (s *Spaces) observeInventory(ctx context.Context, cli *mobyClient.Client, i
 			return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("the hosting container inventory has an unknown identity"))
 		}
 		inspected, inspectErr := compat.ContainerInspectWithCompatibility(ctx, cli, container.ID, mobyClient.ContainerInspectOptions{})
+		if errdefs.IsNotFound(inspectErr) {
+			return hostingInventory{}, errInventoryChanged
+		}
 		if inspectErr != nil {
 			return hostingInventory{}, inspectErr
 		}
@@ -254,7 +271,7 @@ func (s *Spaces) observeInventory(ctx context.Context, cli *mobyClient.Client, i
 	}
 	slices.Sort(afterIDs)
 	if !slices.Equal(inventory.ids, afterIDs) {
-		return hostingInventory{}, common.Classify(common.ErrConflict, errors.New("the hosting container inventory changed during observation"))
+		return hostingInventory{}, errInventoryChanged
 	}
 	return inventory, nil
 }
@@ -303,6 +320,9 @@ func (s *Spaces) estimateUnlimited(ctx context.Context, cli *mobyClient.Client, 
 					memory: int64(min(sample.MemoryUsageBytes, uint64(info.MemTotal))),
 				}, true, sampleErr
 			})
+			if errdefs.IsNotFound(useErr) {
+				return errInventoryChanged
+			}
 			if useErr != nil {
 				return useErr
 			}

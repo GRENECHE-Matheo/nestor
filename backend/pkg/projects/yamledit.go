@@ -154,6 +154,35 @@ func SetServiceResourceLimits(source []byte, service string, limits ResourceLimi
 	return ApplyScalarEdits(source, edits), nil
 }
 
+// SetsServiceFields tells whether a Compose file says something about these fields of a service, or takes the service from
+// somewhere else.
+func SetsServiceFields(source []byte, service string, fields ...string) (bool, error) {
+	decoder := yaml.NewDecoder(bytes.NewReader(source))
+	for {
+		var document yaml.Node
+		if err := decoder.Decode(&document); errors.Is(err, io.EOF) {
+			return false, nil
+		} else if err != nil {
+			return false, fmt.Errorf("parse Compose source: %w", err)
+		}
+		if len(document.Content) != 1 {
+			continue
+		}
+		included, _ := mappingEntry(document.Content[0], "include")
+		_, services := mappingEntry(document.Content[0], "services")
+		merged, _ := mappingEntry(services, "<<")
+		if included != nil || merged != nil {
+			return true, nil
+		}
+		_, node := mappingEntry(services, service)
+		for _, field := range slices.Concat(fields, []string{"extends", "<<"}) {
+			if key, _ := mappingEntry(node, field); key != nil {
+				return true, nil
+			}
+		}
+	}
+}
+
 // memorySwapEdit preserves an explicit swap allowance when the RAM limit changes.
 func memorySwapEdit(source []byte, service, deployLimits *yaml.Node, memory string) (*ScalarEdit, error) {
 	swapKey, swapNode := mappingEntry(service, "memswap_limit")
