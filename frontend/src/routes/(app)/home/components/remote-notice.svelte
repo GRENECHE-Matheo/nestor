@@ -19,20 +19,21 @@
 		staleTime: 5 * 60_000,
 		refetchInterval: false as const
 	}));
-	const text = $derived.by(() => {
+	const notice = $derived.by(() => {
 		const access = query.data;
-		if (access?.state === 'signIn' && access.linked) return m.remote_expired();
+		if (access?.state === 'failed') return { text: m.remote_down(), action: m.common_view_details() };
+		if (access?.state === 'signIn' && access.linked) return { text: m.remote_expired(), action: m.remote_renew() };
 		if (access?.state === 'ready' && signInEndsSoon(access)) {
-			return m.remote_ends({ when: formatRelativeTime(access.expiresAt) });
+			return { text: m.remote_ends({ when: formatRelativeTime(access.expiresAt) }), action: m.remote_renew() };
 		}
 		return undefined;
 	});
 </script>
 
-{#if text}
+{#if notice}
 	<div class="flex flex-wrap items-center gap-3 rounded-xl border border-warning/40 bg-warning/5 p-3 text-sm" role="status">
 		<AlertIcon class="size-5 shrink-0 text-warning" />
-		<span class="min-w-40 flex-1">{text}</span>
-		<Button size="sm" variant="outline" href={remotePage}>{m.remote_renew()}</Button>
+		<span class="min-w-40 flex-1">{notice.text}</span>
+		<Button size="sm" variant="outline" href={remotePage}>{notice.action}</Button>
 	</div>
 {/if}

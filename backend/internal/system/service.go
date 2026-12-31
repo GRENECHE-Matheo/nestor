@@ -56,6 +56,7 @@ import (
 	"getarcane.dev/arcane/v3/pkg/francis"
 	"getarcane.dev/arcane/v3/pkg/pagination"
 	"getarcane.dev/arcane/v3/pkg/selfcontainer"
+	systemlib "getarcane.dev/arcane/v3/pkg/system"
 	"getarcane.dev/arcane/v3/pkg/vuln"
 	"getarcane.dev/types/v3"
 )
@@ -419,6 +420,28 @@ func (s *SystemService) GetDockerInfo(ctx context.Context) (types.DockerInfo, er
 		Arch:       serverVersion.Arch,
 		BuildTime:  buildTime,
 		Info:       info,
+	}, nil
+}
+
+// ServerUse measures the server this Nestor runs on.
+func (s *SystemService) ServerUse(ctx context.Context) (types.ServerUse, error) {
+	busy, total, err := systemlib.CPUTime()
+	if err != nil {
+		return types.ServerUse{}, fmt.Errorf("read the server's processors: %w", err)
+	}
+	memoryUsed, memoryTotal, ok := s.GetDockerHostMemory(ctx)
+	if !ok {
+		if memoryUsed, memoryTotal, err = systemlib.MemoryUsage(); err != nil {
+			return types.ServerUse{}, fmt.Errorf("read the server's memory: %w", err)
+		}
+	}
+	disk, err := systemlib.DiskUsage(cmp.Or(s.settingsService.GetSettingsConfig().DiskUsagePath.Value, "/"))
+	if err != nil {
+		return types.ServerUse{}, fmt.Errorf("read the server's disk: %w", err)
+	}
+	return types.ServerUse{ //exhaustruct:enforce
+		CPUBusy: busy, CPUTotal: total, MemoryBytes: int64(memoryUsed), MemoryTotalBytes: int64(memoryTotal),
+		DiskFreeBytes: int64(disk.Free), DiskTotalBytes: int64(disk.Total),
 	}, nil
 }
 

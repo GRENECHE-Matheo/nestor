@@ -94,6 +94,7 @@ const (
 	notificationTestTypeVulnerability    = "vulnerability-found"
 	notificationTestTypePruneReport      = "prune-report"
 	notificationTestTypeAutoHeal         = "auto-heal"
+	notificationTestTypeServerAlert      = "server-alert"
 )
 
 var (
@@ -126,6 +127,7 @@ var (
 		notificationTestTypeVulnerability:    notifications.NotificationEventVulnerabilityFound,
 		notificationTestTypePruneReport:      notifications.NotificationEventPruneReport,
 		notificationTestTypeAutoHeal:         notifications.NotificationEventAutoHeal,
+		notificationTestTypeServerAlert:      notifications.NotificationEventServerAlert,
 	}
 
 	ErrUnauthorizedNotificationDispatch = errors.New("unauthorized notification dispatch")
@@ -945,6 +947,24 @@ func (s *NotificationService) sendAutoHealNotificationForTarget(ctx context.Cont
 	return s.notifyEnabledProviders(ctx, target, notifications.NotificationEventAutoHeal, containerName, metadata, content)
 }
 
+// SendUsageAlert warns about something running out on the server Nestor runs on.
+func (s *NotificationService) SendUsageAlert(ctx context.Context, alert types.UsageAlert) error {
+	target, err := s.ResolveNotificationTarget(ctx, "")
+	if err != nil {
+		return err
+	}
+	metadata := database.JSON{
+		"code":      string(alert.Code),
+		"projectId": alert.ProjectID,
+		"eventType": string(notifications.NotificationEventServerAlert),
+	}
+	content := s.templates.ServerAlert(target.EnvironmentName, alert)
+	content.Vars = notifications.EventVars(target.EnvironmentName, target.EnvironmentID, notifications.NotificationEventServerAlert)
+	subject, _ := notifications.ServerAlertTexts(alert)
+	_, err = s.notifyEnabledProviders(ctx, target, notifications.NotificationEventServerAlert, subject, metadata, content)
+	return err
+}
+
 func (s *NotificationService) TestNotification(ctx context.Context, provider notifications.NotificationProvider, testType string) (string, error) {
 	setting, err := s.GetSettingsByProvider(ctx, provider)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -990,6 +1010,10 @@ func (s *NotificationService) TestNotification(ctx context.Context, provider not
 		})
 	case testType == notificationTestTypeAutoHeal:
 		content = s.templates.AutoHeal(target.EnvironmentName, "test-container")
+	case testType == notificationTestTypeServerAlert:
+		content = s.templates.ServerAlert(target.EnvironmentName, types.UsageAlert{
+			Since: time.Now(), Code: types.UsageAlertDiskFull, Used: 470 << 30, Limit: 500 << 30,
+		})
 	case testType == notificationTestTypePruneReport:
 		content = s.templates.PruneReport(target.EnvironmentName, &types.PruneAllResult{
 			Success:                  true,

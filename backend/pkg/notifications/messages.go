@@ -395,6 +395,39 @@ func BuildAutoHealNotificationMessage(format MessageFormat, environmentName, con
 	return message.String()
 }
 
+// ServerAlertTexts says what is running out on the server, in a title and a sentence.
+func ServerAlertTexts(alert types.UsageAlert) (title, text string) {
+	bytes := func(value int64) string { return FormatBytes(uint64(max(0, value))) }
+	percent := int64(100)
+	if alert.Limit > 0 {
+		percent = alert.Used * 100 / alert.Limit
+	}
+	busiest := ""
+	if alert.Name != "" {
+		busiest = fmt.Sprintf(" %s uses the most.", alert.Name)
+	}
+	switch alert.Code {
+	case types.UsageAlertDiskFull:
+		return "Disk almost full", fmt.Sprintf("%s left out of %s. Apps stop working when the disk is full.", bytes(alert.Limit-alert.Used), bytes(alert.Limit))
+	case types.UsageAlertServerMemory:
+		return "Server memory almost full", fmt.Sprintf("%s used out of %s.%s", bytes(alert.Used), bytes(alert.Limit), busiest)
+	case types.UsageAlertServerCPU:
+		return "Server processor at full load", fmt.Sprintf("%d%% used for a while.%s", percent, busiest)
+	case types.UsageAlertAppMemory:
+		return alert.Name + " is running out of memory", fmt.Sprintf("%s used out of the %s it may use. It restarts if it needs more.", bytes(alert.Used), bytes(alert.Limit))
+	default:
+		return alert.Name + " is slowed down", "It has used all the processor time it may use for a while."
+	}
+}
+
+func BuildServerAlertNotificationMessage(format MessageFormat, environmentName string, alert types.UsageAlert) string {
+	title, text := ServerAlertTexts(alert)
+	if format == MessageFormatNtfyMarkdown {
+		return fmt.Sprintf("🖥️ %s\n\n⚠️ **%s**\n%s\n", environmentName, title, text)
+	}
+	return fmt.Sprintf("%s\n\n%s %s\n%s\n", formatNotificationTitle(format, title), formatNotificationTitle(format, "Environment:"), environmentName, text)
+}
+
 func UpdateVersions(update *types.ImageUpdateResponse) (string, string) {
 	info := kit.FromPtr(update)
 	if (info.UpdateType == "tag" && (info.LatestVersion != "" || info.CurrentVersion != "")) || (info.LatestVersion != "" && info.LatestVersion != info.CurrentVersion) {

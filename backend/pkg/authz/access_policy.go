@@ -62,6 +62,8 @@ var (
 		routeSurface("route.projects.detail", "/projects/{projectId}", "Project", AccessScopeModeEnvPlusGlobal, []string{PermProjectsList, PermProjectsRead}, 0),
 		// Spaces: shares of the manager's server that their apps split, held by container limits.
 		allOfRouteSurface("route.projects.spaces", "/projects/spaces", "Spaces", AccessScopeModeEnvPlusGlobal, []string{PermProjectsList, PermContainersRead}),
+		// « Consommation »: what the manager's server and its apps use, now and over the last week.
+		allOfRouteSurface("route.projects.usage", "/projects/usage", "Usage", AccessScopeModeEnvPlusGlobal, []string{PermProjectsList, PermContainersRead}),
 		// « Sauvegardes »: when each app was last backed up, and the way back.
 		routeSurface("route.backups", "/backups", "App backups", AccessScopeModeEnvPlusGlobal, []string{PermProjectsBackup, PermProjectsRestore}, 0),
 		// « Comptes »: who can sign in to Nestor, and what each person can do.

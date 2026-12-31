@@ -297,6 +297,31 @@ func (s *Service) AutoHeal(environmentName, containerName string) notifications.
 	}
 }
 
+func (s *Service) ServerAlert(environmentName string, alert types.UsageAlert) notifications.Content {
+	title, text := notifications.ServerAlertTexts(alert)
+	defaultTitle := notifications.BuildEmailSubject(environmentName, title)
+	return notifications.Content{
+		Text: notifications.TextByFormat(func(format notifications.MessageFormat) string {
+			return notifications.BuildServerAlertNotificationMessage(format, environmentName, alert)
+		}),
+		Title:        defaultTitle,
+		NtfyTitle:    "⚠️ " + title,
+		DefaultTitle: defaultTitle,
+		RenderEmail: func() (string, string, error) {
+			htmlBody, err := renderEmail(emailData{
+				Title:  title,
+				Intro:  text,
+				Rows:   []emailRow{{Label: "Environment", Value: environmentName}},
+				AppURL: s.appURL(),
+			})
+			if err != nil {
+				return "", "", fmt.Errorf("failed to render email: %w", err)
+			}
+			return defaultTitle, htmlBody, nil
+		},
+	}
+}
+
 func (s *Service) TestEmail(environmentName string) notifications.Content {
 	return notifications.Content{
 		RenderEmail: func() (string, string, error) {

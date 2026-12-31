@@ -10,6 +10,7 @@
 		eventVulnerabilityFound: boolean;
 		eventPruneReport: boolean;
 		eventAutoHeal: boolean;
+		eventServerAlert: boolean;
 		disabled?: boolean;
 	}
 
@@ -20,11 +21,22 @@
 		eventVulnerabilityFound = $bindable(),
 		eventPruneReport = $bindable(),
 		eventAutoHeal = $bindable(),
+		eventServerAlert = $bindable(),
 		disabled = false
 	}: Props = $props();
 </script>
 
 <!-- Rendered inside the provider section, so each event is its own row. -->
+<SettingsRow
+	for="{providerId}-event-server-alert"
+	label={m.usage_event_label()}
+	description={m.usage_event_description()}
+	layout="switch"
+>
+	{#snippet children({ describedBy })}
+		<Switch id="{providerId}-event-server-alert" bind:checked={eventServerAlert} {disabled} aria-describedby={describedBy} />
+	{/snippet}
+</SettingsRow>
 <SettingsRow
 	for="{providerId}-event-image-update"
 	label={m.notifications_event_image_update_label()}

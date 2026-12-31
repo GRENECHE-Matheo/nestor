@@ -62,6 +62,11 @@ type (
 		EnvironmentID string `path:"id" doc:"Environment ID"`
 	}
 
+	UsageInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		Period        string `query:"period" default:"now" enum:"now,day,week" doc:"Whether to add the averages of the last day or week"`
+	}
+
 	ConfigureCapacityInput struct {
 		EnvironmentID string `path:"id" doc:"Environment ID"`
 		Body          types.ConfigureHostingCapacity
@@ -130,6 +135,17 @@ func (h *Handler) Overview(ctx context.Context, input *CapacityInput) (*handleru
 		return nil, handlerutil.APIError(err)
 	}
 	return &handlerutil.Out[types.HostingOverview]{Body: types.ApiResponse[types.HostingOverview]{Success: true, Data: overview}}, nil
+}
+
+func (h *Handler) Usage(ctx context.Context, input *UsageInput) (*handlerutil.Out[types.Usage], error) {
+	if err := middleware.RequirePermissions(ctx, input.EnvironmentID, []string{authz.PermProjectsList, authz.PermContainersRead}); err != nil {
+		return nil, err
+	}
+	usage, err := h.placement.Usage(ctx, input.Period)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.Usage]{Body: types.ApiResponse[types.Usage]{Success: true, Data: usage}}, nil
 }
 
 func (h *Handler) Groups(ctx context.Context, input *CapacityInput) (*handlerutil.Out[[]types.HostingGroup], error) {

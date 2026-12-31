@@ -13,16 +13,20 @@ import (
 type (
 	// placementContainer is one container of an app, with the limits Docker holds it to and what it uses now.
 	placementContainer struct {
-		readAt  time.Time
-		id      string
-		service string
+		readAt    time.Time
+		startedAt time.Time
+		id        string
+		service   string
 		// Zero means no limit.
 		limits hostingShare
 		// The memory it uses now, and the CPU it used on average lately when that is known. Zero when it is stopped.
 		used hostingShare
-		// The CPU time it had used since it started when it was read.
-		cpuTime time.Duration
-		running bool
+		// The memory it cannot give back, whatever the other copies of its service use.
+		held int64
+		// The CPU time it had used since it started when it was read, and what it used on average lately.
+		cpuTime   time.Duration
+		recentCPU int64
+		running   bool
 	}
 )
 

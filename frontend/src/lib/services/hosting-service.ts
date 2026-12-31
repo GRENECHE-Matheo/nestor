@@ -1,4 +1,5 @@
 import type { HostingGroup, HostingOverview, SaveHostingGroup } from '#lib/types/hosting.js';
+import type { Usage, UsagePeriod } from '#lib/types/usage.js';
 
 import BaseAPIService from './api-service';
 
@@ -10,6 +11,10 @@ class HostingService extends BaseAPIService {
 
 	async overview(environmentId: string): Promise<HostingOverview> {
 		return this.handleResponse(this.api.get(`${this.base(environmentId)}/overview`));
+	}
+
+	async usage(environmentId: string, period: UsagePeriod): Promise<Usage> {
+		return this.handleResponse(this.api.get(`${this.base(environmentId)}/usage`, { params: { period } }));
 	}
 
 	/** The spaces with their share and apps, without measuring the server. */

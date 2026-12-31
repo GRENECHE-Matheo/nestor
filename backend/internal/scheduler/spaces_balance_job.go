@@ -31,8 +31,8 @@ func (j *SpacesBalanceJob) Schedule(_ context.Context) string {
 }
 
 func (j *SpacesBalanceJob) Run(ctx context.Context) (types.SchedulerOutcome, error) {
-	if err := j.projects.RebalanceSpaces(ctx); err != nil {
-		slog.WarnContext(ctx, "Spaces balance failed", "jobName", SpacesBalanceJobName, "error", err)
+	if err := j.projects.FollowUsage(ctx); err != nil {
+		slog.WarnContext(ctx, "Could not follow what the apps use", "jobName", SpacesBalanceJobName, "error", err)
 		return types.SchedulerOutcome{}, err
 	}
 	return types.SchedulerOutcome{Status: types.RunStatusSucceeded}, nil
