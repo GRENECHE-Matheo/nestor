@@ -14,6 +14,7 @@ import (
 
 	"github.com/containerd/errdefs"
 	"github.com/docker/compose/v5/pkg/api"
+	mobyContainer "github.com/moby/moby/api/types/container"
 	mobyClient "github.com/moby/moby/client"
 
 	kit "kit.getarcane.app"
@@ -37,6 +38,9 @@ type (
 	// versionPlan is what a restore does of the versions of a project.
 	versionPlan struct {
 		Swaps []imageSwap `json:"swaps,omitempty"`
+		// Former are the images of the backup, and Named what the files called them before the restore.
+		Former []types.ProjectImage `json:"former,omitempty"`
+		Named  []types.ProjectImage `json:"named,omitempty"`
 		// Back are the images that run again instead of those in Left, and Shared the names left alone.
 		Back   []types.ProjectImage `json:"back,omitempty"`
 		Left   []types.ProjectImage `json:"left,omitempty"`
@@ -51,7 +55,8 @@ type (
 )
 
 const (
-	leftPrefix = "project-left-versions:"
+	leftPrefix    = "project-left-versions:"
+	stoppedPrefix = "project-stopped-versions:"
 	// baseNameLabel names the distribution an image is built on, when that one also left its own version there.
 	baseNameLabel  = "org.opencontainers.image.ref.name"
 	longestVersion = 40
@@ -70,6 +75,15 @@ func (s *Service) imagesOf(ctx context.Context, project types.Project) ([]types.
 		used[service.Name] = types.ProjectImage{Service: service.Name, Ref: service.Image}
 		// Docker gives a digest to an image that was built here too, though no registry has it.
 		built[service.Name] = service.Build != nil
+	}
+	if len(containers) == 0 {
+		stopped, stoppedErr := s.stoppedVersions(ctx, project.ID)
+		if stoppedErr != nil {
+			return nil, stoppedErr
+		}
+		for _, image := range stopped {
+			used[image.Service] = image
+		}
 	}
 	for _, container := range containers {
 		config := container.Config
@@ -102,6 +116,41 @@ func (s *Service) imagesOf(ctx context.Context, project types.Project) ([]types.
 			known.Digest = ""
 		}
 		images = append(images, known)
+	}
+	return images, nil
+}
+
+// RememberVersions notes which images a project runs, as nothing else tells once it has no container left.
+func (s *Service) RememberVersions(ctx context.Context, projectID string) {
+	err := func() error {
+		project, err := s.deps.Project(ctx, projectID, projectDetails)
+		if err != nil || project.ComposeName == "" {
+			return err
+		}
+		containers, err := s.containersOf(ctx, project.ComposeName)
+		if err != nil || len(containers) == 0 {
+			return err
+		}
+		images, err := s.imagesOf(ctx, project)
+		if err != nil {
+			return err
+		}
+		encoded, err := json.Marshal(images)
+		if err != nil {
+			return err
+		}
+		return s.deps.KV.Set(ctx, stoppedPrefix+projectID, string(encoded))
+	}()
+	if err != nil {
+		slog.WarnContext(ctx, "Could not note which versions a project runs", "projectId", projectID, "error", err)
+	}
+}
+
+// stoppedVersions returns the images that a project without containers ran last, if they are known.
+func (s *Service) stoppedVersions(ctx context.Context, projectID string) ([]types.ProjectImage, error) {
+	images, err := s.deps.KV.GetTyped(ctx, stoppedPrefix+projectID, nil, decode[[]types.ProjectImage])
+	if err != nil {
+		return nil, fmt.Errorf("read the versions of the stopped project: %w", err)
 	}
 	return images, nil
 }
@@ -184,7 +233,10 @@ func (s *Service) settleVersions(ctx context.Context, project types.Project, for
 		}
 		return current[index]
 	}
-	var settled versionPlan
+	settled := versionPlan{Former: former, Named: make([]types.ProjectImage, 0, len(project.Services))}
+	for _, service := range project.Services {
+		settled.Named = append(settled.Named, types.ProjectImage{Service: service.Name, Ref: service.Image})
+	}
 	comes := map[string]bool{}
 	for _, image := range former {
 		// A name that holds a digest always leads to the same image.
@@ -259,22 +311,65 @@ func (s *Service) fetch(
 	return inspectImage(ctx, dockerClient, types.ProjectImage{Service: former.Service, Ref: former.Ref, Digest: former.Digest}, pinned)
 }
 
-// BringVersions gives a project restored as a new one the images of its backup. It goes without those it cannot have.
-func (s *Service) BringVersions(ctx context.Context, projectID string, former []types.ProjectImage, user types.Actor, report func(context.Context, string)) {
-	project, err := s.deps.Project(ctx, projectID, projectDetails)
-	if err == nil {
-		var settled versionPlan
-		if settled, err = s.settleVersions(ctx, project, former, user, report); err == nil {
-			err = s.name(ctx, settled.images(true))
+// BringVersions gives a project restored as a new one the images of its backup, and returns those to deploy it with, by
+// name. It goes without those it cannot have.
+func (s *Service) BringVersions(ctx context.Context, projectID string, former []types.ProjectImage, user types.Actor, report func(context.Context, string)) map[string]string {
+	images, err := func() ([]types.ProjectImage, error) {
+		if err := s.nameInFiles(ctx, projectID, former); err != nil {
+			return nil, err
 		}
-	}
+		project, err := s.deps.Project(ctx, projectID, projectDetails)
+		if err != nil {
+			return nil, err
+		}
+		settled, err := s.settleVersions(ctx, project, former, user, report)
+		if err != nil {
+			return nil, err
+		}
+		return settled.images(true), s.name(ctx, settled.images(true))
+	}()
 	if err != nil {
 		report(ctx, "The project starts with the current versions of its images: "+err.Error())
+		return nil
 	}
+	return pinned(images)
 }
 
-// runsElsewhere tells whether a container of another app was made from another image of the same name: giving the name to
-// an older one would take that app back too, without its data, the next time it is deployed.
+// nameInFiles makes the files of a project name the given images. Those of a backup may name others already, when someone
+// changed them before the update that the backup came with.
+func (s *Service) nameInFiles(ctx context.Context, projectID string, images []types.ProjectImage) error {
+	project, err := s.deps.Project(ctx, projectID, projectDetails)
+	if err != nil {
+		return err
+	}
+	changes := map[string]string{}
+	about := ""
+	for _, service := range project.Services {
+		index := slices.IndexFunc(images, func(image types.ProjectImage) bool { return image.Service == service.Name })
+		if index < 0 || service.Build != nil || service.Image == "" {
+			continue
+		}
+		wanted := refs.NormalizeImageUpdateRef(images[index].Ref)
+		if wanted != "" && wanted != refs.NormalizeImageUpdateRef(service.Image) {
+			changes[service.Name] = images[index].Ref
+			about = cmp.Or(about, images[index].Version, images[index].Ref)
+		}
+	}
+	if len(changes) == 0 {
+		return nil
+	}
+	if err = s.deps.NameImages(ctx, project, changes); err != nil {
+		return &codedError{
+			code:  types.ProjectBackupErrorNamed,
+			about: about,
+			error: common.Classify(common.ErrConflict, fmt.Errorf("the files of the project name another version than the one it ran, and could not be changed: %w", err)),
+		}
+	}
+	return nil
+}
+
+// runsElsewhere tells whether another app uses another image of the same name: giving the name to an older one would take
+// that app back too, without its data, the next time it is deployed.
 func (s *Service) runsElsewhere(ctx context.Context, dockerClient *mobyClient.Client, composeName string, image types.ProjectImage) (bool, error) {
 	listed, err := dockerClient.ContainerList(ctx, mobyClient.ContainerListOptions{All: true})
 	if err != nil {
@@ -284,6 +379,29 @@ func (s *Service) runsElsewhere(ctx context.Context, dockerClient *mobyClient.Cl
 	for _, container := range listed.Items {
 		if docker.ComposeProjectLabel(container.Labels) != composeName && container.ImageID != image.ID &&
 			refs.NormalizeImageUpdateRef(imageref.ConfiguredImage(ctx, dockerClient, container)) == name {
+			return true, nil
+		}
+	}
+	// A stopped app has no container, but its files still name the image.
+	others, err := s.deps.Projects(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, other := range others {
+		otherName := cmp.Or(kit.FromPtr(other.ComposeProjectName), other.Name)
+		if otherName == composeName || !slices.ContainsFunc(projects.ParseImageRefsJSON(other.ImageRefsJSON), func(ref string) bool { return refs.NormalizeImageUpdateRef(ref) == name }) ||
+			slices.ContainsFunc(listed.Items, func(container mobyContainer.Summary) bool {
+				return docker.ComposeProjectLabel(container.Labels) == otherName
+			}) {
+			continue
+		}
+		stopped, stoppedErr := s.stoppedVersions(ctx, other.ID)
+		if stoppedErr != nil {
+			return false, stoppedErr
+		}
+		if !slices.ContainsFunc(stopped, func(ran types.ProjectImage) bool {
+			return refs.NormalizeImageUpdateRef(ran.Ref) == name && sameImage(ran, image)
+		}) {
 			return true, nil
 		}
 	}
@@ -340,6 +458,10 @@ func pinned(images []types.ProjectImage) map[string]string {
 
 // noteVersions keeps what a restore made of the versions, and the ones that automatic updates must not bring back.
 func (s *Service) noteVersions(ctx context.Context, p restorePlan) {
+	// What ran before a stopped project was restored is not what its data comes from anymore.
+	if err := s.deps.KV.Delete(ctx, stoppedPrefix+p.ProjectID); err != nil {
+		slog.WarnContext(ctx, "Could not forget which versions a stopped project ran", "projectId", p.ProjectID, "error", err)
+	}
 	if len(p.Versions.Left)+len(p.Versions.Shared) == 0 {
 		return
 	}

@@ -589,6 +589,10 @@ func traceOf(past []ProjectBackup, look func(entry *ProjectBackup) kept) trace {
 	accepted := false
 	for index := range past {
 		found := look(&past[index])
+		// Nobody accepted what is missing from a backup that an update made by itself.
+		if past[index].Trigger == types.VolumeBackupTriggerUpdate && (found.skipped == types.ProjectBackupSkipMissing || (found.included && found.size == 0)) {
+			continue
+		}
 		switch {
 		case found.included:
 			return trace{in: &past[index], size: kit.Ternary(accepted, 0, found.size)}

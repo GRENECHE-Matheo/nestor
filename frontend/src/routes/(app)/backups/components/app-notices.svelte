@@ -66,6 +66,9 @@
 		});
 	}
 
+	// The app can still go back to its data alone.
+	const versionStuck = $derived(['version', 'named'].includes(restore?.obstacle ?? ''));
+
 	// An update since the return leaves nothing to say about the version that came back.
 	const updatedSince = $derived(
 		!!app.lastGood &&
@@ -113,7 +116,7 @@
 {/snippet}
 
 {#snippet failedAction()}
-	{#if restore?.obstacle === 'version' && canGoBack}
+	{#if restore && versionStuck && canGoBack}
 		<Button size="sm" variant="outline" disabled={busy} onclick={() => goBackWithout(restore.backupId)}>
 			{m.app_backups_without_version()}
 		</Button>
@@ -195,7 +198,7 @@
 		'border-warning/40 bg-warning/5',
 		m.app_backups_unchanged(),
 		restoreErrorText(restore),
-		restore.undo || restore.obstacle === 'version' ? failedAction : undefined,
+		restore.undo || versionStuck ? failedAction : undefined,
 		restore.error
 	)}
 {:else if restore?.status === 'succeeded' && restore.undo && !restore.unsettled && recent}

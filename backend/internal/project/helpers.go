@@ -238,6 +238,7 @@ func projectRecord(p Project) types.ProjectRecord {
 		GitOpsManagedBy:    p.GitOpsManagedBy,
 		ComposeProjectName: p.ComposeProjectName,
 		BuildImageRefsJSON: p.BuildImageRefsJSON,
+		ImageRefsJSON:      p.ImageRefsJSON,
 		IsArchived:         p.IsArchived,
 		ArchivedAt:         p.ArchivedAt,
 		CreatedAt:          p.CreatedAt,

@@ -782,6 +782,7 @@ type (
 		Name               string
 		Path               string
 		Status             string
+		ImageRefsJSON      string
 		ServiceCount       int
 		RunningCount       int
 		IsArchived         bool
@@ -920,6 +921,7 @@ const (
 	ProjectBackupErrorSaving      ProjectBackupErrorCode = "saving"
 	ProjectBackupErrorUnread      ProjectBackupErrorCode = "unread"
 	ProjectBackupErrorVersion     ProjectBackupErrorCode = "version"
+	ProjectBackupErrorNamed       ProjectBackupErrorCode = "named"
 
 	// ProjectBackupFormatVersion marks a backup that keeps folders apart or leaves some out: an older version would restore
 	// it without the first and empty the second, so it must refuse it.

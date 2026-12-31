@@ -8750,5 +8750,6 @@
   "group_backups_undo_text": "Elles redeviennent comme elles étaient juste avant le retour en arrière. Ce qui a changé depuis est remplacé.",
   "group_backups_some_refused": "Certaines applis n'ont pas suivi",
   "group_backups_apps": "Applis du groupe",
-  "group_backups_all_moments": "Afficher les {count} moments"
+  "group_backups_all_moments": "Afficher les {count} moments",
+  "app_backups_error_named": "La version {version} ne peut pas revenir : les fichiers de cette copie en demandent déjà une autre, et Nestor ne peut pas les changer lui-même."
 }

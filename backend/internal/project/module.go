@@ -9,6 +9,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	mobyContainer "github.com/moby/moby/api/types/container"
 
+	updatertypes "kit.getarcane.app/updater/types"
+
 	"getarcane.dev/arcane/v3/internal/activity"
 	"getarcane.dev/arcane/v3/internal/backup"
 	"getarcane.dev/arcane/v3/internal/environment"
@@ -20,6 +22,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/project/children/hosting"
 	"getarcane.dev/arcane/v3/internal/project/children/listing"
 	"getarcane.dev/arcane/v3/internal/project/children/transfer"
+	registryInternal "getarcane.dev/arcane/v3/internal/registry"
 	"getarcane.dev/arcane/v3/internal/s3"
 	"getarcane.dev/arcane/v3/internal/scheduler/flow"
 	"getarcane.dev/arcane/v3/internal/scheduler/runs"
@@ -119,6 +122,19 @@ func New(p ModuleParams) *Module {
 		PullImage: func(ctx context.Context, ref string, user types.Actor) error {
 			return p.Service.imageService.Pull(ctx, image.PullRequest{Ref: ref, Progress: io.Discard, User: user})
 		},
+		LatestDigest: func(ctx context.Context, ref string) (string, error) {
+			return p.Service.containerRegistryService.ImageDigest(registryInternal.WithFreshImageDigests(ctx), ref)
+		},
+		NameImages: func(ctx context.Context, project types.Project, images map[string]string) error {
+			changes := make(map[string]updatertypes.ServiceImageChange, len(images))
+			for _, service := range project.Services {
+				if ref := images[service.Name]; ref != "" {
+					changes[service.Name] = updatertypes.ServiceImageChange{ExpectedRef: service.Image, TargetRef: ref}
+				}
+			}
+			_, err := p.Service.saveProjectServiceImages(ctx, project.ID, changes)
+			return err
+		},
 		RewriteComposeName: p.Service.rewriteComposeName,
 		ProjectName: func(ctx context.Context, projectID string) (string, error) {
 			proj, err := p.Service.GetProjectFromDatabaseByID(ctx, projectID)
@@ -146,7 +162,7 @@ func New(p ModuleParams) *Module {
 		Admission:    p.Backups.Admission,
 		KV:           p.Backups.KV,
 	})
-	p.Service.BeforeUpdate, p.Service.LeftVersions = backups.BeforeUpdate, backups.LeftVersions
+	p.Service.BeforeUpdate, p.Service.LeftVersions, p.Service.NoteVersions = backups.BeforeUpdate, backups.LeftVersions, backups.RememberVersions
 	p.Service.Deleted.Subscribe(func(projectID string) { backups.Forget(p.Backups.Ctx, projectID) })
 	bundles := bundle.New(bundle.Dependencies{
 		Backups:             backups,
@@ -167,8 +183,8 @@ func New(p ModuleParams) *Module {
 		LockProject:  p.Service.LockProject,
 		StopProject:  p.Service.stopProject,
 		StartProject: p.Service.startProject,
-		DeployProject: func(ctx context.Context, projectID string, user types.Actor, options *types.ProjectDeployOptions) error {
-			return p.Service.deployProject(ctx, projectID, user, options, nil)
+		DeployProject: func(ctx context.Context, projectID string, user types.Actor, pinnedImages map[string]string) error {
+			return p.Service.deployProject(ctx, projectID, user, nil, pinnedImages)
 		},
 		RemoveProject:  p.Service.destroyProject,
 		LockVolumes:    p.Backups.LockVolumes,

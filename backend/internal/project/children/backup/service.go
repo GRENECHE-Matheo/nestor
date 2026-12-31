@@ -77,8 +77,12 @@ type (
 		// Deploy starts a project. A service that asks for a download gets the image pinned for it, by the name it knows it by.
 		Deploy func(ctx context.Context, projectID string, user types.Actor, pinnedImages map[string]string) error
 		// Recreate gives a stopped project containers made from the images its files name now.
-		Recreate           func(ctx context.Context, projectID string) error
-		PullImage          func(ctx context.Context, ref string, user types.Actor) error
+		Recreate  func(ctx context.Context, projectID string) error
+		PullImage func(ctx context.Context, ref string, user types.Actor) error
+		// LatestDigest asks the registry which image a name leads to.
+		LatestDigest func(ctx context.Context, ref string) (string, error)
+		// NameImages writes in the files of a project the image that each given service is to run.
+		NameImages         func(ctx context.Context, project types.Project, images map[string]string) error
 		RewriteComposeName func(ctx context.Context, projectID, name string) error
 		ProjectName        func(ctx context.Context, projectID string) (string, error)
 		ListProjects       func(ctx context.Context) ([]types.ProjectReference, error)
@@ -1202,8 +1206,10 @@ func (s *Service) RegisterJobsOnStartup(ctx context.Context) {
 // Forget drops what a deleted project's backups were set to do. The backups themselves stay.
 func (s *Service) Forget(ctx context.Context, projectID string) {
 	s.policies.Remove(ctx, projectID)
-	if err := errors.Join(s.deps.KV.Delete(ctx, choicesPrefix+projectID), s.deps.KV.Delete(ctx, restorePrefix+projectID), s.deps.KV.Delete(ctx, leftPrefix+projectID)); err != nil {
-		slog.WarnContext(ctx, "Failed to delete the backup choices of a deleted project", "projectId", projectID, "error", err)
+	for _, prefix := range []string{choicesPrefix, restorePrefix, leftPrefix, stoppedPrefix} {
+		if err := s.deps.KV.Delete(ctx, prefix+projectID); err != nil {
+			slog.WarnContext(ctx, "Failed to delete what the backups noted of a deleted project", "projectId", projectID, "error", err)
+		}
 	}
 }
 
@@ -1825,7 +1831,8 @@ func (s *Service) StartRestore(ctx context.Context, opts StartRestoreOptions) (s
 		Volumes:      targets,
 		FolderKeys:   folderKeys,
 		Files:        files,
-		WithVersions: *cmp.Or(opts.Request.Versions, &files),
+		// A backup without the files, as before an update of a project that shares its folder, still tells the versions.
+		WithVersions: *cmp.Or(opts.Request.Versions, new(files || !entry.Files)),
 	}
 	if permErr := common.Classify(common.ErrForbidden, middleware.RequireResourcePermissions(ctx, opts.EnvironmentID, authz.ResourceTypeProject, opts.ProjectID, p.extraPermissions())); permErr != nil {
 		return "", permErr
@@ -2433,6 +2440,17 @@ func (s *Service) restoreSteps(input restoreRun, activityID string, p restorePla
 			}
 			if err := s.RestoreTo(ctx, wanted); err != nil {
 				return err
+			}
+			switch {
+			case safetyID == "":
+				if err := s.nameInFiles(ctx, p.ProjectID, p.Versions.Former); err != nil {
+					return err
+				}
+			case !p.Files:
+				// The safety backup does not hold the files, as the restore changes nothing else in them.
+				if err := s.nameInFiles(ctx, p.ProjectID, p.Versions.Named); err != nil {
+					return err
+				}
 			}
 			images = p.Versions.images(safetyID == "")
 			if err := s.name(ctx, images); err != nil || p.Running || len(images) == 0 {

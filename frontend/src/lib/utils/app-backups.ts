@@ -147,6 +147,8 @@ function obstacleText(obstacle: string | undefined, name = ''): string | undefin
 			return m.app_backups_refused_paused({ name });
 		case 'version':
 			return m.app_backups_error_version({ version: name });
+		case 'named':
+			return m.app_backups_error_named({ version: name });
 		case 'nestor':
 			return m.app_backups_refused_nestor();
 		default:

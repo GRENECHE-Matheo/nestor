@@ -11,6 +11,7 @@ import (
 
 	composeTypes "github.com/compose-spec/compose-go/v2/types"
 
+	kit "kit.getarcane.app"
 	"kit.getarcane.app/updater/refs"
 
 	"getarcane.dev/arcane/v3/internal/common"
@@ -37,9 +38,7 @@ func (s *Service) BeforeUpdate(ctx context.Context, update types.ProjectUpdateSt
 	if !s.deps.Settings.GetBoolSetting(ctx, "backupBeforeUpdate") {
 		return nil
 	}
-	project, err := s.deps.Project(ctx, update.ProjectID, types.ProjectDetailsOptions{
-		IncludeServiceConfigs: true, IncludeIncludeFiles: true, IncludeUpdateInfo: !update.Certain,
-	})
+	project, err := s.deps.Project(ctx, update.ProjectID, projectDetails)
 	if err != nil {
 		return err
 	}
@@ -69,17 +68,18 @@ func (s *Service) BeforeUpdate(ctx context.Context, update types.ProjectUpdateSt
 	return nil
 }
 
-// changesImages tells whether deploying a project now gives one of its services another image than the one it runs.
+// changesImages tells whether deploying a project now gives one of its services another image than the one it runs, or ran
+// until it was stopped.
 func (s *Service) changesImages(ctx context.Context, project types.Project, running []types.ProjectImage, downloads bool) (bool, error) {
-	downloads = downloads || slices.ContainsFunc(project.Services, func(service composeTypes.ServiceConfig) bool {
-		return service.PullPolicy == composeTypes.PullPolicyAlways
-	})
-	if downloads && project.UpdateInfo != nil && project.UpdateInfo.HasUpdate {
-		return true, nil
-	}
 	containers, err := s.containersOf(ctx, project.ComposeName)
-	if err != nil || len(containers) == 0 {
+	if err != nil {
 		return false, err
+	}
+	if len(containers) == 0 {
+		stopped, stoppedErr := s.stoppedVersions(ctx, project.ID)
+		if stoppedErr != nil || len(stopped) == 0 {
+			return false, stoppedErr
+		}
 	}
 	dockerClient, err := s.deps.Docker.GetClient(ctx)
 	if err != nil {
@@ -100,8 +100,23 @@ func (s *Service) changesImages(ctx context.Context, project types.Project, runn
 		if next.ID != "" && next.ID != running[index].ID {
 			return true, nil
 		}
+		if service.Build == nil && (next.ID == "" || downloads || service.PullPolicy == composeTypes.PullPolicyAlways) && s.newerOnline(ctx, running[index]) {
+			return true, nil
+		}
 	}
 	return false, nil
+}
+
+// newerOnline tells whether downloading an image now may give another one. It may when nothing tells that it does not.
+func (s *Service) newerOnline(ctx context.Context, image types.ProjectImage) bool {
+	if refs.IsImmutableReference(image.Ref) {
+		return false
+	}
+	latest, err := s.deps.LatestDigest(ctx, image.Ref)
+	if err != nil {
+		slog.WarnContext(ctx, "Could not tell whether an image has a newer version", "image", image.Ref, "error", err)
+	}
+	return err != nil || latest != image.Digest
 }
 
 func (s *Service) backUpFirst(ctx context.Context, projectID string, images []types.ProjectImage, user types.Actor) error {
@@ -117,6 +132,10 @@ func (s *Service) backUpFirst(ctx context.Context, projectID string, images []ty
 		release(context.WithoutCancel(ctx), admitted.leases)
 		return err
 	}
+	// The files of a project whose folder is also that of others are not its own to bring back. Its data and versions are.
+	if soleErr := s.deps.SoleDirectory(ctx, admitted.project); errors.Is(soleErr, common.ErrValidation) {
+		admitted.plan.Files = false
+	}
 	entry, activityID, err := s.launch(ctx, admitted, series.trigger, user, runInput{Plan: admitted.plan, System: true})
 	if err != nil {
 		return err
@@ -130,7 +149,11 @@ func (s *Service) backUpFirst(ctx context.Context, projectID string, images []ty
 		if getErr != nil {
 			return errors.Join(errors.New(outcome.Message), getErr)
 		}
-		return &codedError{code: saved.ErrorCode, about: saved.ErrorAbout, error: common.Classify(common.ErrConflict, errors.New(cmp.Or(saved.Error, outcome.Message)))}
+		if saved.Status != types.VolumeBackupStatusSucceeded {
+			return &codedError{code: saved.ErrorCode, about: saved.ErrorAbout, error: common.Classify(common.ErrConflict, errors.New(cmp.Or(saved.Error, outcome.Message)))}
+		}
+		// The project was copied, though a file could not be read or something went wrong afterwards. Its backup tells it.
+		slog.WarnContext(ctx, "A project is updated after a backup that is not perfect", "projectId", projectID, "error", saved.Error)
 	}
 	if expireErr := s.expireUpdates(ctx, projectID); expireErr != nil {
 		slog.WarnContext(ctx, "Could not delete the oldest backups made before the updates of a project", "projectId", projectID, "error", expireErr)
@@ -138,13 +161,21 @@ func (s *Service) backUpFirst(ctx context.Context, projectID string, images []ty
 	return nil
 }
 
-// backedUp tells whether the newest backup of a project is a whole one, made moments ago with the images it runs.
+// backedUp tells whether the newest backup of a project was made moments ago with the images it runs, and is as good as
+// another one would be.
 func (s *Service) backedUp(ctx context.Context, projectID string, images []types.ProjectImage) (bool, error) {
 	good, err := s.good(ctx, projectID)
 	if err != nil || len(good) == 0 {
 		return false, err
 	}
-	return time.Since(good[0].CreatedAt) < freshBackup && good[0].Files && sameImages(good[0].Images, images) && newestWhole(good) == 0, nil
+	latest := good[0]
+	whole := latest.Trigger == types.VolumeBackupTriggerUpdate || (latest.Files && newestWhole(good) == 0)
+	if !whole || time.Since(kit.FromPtr(latest.CompletedAt)) >= freshBackup || !sameImages(latest.Images, images) {
+		return false, nil
+	}
+	// A restore since then has changed the data.
+	restore, err := s.deps.KV.GetTyped(ctx, restorePrefix+projectID, types.ProjectRestoreStatus{}, decode[types.ProjectRestoreStatus])
+	return err == nil && restore.StartedAt.Before(kit.FromPtr(latest.CompletedAt)), err
 }
 
 // expireUpdates keeps one backup for each of the latest versions that a project was updated from.

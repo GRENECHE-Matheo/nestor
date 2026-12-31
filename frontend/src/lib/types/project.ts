@@ -435,7 +435,8 @@ export type ProjectBackupErrorCode =
 	| 'restart'
 	| 'saving'
 	| 'unread'
-	| 'version';
+	| 'version'
+	| 'named';
 
 export interface ProjectBackupPolicy {
 	lastRun?: ProjectBackup;

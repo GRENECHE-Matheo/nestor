@@ -39,7 +39,7 @@ type (
 		HoldBackups(ctx context.Context, projectID string) (func(context.Context), error)
 		Manifest(ctx context.Context, projectID, backupID string) (types.ProjectManifest, error)
 		RestoreTo(ctx context.Context, opts types.ProjectBackupRestore) error
-		BringVersions(ctx context.Context, projectID string, former []types.ProjectImage, user types.Actor, report func(context.Context, string))
+		BringVersions(ctx context.Context, projectID string, former []types.ProjectImage, user types.Actor, report func(context.Context, string)) map[string]string
 	}
 
 	Dependencies struct {
@@ -55,14 +55,15 @@ type (
 		LockProject         func(ctx context.Context, op, projectID string) (func(), error)
 		StopProject         func(ctx context.Context, projectID string, services []string, user types.Actor) error
 		StartProject        func(ctx context.Context, projectID string, services []string, user types.Actor) error
-		DeployProject       func(ctx context.Context, projectID string, user types.Actor, options *types.ProjectDeployOptions) error
-		RemoveProject       func(ctx context.Context, projectID string, opts types.ProjectDestroyOptions, user types.Actor) error
-		LockVolumes         func(ctx context.Context, names []string) (func(), error)
-		ArchiveVolumes      func(ctx context.Context, parts []mobyMount.Mount, add func(ctx context.Context, part mobyMount.Mount, size int64, body io.Reader) error) error
-		RestoreVolume       func(ctx context.Context, name string, request types.RestoreVolumeUploadRequest, user types.Actor) error
-		DeleteVolume        func(ctx context.Context, name string, user types.Actor) error
-		CreateProject       func(ctx context.Context, project NewProject) (string, error)
-		Activities          activity.MessageAppender
+		// DeployProject starts a project. A service that asks for a download gets the image pinned for it, by its name.
+		DeployProject  func(ctx context.Context, projectID string, user types.Actor, pinnedImages map[string]string) error
+		RemoveProject  func(ctx context.Context, projectID string, opts types.ProjectDestroyOptions, user types.Actor) error
+		LockVolumes    func(ctx context.Context, names []string) (func(), error)
+		ArchiveVolumes func(ctx context.Context, parts []mobyMount.Mount, add func(ctx context.Context, part mobyMount.Mount, size int64, body io.Reader) error) error
+		RestoreVolume  func(ctx context.Context, name string, request types.RestoreVolumeUploadRequest, user types.Actor) error
+		DeleteVolume   func(ctx context.Context, name string, user types.Actor) error
+		CreateProject  func(ctx context.Context, project NewProject) (string, error)
+		Activities     activity.MessageAppender
 	}
 
 	NewProject struct {
@@ -652,11 +653,11 @@ func (s *Service) RestoreAsNew(ctx context.Context, opts RestoreAsNewOptions) (s
 	if err != nil {
 		return "", err
 	}
-	s.deps.Backups.BringVersions(ctx, projectID, manifest.Images, opts.User, report)
+	images := s.deps.Backups.BringVersions(ctx, projectID, manifest.Images, opts.User, report)
 	if !request.Start {
 		return projectID, nil
 	}
-	if deployErr := s.deps.DeployProject(ctx, projectID, opts.User, nil); deployErr != nil {
+	if deployErr := s.deps.DeployProject(ctx, projectID, opts.User, images); deployErr != nil {
 		return "", fmt.Errorf("project %s was restored but could not be started: %w", request.Name, deployErr)
 	}
 	return projectID, nil

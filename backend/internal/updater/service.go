@@ -748,7 +748,7 @@ func (s *UpdaterService) composeServiceKeys(ctx context.Context, containerIDs []
 }
 
 func (s *UpdaterService) updatePendingContainer(ctx context.Context, containerID, serviceKey string, options updater.Options) (*updater.Result, error) {
-	moduleResult, err := s.engine.UpdateContainer(ctx, containerID, options)
+	moduleResult, err := s.engine.UpdateContainer(context.WithValue(ctx, updatedContainerKey{}, containerID), containerID, options)
 	if serviceKey == "" || !errors.Is(err, updater.ErrContainerNotFound) {
 		return moduleResult, err
 	}
@@ -762,7 +762,7 @@ func (s *UpdaterService) updatePendingContainer(ctx context.Context, containerID
 	if current < 0 {
 		return moduleResult, err
 	}
-	return s.engine.UpdateContainer(ctx, containers[current].ID, options)
+	return s.engine.UpdateContainer(context.WithValue(ctx, updatedContainerKey{}, containers[current].ID), containers[current].ID, options)
 }
 
 func (s *UpdaterService) UpdateSingleContainer(ctx context.Context, containerID string) (out *types.UpdaterResult, err error) {
@@ -817,7 +817,7 @@ func (s *UpdaterService) runSingleContainerUpdate(ctx context.Context, container
 
 	// The caller picked this container, so the autoUpdateExcludedContainers setting and the
 	// updater opt-out label do not apply here; immutable references still do.
-	moduleResult, err := s.engine.UpdateContainer(ctx, containerID, updater.Options{IgnoreSettingsExclusions: true})
+	moduleResult, err := s.engine.UpdateContainer(context.WithValue(ctx, updatedContainerKey{}, containerID), containerID, updater.Options{IgnoreSettingsExclusions: true})
 	if moduleResult != nil {
 		out = resultFromModule(moduleResult)
 		s.logResultItems(ctx, out)
@@ -1118,6 +1118,9 @@ func (s *UpdaterService) PullImage(ctx context.Context, imageRef string, progres
 		DefaultStep: "Pulling updated images",
 	})
 	defer activitylib.FlushWriter(writer)
+	if err := s.backUpBeforePull(ctx, imageRef); err != nil {
+		return err
+	}
 	gate := vulnerability.NewUpdateGate(ctx, s.deps.Settings)
 	// A pending update moves containers onto the tag, so even an already-current image is scanned.
 	if handled, err := s.deps.Builds.RebuildFromSource(ctx, imageRef, build.SourceRebuildOptions{
@@ -1316,6 +1319,9 @@ func (s *UpdaterService) PendingImageUpdates(ctx context.Context) ([]updater.Ima
 			return nil, acquireErr
 		}
 		admitted = append(admitted, record)
+		if targets, ok := ctx.Value(updateTargetsKey{}).(*updateTargets); ok {
+			targets.add(record.NewImageRef(), containerIDs)
+		}
 	}
 	return admitted, nil
 }
@@ -1557,10 +1563,15 @@ func (s *UpdaterService) ProjectByComposeName(ctx context.Context, composeName s
 }
 
 func (s *UpdaterService) UpdateServices(ctx context.Context, projectID string, services []string) error {
+	done, err := backedUp(ctx, projectID)
+	if err != nil {
+		return err
+	}
 	return s.deps.Projects.UpdateProjectServices(ctx, projectID, projectpkg.ServiceUpdateOptions{
 		PinnedImages: approvedImageRefs(ctx),
 		User:         s.deps.SystemUser,
 		Services:     services,
+		BackedUp:     done,
 	})
 }
 
@@ -2310,10 +2321,15 @@ func (s *UpdaterService) AcceptTag(ctx context.Context, candidate updatertypes.T
 }
 
 func (s *UpdaterService) UpdateServiceImages(ctx context.Context, projectID string, changes map[string]updatertypes.ServiceImageChange) error {
+	done, err := backedUp(ctx, projectID)
+	if err != nil {
+		return err
+	}
 	s.appendAutoUpdateActivityMessage(ctx, activityIDFromContext(ctx), "Updating Compose image references", "Persisting image updates", 50)
 	return s.deps.Projects.UpdateProjectServiceImages(ctx, projectID, changes, projectpkg.ServiceUpdateOptions{
 		PinnedImages: approvedImageRefs(ctx),
 		User:         s.deps.SystemUser,
+		BackedUp:     done,
 	})
 }
 

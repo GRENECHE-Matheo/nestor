@@ -40,6 +40,7 @@ import (
 	"kit.getarcane.app/updater"
 	"kit.getarcane.app/updater/labels"
 	"kit.getarcane.app/updater/pkg/utils/tagpolicy"
+	"kit.getarcane.app/updater/refs"
 	updatertypes "kit.getarcane.app/updater/types"
 
 	"getarcane.dev/arcane/v3/internal/common"
@@ -109,6 +110,8 @@ type (
 		Deleted                  *concurrency.Signal[string]
 		// BeforeUpdate returns once a project whose images are about to change can go back to those it runs.
 		BeforeUpdate func(ctx context.Context, update types.ProjectUpdateStart) error
+		// NoteVersions keeps which images a project runs, for when it has no container left to tell.
+		NoteVersions func(ctx context.Context, projectID string)
 		// LeftVersions returns the images that projects went back from, by Compose name.
 		LeftVersions func(ctx context.Context) (map[string][]types.ProjectImage, error)
 
@@ -193,6 +196,8 @@ type (
 		ExpectedContainerID string
 		Services            []string
 		DiscoverTags        bool
+		// BackedUp spares the backup that comes first, when the caller already made it.
+		BackedUp bool
 	}
 
 	ServiceResourceUpdate struct {
@@ -350,6 +355,7 @@ func NewProjectService(p ProjectServiceParams) *ProjectService {
 		Deleted:                  concurrency.NewSignal[string](),
 		// The module sets both once the backups, which need this service, are there.
 		BeforeUpdate: func(context.Context, types.ProjectUpdateStart) error { return nil },
+		NoteVersions: func(context.Context, string) {},
 		LeftVersions: func(context.Context) (map[string][]types.ProjectImage, error) { return nil, nil },
 	}
 	return s
@@ -1207,13 +1213,16 @@ func (s *ProjectService) beforeUpdate(ctx context.Context, begins types.ProjectU
 }
 
 func (s *ProjectService) UpdateProjectServices(ctx context.Context, projectID string, options ServiceUpdateOptions) error {
-	ctx, done, err := s.beforeUpdate(ctx, types.ProjectUpdateStart{
-		User: options.User, ProjectID: projectID, Certain: options.ExpectedContainerID == "", Downloads: true,
-	})
-	if err != nil {
-		return err
+	if !options.BackedUp {
+		extended, done, err := s.beforeUpdate(ctx, types.ProjectUpdateStart{
+			User: options.User, ProjectID: projectID, Certain: options.ExpectedContainerID == "", Downloads: true,
+		})
+		if err != nil {
+			return err
+		}
+		defer done()
+		ctx = extended
 	}
-	defer done()
 	unlock, err := s.LockProject(ctx, "update project services", projectID)
 	if err != nil {
 		return err
@@ -1348,7 +1357,7 @@ func (s *ProjectService) updateProjectServices(ctx context.Context, projectID st
 		metadata["stoppedDependents"] = stoppedDependents
 	}
 	s.logProjectEvent(ctx, event.EventTypeProjectUpdate, projectID, proj.Name, options.User, metadata, "could not log project service update action")
-
+	s.NoteVersions(ctx, projectID)
 	return tagsSaved, nil
 }
 
@@ -1523,10 +1532,18 @@ func (s *ProjectService) deployProject(ctx context.Context, projectID string, us
 		},
 		Load: func(ctx context.Context) (*composeTypes.Project, error) {
 			model, loadComposeProjectForProjectErr := s.loadComposeProjectForProject(ctx, projectFromDb, deployment.PrepareProjectBindDirectories(projectFromDb.Path))
-			if loadComposeProjectForProjectErr == nil {
-				closeSuppression = s.eventService.BeginComposeSuppressionWindow(model.Name)
+			if loadComposeProjectForProjectErr != nil {
+				return nil, loadComposeProjectForProjectErr
 			}
-			return model, loadComposeProjectForProjectErr
+			closeSuppression = s.eventService.BeginComposeSuppressionWindow(model.Name)
+			for name, service := range model.Services {
+				// Compose would download the image again on its own, by its name alone.
+				if _, isPinned := pinnedImages[refs.NormalizeImageUpdateRef(service.Image)]; isPinned && service.Build == nil {
+					service.PullPolicy = composeTypes.PullPolicyMissing
+					model.Services[name] = service
+				}
+			}
+			return model, nil
 		},
 		ResolveImages: func(ctx context.Context) (types.ComposeImageOperations, error) {
 			operations := s.deployment.ImageOperations(&user, nil, nil)
@@ -1556,6 +1573,7 @@ func (s *ProjectService) deployProject(ctx context.Context, projectID string, us
 	if statusErr := s.updateProjectStatusAndCounts(context.WithoutCancel(ctx), projectID, mo.Some(ProjectStatusRunning)); statusErr != nil {
 		slog.ErrorContext(ctx, "failed to update project status and counts after deploy", "projectId", projectID, "error", statusErr)
 	}
+	s.NoteVersions(ctx, projectID)
 	return nil
 }
 
@@ -1588,6 +1606,7 @@ func (s *ProjectService) downProject(ctx context.Context, projectFromDb *Project
 		return fmt.Errorf("failed to update project status to stopping: %w", updateProjectStatusErr)
 	}
 
+	s.NoteVersions(ctx, projectID)
 	defer s.eventService.BeginComposeSuppressionWindow(proj.Name)()
 
 	if composeDownErr := projects.ComposeDown(ctx, types.ComposeDownOptions{
@@ -4323,11 +4342,14 @@ func (s *ProjectService) prepareProjectRenameVolumeMigration(
 }
 
 func (s *ProjectService) UpdateProjectServiceImages(ctx context.Context, projectID string, changes map[string]updatertypes.ServiceImageChange, options ServiceUpdateOptions) error {
-	ctx, done, err := s.beforeUpdate(ctx, types.ProjectUpdateStart{User: options.User, ProjectID: projectID, Certain: true, Downloads: true})
-	if err != nil {
-		return err
+	if !options.BackedUp {
+		extended, done, err := s.beforeUpdate(ctx, types.ProjectUpdateStart{User: options.User, ProjectID: projectID, Certain: true, Downloads: true})
+		if err != nil {
+			return err
+		}
+		defer done()
+		ctx = extended
 	}
-	defer done()
 	unlock, err := s.LockProject(ctx, "update project service images", projectID)
 	if err != nil {
 		return err
