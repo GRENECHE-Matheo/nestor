@@ -90,28 +90,43 @@
 	);
 	const hub = $derived(nodes.find((node) => node.router));
 	const cx = $derived(width / 2);
-	const cy = $derived(height / 2);
+	// A little above the middle: the names are written under the devices.
+	const cy = $derived(height / 2 - 14);
 
 	const isPC = (node: MapNode) => kindInfo(node.kind).pc;
 	const prominence = (node: MapNode) => (node.self ? 0 : node.saved ? 1 : isPC(node) ? 2 : node.kind ? 3 : 4);
 	const sizeOf = (node: MapNode) => (node.self ? 52 : node.saved ? 50 : isPC(node) ? 46 : 40);
 
-	// The devices around the box: the server first, at the top, then the PCs, then the rest.
-	const placed = $derived.by((): Placed[] => {
+	// The devices around the box: the server first, at the top, then the PCs, then the rest. The outer ring turns until
+	// the names that matter most have room.
+	const layout = $derived.by((): Placed[] => {
 		if (!width || !height) return [];
+		let best: Placed[] = [];
+		let highest = -1;
+		for (const turn of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9, 0]) {
+			const items = arrange(turn);
+			const score = labelWhereRoom(items, null).reduce((sum, item) => sum + (item.labelled ? 5 - prominence(item.node) : 0), 0);
+			if (score > highest) [best, highest] = [items, score];
+		}
+		return best;
+	});
+	const placed = $derived(labelWhereRoom(layout, selected));
+
+	/** Places the devices, the outer ring turned by a part of the space between two of its devices. */
+	function arrange(turn: number): Placed[] {
 		const around = nodes.filter((node) => !node.router).sort((a, b) => prominence(a) - prominence(b));
-		const ry = Math.max(height / 2 - 52, 70);
+		const ry = Math.max(height / 2 - 48, 70);
 		const rx = Math.min(Math.max(width / 2 - 60, 70), ry * 1.7);
 		// Two rings when there is room: the computers inside, the other devices outside.
 		const twoRings = around.length > ONE_RING && Math.min(rx, ry) >= 150;
 		const computers = around.filter((node) => prominence(node) <= 2).length;
 		const inner = twoRings ? Math.min(7, Math.max(3, computers)) : around.length;
-		const items = around.map((node, index) => {
+		return around.map((node, index) => {
 			const ring = index < inner ? 0 : 1;
 			const count = ring === 0 ? inner : around.length - inner;
 			const position = ring === 0 ? index : index - inner;
 			const scale = twoRings && ring === 0 ? 0.6 : 1;
-			const angle = -Math.PI / 2 + (ring === 1 ? Math.PI / count : 0) + (position * 2 * Math.PI) / count;
+			const angle = -Math.PI / 2 + ((position + (ring === 1 ? turn : 0)) * 2 * Math.PI) / count;
 			return {
 				node,
 				x: cx + Math.cos(angle) * rx * scale,
@@ -121,9 +136,7 @@
 				labelled: false
 			};
 		});
-		labelWhereRoom(items);
-		return items;
-	});
+	}
 
 	interface Box {
 		left: number;
@@ -148,13 +161,14 @@
 
 	// A name is written under a device only where it has room: the picked device first, then by prominence. The
 	// others show theirs on hover, on focus, or once picked.
-	function labelWhereRoom(items: Placed[]) {
+	function labelWhereRoom(places: Placed[], first: string | null): Placed[] {
+		const items = places.map((item) => ({ ...item, labelled: false }));
 		const taken: Box[] = [
 			circleBox(cx, cy, 64),
 			{ left: cx - LABEL_WIDTH / 2, right: cx + LABEL_WIDTH / 2, top: cy + 36, bottom: cy + 66 }
 		];
 		const circles = items.map((item) => circleBox(item.x, item.y, item.size));
-		const order = [...items].sort((a, b) => Number(b.node.id === selected) - Number(a.node.id === selected));
+		const order = [...items].sort((a, b) => Number(b.node.id === first) - Number(a.node.id === first));
 		for (const item of order) {
 			const box = labelBox(item);
 			const own = circles[items.indexOf(item)];
@@ -169,6 +183,7 @@
 				taken.push(box);
 			}
 		}
+		return items;
 	}
 
 	// Neighbours on the same ring are linked too: the map reads as a network, not a list around a dot.
