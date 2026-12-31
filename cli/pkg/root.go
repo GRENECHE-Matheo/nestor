@@ -31,6 +31,7 @@ import (
 	"getarcane.dev/cli/v3/pkg/completion"
 	configClient "getarcane.dev/cli/v3/pkg/config"
 	"getarcane.dev/cli/v3/pkg/containers"
+	"getarcane.dev/cli/v3/pkg/deploy"
 	"getarcane.dev/cli/v3/pkg/doctor"
 	"getarcane.dev/cli/v3/pkg/generate"
 	"getarcane.dev/cli/v3/pkg/gitops"
@@ -41,7 +42,6 @@ import (
 	"getarcane.dev/cli/v3/pkg/projects"
 	"getarcane.dev/cli/v3/pkg/registries"
 	"getarcane.dev/cli/v3/pkg/repos"
-	"getarcane.dev/cli/v3/pkg/selfupdate"
 	"getarcane.dev/cli/v3/pkg/settings"
 	"getarcane.dev/cli/v3/pkg/system"
 	"getarcane.dev/cli/v3/pkg/templates"
@@ -64,8 +64,8 @@ type (
 func NewRootCommand() *cobra.Command {
 	opts := &rootOptions{}
 	root := &cobra.Command{
-		Use:  "arcane-cli",
-		Long: "Arcane CLI - The official command line interface for Arcane",
+		Use:  "nestor",
+		Long: "Nestor on the command line: install apps, follow their versions and manage the server",
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			if opts.configPath != "" {
 				if err := config.SetConfigPath(opts.configPath); err != nil {
@@ -105,7 +105,7 @@ func NewRootCommand() *cobra.Command {
 			if !opts.showVersion {
 				return cmd.Help()
 			}
-			_, _ = fmt.Fprintf(output.Stdout(), "Arcane CLI version: %s\n", config.Version)
+			_, _ = fmt.Fprintf(output.Stdout(), "Nestor CLI version: %s\n", config.Version)
 			_, _ = fmt.Fprintf(output.Stdout(), "Git revision: %s\n", config.Revision)
 			_, _ = fmt.Fprintf(output.Stdout(), "Go version: %s\n", runtime.Version())
 			_, _ = fmt.Fprintf(output.Stdout(), "OS/Arch: %s/%s\n", runtime.GOOS, runtime.GOARCH)
@@ -116,7 +116,7 @@ func NewRootCommand() *cobra.Command {
 
 	flags := root.PersistentFlags()
 	cmdutil.EnumVarP(root, flags, &opts.logLevel, "log-level", "", "info", "Log level", "debug", "info", "warn", "error", "fatal")
-	flags.StringVarP(&opts.configPath, "config", "c", "", "Path to config file (default ~/.config/arcanecli.yml)")
+	flags.StringVarP(&opts.configPath, "config", "c", "", "Path to config file (default ~/.config/nestor.yml)")
 	cmdutil.EnumVarP(root, flags, &opts.outputMode, "output", "", "text", "Output mode", "text", "json")
 	flags.StringVar(&opts.envOverride, "agent", "", "Limit this invocation to one agent ID (default: all agents)")
 	flags.BoolVarP(&opts.assumeYes, "yes", "y", false, "Automatic yes to prompts")
@@ -132,9 +132,9 @@ func NewRootCommand() *cobra.Command {
 	cmdutil.SetScope(cmdutil.ScopeGlobal, generateCmd)
 	root.AddCommand(
 		configClient.Command(), completion.NewCommand(root), doctor.Command(), generateCmd, version.Command(), auth.Command(),
-		containers.Command(), imagesCmd, volumes.Command(), networks.Command(), projects.Command(), agents.Command(),
+		containers.Command(), imagesCmd, volumes.Command(), networks.Command(), projects.Command(), agents.Command(), deploy.Command(),
 		registries.Command(), repos.Command(), templates.Command(), settings.Command(), jobs.Command(), system.Command(),
-		updater.Command(), selfupdate.Command(), admin.Command(), gitops.Command(), variables.Command(), activities.Command(),
+		updater.Command(), admin.Command(), gitops.Command(), variables.Command(), activities.Command(),
 		webhooks.Command(), podman.Command(),
 	)
 	instrumentCommandTree(root)
@@ -176,7 +176,7 @@ func Execute() {
 		fang.WithCommit(config.Revision),
 	); err != nil {
 		cancel()
-		os.Exit(1)
+		os.Exit(cmdutil.ExitCode(err))
 	}
 	cancel()
 }

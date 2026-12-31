@@ -46,7 +46,7 @@ type (
 )
 
 var backupRef = cmdutil.ResourceRef[types.VolumeBackupEntry, types.VolumeBackupEntry]{
-	EnvironmentScoped: true, Singular: "backup", Plural: "backups", IDHint: "the backup ID", ListCmd: "arcane-cli volumes backups list <volume-name>",
+	EnvironmentScoped: true, Singular: "backup", Plural: "backups", IDHint: "the backup ID", ListCmd: "nestor volumes backups list <volume-name>",
 	SearchCandidates: func(ctx context.Context, c *client.Client, identifier string) ([]types.VolumeBackupEntry, error) {
 		volumes, err := c.GetJSON[[]types.Volume](ctx, clitypes.Volumes(c.EnvID())+"?limit=-1")
 		if err != nil {

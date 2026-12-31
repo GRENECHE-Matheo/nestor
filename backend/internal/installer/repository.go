@@ -65,7 +65,7 @@ func (s *InstallerService) PrepareRepository(ctx context.Context, request types.
 	if err != nil {
 		return types.RepositoryPlan{}, common.Classify(common.ErrValidation, err)
 	}
-	installed, err := s.copies(ctx, base, used)
+	installed, err := s.installedFrom(ctx, checkout.Address, app.File, base, used)
 	if err != nil {
 		return types.RepositoryPlan{}, err
 	}
@@ -105,18 +105,13 @@ func (s *InstallerService) InstallRepository(ctx context.Context, actor types.Ac
 		return types.InstallJob{}, common.Classify(common.ErrValidation, errors.New("the file that tells how the app runs is missing"))
 	}
 	base := notNestor(origin.Name(address, input.File))
-	if !input.AnotherCopy {
-		used, usedErr := s.inUse(ctx, "")
-		if usedErr != nil {
-			return types.InstallJob{}, usedErr
-		}
-		installed, copiesErr := s.copies(ctx, base, used)
-		if copiesErr != nil {
-			return types.InstallJob{}, copiesErr
-		}
-		if len(installed) > 0 {
-			return types.InstallJob{}, common.Classify(common.ErrConflict, errInstalled)
-		}
+	used, err := s.inUse(ctx, "")
+	if err != nil {
+		return types.InstallJob{}, err
+	}
+	err = s.mayInstall(ctx, address, input, base, used)
+	if err != nil {
+		return types.InstallJob{}, err
 	}
 	installing, snapshot := s.begin(actor, types.InstallJob{Name: address.Name, State: statePreparing})
 	go func() {
@@ -174,10 +169,11 @@ func (s *InstallerService) installFrom(ctx context.Context, actor types.Actor, i
 		return err
 	}
 	s.show(ctx, installing, filled)
+	s.update(installing, func() { installing.State, installing.Credentials = stateDone, filled.credentials })
 	return nil
 }
 
-// show ends an install with the address of the app, once its page answers.
+// show gives the address of an app that was just started, once its page answers.
 func (s *InstallerService) show(ctx context.Context, installing *job, app *filledApp) {
 	silent := false
 	if app.url != "" {
@@ -185,18 +181,66 @@ func (s *InstallerService) show(ctx context.Context, installing *job, app *fille
 		silent = !s.answers(ctx, app.url)
 	}
 	s.update(installing, func() {
-		installing.State, installing.Ports, installing.Credentials, installing.Silent = stateDone, app.ports, app.credentials, silent
+		installing.Ports, installing.Silent = app.ports, silent
 		if !silent {
 			installing.URL = app.url
 		}
 	})
 }
 
+// installedFrom names the apps on the server that are installs of the app of a repository, whatever their owner calls them now.
+func (s *InstallerService) installedFrom(ctx context.Context, address origin.Address, file, base string, used inUse) ([]string, error) {
+	found, err := s.copies(ctx, base, used)
+	if err != nil {
+		return nil, err
+	}
+	listed, err := s.projects.ListAllProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, item := range listed {
+		if slices.Contains(found, item.Name) {
+			continue
+		}
+		app, readErr := s.installed(ctx, item.ID)
+		if readErr != nil {
+			// It came from elsewhere, is a copy on trial, or lost its files: none is the app to update.
+			continue
+		}
+		if strings.EqualFold(app.mark.Repository, address.URL) && app.mark.File == file {
+			found = append(found, item.Name)
+		}
+	}
+	return found, nil
+}
+
+// mayInstall refuses to install an app that is on the server already, unless another copy of it is asked for.
+func (s *InstallerService) mayInstall(ctx context.Context, address origin.Address, input types.RepositoryInstall, base string, used inUse) error {
+	if input.AnotherCopy {
+		return nil
+	}
+	found, err := s.installedFrom(ctx, address, input.File, base, used)
+	if err != nil {
+		return err
+	}
+	if len(found) > 0 {
+		return common.Classify(common.ErrConflict, errInstalled)
+	}
+	return nil
+}
+
 // createFrom makes the project of an app from its repository, under a free name that its images take too.
 func (s *InstallerService) createFrom(
 	ctx context.Context, actor types.Actor, checkout *origin.Checkout, app origin.App, input types.RepositoryInstall, base string,
 ) (*project.Project, *filler, *filledApp, error) {
+	// Two installs asked for together must not make two apps: the second one finds what the first one made.
+	s.creating.Lock()
+	defer s.creating.Unlock()
 	used, err := s.inUse(ctx, "")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	err = s.mayInstall(ctx, checkout.Address, input, base, used)
 	if err != nil {
 		return nil, nil, nil, err
 	}

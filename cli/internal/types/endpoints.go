@@ -278,6 +278,14 @@ func VolumeWorkspaceFileDownload(envID, volumeName string) string {
 
 func Projects(envID string) string { return pathf("/api/agents/%s/projects", envID) }
 
+func ProjectHostingGroups(envID string) string {
+	return pathf("/api/agents/%s/projects/hosting/groups", envID)
+}
+
+func ProjectHostingSpaceApps(envID, spaceID string) string {
+	return pathf("/api/agents/%s/projects/hosting/spaces/%s/apps", envID, spaceID)
+}
+
 func ProjectHostingPreview(envID string) string {
 	return pathf("/api/agents/%s/projects/hosting/preview", envID)
 }
@@ -696,4 +704,24 @@ func GitRepositoryBranches(id string) string {
 
 func GitRepositoryFiles(id string) string {
 	return pathf("/api/gitops/repositories/%s/files", id)
+}
+
+func InstallRepositories() string {
+	return "/api/install/repositories"
+}
+
+func InstallRepositoryPlan() string {
+	return "/api/install/repositories/plan"
+}
+
+func InstallOrigin(projectID string) string {
+	return pathf("/api/install/origins/%s", projectID)
+}
+
+func InstallOriginVersion(projectID, commit string) string {
+	return pathf("/api/install/origins/%s/versions/%s", projectID, commit)
+}
+
+func InstallJob(id string) string {
+	return pathf("/api/install/jobs/%s", id)
 }

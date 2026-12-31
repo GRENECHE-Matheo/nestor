@@ -24,7 +24,7 @@ var repoRef = cmdutil.ResourceRef[types.GitRepository, types.GitRepository]{
 	Singular: "repository",
 	Plural:   "repositories",
 	IDHint:   "the repository ID",
-	ListCmd:  "arcane repos list",
+	ListCmd:  "nestor repos list",
 	GetPath:  func(_, identifier string) string { return clitypes.GitRepository(identifier) },
 	ListPath: func(string) string { return clitypes.GitRepositories() },
 	Matches: func(item types.GitRepository, identifierLower, original string) bool {
@@ -195,8 +195,8 @@ func newCreateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&opts.username, "username", "", "Username for HTTP authentication")
 	cmd.Flags().StringVar(&opts.sshKey, "ssh-key", "", "Path to SSH key file")
 	cmdutil.EnumVarP(cmd, cmd.Flags(), &opts.sshHostKeyVerify, "ssh-host-key-verification", "", "", "SSH host key verification", "strict", "accept_new", "skip")
-	cmd.Flags().StringVar(&opts.authorName, "author-name", "", "Author name for commits Arcane pushes")
-	cmd.Flags().StringVar(&opts.authorEmail, "author-email", "", "Author email for commits Arcane pushes")
+	cmd.Flags().StringVar(&opts.authorName, "author-name", "", "Author name for commits Nestor pushes")
+	cmd.Flags().StringVar(&opts.authorEmail, "author-email", "", "Author email for commits Nestor pushes")
 	cmd.Flags().StringVar(&opts.signingKey, "signing-key", "", "Path to an armored OpenPGP private key used to sign commits")
 	cmd.Flags().StringVar(&opts.signingKeyPass, "signing-key-passphrase", "", "Passphrase for the signing key")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Repository description")
@@ -366,8 +366,8 @@ func newUpdateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&opts.username, "username", "", "Username for HTTP authentication")
 	cmd.Flags().StringVar(&opts.sshKey, "ssh-key", "", "Path to SSH key file")
 	cmdutil.EnumVarP(cmd, cmd.Flags(), &opts.sshHostKeyVerify, "ssh-host-key-verification", "", "", "SSH host key verification", "strict", "accept_new", "skip")
-	cmd.Flags().StringVar(&opts.authorName, "author-name", "", "Author name for commits Arcane pushes")
-	cmd.Flags().StringVar(&opts.authorEmail, "author-email", "", "Author email for commits Arcane pushes")
+	cmd.Flags().StringVar(&opts.authorName, "author-name", "", "Author name for commits Nestor pushes")
+	cmd.Flags().StringVar(&opts.authorEmail, "author-email", "", "Author email for commits Nestor pushes")
 	cmd.Flags().StringVar(&opts.signingKey, "signing-key", "", "Path to an armored OpenPGP private key used to sign commits (empty clears it)")
 	cmd.Flags().StringVar(&opts.signingKeyPass, "signing-key-passphrase", "", "Passphrase for the signing key")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Repository description")

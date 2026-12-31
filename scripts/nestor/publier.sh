@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Publishes the draft release that the desktop build filled, with the version's notes and how to install it.
-# Needs GH_TOKEN, VERSION and NOTES. Without a notes file the release stays a draft, to be published by hand.
+# Needs GH_TOKEN, VERSION, NOTES and COMMAND, the folder of the nestor command built for each system.
+# Without a notes file the release stays a draft, to be published by hand.
 set -euo pipefail
 
 tag="v$VERSION"
 repo="$GITHUB_REPOSITORY"
+
+gh release upload "$tag" --repo "$repo" --clobber "$COMMAND"/nestor-cli-*
 
 if [ ! -f "$NOTES" ]; then
 	echo "::warning::Pas de notes dans $NOTES : la release $tag reste en brouillon, à publier à la main."
@@ -39,7 +42,7 @@ Avec un nom de domaine et HTTPS automatique (serveur loué ou chez vous, ports 8
 curl -fsSL https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install/install.sh | sudo sh -s -- nestor.mondomaine.fr
 ```
 
-Image Docker : `ghcr.io/greneche-matheo/nestor:__VERSION__`. Appli de bureau : `Nestor___VERSION___x64-setup.exe` (Windows), `.AppImage`, `.deb` ou `.rpm` (Linux).
+Image Docker : `ghcr.io/greneche-matheo/nestor:__VERSION__`. Appli de bureau : `Nestor___VERSION___x64-setup.exe` (Windows), `.AppImage`, `.deb` ou `.rpm` (Linux). Commande `nestor`, pour les scripts et le terminal : `nestor-cli-…`, voir [son mode d'emploi](https://github.com/GRENECHE-Matheo/nestor/blob/main/cli/README.md).
 MARKDOWN
 } >"$body"
 

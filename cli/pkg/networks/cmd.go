@@ -24,7 +24,7 @@ var networkRef = cmdutil.ResourceRef[types.NetworkInspect, types.NetworkSummary]
 	Singular:          "network",
 	Plural:            "networks",
 	IDHint:            "the network ID",
-	ListCmd:           "arcane networks list",
+	ListCmd:           "nestor networks list",
 	GetPath:           clitypes.Network,
 	IdentifierOf:      func(data types.NetworkInspect) string { return data.ID },
 	ListPath:          clitypes.Networks,

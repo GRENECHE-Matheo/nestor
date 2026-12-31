@@ -1,72 +1,136 @@
-<div align="center">
+# The nestor command
 
-  <img src="../.github/assets/img/PNG-3.png" alt="Arcane Logo" width="500" />
-  <p>The Official Command Line Client</p>
+Install apps on your Nestor server, follow their versions and manage the server from a terminal, a script or your CI.
 
-<a href="https://pkg.go.dev/getarcane.dev/cli/v3"><img src="https://pkg.go.dev/badge/getarcane.dev/cli/v3.svg" alt="Go Reference"></a>
-<a href="https://goreportcard.com/report/getarcane.dev/cli/v3"><img src="https://goreportcard.com/badge/getarcane.dev/cli/v3" alt="Go Report Card"></a>
-<a href="https://github.com/getarcaneapp/cli/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-BSD--3--Clause-blue.svg" alt="License"></a>
-
-<br />
-
-</div>
+[En français, l'essentiel est dans le README de Nestor.](../README.md#la-commande-nestor)
 
 ## Install
 
-This module lives inside the main Arcane repo. To build the CLI locally:
+Each [release](https://github.com/GRENECHE-Matheo/nestor/releases/latest) has the command for every system. Take the one of
+the version that your server runs; `nestor version` tells when they differ. To update it, install it again.
 
-- `go install getarcane.dev/cli/v3@latest`
+Linux (`arm64` instead of `amd64` on a Raspberry Pi):
 
-## Versions
+```sh
+curl -fL https://github.com/GRENECHE-Matheo/nestor/releases/latest/download/nestor-cli-linux-amd64 -o nestor
+sudo install nestor /usr/local/bin/nestor
+```
 
-CLI versions are tagged as `cli/vX.Y.Z` in the main repo. Use module tags to pin a specific release:
+macOS (`amd64` instead of `arm64` on an Intel Mac):
 
-- `go install getarcane.dev/cli/v3@cli/vX.Y.Z`
+```sh
+curl -fL https://github.com/GRENECHE-Matheo/nestor/releases/latest/download/nestor-cli-macos-arm64 -o nestor
+sudo install nestor /usr/local/bin/nestor
+```
 
-## Configure
+Windows, in PowerShell:
 
-The CLI stores config in `~/.config/arcanecli.yml`.
+```powershell
+New-Item -ItemType Directory -Force "$HOME\bin" | Out-Null
+curl.exe -fL https://github.com/GRENECHE-Matheo/nestor/releases/latest/download/nestor-cli-windows-amd64.exe -o "$HOME\bin\nestor.exe"
+```
 
-Create a starter config file (all supported keys):
+Then run it as `~\bin\nestor.exe`, or add that folder to your `Path`.
 
-- `arcane config init`
-- `arcane config backup` (moves current config to `~/.config/arcanecli.yml.bak`)
+From the sources: `go -C cli build -o nestor .`
 
-Set the Arcane server URL:
+## Connect it to your server
 
-- `arcane config set server-url http://localhost:3552`
+Make an API key in Nestor, from your account page, then give it to the command. It asks for the key without showing it:
 
-### Authenticate (choose one)
+```sh
+nestor config set server-url http://192.168.1.50:3552
+nestor config set api-key
+nestor version
+```
 
-#### Option A: Device code (OIDC must be enabled for this method, as it uses your external provider.)
+The configuration is kept in `~/.config/nestor.yml`. With an external sign-in provider, `nestor auth login` works too.
 
-- `arcane auth login`
+In a script, two environment variables are enough, and nothing is written: `NESTOR_URL` and `NESTOR_API_KEY`. They come before
+the saved configuration. `NESTOR_TOKEN` holds the short-lived token that `nestor auth federated --export` gives.
 
-#### Option B: API key
+A key of your account has all your rights. For a script, an administrator can make one that only has the rights it needs, under
+Settings › API keys. To install apps and update them: `projects:list`, `projects:read`, `projects:create`, `projects:update` and
+`projects:deploy`.
 
-- `arcane config set api-key arc_xxxxxxxxxxxxx`
+## Install an app from its repository, and update it
 
-## Useful Global Flags
+```sh
+nestor deploy https://github.com/example/app
+```
 
-- `--output text|json` for output mode (`--json` is an alias for `--output json`)
-- `--agent <id>` to limit one command to a single agent
-- `--yes` to auto-confirm destructive prompts
-- `--no-color` to disable ANSI color output
-- `--request-timeout <duration>` to override HTTP timeout per command
+Nestor reads the Compose file or the Dockerfile of the repository, fills what it can, builds the app on the server and starts
+it. Run the same command again to bring the app to the newest version of its branch: its settings, its ports and its data stay,
+and the version that ran comes back if the new one does not start. `--set` and `--port` then change nothing, and the command says
+so: an installed app is changed in Nestor.
 
-## Utilities
+The command waits for the real result. It gives an address only once a page answered there. The password that Nestor makes for an
+app is only shown in a terminal, never in the output of a script: it is in the settings of the app, in Nestor.
 
-- `arcane completion bash|zsh|fish|powershell` to generate shell completions
-- `arcane doctor` to run local CLI diagnostics
+| Option | What it does |
+| --- | --- |
+| `--set KEY=VALUE` | Answers a setting that the app asks for. `--set KEY` alone takes it from the environment, which keeps a secret out of your history |
+| `--group NAME` | Puts the app in a group of the home page |
+| `--port 80=8080` | Chooses the port on the server; `web:80=8080` when several services have the same |
+| `--branch`, `--file` | Follows another branch, or uses another Compose file or Dockerfile |
+| `--app NAME` | Updates an app by its name, without the address |
+| `--commit HASH` | Runs this exact version of an app that is installed, a former one for example |
+| `--new` | Installs another copy of an app that is there already |
+| `--yes` | Accepts what the app asks for beyond its own data, such as control of the other containers |
+| `--timeout 45m` | How long to wait. Past it, the server goes on by itself |
+| `--json` | Prints the result as JSON, for a script |
+
+`nestor deploy versions <app>` shows the version that an app runs, the newest one, and those that ran before.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The app runs the version asked for |
+| 1 | The server could not be reached, or refused the request |
+| 3 | Something is missing: a setting, a choice, or your agreement |
+| 4 | The repository cannot be read or installed |
+| 5 | The app could not be built or started; an update then goes back to the version before |
+| 6 | Still not done after the time given, or the command was interrupted. The server goes on without it |
+
+For a private repository, save an access to it first, in Nestor (Add an app › From GitHub) or with `nestor repos create`.
+
+### From GitHub Actions
+
+The server must be reachable from where the job runs: a runner of your own at home, or a job that joins your private network.
+
+```yaml
+deploy:
+  runs-on: self-hosted
+  # One at a time, so that the last push is the one that runs.
+  concurrency: deploy-my-app
+  steps:
+    - name: Deploy
+      env:
+        NESTOR_URL: ${{ vars.NESTOR_URL }}
+        NESTOR_API_KEY: ${{ secrets.NESTOR_API_KEY }}
+      run: |
+        curl -fsSL https://github.com/GRENECHE-Matheo/nestor/releases/latest/download/nestor-cli-linux-amd64 -o nestor
+        chmod +x nestor
+        ./nestor deploy --app my-app --commit "$GITHUB_SHA" --json
+```
+
+## Options of every command
+
+- `--json` prints JSON; it is short for `--output json`
+- `--yes` answers yes to every question
+- `--agent <id>` limits one command to a single server, when Nestor manages several
+- `--no-color` turns colours off
+- `--request-timeout <duration>` changes how long one request may take
+
+`nestor completion bash|zsh|fish|powershell` gives the completions of your shell, and `nestor doctor` checks the setup.
 
 ## Prepare a local hosting project
 
-This Nestor feature requires a manager and CLI built from this branch; it is not part of the upstream Arcane CLI. From the repository root, build this CLI with `go build -o ./bin/arcane ./cli`, then use `./bin/arcane` in place of `arcane` below. Configure the manager URL and credentials as described above. The account or API key needs `projects:create` permission on the selected agent.
+The account or API key needs `projects:create` permission on the selected agent.
 
 `projects prepare-hosting` validates an image, CPU and memory limits, optional TCP ports and an optional data volume. It writes Compose YAML to stdout, with preparation notices on stderr. It does not create a project, reserve host resources, or deploy containers.
 
 ```bash
-arcane --agent 0 projects prepare-hosting \
+nestor --agent 0 projects prepare-hosting \
   --name demo-test \
   --image nginx:stable-alpine \
   --cpus 1 \
@@ -75,8 +139,8 @@ arcane --agent 0 projects prepare-hosting \
   --host-port 8080 > compose.yaml
 
 # Review the generated file before creating and starting the project.
-arcane --agent 0 projects create --name demo-test -f compose.yaml
-arcane --agent 0 projects up demo-test
+nestor --agent 0 projects create --name demo-test -f compose.yaml
+nestor --agent 0 projects up demo-test
 ```
 
 Agent `0` is the manager's local Docker engine. Pass an explicit agent when redirecting output or using `--json`. With no `--host-port`, the generated service publishes no host port. When requested, the port binds to `127.0.0.1` on the Docker host; the example becomes reachable at `http://127.0.0.1:8080` only after a successful deployment and only if the application serves HTTP. The preview does not check image availability, host capacity, port conflicts or whether the application starts.
@@ -89,11 +153,11 @@ Use `--json` to retrieve the preparation result, including Compose content and t
 
 ## Inspect a host's hosting capabilities
 
-Use the manager and CLI built from this branch to read the selected agent's reported capacity and resource controls:
+Read the selected agent's reported capacity and resource controls:
 
 ```bash
-arcane --agent 0 system hosting-capabilities
-arcane --agent 0 system hosting-capabilities --json
+nestor --agent 0 system hosting-capabilities
+nestor --agent 0 system hosting-capabilities --json
 ```
 
 The command requires `system:read` at global or selected-agent scope. It reads the selected daemon's information, including its CPU count, memory total, operating system, cgroups, announced limits, rootless mode and storage driver. The response includes its observation time and source. An unavailable or disabled daemon returns an error; the command does not substitute the manager's local resources for another destination.
@@ -104,15 +168,15 @@ This diagnostic keeps `storageQuota` as `unconfigured`, `admissionReady` as `fal
 
 ## Manage persistent hosting spaces
 
-`projects spaces` manages named groups of existing projects on one agent. Use the manager and CLI built from this branch, as above. Each space has an immutable ID, a unique name on its agent, a description, an intended usage and a revision. The recorded owner is the authenticated creator; this metadata does not grant extra permissions. Space operations require the corresponding project permissions at global or agent scope: permission over only one project does not grant access to all spaces.
+`projects spaces` manages named groups of existing projects on one agent. Each space has an immutable ID, a unique name on its agent, a description, an intended usage and a revision. The recorded owner is the authenticated creator; this metadata does not grant extra permissions. Space operations require the corresponding project permissions at global or agent scope: permission over only one project does not grant access to all spaces.
 
 ```bash
-arcane --agent 0 projects spaces create \
+nestor --agent 0 projects spaces create \
   --name demo-test --usage test --description "Application testing" \
   --cpu-budget 2 --memory-budget-mib 2048 --storage-budget-mib 10240
 
-arcane --agent 0 projects spaces list
-arcane --agent 0 projects spaces list --archived all --all --json
+nestor --agent 0 projects spaces list
+nestor --agent 0 projects spaces list --archived all --all --json
 ```
 
 These are requested budgets. Zero means unspecified, and `budgetsEnforced` remains `false`. Creating a space does not reserve CPU or memory, apply container limits, impose a disk quota, or configure a remote URL. Use `spaces reserve` below to admit CPU/RAM into the configured policy, and `spaces reservation` to read that separate reservation. The `prepare-hosting` workflow above remains separate.
@@ -120,19 +184,19 @@ These are requested budgets. Zero means unspecified, and `budgetsEnforced` remai
 Copy the IDs and current revision from the command output before each change. The following commands are separate examples: set `space_id`, `project_id` and `space_revision` to the values you have reviewed, then refresh `space_revision` before each subsequent mutation.
 
 ```bash
-arcane --agent 0 projects spaces get "$space_id" --json
-arcane --agent 0 projects spaces attach "$space_id" "$project_id" --revision "$space_revision"
-arcane --agent 0 projects spaces projects "$space_id" --all
+nestor --agent 0 projects spaces get "$space_id" --json
+nestor --agent 0 projects spaces attach "$space_id" "$project_id" --revision "$space_revision"
+nestor --agent 0 projects spaces projects "$space_id" --all
 
 # Read the new revision after a successful change before the next mutation.
-arcane --agent 0 projects spaces get "$space_id"
-arcane --agent 0 projects spaces update "$space_id" --revision "$space_revision" \
+nestor --agent 0 projects spaces get "$space_id"
+nestor --agent 0 projects spaces update "$space_id" --revision "$space_revision" \
   --description "Updated purpose" --memory-budget-mib 4096
 
-arcane --agent 0 projects spaces detach "$space_id" "$project_id" --revision "$space_revision"
-arcane --agent 0 projects spaces archive "$space_id" --revision "$space_revision"
-arcane --agent 0 projects spaces unarchive "$space_id" --revision "$space_revision"
-arcane --agent 0 projects spaces delete "$space_id" --revision "$space_revision"
+nestor --agent 0 projects spaces detach "$space_id" "$project_id" --revision "$space_revision"
+nestor --agent 0 projects spaces archive "$space_id" --revision "$space_revision"
+nestor --agent 0 projects spaces unarchive "$space_id" --revision "$space_revision"
+nestor --agent 0 projects spaces delete "$space_id" --revision "$space_revision"
 ```
 
 Every mutation requires `--revision`. A stale revision is refused with HTTP 409, including a retry of an already completed operation; reread the space and review the change before retrying. Repeating an attachment or detachment with the current revision leaves the relation unchanged. Updates change only the supplied flags; `--description ""` clears the description and a zero budget clears that planning value. CPU/RAM budget updates through `spaces update` are refused while the space has a reservation; use `spaces reserve` to resize it atomically. The CLI never silently replaces your expected revision with the latest one.
@@ -148,13 +212,13 @@ Lists use `--limit` from 1 to 100 and `--start` for pagination. `--all` fetches 
 Read the current policy and its observation before configuring it:
 
 ```bash
-arcane --agent 0 projects hosting-capacity get --json
+nestor --agent 0 projects hosting-capacity get --json
 ```
 
 Set `policy_revision` to the revision returned by this command. Choose amounts appropriate for the observed host and existing container limits; the following values are only an example. Every amount is required, including both external reserves. Specify `0` explicitly for an external reserve only when applicable.
 
 ```bash
-arcane --agent 0 projects hosting-capacity configure --revision "$policy_revision" \
+nestor --agent 0 projects hosting-capacity configure --revision "$policy_revision" \
   --cpu-capacity 8 --memory-capacity-mib 16384 \
   --host-cpu-reserve 1 --host-memory-reserve-mib 2048 \
   --external-cpu-reserve 1 --external-memory-reserve-mib 2048
@@ -167,11 +231,11 @@ Configuration and reservation require a fresh, successful observation of a Linux
 Choose an active, empty space and read both revisions. `reservation` returns `reservation: null` if it has no allocation, together with the current `spaceRevision`.
 
 ```bash
-arcane --agent 0 projects spaces reservation "$space_id" --json
-arcane --agent 0 projects hosting-capacity get --json
+nestor --agent 0 projects spaces reservation "$space_id" --json
+nestor --agent 0 projects hosting-capacity get --json
 
 # Set space_revision and policy_revision to the values just reviewed.
-arcane --agent 0 projects spaces reserve "$space_id" \
+nestor --agent 0 projects spaces reserve "$space_id" \
   --revision "$space_revision" --policy-revision "$policy_revision" \
   --cpu 2 --memory-mib 1024
 ```
@@ -181,9 +245,9 @@ arcane --agent 0 projects spaces reserve "$space_id" \
 To release the accounting reservation, first reread the space revision:
 
 ```bash
-arcane --agent 0 projects spaces reservation "$space_id" --json
+nestor --agent 0 projects spaces reservation "$space_id" --json
 # Set space_revision to the returned spaceRevision.
-arcane --agent 0 projects spaces release "$space_id" --revision "$space_revision"
+nestor --agent 0 projects spaces release "$space_id" --revision "$space_revision"
 ```
 
 Human-readable output separates the policy envelope, both reserves, hosting allocations and remaining policy capacity. The JSON responses retain exact integer CPU amounts in billionths of one CPU and memory amounts in bytes. `admissionReady` describes the policy and the point-in-time observation used for this response; it does not guarantee ongoing free resources. Changes made directly through Docker after that observation are outside the reservation transaction. A reservation is durable accounting, not an operating-system reservation, workload isolation or proof of CPU/RAM enforcement. See the [Hosting action plan](../nestor/HOSTING_PLAN.md) for the next stages.
@@ -195,11 +259,11 @@ Human-readable output separates the policy envelope, both reserves, hosting allo
 The account or API key needs all three permissions at global or selected-agent scope: `projects:read`, `containers:read` and `environment-settings:read`. Permission over only the candidate project is insufficient. Read the current revisions and set `project_id` to the existing project's ID:
 
 ```bash
-arcane --agent 0 projects spaces reservation "$space_id" --json
-arcane --agent 0 projects hosting-capacity get --json
+nestor --agent 0 projects spaces reservation "$space_id" --json
+nestor --agent 0 projects hosting-capacity get --json
 
 # Set space_revision and policy_revision to the values just reviewed.
-arcane --agent 0 projects spaces application plan "$space_id" \
+nestor --agent 0 projects spaces application plan "$space_id" \
   --project "$project_id" --revision "$space_revision" \
   --policy-revision "$policy_revision" --json
 ```
@@ -217,13 +281,13 @@ All journal commands require the same three read permissions as `plan`; `prepare
 Choose a new nonzero lowercase UUID for `operation_id` before sending the request, and keep it for retries:
 
 ```bash
-arcane --agent 0 projects spaces application prepare "$space_id" \
+nestor --agent 0 projects spaces application prepare "$space_id" \
   --operation "$operation_id" --project "$project_id" \
   --revision "$space_revision" --policy-revision "$policy_revision" --json
 
-arcane --agent 0 projects spaces application list "$space_id" --all --json
-arcane --agent 0 projects spaces application get "$space_id" "$operation_id" --json
-arcane --agent 0 projects spaces application check "$space_id" "$operation_id" --json
+nestor --agent 0 projects spaces application list "$space_id" --all --json
+nestor --agent 0 projects spaces application get "$space_id" "$operation_id" --json
+nestor --agent 0 projects spaces application check "$space_id" "$operation_id" --json
 ```
 
 `list` lets you find the saved operation ID and journal revision after a restart or an interrupted response. It returns prepared and cancelled history, with `--limit` (1–100) and `--start`, or `--all` for every page. Listing does not revalidate the recorded target.
@@ -233,7 +297,7 @@ Repeating `prepare` with the same operation UUID and identical original request 
 To cancel the preparation, use the **journal revision** returned by `prepare` or `get`, not the space revision:
 
 ```bash
-arcane --agent 0 projects spaces application cancel "$space_id" "$operation_id" \
+nestor --agent 0 projects spaces application cancel "$space_id" "$operation_id" \
   --revision "$journal_revision" --json
 ```
 
@@ -265,9 +329,9 @@ CLI precedence is:
 4. command built-in default
 
 You can configure limits with:
-- `arcane config set default-limit 25`
-- `arcane config set pagination.resources.containers.limit 50 pagination.resources.images.limit 100`
+- `nestor config set default-limit 25`
+- `nestor config set pagination.resources.containers.limit 50 pagination.resources.images.limit 100`
 
 Legacy flag syntax remains supported:
-- `arcane config set --default-limit 25`
-- `arcane config set --resource-limit containers=50 --resource-limit images=100`
+- `nestor config set --default-limit 25`
+- `nestor config set --resource-limit containers=50 --resource-limit images=100`

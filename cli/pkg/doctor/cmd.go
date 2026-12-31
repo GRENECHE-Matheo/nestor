@@ -57,13 +57,13 @@ func Command() *cobra.Command {
 				{
 					Name:    "server_url",
 					Status:  kit.Ternary(serverConfigured, "ok", "fail"),
-					Details: kit.Ternary(serverConfigured, cfg.ServerURL, "server_url is not configured (run `arcane config set server-url <url>`)"),
+					Details: kit.Ternary(serverConfigured, cfg.ServerURL, "server_url is not configured (run `nestor config set server-url <url>`)"),
 				},
 				{Name: "agent", Status: "ok", Details: kit.Ternary(app.AllEnvironments(), "all", app.EnvID())},
 				{
 					Name:    "auth",
 					Status:  kit.Ternary(hasAuth, "ok", "fail"),
-					Details: kit.Ternary(hasAuth, "credentials configured", "authentication is not configured (run `arcane config set api-key ...` or `arcane auth login`)"),
+					Details: kit.Ternary(hasAuth, "credentials configured", "authentication is not configured (run `nestor config set api-key ...` or `nestor auth login`)"),
 				},
 			}
 
@@ -93,7 +93,7 @@ func Command() *cobra.Command {
 					return printErr
 				}
 			} else {
-				output.Header("Arcane CLI Diagnostics")
+				output.Header("Nestor CLI Diagnostics")
 				rows := make([][]string, len(rep.Checks))
 				for i, item := range rep.Checks {
 					rows[i] = []string{item.Name, item.Status, item.Details}

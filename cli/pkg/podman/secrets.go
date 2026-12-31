@@ -26,7 +26,7 @@ var secretRef = cmdutil.ResourceRef[types.PodmanSecret, types.PodmanSecret]{
 	Singular:          "Podman secret",
 	Plural:            "Podman secrets",
 	IDHint:            "the secret ID",
-	ListCmd:           "arcane podman secrets list",
+	ListCmd:           "nestor podman secrets list",
 	SearchCandidates: func(ctx context.Context, c *client.Client, identifier string) ([]types.PodmanSecret, error) {
 		return searchPodman(ctx, c, internaltypes.PodmanSecrets(c.EnvID()), func(secret types.PodmanSecret) bool {
 			return secret.Spec.Name == identifier || cmdutil.LooksLikeIDPrefix(strings.ToLower(identifier)) && strings.HasPrefix(secret.ID, strings.ToLower(identifier))

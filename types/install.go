@@ -93,6 +93,7 @@ type (
 		Ports       []InstallPort       `json:"ports,omitempty" doc:"Ports the app uses"`
 		Silent      bool                `json:"silent,omitempty" doc:"Whether the app runs but no page answered at its port, so that its address is not given"`
 		Moving      bool                `json:"moving,omitempty" doc:"Whether it changes the version of an app that is on the server already"`
+		Unchanged   bool                `json:"unchanged,omitempty" doc:"Whether the app was running the version asked for, so that nothing was done"`
 		Restored    bool                `json:"restored,omitempty" doc:"Whether the app went back to the version it ran, as the new one did not start"`
 	}
 

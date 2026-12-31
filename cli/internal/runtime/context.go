@@ -58,7 +58,7 @@ const (
 )
 
 func New(ctx context.Context, opts Options) (*AppContext, error) {
-	cfg, err := config.Load(ctx)
+	cfg, err := config.Current(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load config: %w", err)
 	}

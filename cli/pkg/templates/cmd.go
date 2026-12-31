@@ -39,7 +39,7 @@ var templateRef = cmdutil.ResourceRef[types.Template, types.Template]{
 	Singular:         "template",
 	Plural:           "templates",
 	IDHint:           "the template ID",
-	ListCmd:          "arcane templates list",
+	ListCmd:          "nestor templates list",
 	GetPath:          func(_, identifier string) string { return clitypes.Template(identifier) },
 	SearchCandidates: searchTemplateCandidates,
 	SelectCandidate:  selectTemplateCandidate,
@@ -712,7 +712,7 @@ func newDownloadCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "download <template-id>",
 		Short:        "Download template compose file",
-		Example:      "  arcane templates download <template-id> --output-file compose.yaml\n  arcane templates download <template-id> -o compose.yaml",
+		Example:      "  nestor templates download <template-id> --output-file compose.yaml\n  nestor templates download <template-id> -o compose.yaml",
 		Args:         cobra.ExactArgs(1),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {

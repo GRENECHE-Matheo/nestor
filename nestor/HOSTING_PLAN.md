@@ -41,10 +41,10 @@ Un volume de données nommé est facultatif. Son éventuel budget de stockage es
 
 Cette tranche produit une configuration validée, pas un espace persistant ni une réservation de ressources. Les limites prennent effet seulement lors d'un déploiement réussi sur un hôte compatible. L'admission globale, les quotas, l'interface et l'URL privée restent les étapes suivantes. La validation sous charge sur Docker et l'accès depuis un réseau extérieur ne doivent pas être déduits de la seule génération du Compose.
 
-L'API est `POST /api/agents/{id}/projects/hosting/preview`, avec la permission `projects:create` sur la destination. Le manager et la CLI doivent être construits depuis cette branche. Exemple pour la destination locale `0` :
+L'API est `POST /api/agents/{id}/projects/hosting/preview`, avec la permission `projects:create` sur la destination. Exemple pour la destination locale `0` :
 
 ```bash
-arcane --agent 0 projects prepare-hosting \
+nestor --agent 0 projects prepare-hosting \
   --name demo-test --image nginx:alpine \
   --cpus 1 --memory-mib 512 \
   --container-port 80 --host-port 8088 > compose.yaml
@@ -53,8 +53,8 @@ arcane --agent 0 projects prepare-hosting \
 Après relecture du fichier, la création et le démarrage restent deux actions explicites :
 
 ```bash
-arcane --agent 0 projects create --name demo-test -f compose.yaml
-arcane --agent 0 projects up demo-test
+nestor --agent 0 projects create --name demo-test -f compose.yaml
+nestor --agent 0 projects up demo-test
 ```
 
 L'adresse candidate est alors `http://127.0.0.1:8088` sur l'hôte Docker, seulement après démarrage réussi. Elle n'est pas accessible depuis un autre appareil. Omettre `--host-port` évite toute publication de port. Voir le [guide CLI](../cli/README.md#prepare-a-local-hosting-project) pour la compilation, les options de volume et la sortie JSON.
@@ -73,15 +73,15 @@ Toutes les modifications exigent la révision courante, y compris les rattacheme
 
 Les permissions `projects:list/read/create/update/archive/delete` sont requises à la portée de l'environnement ou globale. Un droit sur un seul projet ne donne aucun droit de gestion de tous les espaces. `ownerId` enregistre l'acteur authentifié sur la destination, sans lui accorder de droits supplémentaires. Sur un agent distant, cet acteur peut être l'identité technique de l'agent ; il ne constitue pas une preuve de l'identité humaine ayant appelé le manager. L'attribution de droits propres à chaque espace reste H04.
 
-Exemple avec le manager et la CLI construits depuis cette branche :
+Exemple :
 
 ```bash
-arcane --agent 0 projects spaces create --name demo-test --usage test \
+nestor --agent 0 projects spaces create --name demo-test --usage test \
   --cpu-budget 2 --memory-budget-mib 2048 --storage-budget-mib 10240 --json
-arcane --agent 0 projects spaces list
-arcane --agent 0 projects spaces get <space-id>
-arcane --agent 0 projects spaces attach <space-id> <project-id> --revision 1
-arcane --agent 0 projects spaces projects <space-id>
+nestor --agent 0 projects spaces list
+nestor --agent 0 projects spaces get <space-id>
+nestor --agent 0 projects spaces attach <space-id> <project-id> --revision 1
+nestor --agent 0 projects spaces projects <space-id>
 ```
 
 L'identifiant et la révision proviennent de la réponse réelle ; après une modification, utiliser la nouvelle révision retournée. Les listes sont paginées, avec au plus 100 éléments par requête. Le préfixe API est `/api/agents/{id}/projects/hosting/spaces`. Le [guide CLI](../cli/README.md) décrit les commandes de modification, détachement, archivage et suppression. L'interface Hosting relève de H06.
@@ -91,8 +91,8 @@ L'identifiant et la révision proviennent de la réponse réelle ; après une mo
 Le diagnostic est accessible avec la permission `system:read` à portée globale ou sur l'environnement sélectionné :
 
 ```bash
-arcane --agent 0 system hosting-capabilities
-arcane --agent 0 system hosting-capabilities --json
+nestor --agent 0 system hosting-capabilities
+nestor --agent 0 system hosting-capabilities --json
 ```
 
 La route `GET /api/agents/{id}/system/hosting/capabilities` lit les informations du moteur compatible Docker de cette destination. Elle retourne la date d'observation, la source `docker-info`, les totaux CPU/RAM annoncés, le système, les cgroups, le mode rootless annoncé et le pilote de stockage. Elle ne remplace pas ces valeurs par les ressources du processus Nestor : le moteur peut se trouver sur un autre hôte. Un moteur désactivé ou indisponible produit une réponse `503` ; un agent absent ne provoque aucun repli sur le moteur local.
@@ -118,16 +118,16 @@ Le relevé possède une date de début, un délai borné et une durée de validi
 Exemple pour un moteur annonçant au moins 8 CPU et 16 GiB de RAM, dont les conteneurs existants tiennent dans 1 CPU et 1 GiB :
 
 ```bash
-arcane --agent 0 projects hosting-capacity get --json
-arcane --agent 0 projects hosting-capacity configure --revision 1 \
+nestor --agent 0 projects hosting-capacity get --json
+nestor --agent 0 projects hosting-capacity configure --revision 1 \
   --cpu-capacity 8 --memory-capacity-mib 16384 \
   --host-cpu-reserve 2 --host-memory-reserve-mib 2048 \
   --external-cpu-reserve 1 --external-memory-reserve-mib 1024 --json
-arcane --agent 0 projects spaces reservation <space-id> --json
-arcane --agent 0 projects spaces reserve <space-id> \
+nestor --agent 0 projects spaces reservation <space-id> --json
+nestor --agent 0 projects spaces reserve <space-id> \
   --revision <space-revision> --policy-revision <policy-revision> \
   --cpu 2 --memory-mib 2048 --json
-arcane --agent 0 projects spaces release <space-id> --revision <space-revision> --json
+nestor --agent 0 projects spaces release <space-id> --revision <space-revision> --json
 ```
 
 Utiliser les révisions réellement retournées. La politique initiale n'est pas configurée et porte la révision 1. Une réserve extérieure de zéro doit être fournie explicitement et ne convient que si l'observation ne trouve aucun conteneur à comptabiliser. Les routes sont `GET/PUT /api/agents/{id}/projects/hosting/capacity` et `GET/PUT/DELETE /api/agents/{id}/projects/hosting/spaces/{spaceId}/reservation`. La politique exige `environment-settings:read/update` ; les réservations exigent `projects:read/update`, à portée environnement ou globale.
@@ -143,7 +143,7 @@ Une réservation persiste après redémarrage. La libération fonctionne même s
 Cette étape prépare les plafonds d'un projet existant à partir de la réservation d'un espace actif et vide :
 
 ```bash
-arcane --agent 0 projects spaces application plan <space-id> \
+nestor --agent 0 projects spaces application plan <space-id> \
   --project <project-id> --revision <space-revision> \
   --policy-revision <policy-revision> --json
 ```
@@ -163,13 +163,13 @@ Le plan ne crée aucune liaison et ne change ni fichier, ni conteneur, ni réser
 La migration 133 ajoute `hosting_applications`. Une préparation enregistre les identités du projet, de la réservation, du moteur et du conteneur, le chemin Compose, les empreintes des contenus actuel/proposé et des limites Docker observées, ainsi que les révisions et budgets. Le contenu Compose et ses éventuelles valeurs sensibles ne sont pas copiés dans ce journal.
 
 ```bash
-arcane --agent 0 projects spaces application prepare <space-id> \
+nestor --agent 0 projects spaces application prepare <space-id> \
   --operation <uuid> --project <project-id> \
   --revision <space-revision> --policy-revision <policy-revision> --json
-arcane --agent 0 projects spaces application list <space-id> --json
-arcane --agent 0 projects spaces application get <space-id> <uuid> --json
-arcane --agent 0 projects spaces application check <space-id> <uuid> --json
-arcane --agent 0 projects spaces application cancel <space-id> <uuid> --revision 1 --json
+nestor --agent 0 projects spaces application list <space-id> --json
+nestor --agent 0 projects spaces application get <space-id> <uuid> --json
+nestor --agent 0 projects spaces application check <space-id> <uuid> --json
+nestor --agent 0 projects spaces application cancel <space-id> <uuid> --revision 1 --json
 ```
 
 L'UUID, canonique, en minuscules et non nul, est choisi par le client avant l'envoi. Après une réponse perdue ou un redémarrage, renvoyer **le même UUID et la même demande** retourne l'enregistrement existant, même si le moteur ne répond plus. Si l'identifiant a été perdu, `list` permet de le retrouver dans l'historique paginé de l'espace. Une demande différente avec cet UUID est refusée ; rejouer une préparation annulée retourne son historique sans la réactiver. Cette relecture ne réactualise pas l'observation.
@@ -269,7 +269,7 @@ Les statuts concernent la fonction complète décrite, pas la seule présence de
 | H07 | P0       | Routage HTTP/HTTPS par application avec proxy inverse                 | H04, H05                                 | À faire                                                                                          |
 | H08 | P0       | Accès distant Tailscale, puis Cloudflare Tunnel/Access                | H07                                      | À faire                                                                                          |
 | H09 | P1       | Déploiement depuis GitHub et mises à jour reproductibles              | H05 ; GitOps existant                    | Fait en 0.4.42 : commit et images épinglés, retour à une version, journaux bornés                |
-| H10 | P1       | Commandes Hosting dans la CLI existante                               | H02, H05, H08                            | Commencé : diagnostic, espaces, réservations, plan et journal ; orchestration complète à faire   |
+| H10 | P1       | Commandes Hosting dans la CLI existante                               | H02, H05, H08                            | Fait en 0.4.43 : `nestor deploy`, livré avec chaque version pour Linux, macOS et Windows         |
 | H11 | P1       | Vue consommation/budgets/plafonds, alertes et historique              | H03, H05                                 | Fait en 0.4.39 : mesures datées, historique de 7 jours, alertes                                  |
 | H12 | P1       | Sauvegarde/restauration d'espace et retour à une version              | H02, H05 ; sauvegardes existantes        | Fait en 0.4.40 : copie par groupe, version des images, copie avant chaque mise à jour            |
 | H13 | P1       | Espaces de test temporaires, expiration et arrêt automatique          | H05, H12                                 | Fait en 0.4.41 : durée au choix, arrêt sans suppression, copie d'une appli à côté                |
@@ -334,7 +334,10 @@ Les statuts concernent la fonction complète décrite, pas la seule présence de
   - Ces applications ne changent jamais de version sans quelqu'un pour le demander.
 - Ajouter les commandes au CLI du dépôt avec authentification, sélection de destination, sortie JSON, codes d'erreur et attente du résultat réel.
 - Commencer par un dépôt avec Dockerfile/Compose ; la détection automatique des frameworks est un travail ultérieur.
-- **Acceptation :** même commit redéployable ; secret Git absent des journaux ; une commande crée/déploie dans l'espace et retourne une URL seulement après confirmation de son routage. La commande `nestor deploy` n'est pas disponible tant que cette étape n'est pas livrée et distribuée.
+- **Acceptation :** même commit redéployable ; secret Git absent des journaux ; une commande crée/déploie dans l'espace et retourne une URL seulement après confirmation de son routage.
+  - `nestor deploy <adresse>` installe l'application d'un dépôt, ou l'amène à la dernière version de sa branche si elle est déjà là ; `--group` la range dans un espace, `--commit` demande une version précise. L'adresse n'est donnée qu'une fois la page confirmée.
+  - Codes de retour distincts : élément manquant, dépôt illisible, construction ou démarrage en échec, délai dépassé. `--json` donne le même résultat à un script, échec compris.
+  - Limite : le dépôt est lu et construit sur le serveur de Nestor lui-même (destination `0`) ; les autres hôtes relèvent de H15.
 
 ### H11–H13 — Exploitation et tests temporaires
 

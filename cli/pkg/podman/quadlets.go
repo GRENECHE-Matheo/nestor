@@ -28,7 +28,7 @@ var quadletRef = cmdutil.ResourceRef[types.QuadletDetail, types.QuadletDetail]{
 	Singular:          "quadlet",
 	Plural:            "quadlets",
 	IDHint:            "the quadlet file name",
-	ListCmd:           "arcane podman quadlets list",
+	ListCmd:           "nestor podman quadlets list",
 	SearchCandidates: func(ctx context.Context, c *client.Client, identifier string) ([]types.QuadletDetail, error) {
 		return searchPodman(ctx, c, internaltypes.PodmanQuadlets(c.EnvID()), func(quadlet types.QuadletDetail) bool {
 			return strings.EqualFold(quadlet.Name, identifier) || strings.EqualFold(quadlet.UnitName, identifier)

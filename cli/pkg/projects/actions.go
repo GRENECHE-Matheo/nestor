@@ -336,7 +336,7 @@ func newWorkspaceCatCmd() *cobra.Command {
 				FailureMessage: "failed to get workspace file",
 				Render: func(data types.WorkspaceFileContent) error {
 					if data.Content == "" && data.ReadOnlyReason != "" {
-						return fmt.Errorf("file %s has no inline content (%s); use `arcane projects workspace download` instead", args[1], data.ReadOnlyReason)
+						return fmt.Errorf("file %s has no inline content (%s); use `nestor projects workspace download` instead", args[1], data.ReadOnlyReason)
 					}
 					_, _ = fmt.Fprint(output.Stdout(), data.Content)
 					return nil
@@ -468,7 +468,7 @@ func newExportCmd() *cobra.Command {
 			}
 			if len(volumes) > 0 && !strings.HasSuffix(exported.Data.Filename, types.ProjectBundleExtension) {
 				cmdutil.AbortUploadSession(cmd.Context(), c, exported.Data.Kind, exported.Data.ID)
-				return errors.New("the server does not support exporting volumes; upgrade Arcane")
+				return errors.New("the server does not support exporting volumes; upgrade Nestor")
 			}
 
 			outputFile := filepath.Base(exported.Data.Filename)

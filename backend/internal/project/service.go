@@ -1666,7 +1666,7 @@ func (s *ProjectService) downProject(ctx context.Context, projectFromDb *Project
 		return err
 	}
 	projectID := projectFromDb.ID
-	proj, lerr := s.loadComposeProjectForProject(ctx, projectFromDb, nil)
+	proj, lerr := s.projectToTakeDown(ctx, projectFromDb)
 	if lerr != nil {
 		return fmt.Errorf("failed to load compose project: %w", lerr)
 	}
@@ -1693,6 +1693,17 @@ func (s *ProjectService) downProject(ctx context.Context, projectFromDb *Project
 	}, "could not log project down action")
 
 	return s.updateProjectStatusAndCounts(context.WithoutCancel(ctx), projectID, mo.Some(ProjectStatusStopped))
+}
+
+// projectToTakeDown is the Compose project to stop or remove. Taking it down only needs its name: a file that no longer reads must
+// not keep an app from being uninstalled.
+func (s *ProjectService) projectToTakeDown(ctx context.Context, proj *Project) (*composeTypes.Project, error) {
+	loaded, err := s.loadComposeProjectForProject(ctx, proj, nil)
+	if err == nil || ctx.Err() != nil || errdefs.IsNotFound(err) || errors.Is(err, common.ErrProjectComposeFileNotFound) {
+		return loaded, err
+	}
+	slog.WarnContext(ctx, "the Compose file of a project cannot be read, taking it down by its name", "project", proj.Name, "error", err)
+	return &composeTypes.Project{Name: cmp.Or(kit.FromPtr(proj.ComposeProjectName), projects.NormalizeProjectName(proj.Name))}, nil
 }
 
 func (s *ProjectService) CreateProject(ctx context.Context, opts CreateProjectOptions) (*Project, error) {
@@ -2116,7 +2127,7 @@ func (s *ProjectService) destroyProject(ctx context.Context, projectID string, o
 	}
 
 	if opts.RemoveVolumes {
-		compProj, lerr := s.loadComposeProjectForProject(ctx, proj, nil)
+		compProj, lerr := s.projectToTakeDown(ctx, proj)
 		switch {
 		case lerr == nil:
 			dockerHost, hostErr := s.dockerService.DockerHost()

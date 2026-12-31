@@ -237,6 +237,7 @@
 				<div class="grid min-w-0 gap-1">
 					<p class="font-medium">{m.origin_done({ name })}</p>
 					{#if origin}<p class="wrap-anywhere text-muted-foreground">{versionName(origin.current)}</p>{/if}
+					{#if job?.silent}<p class="text-muted-foreground">{m.install_silent({ name })}</p>{/if}
 				</div>
 			</div>
 		{:else}

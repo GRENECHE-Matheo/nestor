@@ -597,7 +597,7 @@
   "account_save_profile": "Enregistrer le profil",
   "account_update_password": "Mettre à jour le mot de passe",
   "account_api_keys_title": "Clés API",
-  "account_api_keys_description": "Jetons personnels pour l'accès programmatique",
+  "account_api_keys_description": "Des clés personnelles pour la commande nestor et pour vos scripts. Elles ont les mêmes droits que vous.",
   "account_new_key": "Nouvelle clé",
   "account_passkeys_title": "Clés d'accès",
   "account_passkeys_description": "Connectez-vous en toute sécurité sans mot de passe",
@@ -8888,5 +8888,6 @@
   "install_moving": "{name} change de version…",
   "install_moved": "{name} a changé de version.",
   "origin_restored_of": "La nouvelle version de {name} n'a pas démarré : Nestor a remis celle d'avant.",
-  "repository_file_refused": "Nestor ne sait pas utiliser ce fichier : celui d'avant reste choisi."
+  "repository_file_refused": "Nestor ne sait pas utiliser ce fichier : celui d'avant reste choisi.",
+  "nestor_command_guide": "Utiliser la commande nestor"
 }

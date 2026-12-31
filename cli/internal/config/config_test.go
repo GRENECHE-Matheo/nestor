@@ -20,7 +20,7 @@ func setTempConfigPath(t *testing.T) string {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	path := filepath.Join(t.TempDir(), "arcanecli.yml")
+	path := filepath.Join(t.TempDir(), "nestor.yml")
 	{
 		err := SetConfigPath(path)
 		require.NoError(t, err,
@@ -67,7 +67,7 @@ func TestLoadReturnsDefaultsWhenFileMissing(t *testing.T) {
 }
 
 func TestSaveAndLoadRoundTripPagination(t *testing.T) {
-	for _, filename := range []string{"arcanecli.yml", "custom.json", "config"} {
+	for _, filename := range []string{"nestor.yml", "custom.json", "config"} {
 		t.Run(filename, func(t *testing.T) {
 			path := filepath.Join(filepath.Dir(setTempConfigPath(t)), "nested", filename)
 			require.NoError(t, SetConfigPath(path))
@@ -75,7 +75,6 @@ func TestSaveAndLoadRoundTripPagination(t *testing.T) {
 			cfg := DefaultConfig()
 			cfg.APIKey = "k_test"
 			cfg.FederatedAudience = "audience_test"
-			cfg.CLIUpdateChannel = "next"
 			cfg.SetDefaultLimit(42)
 			cfg.SetResourceLimit("images", 17)
 			cfg.SetResourceLimit("Containers", 9)
@@ -101,9 +100,6 @@ func TestSaveAndLoadRoundTripPagination(t *testing.T) {
 
 			require.Contains(t, text, "pagination:",
 				"expected saved YAML to include pagination block:\n%s", text)
-
-			require.Contains(t, text, "cli_update_channel: next",
-				"expected saved YAML to include cli_update_channel key:\n%s", text)
 
 			info, err := os.Stat(path)
 
@@ -149,8 +145,6 @@ func TestSaveAndLoadRoundTripPagination(t *testing.T) {
 					"containers limit=%d, want 9", got)
 			}
 
-			require.Equal(t, "next", loaded.CLIUpdateChannel,
-				"CLIUpdateChannel=%q, want next", loaded.CLIUpdateChannel)
 			require.Equal(t, "k_test", loaded.APIKey)
 			require.Equal(t, "audience_test", loaded.FederatedAudience)
 			require.Equal(t, 8, loaded.LimitFor("gitops-syncs"))

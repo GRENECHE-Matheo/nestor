@@ -25,7 +25,7 @@ var podRef = cmdutil.ResourceRef[types.PodInspect, types.Pod]{
 	Singular:          "pod",
 	Plural:            "pods",
 	IDHint:            "the pod ID",
-	ListCmd:           "arcane podman pods list",
+	ListCmd:           "nestor podman pods list",
 	SearchCandidates: func(ctx context.Context, c *client.Client, identifier string) ([]types.Pod, error) {
 		return searchPodman(ctx, c, internaltypes.PodmanPods(c.EnvID()), func(pod types.Pod) bool {
 			return strings.EqualFold(pod.Name, identifier) || cmdutil.LooksLikeIDPrefix(strings.ToLower(identifier)) && strings.HasPrefix(pod.ID, strings.ToLower(identifier))

@@ -322,9 +322,9 @@ func newAssignCmd() *cobra.Command {
 			"the env id for a global assignment. Pass --role multiple times to assign more than one role. Pass --role \"\" " +
 			"(empty) once to clear every manual assignment.",
 
-		Example: `  arcane admin roles assign u_123 --role role_editor:env_prod --role role_viewer
-  arcane admin roles assign u_123 --role role_admin
-  arcane admin roles assign u_123 --role ""    # clear all manual assignments`,
+		Example: `  nestor admin roles assign u_123 --role role_editor:env_prod --role role_viewer
+  nestor admin roles assign u_123 --role role_admin
+  nestor admin roles assign u_123 --role ""    # clear all manual assignments`,
 		Args:         cobra.ExactArgs(1),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {

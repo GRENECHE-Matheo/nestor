@@ -86,9 +86,10 @@ const (
 )
 
 var (
-	errNoOrigin = common.Classify(common.ErrNotFound, errors.New("this app does not come from a repository"))
-	errMoving   = common.Classify(common.ErrConflict, errors.New("this app is already changing version"))
-	errOnTrial  = common.Classify(common.ErrConflict, errors.New("this app is a copy on trial: its version does not change"))
+	errNoOrigin  = common.Classify(common.ErrNotFound, errors.New("this app does not come from a repository"))
+	errNoVersion = common.Classify(common.ErrValidation, errors.New("the repository has no such version"))
+	errMoving    = common.Classify(common.ErrConflict, errors.New("this app is already changing version"))
+	errOnTrial   = common.Classify(common.ErrConflict, errors.New("this app is a copy on trial: its version does not change"))
 )
 
 // Origin tells where an app comes from and which versions of it ran. It is nil for the apps that come from no repository.
@@ -308,11 +309,11 @@ func (s *InstallerService) plan(ctx context.Context, projectID string, input typ
 	planned := &change{repositoryApp: found}
 	request := types.RepositoryRequest{Address: found.mark.Repository, Branch: found.mark.Branch, File: found.mark.File}
 	if planned.after, err = s.origins.Open(ctx, request, input.Commit); err != nil {
-		return nil, err
+		return nil, unusable(err)
 	}
 	if planned.next, err = planned.after.App(ctx, found.mark.File, input.Answers); err != nil {
 		planned.close(ctx)
-		return nil, err
+		return nil, unusable(err)
 	}
 	planned.before = planned.after
 	if planned.after.Commit.Hash != found.mark.Commit {
@@ -337,6 +338,17 @@ func (s *InstallerService) plan(ctx context.Context, projectID string, input typ
 		return nil, err
 	}
 	return planned, nil
+}
+
+// unusable tells apart a version that the repository does not give, or that cannot run here, from a failure of Nestor.
+func unusable(err error) error {
+	if origin.Gone(err) {
+		return errNoVersion
+	}
+	if _, obstacle := errors.AsType[*types.FieldError](err); obstacle {
+		return common.Classify(common.ErrValidation, err)
+	}
+	return err
 }
 
 // settle makes the Compose file and the settings of the other version: those that the app has, with what the repository changed.
@@ -400,6 +412,10 @@ func (s *InstallerService) move(ctx context.Context, actor types.Actor, moving *
 		return err
 	}
 	defer planned.close(ctx)
+	if images := planned.images(); request.IfNeeded && planned.after.Commit.Hash == planned.mark.Commit && len(planned.questions) == 0 &&
+		len(s.built(ctx, images)) == len(images) {
+		return s.complete(ctx, actor, moving, planned)
+	}
 	if request.unattended && len(planned.newRisks()) > 0 {
 		return common.Classify(common.ErrConflict, errors.New("the new version asks for more access to the server: look at it on the page of the app first"))
 	}
@@ -424,6 +440,39 @@ func (s *InstallerService) move(ctx context.Context, actor types.Actor, moving *
 		return err
 	}
 	s.dropOldImages(ctx, request.projectID)
+	s.show(ctx, moving, planned.app)
+	return nil
+}
+
+// complete starts what does not run of an app that has the files of the version asked for, as when Nestor stopped before starting
+// it. Compose leaves alone what runs already.
+func (s *InstallerService) complete(ctx context.Context, actor types.Actor, moving *job, planned *change) error {
+	s.update(moving, func() { moving.State, moving.ProjectName = stateStarting, planned.project.Name })
+	cli, err := s.docker.GetClient(ctx)
+	if err != nil {
+		return err
+	}
+	before, err := dockerInternal.Running(ctx, cli, composeName(planned.project))
+	if err != nil {
+		return err
+	}
+	err = s.start(ctx, actor, moving, planned.project)
+	if err != nil {
+		return err
+	}
+	after, err := dockerInternal.Running(ctx, cli, composeName(planned.project))
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(after, func(container string) bool { return !slices.Contains(before, container) }) {
+		err = s.remember(ctx, planned.project.ID, planned.after.Commit, planned.images())
+		if err != nil {
+			return err
+		}
+	} else {
+		s.update(moving, func() { moving.Unchanged = true })
+	}
+	s.show(ctx, moving, planned.app)
 	return nil
 }
 

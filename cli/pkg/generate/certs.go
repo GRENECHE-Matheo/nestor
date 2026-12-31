@@ -56,8 +56,8 @@ func newMTLSCmd() *cobra.Command {
 	}
 	cmd := &cobra.Command{
 		Use:   "mtls",
-		Short: "Generate Arcane agent mTLS assets",
-		Long:  `Generate an Arcane-managed agent mTLS CA and agent client certificate bundle using ML-DSA-87.`,
+		Short: "Generate Nestor agent mTLS assets",
+		Long:  `Generate a Nestor-managed agent mTLS CA and agent client certificate bundle using ML-DSA-87.`,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return generateMTLSOutput(cmd, opts.outDir, opts.envID, opts.appURL)
@@ -65,7 +65,7 @@ func newMTLSCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&opts.outDir, "out-dir", "./agent-mtls", "directory to write generated agent mTLS assets")
 	cmd.Flags().StringVar(&opts.envID, "agent-id", "local-agent", "Agent ID to embed in the generated certificate")
-	cmd.Flags().StringVar(&opts.appURL, "app-url", "http://localhost:3552", "Arcane manager app URL to embed as the agent mTLS SPIFFE trust domain")
+	cmd.Flags().StringVar(&opts.appURL, "app-url", "http://localhost:3552", "Nestor manager app URL to embed as the agent mTLS SPIFFE trust domain")
 	return cmd
 }
 
@@ -79,14 +79,14 @@ func newTLSCmd() *cobra.Command {
 	}
 	cmd := &cobra.Command{
 		Use:   "tls",
-		Short: "Generate Arcane HTTPS TLS assets",
-		Long:  `Generate a self-signed Arcane HTTPS server certificate bundle using ECDSA P-384.`,
+		Short: "Generate Nestor HTTPS TLS assets",
+		Long:  `Generate a self-signed Nestor HTTPS server certificate bundle using ECDSA P-384.`,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return generateTLSOutput(cmd, opts.outDir, opts.commonName, opts.hosts, opts.certName, opts.keyName)
 		},
 	}
-	cmd.Flags().StringVar(&opts.outDir, "out-dir", "./arcane-tls", "directory to write generated Arcane TLS assets")
+	cmd.Flags().StringVar(&opts.outDir, "out-dir", "./arcane-tls", "directory to write generated Nestor TLS assets")
 	cmd.Flags().StringVar(&opts.commonName, "common-name", "localhost", "certificate common name")
 	cmd.Flags().StringSliceVar(&opts.hosts, "host", []string{"localhost", "127.0.0.1"}, "DNS name or IP SAN to include; repeat flag to add more")
 	cmd.Flags().StringVar(&opts.certName, "cert-name", "server.crt", "certificate file name to write under out-dir")
@@ -109,7 +109,7 @@ func generateMTLSOutput(cmd *cobra.Command, mtlsOutDir, mtlsEnvID, mtlsAppURL st
 	if jsonOutput(cmd) {
 		return printJSON(cmd, paths)
 	}
-	_, _ = fmt.Fprintln(w, "Generated Arcane agent mTLS assets (ML-DSA-87)")
+	_, _ = fmt.Fprintln(w, "Generated Nestor agent mTLS assets (ML-DSA-87)")
 	_, _ = fmt.Fprintf(w, "CA cert: %s\n", paths.CACertPath)
 	_, _ = fmt.Fprintf(w, "CA key: %s\n", paths.CAKeyPath)
 	_, _ = fmt.Fprintf(w, "Agent cert: %s\n", paths.ClientCertPath)
@@ -139,7 +139,7 @@ func generateTLSOutput(cmd *cobra.Command, tlsOutDir, tlsCommonName string, tlsH
 	if jsonOutput(cmd) {
 		return printJSON(cmd, paths)
 	}
-	_, _ = fmt.Fprintln(w, "Generated Arcane TLS assets (ECDSA P-384)")
+	_, _ = fmt.Fprintln(w, "Generated Nestor TLS assets (ECDSA P-384)")
 	_, _ = fmt.Fprintf(w, "Server cert: %s\n", paths.CertPath)
 	_, _ = fmt.Fprintf(w, "Server key: %s\n", paths.KeyPath)
 	_, _ = fmt.Fprintln(w)

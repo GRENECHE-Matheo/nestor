@@ -35,10 +35,13 @@ func Command() *cobra.Command {
 func newLoginCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:          "login",
-		Short:        "Login to Arcane using OIDC device authorization",
+		Short:        "Login to Nestor using OIDC device authorization",
 		SilenceUsage: true,
 		Args:         cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := config.CanSaveSession(); err != nil {
+				return err
+			}
 			c, err := cmdutil.UnauthClientFromCommand(cmd)
 			if err != nil {
 				return err
@@ -116,10 +119,13 @@ func newLoginCmd() *cobra.Command {
 func newLogoutCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:          "logout",
-		Short:        "Logout from Arcane",
+		Short:        "Logout from Nestor",
 		SilenceUsage: true,
 		Args:         cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := config.CanSaveSession(); err != nil {
+				return err
+			}
 			c, err := cmdutil.ClientFromCommand(cmd)
 			if err != nil {
 				return err
@@ -235,6 +241,9 @@ func newRefreshCmd() *cobra.Command {
 		SilenceUsage: true,
 		Args:         cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := config.CanSaveSession(); err != nil {
+				return err
+			}
 			refreshToken := opts.refreshToken
 
 			cfg, err := config.Load(cmd.Context())
@@ -385,7 +394,7 @@ func pollDeviceToken(cmd *cobra.Command, c *client.Client, deviceAuth types.Oidc
 				return types.AuthenticationResponse{}, errors.New("device authorization denied")
 			case strings.Contains(lower, "mfa_required"):
 				return types.AuthenticationResponse{}, errors.New("this account has MFA enabled, which browser-based CLI login cannot complete; create a personal API key in " +
-					"Arcane (Account -> API keys) and run: arcane config set api-key <key>")
+					"Nestor (Account -> API keys) and run: nestor config set api-key <key>")
 			default:
 				return types.AuthenticationResponse{}, fmt.Errorf("device token exchange failed (status %d): %s", tokenResp.StatusCode, strings.TrimSpace(string(tokenBody)))
 			}

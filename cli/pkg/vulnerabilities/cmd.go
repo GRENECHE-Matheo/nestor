@@ -24,7 +24,7 @@ import (
 var ignoreRef = cmdutil.ResourceRef[types.IgnoredVulnerability, types.IgnoredVulnerability]{
 	EnvironmentScoped: true,
 	Singular:          "ignore", Plural: "ignores",
-	IDHint: "the identifier", ListCmd: "arcane-cli images vulnerabilities ignored",
+	IDHint: "the identifier", ListCmd: "nestor images vulnerabilities ignored",
 	GetPath: nil, ListPath: clitypes.VulnerabilitiesIgnored,
 	Matches: func(item types.IgnoredVulnerability, lower, original string) bool {
 		return strings.EqualFold(item.ID, original)

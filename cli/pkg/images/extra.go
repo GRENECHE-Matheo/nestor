@@ -32,7 +32,7 @@ import (
 var buildRef = cmdutil.ResourceRef[types.ImageBuildRecord, types.ImageBuildRecord]{
 	EnvironmentScoped: true,
 	Singular:          "build", Plural: "builds",
-	IDHint: "the identifier", ListCmd: "arcane-cli images builds",
+	IDHint: "the identifier", ListCmd: "nestor images builds",
 	GetPath: clitypes.ImageBuild, ListPath: clitypes.ImageBuilds,
 	Matches: func(item types.ImageBuildRecord, lower, original string) bool {
 		return strings.EqualFold(item.ID, original)
@@ -355,7 +355,7 @@ func newBuildCmd() *cobra.Command {
 		Annotations:  map[string]string{"arcane:scope": cmdutil.ScopeDestination},
 		Use:          "build <context-dir|git-url>",
 		Short:        "Build an image with BuildKit on the server",
-		Long:         "Build a Docker image using BuildKit with streaming progress output.\n\nThe context argument is a build context directory on the Arcane server or a Git URL.",
+		Long:         "Build a Docker image using BuildKit with streaming progress output.\n\nThe context argument is a build context directory on the Nestor server or a Git URL.",
 		Args:         cobra.ExactArgs(1),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {

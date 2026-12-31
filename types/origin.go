@@ -88,6 +88,8 @@ type (
 		InstallContext
 		Answers map[string]string `json:"answers,omitempty" doc:"Answers to the questions of the new version"`
 		Commit  string            `json:"commit" pattern:"^[0-9a-f]{40}$" doc:"Commit to move the app to; the one it runs builds it again"`
+
+		IfNeeded bool `json:"ifNeeded,omitempty" doc:"Leave an app that runs this commit as it is, and only check that its page answers"`
 	}
 )
 

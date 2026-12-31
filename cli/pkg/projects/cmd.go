@@ -66,7 +66,7 @@ var ProjectRef = cmdutil.ResourceRef[types.Project, types.Project]{
 	Singular:          "project",
 	Plural:            "projects",
 	IDHint:            "the project ID",
-	ListCmd:           "arcane projects list",
+	ListCmd:           "nestor projects list",
 	GetPath:           clitypes.Project,
 	IdentifierOf:      func(data types.Project) string { return data.ID },
 	ListPath:          clitypes.Projects,
@@ -273,7 +273,7 @@ func runProjectTransfer(cmd *cobra.Command, identifier string, mode types.Projec
 		Render: func(data types.ProjectTransferStarted) error {
 			output.Success("Started %s of project %s to agent %s", mode, resolved.Name, opts.to)
 			output.KeyValue("Activity", data.ActivityID)
-			output.Info("Progress is in the activity log: arcane activities get %s --agent %s", data.ActivityID, c.EnvID())
+			output.Info("Progress is in the activity log: nestor activities get %s --agent %s", data.ActivityID, c.EnvID())
 			return nil
 		},
 	})
