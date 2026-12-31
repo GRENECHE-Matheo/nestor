@@ -45,6 +45,7 @@ export function backupGap(
 export function backupTriggerLabel(trigger: BackupTrigger): string {
 	if (trigger === 'scheduled') return m.backups_trigger_scheduled();
 	if (trigger === 'safety') return m.backups_trigger_safety();
+	if (trigger === 'update') return m.backups_trigger_update();
 	if (trigger === 'discovered') return m.discovered();
 	if (trigger === 'manager') return m.manager();
 	return m.backups_trigger_manual();

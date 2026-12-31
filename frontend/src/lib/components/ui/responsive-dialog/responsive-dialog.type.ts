@@ -53,6 +53,11 @@ export interface ResponsiveDialogProps {
 	contentClass?: string;
 
 	/**
+	 * CSS class for what dims the page behind the desktop dialog, such as its layer when a side panel is open under it
+	 */
+	overlayClass?: string;
+
+	/**
 	 * Whether to show the default desktop dialog close button
 	 * @default true
 	 */

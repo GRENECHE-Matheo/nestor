@@ -18,7 +18,10 @@
 	import AppBackupsSheet from './components/app-backups-sheet.svelte';
 	import AppRow from './components/app-row.svelte';
 	import AutomaticCard from './components/automatic-card.svelte';
+	import GroupList from './components/group-list.svelte';
+	import GroupSheet from './components/group-sheet.svelte';
 	import OutsideList from './components/outside-list.svelte';
+	import UpdateCopies from './components/update-copies.svelte';
 
 	const queryClient = useQueryClient();
 	const backups = useAppBackups();
@@ -42,6 +45,25 @@
 	let chosen = $state(page.url.searchParams.get('app'));
 	let open = $state(!!page.url.searchParams.get('app'));
 	const shown = $derived(apps.find(({ app }) => app.projectId === chosen));
+
+	const groups = $derived(
+		faces.groups
+			.map(({ id, name, projectIds }) => ({
+				id,
+				name,
+				members: projectIds.flatMap((projectId) => apps.find(({ app }) => app.projectId === projectId) ?? [])
+			}))
+			.filter((group) => group.members.length > 1)
+	);
+	let chosenGroup = $state(page.url.searchParams.get('group'));
+	let groupOpen = $state(!!page.url.searchParams.get('group'));
+	const shownGroup = $derived(groups.find((group) => group.id === chosenGroup));
+
+	function openApp(projectId: string) {
+		groupOpen = false;
+		chosen = projectId;
+		open = true;
+	}
 
 	const store = $derived(overview?.store);
 	const size = (value: number) => bytes.format(value) ?? '';
@@ -77,14 +99,7 @@
 			>
 				{#each apps as { app, face } (app.projectId)}
 					<li>
-						<AppRow
-							{app}
-							{face}
-							onOpen={() => {
-								chosen = app.projectId;
-								open = true;
-							}}
-						/>
+						<AppRow {app} {face} onOpen={() => openApp(app.projectId)} />
 					</li>
 				{/each}
 			</ul>
@@ -95,12 +110,26 @@
 				</p>
 			{/if}
 		</div>
+		{#if groups.length > 0}
+			<GroupList
+				{groups}
+				onOpen={(id) => {
+					chosenGroup = id;
+					groupOpen = true;
+				}}
+			/>
+		{/if}
+		<UpdateCopies />
 	{/if}
 
 	<OutsideList
 		onTaken={() => queryClient.invalidateQueries({ queryKey: queryKeys.projects.backupsOverview(LOCAL_DOCKER_ENVIRONMENT_ID) })}
 	/>
 </div>
+
+{#if shownGroup}
+	<GroupSheet bind:open={groupOpen} name={shownGroup.name} members={shownGroup.members} {backups} onOpenApp={openApp} />
+{/if}
 
 {#if shown}
 	<AppBackupsSheet bind:open app={shown.app} face={shown.face} {backups} {control} />

@@ -354,6 +354,7 @@ const (
 	VolumeBackupTriggerManual     = "manual"
 	VolumeBackupTriggerScheduled  = "scheduled"
 	VolumeBackupTriggerSafety     = "safety"
+	VolumeBackupTriggerUpdate     = "update"
 	VolumeBackupTriggerDiscovered = "discovered"
 )
 

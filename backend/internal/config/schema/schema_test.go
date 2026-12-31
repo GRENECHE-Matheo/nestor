@@ -97,6 +97,7 @@ var (
 		"autoUpdateInterval",
 		"autoUpdateMode",
 		"avatarMaxUploadSizeMb",
+		"backupBeforeUpdate",
 		"baseServerUrl",
 		"buildHistoryRetentionDays",
 		"buildProvider",

@@ -271,7 +271,7 @@ Les statuts concernent la fonction complète décrite, pas la seule présence de
 | H09 | P1       | Déploiement depuis GitHub et mises à jour reproductibles              | H05 ; GitOps existant                    | À faire                                                                                          |
 | H10 | P1       | Commandes Hosting dans la CLI existante                               | H02, H05, H08                            | Commencé : diagnostic, espaces, réservations, plan et journal ; orchestration complète à faire   |
 | H11 | P1       | Vue consommation/budgets/plafonds, alertes et historique              | H03, H05                                 | Fait en 0.4.39 : mesures datées, historique de 7 jours, alertes                                  |
-| H12 | P1       | Sauvegarde/restauration d'espace et retour à une version              | H02, H05 ; sauvegardes existantes        | À faire                                                                                          |
+| H12 | P1       | Sauvegarde/restauration d'espace et retour à une version              | H02, H05 ; sauvegardes existantes        | Fait en 0.4.40 : copie par groupe, version des images, copie avant chaque mise à jour            |
 | H13 | P1       | Espaces de test temporaires, expiration et arrêt automatique          | H05, H12                                 | À faire                                                                                          |
 | H14 | P2       | Isolation par VM pour les usages qui la nécessitent                   | MVP Docker qualifié                      | À étudier                                                                                        |
 | H15 | P2       | Placement et gestion d'espaces sur plusieurs hôtes                    | H01–H12 ; agents existants               | À faire                                                                                          |
@@ -337,6 +337,9 @@ Les statuts concernent la fonction complète décrite, pas la seule présence de
 
 - H11 : réutiliser les statistiques Docker, agréger par espace, dater les mesures et alerter sur dépassement, données périmées, disque et tunnel indisponible.
 - H12 : sauvegarder la configuration et les données de façon cohérente, vérifier une restauration sur un espace distinct et documenter la conservation. Le retour à une image précédente ne restaure pas automatiquement une base migrée.
+  - Chaque copie note l'image exacte de chaque service (empreinte et version). Un retour remet cette image avec les données de la même copie, en la téléchargeant par son empreinte si elle n'est plus là : revenir à une image sans ses données laisserait une base déjà migrée.
+  - Conservation : les copies du planning suivent son réglage (7 par défaut) ; les copies faites avant une mise à jour sont gardées à part, 3 versions par application ; les copies de sécurité d'un retour servent à l'annuler pendant 7 jours.
+  - Une image partagée avec une autre application, ou construite sur le serveur, garde sa version actuelle ; l'interface le dit.
 - H13 : appliquer durée de vie et arrêt automatique seulement aux espaces explicitement temporaires ; conserver la politique de données, prévenir et distinguer arrêt de suppression.
 - **Acceptation :** une alerte est observable ; une sauvegarde se restaure avec ses données ; l'expiration survit au redémarrage et n'affecte pas un espace de production.
 
@@ -356,7 +359,7 @@ Les statuts concernent la fonction complète décrite, pas la seule présence de
 - [ ] Redéploiement et redémarrage conservent les ressources et données attendues.
 - [ ] URL privée joignable hors du domicile, accès refusé aux personnes non autorisées.
 - [ ] Publication publique facultative, sans exposition de l'administration ni des bases.
-- [ ] Sauvegarde restaurée dans un autre espace avant d'héberger des données importantes.
+- [x] Sauvegarde restaurée dans un autre espace avant d'héberger des données importantes.
 - [ ] Commandes de formatage/lint du dépôt et vérification ciblée documentées avec leurs résultats réels.
 
 Une étape passe à « validée » après une preuve d'exécution correspondant à ses critères. Une compilation, une relecture ou une maquette seule ne valide ni une limite noyau, ni un quota disque, ni un accès depuis Internet.

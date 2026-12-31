@@ -103,11 +103,19 @@
 		)
 	);
 	const backupsPage = resolve('/(app)/backups');
+	const canSeeBackups = $derived(canReachAccessSurfaceUrl(page.data['permissionsManifest'], backupsPage, userStore.current));
 	const backups = createQuery(() => ({
 		...projectBackupsOverviewQuery(LOCAL_DOCKER_ENVIRONMENT_ID),
-		enabled: interfaceMode.simple && canReachAccessSurfaceUrl(page.data['permissionsManifest'], backupsPage, userStore.current),
+		enabled: interfaceMode.simple && canSeeBackups,
 		refetchInterval: 60_000
 	}));
+	/** Several apps of a group can be backed up and brought back together. */
+	function groupBackups(group: HomeGroup): string | undefined {
+		if (!canSeeBackups || group.id === DEFAULT_SECTION_ID) return undefined;
+		const projects = new Set((references.data ?? []).map((p) => p.composeProjectName || p.name));
+		const apps = new Set(group.tiles.flatMap((tile) => tile.detected?.project ?? []).filter((name) => projects.has(name)));
+		return apps.size > 1 ? resolve(`/(app)/backups?group=${encodeURIComponent(group.id)}`) : undefined;
+	}
 	function appName(projectId: string, projectName: string): string {
 		const project = references.data?.find((p) => p.id === projectId);
 		const composeName = project?.composeProjectName || project?.name || projectName;
@@ -706,6 +714,7 @@
 					<GroupHeader
 						{group}
 						{editable}
+						backupsHref={groupBackups(group)}
 						first={groupIndex === 0}
 						last={groupIndex === shownGroups.length - 1}
 						busy={homeGroups.isBusy(group.id)}

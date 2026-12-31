@@ -56,25 +56,33 @@ import (
 
 type (
 	Dependencies struct {
-		DB                 *database.DB
-		Docker             *dockerInternal.DockerClientService
-		Engine             *backup.Engine
-		Repository         *backup.VolumeRepository
-		Policies           *backup.Policies
-		S3Destinations     *s3.S3DestinationService
-		Settings           *settings.SettingsService
-		LockVolumes        func(ctx context.Context, names []string) (func(), error)
-		Project            func(ctx context.Context, projectID string, opts types.ProjectDetailsOptions) (types.Project, error)
-		StopProject        func(ctx context.Context, projectID string, services []string, user types.Actor) error
-		Containers         *backup.Containers
-		Volume             func(ctx context.Context, name string) (types.Volume, bool, error)
-		BackupStore        func(ctx context.Context) string
-		LockProject        func(ctx context.Context, op, projectID string) (func(), error)
-		SoleDirectory      func(ctx context.Context, project types.Project) error
-		RunsArcane         func(ctx context.Context, projectID string) (bool, error)
-		ProjectContainers  func(ctx context.Context, projectID string) ([]mobyContainer.Summary, error)
-		GitOpsOwned        func(ctx context.Context, projectID string) (bool, error)
-		Deploy             func(ctx context.Context, projectID string, user types.Actor, options *types.ProjectDeployOptions) error
+		DB                *database.DB
+		Docker            *dockerInternal.DockerClientService
+		Engine            *backup.Engine
+		Repository        *backup.VolumeRepository
+		Policies          *backup.Policies
+		S3Destinations    *s3.S3DestinationService
+		Settings          *settings.SettingsService
+		LockVolumes       func(ctx context.Context, names []string) (func(), error)
+		Project           func(ctx context.Context, projectID string, opts types.ProjectDetailsOptions) (types.Project, error)
+		StopProject       func(ctx context.Context, projectID string, services []string, user types.Actor) error
+		Containers        *backup.Containers
+		Volume            func(ctx context.Context, name string) (types.Volume, bool, error)
+		BackupStore       func(ctx context.Context) string
+		LockProject       func(ctx context.Context, op, projectID string) (func(), error)
+		SoleDirectory     func(ctx context.Context, project types.Project) error
+		RunsArcane        func(ctx context.Context, projectID string) (bool, error)
+		ProjectContainers func(ctx context.Context, projectID string) ([]mobyContainer.Summary, error)
+		GitOpsOwned       func(ctx context.Context, projectID string) (bool, error)
+		// Deploy starts a project. A service that asks for a download gets the image pinned for it, by the name it knows it by.
+		Deploy func(ctx context.Context, projectID string, user types.Actor, pinnedImages map[string]string) error
+		// Recreate gives a stopped project containers made from the images its files name now.
+		Recreate  func(ctx context.Context, projectID string) error
+		PullImage func(ctx context.Context, ref string, user types.Actor) error
+		// LatestDigest asks the registry which image a name leads to.
+		LatestDigest func(ctx context.Context, ref string) (string, error)
+		// NameImages writes in the files of a project the image that each given service is to run.
+		NameImages         func(ctx context.Context, project types.Project, images map[string]string) error
 		RewriteComposeName func(ctx context.Context, projectID, name string) error
 		ProjectName        func(ctx context.Context, projectID string) (string, error)
 		ListProjects       func(ctx context.Context) ([]types.ProjectReference, error)
@@ -151,6 +159,13 @@ type (
 	runInput struct {
 		Requester types.BackupRequester `json:"requester"`
 		Plan      plan                  `json:"plan"`
+		// System is set when no one asked for the backup: it comes before an update.
+		System bool `json:"system,omitempty"`
+	}
+
+	// seriesRun is what a backup that nobody asked for belongs to.
+	seriesRun struct {
+		trigger, policyID string
 	}
 
 	admittedRun struct {
@@ -190,11 +205,15 @@ type (
 		Current   []types.ProjectFolder `json:"current,omitempty"`
 		Root      string                `json:"root,omitempty"`
 
+		// Versions are settled once the project is locked too, when WithVersions asks for the former ones.
+		Versions versionPlan `json:"versions"`
+
 		backup.RestoreState `json:",inline"`
 
 		// Needed is about what the safety backup adds to the others.
-		Needed int64 `json:"needed,omitempty"`
-		Files  bool  `json:"files"`
+		Needed       int64 `json:"needed,omitempty"`
+		Files        bool  `json:"files"`
+		WithVersions bool  `json:"withVersions,omitempty"`
 	}
 
 	restoreRun struct {
@@ -342,50 +361,69 @@ func (s *Service) StartBackup(ctx context.Context, opts StartOptions) (types.Pro
 	if err != nil {
 		return types.ProjectBackup{}, err
 	}
-	entry := &ProjectBackup{ //exhaustruct:enforce
-		BaseModel:         database.BaseModel{ID: p.BackupID, CreatedAt: time.Now(), UpdatedAt: nil},
-		CompletedAt:       nil,
-		ProjectID:         project.ID,
-		ProjectName:       project.Name,
-		ComposeName:       project.ComposeName,
-		Status:            types.VolumeBackupStatusRunning,
-		Trigger:           types.VolumeBackupTriggerManual,
-		Destination:       backup.Destination(backup.DestinationOptions{Local: p.LocalEnabled, Remote: p.S3Enabled}),
-		LocalSnapshotID:   "",
-		RemoteSnapshotID:  "",
-		S3DestinationID:   p.S3DestinationID,
-		PolicyID:          "",
-		Error:             "",
-		ErrorCode:         "",
-		ErrorAbout:        "",
-		Unread:            "",
-		Volumes:           backupVolumes(p.Volumes),
-		Folders:           nil,
-		Size:              0,
-		StoppedContainers: false,
-		Files:             p.Files,
-		RemoteInstanceID:  "",
+	entry, activityID, err := s.launch(ctx, admittedRun{leases: leases, policyID: "", project: project, plan: p}, types.VolumeBackupTriggerManual, opts.User, runInput{
+		Requester: requester, Plan: p, System: false,
+	})
+	if err != nil {
+		return types.ProjectBackup{}, err
 	}
+	return entry.DTO(DTOOptions{ActivityID: &activityID}), nil
+}
+
+// launch runs an admitted backup on its own, and returns the activity that tells how it goes.
+func (s *Service) launch(ctx context.Context, admitted admittedRun, trigger string, user types.Actor, input runInput) (*ProjectBackup, string, error) {
+	project := admitted.project
+	entry := started(project, admitted.plan, trigger, admitted.policyID)
 	if createErr := s.deps.DB.WithContext(ctx).Create(entry).Error; createErr != nil {
-		release(ctx, leases)
-		return types.ProjectBackup{}, fmt.Errorf("failed to save project backup: %w", createErr)
+		release(ctx, admitted.leases)
+		return nil, "", fmt.Errorf("failed to save project backup: %w", createErr)
 	}
-	releaseHeld := s.hold(keys, entry.ID, leases)
-	activityID, err := s.flow.Submit(ctx, s.workflow, runInput{Requester: requester, Plan: p}, activity.StartRequest{
-		EnvironmentID: opts.EnvironmentID, ResourceType: new("project"), ResourceID: new(project.ID), ResourceName: new(project.Name), StartedBy: &opts.User,
-		Step: "Creating backup", LatestMessage: "Creating project backup",
+	releaseHeld := s.hold(admissions(project.ID, admitted.plan.volumeNames()), entry.ID, admitted.leases)
+	activityID, err := s.flow.Submit(ctx, s.workflow, input, activity.StartRequest{
+		EnvironmentID: cmp.Or(input.Requester.EnvironmentID, types.LocalDockerEnvironmentID),
+		ResourceType:  new("project"), ResourceID: new(project.ID), ResourceName: new(project.Name), StartedBy: &user,
+		Step: "Creating backup", LatestMessage: kit.Ternary(input.System, "Backing up the project before its update", "Creating project backup"),
 		Metadata: database.JSON{"action": "create_project_backup", "backupId": entry.ID, "destination": entry.Destination, "s3DestinationId": entry.S3DestinationID},
 	}, backup.AcceptedTarget(entry.ID))
 	if err != nil {
 		releaseHeld(ctx)
-		return types.ProjectBackup{}, errors.Join(err, s.fail(context.WithoutCancel(ctx), entry.ID, err.Error(), nil))
+		return nil, "", errors.Join(err, s.fail(context.WithoutCancel(ctx), entry.ID, err.Error(), nil))
 	}
 	go func() {
 		background := context.WithoutCancel(ctx)
 		s.watch.Watch(background, entry.ID, activityID)
 		releaseHeld(background)
 	}()
-	return entry.DTO(DTOOptions{ActivityID: &activityID}), nil
+	return entry, activityID, nil
+}
+
+// started is the record of a backup that begins.
+func started(project types.Project, p plan, trigger, policyID string) *ProjectBackup {
+	return &ProjectBackup{ //exhaustruct:enforce
+		BaseModel:         database.BaseModel{ID: p.BackupID, CreatedAt: time.Now(), UpdatedAt: nil},
+		CompletedAt:       nil,
+		ProjectID:         project.ID,
+		ProjectName:       project.Name,
+		ComposeName:       project.ComposeName,
+		Status:            types.VolumeBackupStatusRunning,
+		Trigger:           trigger,
+		Destination:       backup.Destination(backup.DestinationOptions{Local: p.LocalEnabled, Remote: p.S3Enabled}),
+		LocalSnapshotID:   "",
+		RemoteSnapshotID:  "",
+		S3DestinationID:   p.S3DestinationID,
+		PolicyID:          policyID,
+		Error:             "",
+		ErrorCode:         "",
+		ErrorAbout:        "",
+		Unread:            "",
+		Volumes:           backupVolumes(p.Volumes),
+		Folders:           nil,
+		Images:            nil,
+		Size:              0,
+		StoppedContainers: false,
+		Files:             p.Files,
+		RemoteInstanceID:  "",
+	}
 }
 
 func (s *Service) resolvePlan(ctx context.Context, project types.Project, request types.CreateProjectBackupRequest, user types.Actor, scheduled bool) (plan, error) {
@@ -516,6 +554,7 @@ func (s *Service) run(ctx context.Context, t flow.Task) (_ any, err error) {
 		})
 	}()
 	succeeded := types.SchedulerOutcome{Status: types.RunStatusSucceeded, Message: "Project backup created successfully"}
+	requester := kit.Ternary(input.System, nil, &input.Requester)
 	previous, _ := jobcontext.Run(ctx)
 	index := slices.IndexFunc(previous.Outcome.Targets, func(target types.TargetOutcome) bool {
 		return target.ID == input.Plan.ProjectID && len(target.RecoveryData) > 0
@@ -525,7 +564,7 @@ func (s *Service) run(ctx context.Context, t flow.Task) (_ any, err error) {
 		if decodeErr := json.Unmarshal(previous.Outcome.Targets[index].RecoveryData, &recorded); decodeErr != nil {
 			return nil, decodeErr
 		}
-		if resumeErr := s.resume(ctx, previous, &input.Requester, recorded); resumeErr != nil {
+		if resumeErr := s.resume(ctx, previous, requester, recorded); resumeErr != nil {
 			return nil, resumeErr
 		}
 		return succeeded, nil
@@ -535,8 +574,10 @@ func (s *Service) run(ctx context.Context, t flow.Task) (_ any, err error) {
 		return nil, err
 	}
 	defer release(context.WithoutCancel(ctx), leases)
-	if authorizeErr := s.deps.Engine.Authorize(ctx, input.Requester); authorizeErr != nil {
-		return nil, authorizeErr
+	if requester != nil {
+		if authorizeErr := s.deps.Engine.Authorize(ctx, *requester); authorizeErr != nil {
+			return nil, authorizeErr
+		}
 	}
 	if recordErr := s.record(ctx, input.Plan.ProjectID, checkpoint{Plan: input.Plan}); recordErr != nil {
 		return nil, recordErr
@@ -545,7 +586,7 @@ func (s *Service) run(ctx context.Context, t flow.Task) (_ any, err error) {
 	if err != nil {
 		return nil, err
 	}
-	copied, executeErr := s.execute(ctx, entry, input.Plan, &input.Requester)
+	copied, executeErr := s.execute(ctx, entry, input.Plan, requester)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -799,7 +840,10 @@ func (s *Service) snapshot(ctx context.Context, entry *ProjectBackup, p plan, re
 		}
 	}
 	entry.Volumes, entry.Folders = p.Captured, p.Folders
-	if saveErr := s.deps.DB.WithContext(ctx).Model(entry).Select("volumes", "folders").Updates(entry).Error; saveErr != nil {
+	if entry.Images, err = s.imagesOf(ctx, project); err != nil {
+		slog.WarnContext(ctx, "Could not tell which versions a project runs; its backup goes without them", "projectId", project.ID, "error", err)
+	}
+	if saveErr := s.deps.DB.WithContext(ctx).Model(entry).Select("volumes", "folders", "images").Updates(entry).Error; saveErr != nil {
 		return backup.Snapshot{}, fmt.Errorf("failed to save what the project backup holds: %w", saveErr)
 	}
 	held, releaseRepository, err := s.deps.Engine.HoldRepository(ctx, repository.ID)
@@ -843,7 +887,7 @@ func (s *Service) snapshot(ctx context.Context, entry *ProjectBackup, p plan, re
 				return fmt.Errorf("read the .env file of project %s: %w", project.Name, envErr)
 			}
 		}
-		metaVolume, removeMeta, metaErr := s.writeManifest(ctx, dockerClient, image, backupManifest(project, p, externalEnv), env)
+		metaVolume, removeMeta, metaErr := s.writeManifest(ctx, dockerClient, image, backupManifest(project, p, externalEnv, entry.Images), env)
 		if metaErr != nil {
 			return metaErr
 		}
@@ -1162,8 +1206,10 @@ func (s *Service) RegisterJobsOnStartup(ctx context.Context) {
 // Forget drops what a deleted project's backups were set to do. The backups themselves stay.
 func (s *Service) Forget(ctx context.Context, projectID string) {
 	s.policies.Remove(ctx, projectID)
-	if err := errors.Join(s.deps.KV.Delete(ctx, choicesPrefix+projectID), s.deps.KV.Delete(ctx, restorePrefix+projectID)); err != nil {
-		slog.WarnContext(ctx, "Failed to delete the backup choices of a deleted project", "projectId", projectID, "error", err)
+	for _, prefix := range []string{choicesPrefix, restorePrefix, leftPrefix, stoppedPrefix} {
+		if err := s.deps.KV.Delete(ctx, prefix+projectID); err != nil {
+			slog.WarnContext(ctx, "Failed to delete what the backups noted of a deleted project", "projectId", projectID, "error", err)
+		}
 	}
 }
 
@@ -1199,7 +1245,7 @@ func (s *Service) resumeScheduled(ctx context.Context, previous types.SchedulerR
 }
 
 func (s *Service) backUpScheduled(ctx context.Context, run policies.ScheduledBackup) error {
-	admitted, err := s.admitScheduled(ctx, run.ProjectID, run.SeriesID, run.Read)
+	admitted, err := s.admitScheduled(ctx, run.ProjectID, seriesRun{trigger: types.VolumeBackupTriggerScheduled, policyID: run.SeriesID}, run.Read)
 	if err != nil {
 		return err
 	}
@@ -1210,7 +1256,7 @@ func (s *Service) backUpScheduled(ctx context.Context, run policies.ScheduledBac
 }
 
 func (s *Service) admitScheduled(
-	ctx context.Context, projectID, policyID string, read func(context.Context) (types.CreateProjectBackupRequest, error),
+	ctx context.Context, projectID string, series seriesRun, read func(context.Context) (types.CreateProjectBackupRequest, error),
 ) (admittedRun, error) {
 	projectLease, err := s.deps.Engine.AwaitRun(ctx, admissionScope, projectID)
 	if err != nil {
@@ -1231,7 +1277,7 @@ func (s *Service) admitScheduled(
 	}
 	p, err := s.resolvePlan(ctx, project, request, types.SystemUser, true)
 	if err != nil {
-		return fail(errors.Join(err, s.addFailure(ctx, project, policyID, err)))
+		return fail(errors.Join(err, s.addFailure(ctx, project, series, err)))
 	}
 	for _, name := range p.volumeNames() {
 		lease, leaseErr := s.deps.Engine.AwaitRun(ctx, backup.VolumeAdmissionScope, name)
@@ -1251,35 +1297,12 @@ func (s *Service) admitScheduled(
 	if !slices.Equal(current.volumeNames(), p.volumeNames()) {
 		return fail(common.Classify(common.ErrConflict, errors.New("the backup policy's volumes changed while the backup waited for another backup")))
 	}
-	return admittedRun{policyID: policyID, project: project, plan: current, leases: leases}, nil
+	return admittedRun{policyID: series.policyID, project: project, plan: current, leases: leases}, nil
 }
 
 func (s *Service) backUpAdmitted(ctx context.Context, admitted admittedRun, requester *types.BackupRequester) (err error) {
 	p := admitted.plan
-	entry := &ProjectBackup{ //exhaustruct:enforce
-		BaseModel:         database.BaseModel{ID: p.BackupID, CreatedAt: time.Now(), UpdatedAt: nil},
-		CompletedAt:       nil,
-		ProjectID:         admitted.project.ID,
-		ProjectName:       admitted.project.Name,
-		ComposeName:       admitted.project.ComposeName,
-		Status:            types.VolumeBackupStatusRunning,
-		Trigger:           types.VolumeBackupTriggerScheduled,
-		Destination:       backup.Destination(backup.DestinationOptions{Local: p.LocalEnabled, Remote: p.S3Enabled}),
-		LocalSnapshotID:   "",
-		RemoteSnapshotID:  "",
-		S3DestinationID:   p.S3DestinationID,
-		PolicyID:          admitted.policyID,
-		Error:             "",
-		ErrorCode:         "",
-		ErrorAbout:        "",
-		Unread:            "",
-		Volumes:           backupVolumes(p.Volumes),
-		Folders:           nil,
-		Size:              0,
-		StoppedContainers: false,
-		Files:             p.Files,
-		RemoteInstanceID:  "",
-	}
+	entry := started(admitted.project, p, types.VolumeBackupTriggerScheduled, admitted.policyID)
 	if createErr := s.deps.DB.WithContext(ctx).Create(entry).Error; createErr != nil {
 		return fmt.Errorf("failed to save project backup: %w", createErr)
 	}
@@ -1299,7 +1322,7 @@ func (s *Service) backUpAdmitted(ctx context.Context, admitted admittedRun, requ
 }
 
 // addFailure records a scheduled backup that could not even start, so that it does not go unnoticed.
-func (s *Service) addFailure(ctx context.Context, project types.Project, policyID string, cause error) error {
+func (s *Service) addFailure(ctx context.Context, project types.Project, series seriesRun, cause error) error {
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -1311,9 +1334,9 @@ func (s *Service) addFailure(ctx context.Context, project types.Project, policyI
 		ProjectName: project.Name,
 		ComposeName: project.ComposeName,
 		Status:      types.VolumeBackupStatusFailed,
-		Trigger:     types.VolumeBackupTriggerScheduled,
+		Trigger:     series.trigger,
 		Destination: types.VolumeBackupDestinationLocal,
-		PolicyID:    policyID,
+		PolicyID:    series.policyID,
 		Error:       cause.Error(),
 		ErrorCode:   code,
 		ErrorAbout:  about,
@@ -1622,7 +1645,8 @@ func (s *Service) importSnapshots(ctx context.Context, dockerClient *mobyClient.
 			continue
 		}
 		trigger, policyID := snapshotTag(first.snapshot.Tags, triggerTagPrefix), snapshotTag(first.snapshot.Tags, policyTagPrefix)
-		if trigger != types.VolumeBackupTriggerSafety && (trigger != types.VolumeBackupTriggerScheduled || !managed[policyID]) {
+		beforeUpdate := trigger == types.VolumeBackupTriggerUpdate && policyID == updateSeries(projectID)
+		if trigger != types.VolumeBackupTriggerSafety && !beforeUpdate && (trigger != types.VolumeBackupTriggerScheduled || !managed[policyID]) {
 			trigger, policyID = types.VolumeBackupTriggerManual, ""
 		}
 		releaseBackups, holdErr := s.HoldBackups(ctx, projectID)
@@ -1667,6 +1691,7 @@ func (s *Service) importSnapshots(ctx context.Context, dockerClient *mobyClient.
 			Unread:            strings.Join(first.snapshot.Unread(), ""),
 			Volumes:           backupVolumes(manifest.Volumes),
 			Folders:           manifest.Folders,
+			Images:            manifest.Images,
 			Size:              largest.snapshot.Summary.TotalBytesProcessed,
 			StoppedContainers: false,
 			Files:             !slices.Contains(first.snapshot.Tags, volumesOnlyTag),
@@ -1806,6 +1831,8 @@ func (s *Service) StartRestore(ctx context.Context, opts StartRestoreOptions) (s
 		Volumes:      targets,
 		FolderKeys:   folderKeys,
 		Files:        files,
+		// A backup without the files, as before an update of a project that shares its folder, still tells the versions.
+		WithVersions: *cmp.Or(opts.Request.Versions, new(files || !entry.Files)),
 	}
 	if permErr := common.Classify(common.ErrForbidden, middleware.RequireResourcePermissions(ctx, opts.EnvironmentID, authz.ResourceTypeProject, opts.ProjectID, p.extraPermissions())); permErr != nil {
 		return "", permErr
@@ -1986,7 +2013,7 @@ func (s *Service) restore(ctx context.Context, t flow.Task, input restoreRun) (a
 		return nil, err
 	}
 	defer unlock()
-	p, err := s.prepareRestore(ctx, input.Plan)
+	p, err := s.prepareRestore(ctx, input, func(ctx context.Context, message string) { s.report(ctx, t.ActivityID(), message) })
 	if err != nil {
 		return nil, err
 	}
@@ -1999,6 +2026,7 @@ func (s *Service) restore(ctx context.Context, t flow.Task, input restoreRun) (a
 	if applyErr := s.restoreSteps(input, t.ActivityID(), p).Apply(ctx, p.RestoreState); applyErr != nil {
 		return nil, applyErr
 	}
+	s.noteVersions(ctx, p)
 	return types.SchedulerOutcome{Status: types.RunStatusSucceeded, Message: "Project backup restored successfully"}, nil
 }
 
@@ -2064,7 +2092,8 @@ func (s *Service) lockRestore(ctx context.Context, p restorePlan) (func(), error
 	}, nil
 }
 
-func (s *Service) prepareRestore(ctx context.Context, p restorePlan) (restorePlan, error) {
+func (s *Service) prepareRestore(ctx context.Context, input restoreRun, report func(context.Context, string)) (restorePlan, error) {
+	p := input.Plan
 	entry, err := s.restorable(ctx, p.ProjectID, p.BackupID)
 	if err != nil {
 		return restorePlan{}, err
@@ -2116,6 +2145,12 @@ func (s *Service) prepareRestore(ctx context.Context, p restorePlan) (restorePla
 	if len(active) > 0 && !p.MayStop {
 		return restorePlan{}, common.Classify(common.ErrConflict, fmt.Errorf("project %s started after the restore was requested; start the restore again", project.Name))
 	}
+	var bringBack versionPlan
+	if p.WithVersions {
+		if bringBack, err = s.settleVersions(ctx, project, manifest.Images, input.User, report); err != nil {
+			return restorePlan{}, err
+		}
+	}
 	return s.settleRestore(ctx, dockerClient, project, source, manifest, restorePlan{
 		RestoreState: backup.RestoreState{Redeploy: p.Redeploy, Create: create, MayStop: p.MayStop, Running: len(active) > 0},
 		ID:           p.ID,
@@ -2125,7 +2160,9 @@ func (s *Service) prepareRestore(ctx context.Context, p restorePlan) (restorePla
 		ComposeName:  composeName,
 		Volumes:      targets,
 		FolderKeys:   p.FolderKeys,
+		Versions:     bringBack,
 		Files:        p.Files,
+		WithVersions: p.WithVersions,
 	})
 }
 
@@ -2202,8 +2239,10 @@ func (s *Service) settleRestore(
 		Untouched:    slices.Compact(slices.Sorted(slices.Values(untouched))),
 		Current:      safety.Folders,
 		Root:         root,
+		Versions:     p.Versions,
 		Needed:       safety.Needed,
 		Files:        p.Files,
+		WithVersions: p.WithVersions,
 	}, nil
 }
 
@@ -2340,10 +2379,14 @@ func (s *Service) missingVolumes(ctx context.Context, project types.Project, man
 	return create, nil
 }
 
+func (s *Service) report(ctx context.Context, activityID, message string) {
+	activity.AppendOrWarn(ctx, s.deps.Activities, activityID, activity.AppendMessageRequest{Level: types.ActivityMessageLevelInfo, Message: message})
+}
+
 func (s *Service) restoreSteps(input restoreRun, activityID string, p restorePlan) backup.RestoreSteps {
-	report := func(ctx context.Context, message string) {
-		activity.AppendOrWarn(ctx, s.deps.Activities, activityID, activity.AppendMessageRequest{Level: types.ActivityMessageLevelInfo, Message: message})
-	}
+	report := func(ctx context.Context, message string) { s.report(ctx, activityID, message) }
+	// The project starts with the versions it had until the backup is written.
+	images := p.Versions.images(false)
 	return backup.RestoreSteps{
 		Docker:       s.deps.Docker,
 		DeleteVolume: s.deps.DeleteVolume,
@@ -2372,7 +2415,7 @@ func (s *Service) restoreSteps(input restoreRun, activityID string, p restorePla
 			}.Run(ctx)
 		},
 		Deploy: func(ctx context.Context) error {
-			return s.deps.Deploy(ctx, p.ProjectID, input.User, nil)
+			return s.deps.Deploy(ctx, p.ProjectID, input.User, pinned(images))
 		},
 		Safety: func(ctx context.Context) (string, error) { return s.safetyBackup(ctx, p) },
 		InUse: func(ctx context.Context) error {
@@ -2389,14 +2432,36 @@ func (s *Service) restoreSteps(input restoreRun, activityID string, p restorePla
 			return s.foldersFree(ctx, p.ComposeName, p.Folders)
 		},
 		Write: func(ctx context.Context, safetyID string) error {
-			if safetyID == "" {
-				return s.RestoreTo(ctx, types.ProjectBackupRestore{
-					ProjectID: p.ProjectID, BackupID: p.BackupID, ProjectPath: p.ProjectPath, Volumes: p.Volumes, Folders: p.Folders, Untouched: p.Untouched, Report: report,
-				})
+			wanted := types.ProjectBackupRestore{
+				ProjectID: p.ProjectID, BackupID: p.BackupID, ProjectPath: p.ProjectPath, Volumes: p.Volumes, Folders: p.Folders, Untouched: p.Untouched, Report: report,
 			}
-			return s.RestoreTo(ctx, types.ProjectBackupRestore{
-				ProjectID: p.ProjectID, BackupID: safetyID, ProjectPath: p.ProjectPath, Volumes: p.safetyVolumes(), Folders: p.safetyFolders(), Untouched: p.Untouched, Report: report,
-			})
+			if safetyID != "" {
+				wanted.BackupID, wanted.Volumes, wanted.Folders = safetyID, p.safetyVolumes(), p.safetyFolders()
+			}
+			if err := s.RestoreTo(ctx, wanted); err != nil {
+				return err
+			}
+			switch {
+			case safetyID == "":
+				if err := s.nameInFiles(ctx, p.ProjectID, p.Versions.Former); err != nil {
+					return err
+				}
+			case !p.Files:
+				// The safety backup does not hold the files, as the restore changes nothing else in them.
+				if err := s.nameInFiles(ctx, p.ProjectID, p.Versions.Named); err != nil {
+					return err
+				}
+			}
+			images = p.Versions.images(safetyID == "")
+			if err := s.name(ctx, images); err != nil || p.Running || len(images) == 0 {
+				return err
+			}
+			// The containers of a stopped project would start with the images they were made from.
+			containers, err := s.containersOf(ctx, p.ComposeName)
+			if err != nil || len(containers) == 0 {
+				return err
+			}
+			return s.deps.Recreate(ctx, p.ProjectID)
 		},
 		Written: nil,
 		Verify:  func(ctx context.Context) error { return s.verifyRestore(ctx, p) },
@@ -2417,36 +2482,14 @@ func (s *Service) safetyBackup(ctx context.Context, p restorePlan) (string, erro
 	if err != nil {
 		return "", err
 	}
-	entry := &ProjectBackup{ //exhaustruct:enforce
-		BaseModel:         database.BaseModel{ID: uuid.New().String(), CreatedAt: time.Now(), UpdatedAt: nil},
-		CompletedAt:       nil,
-		ProjectID:         project.ID,
-		ProjectName:       project.Name,
-		ComposeName:       cmp.Or(project.ComposeName, p.ComposeName),
-		Status:            types.VolumeBackupStatusRunning,
-		Trigger:           types.VolumeBackupTriggerSafety,
-		Destination:       types.VolumeBackupDestinationLocal,
-		LocalSnapshotID:   "",
-		RemoteSnapshotID:  "",
-		S3DestinationID:   "",
-		PolicyID:          "",
-		Error:             "",
-		ErrorCode:         "",
-		ErrorAbout:        "",
-		Unread:            "",
-		Volumes:           backupVolumes(settledPlan.Volumes),
-		Folders:           nil,
-		Size:              0,
-		StoppedContainers: false,
-		Files:             p.Files,
-		RemoteInstanceID:  "",
+	safety := plan{
+		BackupID: uuid.New().String(), ProjectID: project.ID, Volumes: settledPlan.Volumes, LocalEnabled: true, Files: p.Files,
+		settled: settled{Root: p.Root, Folders: p.Current, Captured: backupVolumes(settledPlan.Volumes), Needed: p.Needed, Safety: true, Settled: true},
 	}
+	project.ComposeName = cmp.Or(project.ComposeName, p.ComposeName)
+	entry := started(project, safety, types.VolumeBackupTriggerSafety, "")
 	if createErr := s.deps.DB.WithContext(ctx).Create(entry).Error; createErr != nil {
 		return "", fmt.Errorf("failed to save the safety backup: %w", createErr)
-	}
-	safety := plan{
-		BackupID: entry.ID, ProjectID: project.ID, Volumes: settledPlan.Volumes, LocalEnabled: true, Files: p.Files,
-		settled: settled{Root: p.Root, Folders: p.Current, Captured: entry.Volumes, Needed: p.Needed, Safety: true, Settled: true},
 	}
 	err = s.deps.Repository.WriteRunSnapshots(ctx, dockerClient, snapshotRun(entry, safety), backup.SnapshotWrite{
 		Capture: func(ctx context.Context, repository backup.Repository, password string) (backup.Snapshot, error) {

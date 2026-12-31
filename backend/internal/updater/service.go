@@ -118,6 +118,7 @@ type (
 	approvedImagesKey              struct{}
 	scopedPendingKey               struct{}
 	ignoreSettingsExclusionsKey    struct{}
+	everyUpdateKey                 struct{}
 	updateProgress                 struct {
 		err           error
 		selfID        string
@@ -382,7 +383,7 @@ func (s *UpdaterService) applyBatch(ctx context.Context, options types.UpdaterOp
 			return applyErr
 		}
 	} else {
-		moduleResult, engineErr := s.engine.ApplyPending(runCtx, updater.Options{
+		moduleResult, engineErr := s.engine.ApplyPending(context.WithValue(runCtx, everyUpdateKey{}, true), updater.Options{
 			Force:                    options.ForceUpdate,
 			DryRun:                   options.DryRun,
 			IgnoreSettingsExclusions: options.IgnoreSettingsExclusions,
@@ -747,7 +748,7 @@ func (s *UpdaterService) composeServiceKeys(ctx context.Context, containerIDs []
 }
 
 func (s *UpdaterService) updatePendingContainer(ctx context.Context, containerID, serviceKey string, options updater.Options) (*updater.Result, error) {
-	moduleResult, err := s.engine.UpdateContainer(ctx, containerID, options)
+	moduleResult, err := s.engine.UpdateContainer(context.WithValue(ctx, updatedContainerKey{}, containerID), containerID, options)
 	if serviceKey == "" || !errors.Is(err, updater.ErrContainerNotFound) {
 		return moduleResult, err
 	}
@@ -761,7 +762,7 @@ func (s *UpdaterService) updatePendingContainer(ctx context.Context, containerID
 	if current < 0 {
 		return moduleResult, err
 	}
-	return s.engine.UpdateContainer(ctx, containers[current].ID, options)
+	return s.engine.UpdateContainer(context.WithValue(ctx, updatedContainerKey{}, containers[current].ID), containers[current].ID, options)
 }
 
 func (s *UpdaterService) UpdateSingleContainer(ctx context.Context, containerID string) (out *types.UpdaterResult, err error) {
@@ -816,7 +817,7 @@ func (s *UpdaterService) runSingleContainerUpdate(ctx context.Context, container
 
 	// The caller picked this container, so the autoUpdateExcludedContainers setting and the
 	// updater opt-out label do not apply here; immutable references still do.
-	moduleResult, err := s.engine.UpdateContainer(ctx, containerID, updater.Options{IgnoreSettingsExclusions: true})
+	moduleResult, err := s.engine.UpdateContainer(context.WithValue(ctx, updatedContainerKey{}, containerID), containerID, updater.Options{IgnoreSettingsExclusions: true})
 	if moduleResult != nil {
 		out = resultFromModule(moduleResult)
 		s.logResultItems(ctx, out)
@@ -1117,6 +1118,9 @@ func (s *UpdaterService) PullImage(ctx context.Context, imageRef string, progres
 		DefaultStep: "Pulling updated images",
 	})
 	defer activitylib.FlushWriter(writer)
+	if err := s.backUpBeforePull(ctx, imageRef); err != nil {
+		return err
+	}
 	gate := vulnerability.NewUpdateGate(ctx, s.deps.Settings)
 	// A pending update moves containers onto the tag, so even an already-current image is scanned.
 	if handled, err := s.deps.Builds.RebuildFromSource(ctx, imageRef, build.SourceRebuildOptions{
@@ -1267,6 +1271,13 @@ func (s *UpdaterService) PendingImageUpdates(ctx context.Context) ([]updater.Ima
 			configured[summary.ID] = refs.NormalizeImageUpdateRef(imageref.ConfiguredImage(ctx, dockerClient, summary))
 		}
 	}
+	// Updating everything leaves alone the projects that went back from the very version they would get.
+	var left map[string][]types.ProjectImage
+	if every, _ := ctx.Value(everyUpdateKey{}).(bool); every {
+		if left, err = s.deps.Projects.LeftVersions(ctx); err != nil {
+			return nil, err
+		}
+	}
 	admitted := make([]updater.ImageUpdateRecord, 0, len(records))
 	for _, record := range records {
 		containerIDs, matchErr := func() ([]string, error) {
@@ -1293,6 +1304,12 @@ func (s *UpdaterService) PendingImageUpdates(ctx context.Context) ([]updater.Ima
 		if matchErr != nil {
 			return nil, matchErr
 		}
+		if len(containerIDs) > 0 && !slices.ContainsFunc(containers, func(summary mobyContainer.Summary) bool {
+			return slices.Contains(containerIDs, summary.ID) && !wentBackFrom(left, record, summary)
+		}) {
+			slog.InfoContext(ctx, "Leaving out an update to a version its project went back from", "imageRef", record.ImageRef())
+			continue
+		}
 		_, _, acquireErr := s.admitUpdate(ctx, keysFor(containerIDs), false)
 		if errors.Is(acquireErr, errUpdateBusy) {
 			slog.InfoContext(ctx, "skipping pending update for a container another update holds", "imageRef", record.ImageRef(), "containerId", record.ContainerID)
@@ -1302,6 +1319,9 @@ func (s *UpdaterService) PendingImageUpdates(ctx context.Context) ([]updater.Ima
 			return nil, acquireErr
 		}
 		admitted = append(admitted, record)
+		if targets, ok := ctx.Value(updateTargetsKey{}).(*updateTargets); ok {
+			targets.add(record.NewImageRef(), containerIDs)
+		}
 	}
 	return admitted, nil
 }
@@ -1543,10 +1563,15 @@ func (s *UpdaterService) ProjectByComposeName(ctx context.Context, composeName s
 }
 
 func (s *UpdaterService) UpdateServices(ctx context.Context, projectID string, services []string) error {
+	done, err := backedUp(ctx, projectID)
+	if err != nil {
+		return err
+	}
 	return s.deps.Projects.UpdateProjectServices(ctx, projectID, projectpkg.ServiceUpdateOptions{
 		PinnedImages: approvedImageRefs(ctx),
 		User:         s.deps.SystemUser,
 		Services:     services,
+		BackedUp:     done,
 	})
 }
 
@@ -2296,10 +2321,15 @@ func (s *UpdaterService) AcceptTag(ctx context.Context, candidate updatertypes.T
 }
 
 func (s *UpdaterService) UpdateServiceImages(ctx context.Context, projectID string, changes map[string]updatertypes.ServiceImageChange) error {
+	done, err := backedUp(ctx, projectID)
+	if err != nil {
+		return err
+	}
 	s.appendAutoUpdateActivityMessage(ctx, activityIDFromContext(ctx), "Updating Compose image references", "Persisting image updates", 50)
 	return s.deps.Projects.UpdateProjectServiceImages(ctx, projectID, changes, projectpkg.ServiceUpdateOptions{
 		PinnedImages: approvedImageRefs(ctx),
 		User:         s.deps.SystemUser,
+		BackedUp:     done,
 	})
 }
 
@@ -2660,10 +2690,10 @@ func staleDigestInImages(images []mobyClient.ImageInspectResult, imageRef, targe
 func (s *UpdaterService) RegisterWorkflows(engine *flow.Engine) error {
 	autoUpdate, err := engine.Define(flow.Definition{
 		Name:        "auto-update",
-		Version:     7,
-		Fingerprint: "9d8e863782ae143162f9f0f79636fe0b290ec67235e0ab58d8a2f5a94791c0b5",
+		Version:     8,
+		Fingerprint: "2a676ad2947af24a2a7d1b76349f6fa7123f5cf5b72bf6775bc2b37011f9a116",
 		Concurrency: 1,
-		Timeout:     2 * time.Hour,
+		Timeout:     2 * timeouts.DefaultAutoUpdateApply,
 		Activity: activitylib.StartRequest{
 			Type:          types.ActivityTypeAutoUpdate,
 			Queue:         true,
@@ -2790,7 +2820,16 @@ func (s *UpdaterService) autoUpdateDeferral(ctx context.Context, now time.Time) 
 	}
 	envDelay := s.deps.Settings.GetIntSetting(ctx, "autoUpdateDelay")
 	policy := s.deps.Settings.AutoUpdatePolicy(ctx)
+	left, err := s.deps.Projects.LeftVersions(ctx)
+	if err != nil {
+		return nil, err
+	}
 	return func(record updater.ImageUpdateRecord, candidate mobyContainer.Summary) bool {
+		if wentBackFrom(left, record, candidate) {
+			slog.InfoContext(ctx, "Deferring auto-update to a version its project went back from until a newer one is out",
+				"containerId", candidate.ID, "imageRef", record.ImageRef())
+			return true
+		}
 		// The engine skips excluded containers, so planning them would only freeze their stale digests (#5177).
 		protected := s.deps.Docker.UpdateProtection(candidate.Labels, s.deps.Projects.ManagedComposeProjects(ctx)) != ""
 		if protected || labels.IsUpdateDisabled(candidate.Labels) || !policy.Allows(candidate.Labels, candidate.Names) {
@@ -2815,6 +2854,16 @@ func (s *UpdaterService) autoUpdateDeferral(ctx context.Context, now time.Time) 
 			"containerId", candidate.ID, "imageRef", record.ImageRef(), "remaining", remaining.Round(time.Minute).String())
 		return true
 	}, nil
+}
+
+// wentBackFrom tells whether an update would give a container the version that its project left.
+func wentBackFrom(left map[string][]types.ProjectImage, record updater.ImageUpdateRecord, candidate mobyContainer.Summary) bool {
+	return slices.ContainsFunc(left[docker.ComposeProjectLabel(candidate.Labels)], func(version types.ProjectImage) bool {
+		if record.IsTagUpdate() {
+			return refs.NormalizeImageUpdateRef(record.NewImageRef()) == refs.NormalizeImageUpdateRef(version.Ref)
+		}
+		return version.Digest != "" && version.Digest == kit.FromPtr(record.LatestDigest)
+	})
 }
 
 func (s *UpdaterService) pendingSourceContainers(ctx context.Context, failed []types.TargetOutcome) ([]string, error) {

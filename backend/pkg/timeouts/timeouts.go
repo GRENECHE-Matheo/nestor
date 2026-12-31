@@ -2,6 +2,7 @@ package timeouts
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	kit "kit.getarcane.app"
@@ -29,11 +30,30 @@ const (
 	// parking forever behind hung work.
 	DefaultActivitySlotWait    = 2 * time.Minute
 	DefaultAutoUpdateOperation = 15 * time.Minute
-	DefaultAutoUpdateApply     = 30 * time.Minute
+	// DefaultAutoUpdateApply leaves room for the backups that come before the updates.
+	DefaultAutoUpdateApply = 4 * time.Hour
 )
 
 func GetDuration(settingSeconds int, defaultDuration time.Duration) time.Duration {
 	return kit.Ternary(settingSeconds > 0, time.Duration(settingSeconds)*time.Second, defaultDuration)
+}
+
+// Extend returns a context that lasts longer than ctx by the given time, and still ends when ctx is cancelled.
+func Extend(ctx context.Context, by time.Duration) (context.Context, context.CancelFunc) {
+	deadline, limited := ctx.Deadline()
+	if !limited {
+		return ctx, func() {}
+	}
+	extended, cancel := context.WithDeadline(context.WithoutCancel(ctx), deadline.Add(by))
+	stop := context.AfterFunc(ctx, func() {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			cancel()
+		}
+	})
+	return extended, func() {
+		stop()
+		cancel()
+	}
 }
 
 func WithDefault(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {

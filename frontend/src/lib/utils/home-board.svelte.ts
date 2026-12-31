@@ -282,6 +282,7 @@ export type ContainerHealth = 'healthy' | 'unhealthy' | 'starting';
 
 export type DetectedApp = {
 	project?: string;
+	service?: string;
 	dnsPort?: number;
 	webPages: string[];
 	id: string;
@@ -340,6 +341,7 @@ export function detectApps(
 		else if (game && !url) section = { id: GAMES_SECTION_ID, name: gamesGroupName };
 		apps.push({
 			project,
+			service,
 			webPages,
 			dnsPort: ports.find((port) => port.privatePort === 53)?.publicPort,
 			id: `docker:${containerName}`,

@@ -28,7 +28,12 @@
 	import { bulkConfirmAndRun, confirmAndRun } from '#lib/utils/bulk-actions.js';
 	import { hasShownPermission, rowKey, type EnvironmentPage, type EnvironmentRow } from '#lib/utils/environments.js';
 	import { blockedUpdateTitle, formatImageUpdateCheckedAt, formatImageUpdateValue } from '#lib/utils/image-updates.js';
-	import { applyScopedUpdate, summarizeUpdateResults, throwOnUpdateFailure } from '#lib/utils/update-actions.js';
+	import {
+		applyScopedUpdate,
+		summarizeUpdateResults,
+		throwOnUpdateFailure,
+		updateBackupNote
+	} from '#lib/utils/update-actions.js';
 
 	type ProjectRow = EnvironmentRow<Project>;
 	type ProjectUpdateRow = {
@@ -140,7 +145,7 @@
 	function handleUpdateProject(item: ProjectUpdateRow) {
 		confirmAndRun({
 			title: m.common_update(),
-			message: m.updates_update_confirm_message({ name: item.name }),
+			message: `${m.updates_update_confirm_message({ name: item.name })} ${updateBackupNote()}`.trim(),
 			confirmLabel: m.common_update(),
 			setLoading: (loading) => {
 				updatingProjectIds = { ...updatingProjectIds, [rowKey(item)]: loading };
@@ -158,7 +163,7 @@
 		bulkConfirmAndRun({
 			ids,
 			title: m.updates_bulk_update_confirm_title({ count: ids.length }),
-			message: m.updates_bulk_update_confirm_message({ count: ids.length }),
+			message: `${m.updates_bulk_update_confirm_message({ count: ids.length })} ${updateBackupNote()}`.trim(),
 			confirmLabel: m.common_update(),
 			runInEnvironment: (id, environmentId) => applyScopedUpdate('project', id, environmentId).then(throwOnUpdateFailure),
 			messages: {

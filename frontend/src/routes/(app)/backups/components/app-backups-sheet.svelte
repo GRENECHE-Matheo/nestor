@@ -71,7 +71,16 @@
 		</Sheet.Header>
 
 		<div class="flex flex-col gap-5 px-4 pb-6">
-			<AppNotices {app} name={face.name} {backups} {canBackUp} {canGoBack} canRestart={can('projects:restart')} {busy} />
+			<AppNotices
+				{app}
+				name={face.name}
+				service={face.service}
+				{backups}
+				{canBackUp}
+				{canGoBack}
+				canRestart={can('projects:restart')}
+				{busy}
+			/>
 
 			{#if canBackUp}
 				<div class="grid gap-1.5">

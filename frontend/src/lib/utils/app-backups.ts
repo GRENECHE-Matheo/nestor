@@ -1,5 +1,11 @@
 import { m } from '#lib/paraglide/messages.js';
-import type { ProjectBackup, ProjectBackupSkip, ProjectBackupStatus, ProjectRestoreStatus } from '#lib/types/project.js';
+import type {
+	ProjectBackup,
+	ProjectBackupSkip,
+	ProjectBackupStatus,
+	ProjectImage,
+	ProjectRestoreStatus
+} from '#lib/types/project.js';
 import { extractApiErrorField, extractApiErrorMessage, extractApiErrorValue } from '#lib/utils/api.js';
 import { bytes, formatRelativeTime, instantEpochMilliseconds } from '#lib/utils/formatting.js';
 
@@ -79,6 +85,12 @@ export function pathEnd(path: string, length = 1): string {
 	return path.split(/[\\/]/).filter(Boolean).slice(-length).join('/');
 }
 
+/** The version of an app among those of its services, as people write it: the one of the service they know it by. */
+export function appVersion(images: ProjectImage[] | undefined, service: string | undefined): string | undefined {
+	const known = images?.find((image) => image.service === service) ?? (images?.length === 1 ? images[0] : undefined);
+	return known?.version?.replace(/^v(?=\d)/, '');
+}
+
 /** Why a copy failed, in plain words. */
 export function backupErrorText(backup: ProjectBackup): string {
 	switch (backup.errorCode) {
@@ -133,6 +145,10 @@ function obstacleText(obstacle: string | undefined, name = ''): string | undefin
 			return m.app_backups_refused_volume({ name });
 		case 'paused':
 			return m.app_backups_refused_paused({ name });
+		case 'version':
+			return m.app_backups_error_version({ version: name });
+		case 'named':
+			return m.app_backups_error_named({ version: name });
 		case 'nestor':
 			return m.app_backups_refused_nestor();
 		default:
@@ -148,7 +164,7 @@ export function backupRefusalText(error: unknown): string {
 
 /** Why a return failed once it had started, when it is one of the known reasons. */
 export function restoreErrorText(restore: ProjectRestoreStatus): string | undefined {
-	return startErrorText(restore.error) ?? obstacleText(restore.obstacle, restore.obstacleBy);
+	return obstacleText(restore.obstacle, restore.obstacleBy) ?? startErrorText(restore.error);
 }
 
 export function skipText(reason: ProjectBackupSkip | undefined): string | undefined {

@@ -120,9 +120,19 @@ type (
 		ProjectDirs   []string               `json:"projectDirs,omitempty" doc:"The project directory as configured and fully resolved, which links into it may name"`
 		Volumes       []ProjectVolume        `json:"volumes"`
 		Folders       []ProjectFolder        `json:"folders,omitzero" doc:"Folders of the server the project's services mount; missing from a backup made before they were listed"`
+		Images        []ProjectImage         `json:"images,omitempty" doc:"Images the project's services ran; missing from a backup made before they were listed, and from an export"`
 		FormatVersion int                    `json:"formatVersion"`
 		Consistent    bool                   `json:"consistent" doc:"True only when no project container ran, and no other running container mounted an included volume, while the volumes were copied"`
 		ExternalEnv   bool                   `json:"externalEnv,omitempty" doc:"True when the .env links outside the project directory and the backup stored its contents"`
+	}
+
+	// ProjectImage is an image that a service of a project runs.
+	ProjectImage struct {
+		Service string `json:"service"`
+		Ref     string `json:"ref" doc:"Image as the service names it"`
+		ID      string `json:"id,omitempty"`
+		Digest  string `json:"digest,omitempty" doc:"What the registry knows the image by; none for one that was built here"`
+		Version string `json:"version,omitempty" doc:"Version the image says it is, or that its name tells"`
 	}
 
 	CreateProjectBackupRequest struct {
@@ -142,18 +152,20 @@ type (
 
 	// ProjectRestoreStatus is how the latest return of a project to one of its backups went.
 	ProjectRestoreStatus struct {
-		BackedUpAt time.Time  `json:"backedUpAt" doc:"When the backup it went back to was taken"`
-		StartedAt  time.Time  `json:"startedAt"`
-		Since      time.Time  `json:"since" doc:"When the first of the restores that are still to undo began; an undo with none left after it counts from the backup it goes back to"`
-		EndedAt    *time.Time `json:"endedAt,omitempty"`
-		DownSince  *time.Time `json:"downSince,omitempty" doc:"Set while the project is still stopped because of a failed restore: when that one began"`
-		BackupID   string     `json:"backupId" doc:"The backup it went back to"`
-		Status     string     `json:"status" enum:"running,succeeded,failed"`
-		Error      string     `json:"error,omitempty"`
-		Obstacle   string     `json:"obstacle,omitempty" doc:"What was in the way, when it is one of the known reasons"`
-		ObstacleBy string     `json:"obstacleBy,omitempty" doc:"Name of what was in the way"`
-		Undo       bool       `json:"undo" doc:"True when it went back to how the project was before the previous restore"`
-		Unsettled  bool       `json:"unsettled" doc:"True while the project is not as it was, because of this restore or of a failed one before it"`
+		BackedUpAt time.Time      `json:"backedUpAt" doc:"When the backup it went back to was taken"`
+		StartedAt  time.Time      `json:"startedAt"`
+		Since      time.Time      `json:"since" doc:"When the first of the restores that are still to undo began; an undo with none left after it counts from the backup it goes back to"`
+		EndedAt    *time.Time     `json:"endedAt,omitempty"`
+		DownSince  *time.Time     `json:"downSince,omitempty" doc:"Set while the project is still stopped because of a failed restore: when that one began"`
+		BackupID   string         `json:"backupId" doc:"The backup it went back to"`
+		Status     string         `json:"status" enum:"running,succeeded,failed"`
+		Error      string         `json:"error,omitempty"`
+		Obstacle   string         `json:"obstacle,omitempty" doc:"What was in the way, when it is one of the known reasons"`
+		ObstacleBy string         `json:"obstacleBy,omitempty" doc:"Name of what was in the way"`
+		Images     []ProjectImage `json:"images,omitempty" doc:"Images it brought back in place of other ones"`
+		Shared     []string       `json:"shared,omitempty" doc:"Images it left at their current version, as another app runs them too"`
+		Undo       bool           `json:"undo" doc:"True when it went back to how the project was before the previous restore"`
+		Unsettled  bool           `json:"unsettled" doc:"True while the project is not as it was, because of this restore or of a failed one before it"`
 	}
 
 	ProjectBackupStatus struct {
@@ -214,11 +226,12 @@ type (
 		S3DestinationName string                  `json:"s3DestinationName,omitempty"`
 		PolicyID          string                  `json:"policyId,omitempty" doc:"Backup policy that scheduled the backup"`
 		Error             string                  `json:"error,omitempty"`
-		ErrorCode         ProjectBackupErrorCode  `json:"errorCode,omitempty" enum:"diskFull,tooBig,missing,compose,interrupted,restart,saving,unread" doc:"What went wrong, when it is a known reason"`
+		ErrorCode         ProjectBackupErrorCode  `json:"errorCode,omitempty" enum:"diskFull,tooBig,missing,compose,interrupted,restart,saving,unread,version" doc:"Reason, when it is a known one"`
 		ErrorAbout        string                  `json:"errorAbout,omitempty" doc:"The folder or volume that is missing, or a file that could not be read"`
 		Unread            string                  `json:"unread,omitempty" doc:"One of the files the backup misses because they could not be read"`
 		Volumes           []ProjectBackupVolume   `json:"volumes"`
 		Folders           []ProjectFolder         `json:"folders" doc:"Folders of the server the project's services mount"`
+		Images            []ProjectImage          `json:"images,omitempty" doc:"Images the project's services ran; missing from a backup made before they were listed"`
 		Size              int64                   `json:"size" doc:"Total size of the captured files"`
 		StoppedContainers bool                    `json:"stoppedContainers" doc:"Whether the project's containers were stopped for the snapshot"`
 		Files             bool                    `json:"files" doc:"Whether the backup includes the project files"`
@@ -308,6 +321,7 @@ type (
 	}
 
 	RestoreProjectBackupRequest struct {
+		Versions *bool    `json:"versions,omitempty" doc:"Bring back the images the project ran when it was backed up; defaults to true with the project files"`
 		Files    *bool    `json:"files,omitempty" doc:"Restore the project files; defaults to whether the backup includes them"`
 		Redeploy *bool    `json:"redeploy,omitempty" doc:"Deploy the project after the restore, which requires projects:deploy; defaults to true when it runs"`
 		Volumes  []string `json:"volumes,omitzero" doc:"Compose keys of the backup's volumes to restore; omitted means every volume the backup includes, empty means none"`
@@ -674,6 +688,16 @@ type (
 		GitOpsManaged     bool
 	}
 
+	// ProjectUpdateStart tells that the images of a project are about to change.
+	ProjectUpdateStart struct {
+		User      Actor
+		ProjectID string
+		// Certain is unset when deploying the project may as well leave its images as they are, and Downloads tells then that
+		// it looks for newer ones.
+		Certain   bool
+		Downloads bool
+	}
+
 	ComposeServiceUpdate struct {
 		Progress              io.Writer
 		Project               *composeTypes.Project
@@ -758,6 +782,7 @@ type (
 		Name               string
 		Path               string
 		Status             string
+		ImageRefsJSON      string
 		ServiceCount       int
 		RunningCount       int
 		IsArchived         bool
@@ -895,6 +920,8 @@ const (
 	ProjectBackupErrorRestart     ProjectBackupErrorCode = "restart"
 	ProjectBackupErrorSaving      ProjectBackupErrorCode = "saving"
 	ProjectBackupErrorUnread      ProjectBackupErrorCode = "unread"
+	ProjectBackupErrorVersion     ProjectBackupErrorCode = "version"
+	ProjectBackupErrorNamed       ProjectBackupErrorCode = "named"
 
 	// ProjectBackupFormatVersion marks a backup that keeps folders apart or leaves some out: an older version would restore
 	// it without the first and empty the second, so it must refuse it.

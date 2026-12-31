@@ -8,12 +8,12 @@
 	import type { AppFace } from '#lib/hooks/use-app-faces.svelte.js';
 	import { HistoryIcon, TrashIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { queryKeys } from '#lib/query/query-keys.js';
-	import { projectService } from '#lib/services/project-service.js';
+	import { projectBackupCopiesQuery } from '#lib/query/projects.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
+	import type { BackupTrigger } from '#lib/types/backup.js';
 	import type { ProjectBackup, ProjectBackupStatus } from '#lib/types/project.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
-	import { pathEnd } from '#lib/utils/app-backups.js';
+	import { appVersion, pathEnd } from '#lib/utils/app-backups.js';
 	import { bytes, formatDateTimeShort, formatRelativeTime } from '#lib/utils/formatting.js';
 
 	let {
@@ -33,44 +33,50 @@
 	} = $props();
 
 	const FEW = 5;
-	// The list follows the overview, which knows first that a copy is done.
 	const query = createQuery(() => ({
-		queryKey: [
-			...queryKeys.projects.backupListPrefix(LOCAL_DOCKER_ENVIRONMENT_ID, app.projectId),
-			{ latest: app.lastGood?.id, undo: app.undo?.id, count: app.count }
-		],
-		queryFn: () =>
-			projectService.listBackups(
-				app.projectId,
-				{ pagination: { page: 1, limit: 60 }, filters: { quick: true } },
-				LOCAL_DOCKER_ENVIRONMENT_ID
-			),
+		...projectBackupCopiesQuery(LOCAL_DOCKER_ENVIRONMENT_ID, app),
 		placeholderData: keepPreviousData
 	}));
-	const copies = $derived((query.data?.data ?? []).filter((copy) => copy.status === 'succeeded'));
+	const copies = $derived(query.data ?? []);
 	let all = $state(false);
 	const shown = $derived(all ? copies : copies.slice(0, FEW));
 
-	const about = (copy: ProjectBackup) =>
-		[
+	const REASONS: Partial<Record<BackupTrigger, () => string>> = {
+		safety: m.app_backups_made_before,
+		update: m.app_backups_made_update
+	};
+
+	function about(copy: ProjectBackup): string {
+		const version = appVersion(copy.images, face.service);
+		return [
 			formatRelativeTime(copy.createdAt),
+			version ? m.app_backups_version({ version }) : undefined,
 			bytes.format(copy.size),
-			copy.trigger === 'safety' ? m.app_backups_made_before() : undefined,
+			REASONS[copy.trigger]?.(),
 			copy.unread ? m.app_backups_copy_incomplete() : undefined
 		]
 			.filter(Boolean)
 			.join(' · ');
+	}
+
+	/** What going back does of the version of the app. */
+	function versionText(copy: ProjectBackup): string {
+		if (!copy.images) return m.app_backups_go_back_unknown();
+		const version = appVersion(copy.images, face.service);
+		return version ? m.app_backups_go_back_version({ version }) : m.app_backups_go_back_former();
+	}
 
 	function goBack(copy: ProjectBackup) {
 		const message = [
 			m.app_backups_go_back_text({ name: face.name }),
+			versionText(copy),
 			copy.unread ? m.app_backups_go_back_incomplete({ name: pathEnd(copy.unread, 2) }) : undefined,
 			face.minecraft ? m.app_backups_players() : undefined
 		];
 		openConfirmDialog({
 			title: m.app_backups_go_back_title({ date: formatDateTimeShort(copy.createdAt) }),
 			message: message.filter(Boolean).join('\n\n'),
-			confirm: { label: m.app_backups_go_back(), action: () => backups.goBack(app.projectId, copy) }
+			confirm: { label: m.app_backups_go_back(), action: () => backups.goBack(app.projectId, copy.id) }
 		});
 	}
 

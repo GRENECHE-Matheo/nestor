@@ -6,7 +6,7 @@ import { projectBackupsOverviewQuery } from '#lib/query/projects.js';
 import { queryKeys } from '#lib/query/query-keys.js';
 import { projectService } from '#lib/services/project-service.js';
 import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
-import type { ProjectBackup, ProjectBackupChoices } from '#lib/types/project.js';
+import type { ProjectBackup, ProjectBackupChoices, RestoreProjectBackupRequest } from '#lib/types/project.js';
 import { backupRefusalText, isWorking } from '#lib/utils/app-backups.js';
 
 type Action = {
@@ -17,6 +17,9 @@ type Action = {
 	choices?: ProjectBackupChoices;
 };
 
+/** What is asked for one of several apps at once. */
+type Request = { projectId: string; name: string; run: () => Promise<unknown> };
+
 /** The backups of the apps of this server: where each one stands, and what can be done about it. */
 export function useAppBackups() {
 	const env = LOCAL_DOCKER_ENVIRONMENT_ID;
@@ -26,16 +29,31 @@ export function useAppBackups() {
 		// Copies and returns take a while on the server: they are followed closely until they end.
 		refetchInterval: (current) => (current.state.data?.apps.some(isWorking) ? 2_500 : 30_000)
 	}));
+	const refresh = (projectIds: string[]) =>
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: queryKeys.projects.backupsOverview(env) }),
+			...projectIds.map((id) => queryClient.invalidateQueries({ queryKey: queryKeys.projects.backupListPrefix(env, id) }))
+		]);
 	const action = createMutation(() => ({
 		mutationFn: ({ run }: Action) => run(),
 		onError: (error: Error, { failed }: Action) => {
 			toast.error(failed, { description: backupRefusalText(error), duration: 10_000 });
 		},
-		onSettled: (_data: unknown, _error: Error | null, { projectId }: Action) =>
-			Promise.all([
-				queryClient.invalidateQueries({ queryKey: queryKeys.projects.backupsOverview(env) }),
-				queryClient.invalidateQueries({ queryKey: queryKeys.projects.backupListPrefix(env, projectId) })
-			])
+		onSettled: (_data: unknown, _error: Error | null, { projectId }: Action) => refresh([projectId])
+	}));
+
+	// The server works on several apps at once, and refuses one without holding back the others.
+	const together = createMutation(() => ({
+		mutationFn: (requests: Request[]) => Promise.allSettled(requests.map(({ run }) => run())),
+		onSuccess: (answers, requests) => {
+			const refused = answers.flatMap((answer, index) =>
+				answer.status === 'rejected' ? `${requests[index]!.name} : ${backupRefusalText(answer.reason)}` : []
+			);
+			if (refused.length > 0) {
+				toast.error(m.group_backups_some_refused(), { description: refused.join('\n'), duration: 10_000 });
+			}
+		},
+		onSettled: (_data, _error, requests) => refresh(requests.map(({ projectId }) => projectId))
 	}));
 
 	return {
@@ -58,12 +76,30 @@ export function useAppBackups() {
 				}
 			});
 		},
-		goBack(projectId: string, backup: ProjectBackup) {
+		goBack(projectId: string, backupId: string, options: Pick<RestoreProjectBackupRequest, 'versions'> = {}) {
 			action.mutate({
 				projectId,
 				failed: m.app_backups_go_back_failed(),
-				run: () => projectService.restoreBackup(projectId, backup.id, {}, env)
+				run: () => projectService.restoreBackup(projectId, backupId, options, env)
 			});
+		},
+		/** Something is being asked for several apps, until the server has answered for each. */
+		get askingAll() {
+			return together.isPending;
+		},
+		backUpAll(apps: { projectId: string; name: string }[]) {
+			together.mutate(
+				apps.map(({ projectId, name }) => ({ projectId, name, run: () => projectService.createBackup(projectId, {}, env) }))
+			);
+		},
+		goBackAll(returns: { projectId: string; name: string; backupId: string }[]) {
+			together.mutate(
+				returns.map(({ projectId, name, backupId }) => ({
+					projectId,
+					name,
+					run: () => projectService.restoreBackup(projectId, backupId, {}, env)
+				}))
+			);
 		},
 		remove(projectId: string, backup: ProjectBackup) {
 			action.mutate({
