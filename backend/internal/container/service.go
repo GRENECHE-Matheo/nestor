@@ -37,7 +37,6 @@ import (
 	"kit.getarcane.app/concurrency"
 	"kit.getarcane.app/docker"
 	"kit.getarcane.app/docker/compat"
-	dockertypes "kit.getarcane.app/docker/types"
 	"kit.getarcane.app/sys/cgroup"
 	"kit.getarcane.app/updater/labels"
 	"kit.getarcane.app/updater/pkg/utils/tagpolicy"
@@ -259,7 +258,7 @@ func (s *ContainerService) pullRedeployImage(
 	credentials []types.ContainerRegistryCredential,
 	user types.Actor,
 ) error {
-	progressWriter, _ := ctx.Value(dockertypes.ProgressWriterKey{}).(io.Writer)
+	progressWriter, _ := ctx.Value(docker.ProgressWriterKey{}).(io.Writer)
 	pullErr := s.imageService.Pull(ctx, image.PullRequest{
 		Ref:         imageName,
 		Progress:    progressWriter,

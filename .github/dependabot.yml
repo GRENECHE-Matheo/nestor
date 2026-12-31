@@ -33,6 +33,11 @@ updates:
 
   - package-ecosystem: 'gomod'
     directory: '/backend'
+    ignore:
+      # From 0.4 on it marks the database for good: a Nestor put back to its former version would not start.
+      - dependency-name: 'github.com/italypaleale/francis'
+        versions:
+          - '>=0.4.0'
     schedule:
       interval: 'weekly'
       day: 'wednesday'

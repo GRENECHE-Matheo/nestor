@@ -22,7 +22,7 @@ import (
 	"gorm.io/gorm"
 
 	kit "kit.getarcane.app"
-	dockertypes "kit.getarcane.app/docker/types"
+	"kit.getarcane.app/docker"
 	"kit.getarcane.app/sys/crypto"
 
 	"getarcane.dev/arcane/v3/internal/activity"
@@ -615,7 +615,7 @@ func TestRunWebhookActivity_RecordsAndCompletesActivity(t *testing.T) {
 
 	var sawWriter bool
 	err = svc.runWebhookActivity(ctx, opts, redeployCfg, func(opCtx context.Context) error {
-		sawWriter = opCtx.Value(dockertypes.ProgressWriterKey{}) != nil
+		sawWriter = opCtx.Value(docker.ProgressWriterKey{}) != nil
 		assert.NotEmpty(t, activitylib.IDFromContext(opCtx))
 		return nil
 	})

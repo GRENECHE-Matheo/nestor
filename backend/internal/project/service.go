@@ -34,7 +34,6 @@ import (
 	"kit.getarcane.app/concurrency"
 	"kit.getarcane.app/docker"
 	"kit.getarcane.app/docker/compat"
-	dockertypes "kit.getarcane.app/docker/types"
 	"kit.getarcane.app/fs"
 	"kit.getarcane.app/sys/cgroup"
 	"kit.getarcane.app/updater"
@@ -1392,7 +1391,7 @@ func (s *ProjectService) updateProjectServices(ctx context.Context, projectID st
 		}
 	}
 
-	progressWriter, _ := ctx.Value(dockertypes.ProgressWriterKey{}).(io.Writer)
+	progressWriter, _ := ctx.Value(docker.ProgressWriterKey{}).(io.Writer)
 	// Build services are skipped by the image pull, so Git-built ones are rebuilt here.
 	if rebuildErr := s.deployment.RebuildSourceServices(ctx, compProj, options.Services, progressWriter, &options.User); rebuildErr != nil {
 		restoreStatus(context.WithoutCancel(ctx))
@@ -1588,7 +1587,7 @@ func (s *ProjectService) deployProject(ctx context.Context, projectID string, us
 	if authErr != nil {
 		slog.WarnContext(ctx, "failed to load registry auth for compose pulls", "error", authErr)
 	}
-	progressWriter, _ := ctx.Value(dockertypes.ProgressWriterKey{}).(io.Writer)
+	progressWriter, _ := ctx.Value(docker.ProgressWriterKey{}).(io.Writer)
 	projectModel, err := s.composeCoordinator.Deploy(ctx, types.ComposeDeployment{
 		ProjectID: projectID, ProjectPath: projectFromDb.Path, DockerHost: dockerHost, Options: options,
 		DefaultPullPolicy: s.settingsService.GetStringSetting(ctx, "defaultDeployPullPolicy"),
@@ -2280,7 +2279,7 @@ func (s *ProjectService) pullForRedeploy(ctx context.Context, projectID string, 
 		requestPullPolicy = options.PullPolicy
 	}
 	defaultPullPolicy := s.settingsService.GetStringSetting(ctx, "defaultDeployPullPolicy")
-	progressWriter, _ := ctx.Value(dockertypes.ProgressWriterKey{}).(io.Writer)
+	progressWriter, _ := ctx.Value(docker.ProgressWriterKey{}).(io.Writer)
 	writer := kit.Ternary(progressWriter == nil, io.Discard, progressWriter)
 	if pullProjectImagesErr := s.pullProjectImages(ctx, proj, writer, user, nil, func(compProj *composeTypes.Project) []string {
 		return projects.RedeployPullImageRefs(compProj, requestPullPolicy, defaultPullPolicy)

@@ -22,7 +22,6 @@ import (
 	kit "kit.getarcane.app"
 	"kit.getarcane.app/docker"
 	"kit.getarcane.app/docker/compat"
-	"kit.getarcane.app/docker/types"
 )
 
 type (
@@ -90,7 +89,7 @@ func NewClient(ctx context.Context, config ClientConfig) (*Client, error) {
 	}
 
 	var logWriter io.WriteCloser
-	if progressWriter, ok := ctx.Value(types.ProgressWriterKey{}).(io.Writer); ok && progressWriter != nil {
+	if progressWriter, ok := ctx.Value(docker.ProgressWriterKey{}).(io.Writer); ok && progressWriter != nil {
 		logWriter = docker.NewLogLineWriter(progressWriter)
 	}
 
