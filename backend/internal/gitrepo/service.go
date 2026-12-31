@@ -133,7 +133,8 @@ func (s *GitRepositoryService) FindEnabledRepositoryByURL(ctx context.Context, r
 	if likePrefix != "" {
 		query = query.Where("url = ? OR url = ? OR url LIKE ? OR url LIKE ?", rawURL, normalizedURL, likePrefix+"%", likePrefix+"/%")
 	}
-	if err := query.Find(&repositories).Error; err != nil {
+	// The access given last is the one that works.
+	if err := query.Order("COALESCE(updated_at, created_at) DESC").Find(&repositories).Error; err != nil {
 		return nil, fmt.Errorf("failed to list repositories: %w", err)
 	}
 

@@ -19,31 +19,63 @@ import (
 	"time"
 	"uuid"
 
+	mobyContainer "github.com/moby/moby/api/types/container"
 	mobyClient "github.com/moby/moby/client"
+	"go.uber.org/fx"
 
 	"getarcane.dev/arcane/v3/internal/common"
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
+	"getarcane.dev/arcane/v3/internal/gitrepo"
+	"getarcane.dev/arcane/v3/internal/imageupdate"
 	"getarcane.dev/arcane/v3/internal/installer/children/forge"
+	"getarcane.dev/arcane/v3/internal/installer/children/origin"
+	"getarcane.dev/arcane/v3/internal/kv"
 	"getarcane.dev/arcane/v3/internal/project"
+	registryInternal "getarcane.dev/arcane/v3/internal/registry"
+	"getarcane.dev/arcane/v3/internal/remote"
 	"getarcane.dev/arcane/v3/internal/template"
 	"getarcane.dev/types/v3"
 )
 
 type (
 	InstallerService struct {
-		docker    *dockerInternal.DockerClientService
-		projects  *project.ProjectService
-		templates *template.TemplateService
-		jobs      map[string]*job
-		forgeJob  string
-		mu        sync.Mutex
+		docker     *dockerInternal.DockerClientService
+		projects   *project.ProjectService
+		templates  *template.TemplateService
+		registries *registryInternal.ContainerRegistryService
+		remote     *remote.RemoteService
+		updates    *imageupdate.ImageUpdateService
+		kv         *kv.KVService
+		origins    *origin.Service
+		jobs       map[string]*job
+		// moving holds the jobs that change the version of an app, by project, and heads what the repositories last said.
+		moving   map[string]string
+		heads    map[string]head
+		forgeJob string
+		mu       sync.Mutex
+	}
+
+	InstallerServiceParams struct {
+		fx.In
+
+		Ctx        context.Context
+		Docker     *dockerInternal.DockerClientService
+		Projects   *project.ProjectService
+		Templates  *template.TemplateService
+		Git        *gitrepo.GitRepositoryService
+		Registries *registryInternal.ContainerRegistryService
+		Remote     *remote.RemoteService
+		Updates    *imageupdate.ImageUpdateService
+		KV         *kv.KVService
 	}
 
 	// job is an install running in the background, for the person who started it.
 	job struct {
+		// tail is the end of what is written meanwhile.
+		tail  *tail
 		actor string
 		types.InstallJob
-		// shown tells whether the admin account was given already: it is given once.
+		// shown tells whether the person saw how it ended. The admin account is given then, once.
 		shown bool
 	}
 
@@ -57,11 +89,13 @@ type (
 
 const (
 	statePreparing = "preparing"
+	stateBuilding  = "building"
 	stateStarting  = "starting"
+	stateChecking  = "checking"
 	stateDone      = "done"
 	stateFailed    = "failed"
-	// keepJobs is how long a finished install is remembered.
-	keepJobs = time.Hour
+	// keepJobs is how long a finished install is remembered: the person may have closed its window.
+	keepJobs = 24 * time.Hour
 	// deployTries bounds the starts of an app that finds its ports taken.
 	deployTries = 4
 	// nameTries bounds the names tried for its project, as actual, actual-2…
@@ -75,8 +109,23 @@ var (
 	errInstalled      = errors.New("this app is already on the server: open it, start it again, or ask for another copy")
 )
 
-func NewInstallerService(docker *dockerInternal.DockerClientService, projects *project.ProjectService, templates *template.TemplateService) *InstallerService {
-	return &InstallerService{docker: docker, projects: projects, templates: templates, jobs: map[string]*job{}}
+func NewInstallerService(p InstallerServiceParams) *InstallerService {
+	s := &InstallerService{
+		docker:     p.Docker,
+		projects:   p.Projects,
+		templates:  p.Templates,
+		registries: p.Registries,
+		remote:     p.Remote,
+		updates:    p.Updates,
+		kv:         p.KV,
+		jobs:       map[string]*job{},
+		moving:     map[string]string{},
+		heads:      map[string]head{},
+	}
+	s.origins = origin.NewService(origin.Dependencies{Git: p.Git, Published: s.published})
+	p.Projects.Deleted.Subscribe(func(projectID string) { s.forget(p.Ctx, projectID) })
+	p.Projects.MoveToLatest = s.MoveToLatest
+	return s
 }
 
 // Prepare says what installing an app does: the ports, the settings filled, the questions left.
@@ -85,7 +134,7 @@ func (s *InstallerService) Prepare(ctx context.Context, templateID string, perso
 	if err != nil {
 		return types.InstallPlan{}, err
 	}
-	used, err := s.inUse(ctx)
+	used, err := s.inUse(ctx, "")
 	if err != nil {
 		return types.InstallPlan{}, err
 	}
@@ -124,7 +173,7 @@ func (s *InstallerService) Install(ctx context.Context, actor types.Actor, templ
 	if err != nil {
 		return types.InstallJob{}, err
 	}
-	used, err := s.inUse(ctx)
+	used, err := s.inUse(ctx, "")
 	if err != nil {
 		return types.InstallJob{}, err
 	}
@@ -145,32 +194,53 @@ func (s *InstallerService) Install(ctx context.Context, actor types.Actor, templ
 	if err != nil {
 		return types.InstallJob{}, common.Classify(common.ErrValidation, err)
 	}
-	var missing []string
-	for _, question := range app.questions {
-		if question.Required && strings.TrimSpace(input.Answers[question.Key]) == "" {
-			missing = append(missing, question.Key)
-		}
+	err = unanswered(app.questions, input.Answers)
+	if err != nil {
+		return types.InstallJob{}, err
 	}
-	if len(missing) > 0 {
-		return types.InstallJob{}, common.Classify(common.ErrValidation, fmt.Errorf("%w: %s", errMissingAnswers, strings.Join(missing, ", ")))
-	}
-
-	installing := &job{actor: actor.ID, InstallJob: types.InstallJob{
-		ID: uuid.New().String(), State: statePreparing, UpdatedAt: time.Now(), Ports: app.ports, URL: app.url,
-	}}
-	s.mu.Lock()
-	s.forgetOldJobs()
-	s.jobs[installing.ID] = installing
-	snapshot := installing.InstallJob
-	s.mu.Unlock()
+	installing, snapshot := s.begin(actor, types.InstallJob{Name: tpl.Name, State: statePreparing, Ports: app.ports, URL: app.url})
 
 	// Pulling an app's images can take minutes: the install goes on without the request.
 	go s.run(context.WithoutCancel(ctx), actor, installing, f, app, base, used)
 	return snapshot, nil
 }
 
-// Job tells how an install goes, to the person who started it; the admin account Nestor made is given once.
-func (s *InstallerService) Job(_ context.Context, actor types.Actor, id string) (types.InstallJob, error) {
+// begin notes a job that goes on without the request that started it.
+func (s *InstallerService) begin(actor types.Actor, started types.InstallJob) (*job, types.InstallJob) {
+	started.ID, started.UpdatedAt = uuid.New().String(), time.Now()
+	begun := &job{actor: actor.ID, InstallJob: started, tail: &tail{}}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.forgetOldJobs()
+	// How the last change of an app ended no longer matters once another begins.
+	maps.DeleteFunc(s.jobs, func(_ string, former *job) bool {
+		return former.ended() && started.ProjectID != "" && former.ProjectID == started.ProjectID
+	})
+	s.jobs[started.ID] = begun
+	return begun, started
+}
+
+// Jobs lists the installs of a person that go on, and those that ended while nobody looked.
+func (s *InstallerService) Jobs(_ context.Context, actor types.Actor) []types.InstallJob {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.forgetOldJobs()
+	found := []types.InstallJob{}
+	for _, installing := range s.jobs {
+		if installing.actor == actor.ID && !installing.shown {
+			listed := installing.InstallJob
+			listed.Credentials = nil
+			found = append(found, listed)
+		}
+	}
+	slices.SortFunc(found, func(a, b types.InstallJob) int {
+		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.ID, b.ID))
+	})
+	return found
+}
+
+// Job tells how an install goes, to the person who started it; the admin account Nestor made is given once, when they look.
+func (s *InstallerService) Job(_ context.Context, actor types.Actor, id string, looking bool) (types.InstallJob, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	installing, ok := s.jobs[id]
@@ -178,12 +248,12 @@ func (s *InstallerService) Job(_ context.Context, actor types.Actor, id string) 
 		return types.InstallJob{}, common.Classify(common.ErrNotFound, errors.New("install not found"))
 	}
 	snapshot := installing.InstallJob
-	if installing.State == stateDone && !installing.shown {
-		installing.shown = true
-		installing.Credentials = nil
+	if looking && installing.ended() {
+		installing.shown, installing.Credentials = true, nil
 	} else {
 		snapshot.Credentials = nil
 	}
+	snapshot.Log = installing.tail.String()
 	return snapshot, nil
 }
 
@@ -197,22 +267,9 @@ func (s *InstallerService) run(ctx context.Context, actor types.Actor, installin
 	s.update(installing, func() {
 		installing.State, installing.ProjectID, installing.ProjectName = stateStarting, created.ID, created.Name
 	})
-	for try := 1; ; try++ {
-		err = s.projects.DeployProject(ctx, created.ID, actor, &types.ProjectDeployOptions{PullPolicy: "missing"})
-		if err == nil {
-			break
-		}
-		port := dockerInternal.TakenPort(err)
-		if port == 0 || try >= deployTries || f.fixed[port] || !f.repick(port) {
-			s.fail(ctx, installing, err)
-			return
-		}
-		slog.InfoContext(ctx, "app port taken on the server, moving it", "project", created.Name, "port", port)
-		app = f.output()
-		if _, err = s.projects.UpdateProject(ctx, created.ID, nil, &app.compose, &app.env, nil, actor); err != nil {
-			s.fail(ctx, installing, err)
-			return
-		}
+	if app, err = s.deploy(ctx, actor, created, f, app); err != nil {
+		s.fail(ctx, installing, err)
+		return
 	}
 	s.update(installing, func() {
 		installing.State, installing.URL, installing.Ports, installing.Credentials = stateDone, app.url, app.ports, app.credentials
@@ -253,8 +310,8 @@ func (s *InstallerService) template(ctx context.Context, id string) (*template.C
 	return tpl, compose, env, nil
 }
 
-// inUse reads the host ports, container names and compose projects the server uses.
-func (s *InstallerService) inUse(ctx context.Context) (inUse, error) {
+// inUse reads the host ports, container names and compose projects the server uses, but for those of one compose project.
+func (s *InstallerService) inUse(ctx context.Context, except string) (inUse, error) {
 	listed, err := s.docker.Call(ctx, dockerInternal.TimeoutDockerAPI, func(ctx context.Context, cli *mobyClient.Client) (mobyClient.ContainerListResult, error) {
 		return cli.ContainerList(ctx, mobyClient.ContainerListOptions{All: true})
 	})
@@ -264,6 +321,11 @@ func (s *InstallerService) inUse(ctx context.Context) (inUse, error) {
 	cli, err := s.docker.GetClient(ctx)
 	if err != nil {
 		return inUse{}, err
+	}
+	if except != "" {
+		listed.Items = slices.DeleteFunc(listed.Items, func(summary mobyContainer.Summary) bool {
+			return summary.Labels["com.docker.compose.project"] == except
+		})
 	}
 	used := inUse{ports: dockerInternal.PublishedPorts(ctx, cli, listed.Items), containers: map[string]bool{}, projects: map[string]bool{}}
 	saved, err := s.projects.ArchivedComposeProjects(ctx)
@@ -296,11 +358,14 @@ func (s *InstallerService) fail(ctx context.Context, installing *job, err error)
 	s.update(installing, func() { installing.State, installing.Error = stateFailed, err.Error() })
 }
 
+func (j *job) ended() bool {
+	return j.State == stateDone || j.State == stateFailed
+}
+
 // forgetOldJobs drops the installs finished long ago; the caller holds the lock.
 func (s *InstallerService) forgetOldJobs() {
 	for id, installing := range s.jobs {
-		finished := installing.State == stateDone || installing.State == stateFailed
-		if finished && time.Since(installing.UpdatedAt) > keepJobs {
+		if installing.ended() && time.Since(installing.UpdatedAt) > keepJobs {
 			delete(s.jobs, id)
 		}
 	}
@@ -330,10 +395,15 @@ func projectBase(tpl *template.ComposeTemplate) string {
 	if name == "" {
 		name = strings.Trim(projectChars.ReplaceAllString(strings.ToLower(tpl.Name), "-"), "-")
 	}
+	return notNestor(cmp.Or(name, "app"))
+}
+
+// notNestor leaves the names of Nestor's own projects to Nestor.
+func notNestor(name string) string {
 	if name == "nestor" || name == "nestor-packs" {
-		name += "-app"
+		return name + "-app"
 	}
-	return cmp.Or(name, "app")
+	return name
 }
 
 // copies lists the projects of an app already on the server, saved, stopped or running: base, base-2 and so on.
@@ -392,7 +462,7 @@ func orEmpty[T any](items []T) []T {
 
 // InstallForge reserves one project on the manager. A previous installation is never adopted or overwritten.
 func (s *InstallerService) InstallForge(ctx context.Context, actor types.Actor, in types.ForgeSetup) (types.InstallJob, error) {
-	used, err := s.inUse(ctx)
+	used, err := s.inUse(ctx, "")
 	if err != nil {
 		return types.InstallJob{}, err
 	}
@@ -405,10 +475,10 @@ func (s *InstallerService) InstallForge(ctx context.Context, actor types.Actor, 
 		return types.InstallJob{}, err
 	}
 	started := types.InstallJob{
-		ID: uuid.New().String(), ProjectName: forge.Project, State: statePreparing, UpdatedAt: time.Now(),
+		ID: uuid.New().String(), Name: "Forgejo", ProjectName: forge.Project, State: statePreparing, UpdatedAt: time.Now(),
 		URL: address, Ports: []types.InstallPort{{Host: port, Container: 3000, Service: "forgejo"}},
 	}
-	installing := &job{actor: actor.ID, InstallJob: started}
+	installing := &job{actor: actor.ID, InstallJob: started, tail: &tail{}}
 	s.mu.Lock()
 	s.forgetOldJobs()
 	if prev := s.jobs[s.forgeJob]; prev != nil && (prev.State == statePreparing || prev.State == stateStarting) {

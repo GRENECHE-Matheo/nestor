@@ -142,6 +142,13 @@ type (
 		IsDefault bool   `json:"isDefault"`
 	}
 
+	GitCommit struct {
+		Date   time.Time `json:"date"`
+		Hash   string    `json:"hash"`
+		Title  string    `json:"title" doc:"First line of its message"`
+		Author string    `json:"author,omitempty"`
+	}
+
 	GitBranchesResponse struct {
 		Branches []GitBranchInfo `json:"branches"`
 	}

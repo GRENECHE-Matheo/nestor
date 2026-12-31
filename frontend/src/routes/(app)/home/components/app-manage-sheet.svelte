@@ -8,6 +8,8 @@
 	import ContainerResources from '#lib/components/containers/container-resources.svelte';
 	import AppAccess from '#lib/components/install/app-access.svelte';
 	import AppChange from '#lib/components/install/app-change.svelte';
+	import OriginCard from '#lib/components/repository/origin-card.svelte';
+	import OriginDialog from '#lib/components/repository/origin-dialog.svelte';
 	import TakeoverDialog from '#lib/components/takeover/takeover-dialog.svelte';
 	import CopyDialog from '#lib/components/trial/copy-dialog.svelte';
 	import { canCopyApps, trialCopies } from '#lib/components/trial/trial.js';
@@ -32,6 +34,7 @@
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { containerService } from '#lib/services/container-service.js';
 	import { takeoverService } from '#lib/services/takeover-service.js';
+	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { AppReference } from '#lib/types/install.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
@@ -85,6 +88,8 @@
 	let taking = $state(false);
 	let copied = $state.raw<{ projectId: string; projectName: string; name: string }>();
 	let copying = $state(false);
+	let changed = $state.raw<{ projectId: string; name: string; commit?: string }>();
+	let changing = $state(false);
 	// A copy is there to try things already.
 	const isCopy = $derived(groups.some((group) => trialCopies(group.space).some((app) => app.projectId === project?.id)));
 	const outside = createQuery(() => ({
@@ -229,6 +234,19 @@
 					{/if}
 				</div>
 
+				{#if project && open && !project.isArchived && environmentId === LOCAL_DOCKER_ENVIRONMENT_ID}
+					{#key project.id}
+						<OriginCard
+							projectId={project.id}
+							onChange={(commit) => {
+								if (!project || !tile) return;
+								changed = { projectId: project.id, name: tile.name, commit };
+								changing = true;
+								open = false;
+							}}
+						/>
+					{/key}
+				{/if}
 				{#if project && can('projects:read')}
 					<div class="grid gap-1">
 						<Button
@@ -375,6 +393,11 @@
 {#if copied}
 	{#key copied}
 		<CopyDialog bind:open={copying} app={copied} />
+	{/key}
+{/if}
+{#if changed}
+	{#key changed}
+		<OriginDialog bind:open={changing} {...changed} />
 	{/key}
 {/if}
 {#if taking && candidate}

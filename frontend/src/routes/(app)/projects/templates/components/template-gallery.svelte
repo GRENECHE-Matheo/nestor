@@ -9,19 +9,22 @@
 	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
 	import AppChange from '#lib/components/install/app-change.svelte';
 	import InstallDialog from '#lib/components/install/install-dialog.svelte';
+	import InstallNews from '#lib/components/install/install-news.svelte';
+	import RepositoryInstall from '#lib/components/repository/repository-install.svelte';
 	import EmptyState from '#lib/components/states/empty-state.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
-	import { BackupIcon, SearchIcon, TemplateIcon, TrashIcon } from '#lib/icons/index.js';
+	import { BackupIcon, GithubIcon, SearchIcon, TemplateIcon, TrashIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { appReferencesQuery } from '#lib/query/projects.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
+	import { installService } from '#lib/services/install-service.js';
 	import { templateService } from '#lib/services/template-service.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { Paginated } from '#lib/types/base.js';
-	import type { AppReference } from '#lib/types/install.js';
+	import type { AppReference, InstallSource } from '#lib/types/install.js';
 	import type { Template } from '#lib/types/template.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
@@ -153,9 +156,19 @@
 
 	let installing = $state<Template | null>(null);
 	let installOpen = $state(false);
+	let repositoryOpen = $state(false);
+	const canInstall = $derived(hasShownPermission('projects:create'));
+	const catalogueSource = (template: Template): InstallSource => ({
+		key: template.id,
+		name: template.name,
+		templateId: template.id,
+		plan: (context) => installService.plan(template.id, context),
+		install: (context, answers, ports, anotherCopy) => installService.install(template.id, context, answers, ports, anotherCopy)
+	});
 </script>
 
 <div class="space-y-4">
+	<InstallNews />
 	{#if userStore.current?.isGlobalAdmin && refs.isError}
 		<div
 			role="alert"
@@ -234,6 +247,11 @@
 				{/each}
 			</Select.Content>
 		</Select.Root>
+		{#if canInstall}
+			<Button variant="outline" class="max-sm:w-full sm:ml-auto" onclick={() => (repositoryOpen = true)}>
+				<GithubIcon class="size-4" />{m.repository_install()}
+			</Button>
+		{/if}
 	</div>
 
 	{#if templates.data.length > 0}
@@ -278,7 +296,10 @@
 </div>
 
 {#if installing && installOpen}
-	<InstallDialog template={installing} bind:open={installOpen} onRestore={review} />
+	<InstallDialog source={catalogueSource(installing)} bind:open={installOpen} onRestore={review} />
+{/if}
+{#if repositoryOpen}
+	<RepositoryInstall bind:open={repositoryOpen} onRestore={review} />
 {/if}
 {#if selected && changeOpen}
 	<AppChange app={selected} bind:open={changeOpen} onDone={() => (selected = undefined)} />

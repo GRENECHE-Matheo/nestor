@@ -135,6 +135,8 @@ function iconSpellings(value: string | undefined): string[] {
 // --- Apps found in Docker -------------------------------------------------------------------
 
 const LABEL_PREFIXES = ['nestor', 'homepage', 'homarr'];
+/** How the server names the images it builds. */
+const BUILT_HERE = 'arcane.local/';
 
 function label(labels: Record<string, string> | undefined, ...keys: string[]): string | undefined {
 	for (const prefix of LABEL_PREFIXES) {
@@ -486,7 +488,10 @@ export function buildHome(
 
 	// Someone given chosen apps finds each of them, even one with nothing to open.
 	const opened = new Set(detected.filter((app) => app.url || app.game).map((app) => app.project));
-	const given = (app: DetectedApp) => hasChosenApps(userStore.current) && (!app.project || !opened.has(app.project));
+	const opensNothing = (app: DetectedApp) => !app.project || !opened.has(app.project);
+	const given = (app: DetectedApp) => hasChosenApps(userStore.current) && opensNothing(app);
+	// So does whoever had an app built here, such as a bot from a repository.
+	const builtHere = (app: DetectedApp) => app.container.image.startsWith(BUILT_HERE) && opensNothing(app);
 
 	const tiles: HomeTile[] = [];
 	for (const app of detected.toSorted((a, b) => a.name.localeCompare(b.name))) {
@@ -507,7 +512,7 @@ export function buildHome(
 			space: holder && spaces.get(holder)?.id,
 			order: change?.order ?? Number.MAX_SAFE_INTEGER,
 			// Services with neither a web page nor a game address (databases, tunnels…) start hidden.
-			hidden: change?.hidden ?? !(board?.showAll || url || app.game || given(app)),
+			hidden: change?.hidden ?? !(board?.showAll || url || app.game || given(app) || builtHere(app)),
 			manual: false,
 			address: app.address,
 			detected: app

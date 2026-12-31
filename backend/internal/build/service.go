@@ -107,8 +107,10 @@ type (
 
 const (
 	buildHistoryOutputLimitBytes = 2 * 1024 * 1024
-	deleteBuildsBatchSize        = 500
-	gatedImagesCapacity          = 256
+	// outputBudget bounds what all the builds wrote, kept so that someone can read it.
+	outputBudget          = 64 * 1024 * 1024
+	deleteBuildsBatchSize = 500
+	gatedImagesCapacity   = 256
 	// gatedImageTTL covers an update handing its gated image on without trusting an old scan.
 	gatedImageTTL = time.Hour
 )
@@ -474,14 +476,19 @@ func (s *BuildService) CheckSource(ctx context.Context, imageRef string, labels 
 	if err != nil {
 		return SourceCheck{Current: current, Tracked: true}, err
 	}
-	head, found, err := s.gitRepository.RemoteRefHead(ctx, source.RepositoryURL, source.Ref, authConfig)
+	ref := source.Ref
+	if branch := labels[imageref.SourceBranchLabel]; branch != "" {
+		// The image is pinned to one commit, and the app follows the branch.
+		ref = "refs/heads/" + branch
+	}
+	head, found, err := s.gitRepository.RemoteRefHead(ctx, source.RepositoryURL, ref, authConfig)
 	switch {
 	case err != nil:
 		return SourceCheck{Current: current, Tracked: true}, fmt.Errorf("failed to resolve git ref of %s: %w", sanitizeBuildContextForEvent(source.RepositoryURL), err)
-	case !found && git.IsHexPrefix(source.Ref) && strings.HasPrefix(revision, strings.ToLower(source.Ref)):
+	case !found && ref == source.Ref && git.IsHexPrefix(source.Ref) && strings.HasPrefix(revision, strings.ToLower(source.Ref)):
 		head = revision
 	case !found:
-		return SourceCheck{Current: current, Tracked: true}, fmt.Errorf("git ref %q not found in %s", source.Ref, sanitizeBuildContextForEvent(source.RepositoryURL))
+		return SourceCheck{Current: current, Tracked: true}, fmt.Errorf("git ref %q not found in %s", ref, sanitizeBuildContextForEvent(source.RepositoryURL))
 	}
 	return SourceCheck{Current: current, Latest: head[:min(12, len(head))], Tracked: true, HasUpdate: head != revision}, nil
 }
@@ -530,7 +537,7 @@ func (s *BuildService) RebuildFromSource(
 	if !check.Tracked || err != nil {
 		return check.Tracked, err
 	}
-	if !check.HasUpdate {
+	if !check.HasUpdate || labels[imageref.SourceBranchLabel] != "" {
 		return true, s.gateSourceImage(ctx, imageRef, replaced.ID, options, true)
 	}
 
@@ -859,6 +866,9 @@ func (s *BuildService) completeBuildRecord(
 }
 
 func (s *BuildService) PruneHistory(ctx context.Context, retentionDays int) (int64, error) {
+	if err := s.trimOutputs(ctx); err != nil {
+		return 0, err
+	}
 	if retentionDays <= 0 {
 		return 0, nil
 	}
@@ -894,6 +904,33 @@ func (s *BuildService) PruneHistory(ctx context.Context, retentionDays int) (int
 		return nil
 	})
 	return deleted, err
+}
+
+// trimOutputs forgets what the oldest builds wrote once all of it takes more than outputBudget. The builds stay listed.
+func (s *BuildService) trimOutputs(ctx context.Context) error {
+	var written []struct {
+		ID   string
+		Size int64
+	}
+	if err := s.db.WithContext(ctx).Model(&ImageBuild{}).Select("id, LENGTH(output) AS size").
+		Where("output IS NOT NULL AND status IN ?", []ImageBuildStatus{ImageBuildStatusSuccess, ImageBuildStatusFailed}).
+		Order("created_at DESC").Scan(&written).Error; err != nil {
+		return fmt.Errorf("measure the output of builds: %w", err)
+	}
+	var total int64
+	var tooOld []string
+	for _, build := range written {
+		if total += build.Size; total > outputBudget {
+			tooOld = append(tooOld, build.ID)
+		}
+	}
+	for batch := range slices.Chunk(tooOld, deleteBuildsBatchSize) {
+		if err := s.db.WithContext(ctx).Model(&ImageBuild{}).Where("id IN ?", batch).
+			UpdateColumns(map[string]any{"output": nil, "output_truncated": true}).Error; err != nil {
+			return fmt.Errorf("forget the output of old builds: %w", err)
+		}
+	}
+	return nil
 }
 
 func buildToRecord(build ImageBuild, includeOutput bool) types.ImageBuildRecord {

@@ -44,7 +44,7 @@ type (
 	// InstallQuestion is a setting Nestor could not guess.
 	InstallQuestion struct {
 		Key     string `json:"key" doc:"Name of the setting, such as BOOKS_PATH"`
-		Kind    string `json:"kind" enum:"folder,email,url,secret,text" doc:"What it is"`
+		Kind    string `json:"kind" enum:"folder,email,url,secret,text,port,keep" doc:"What it is"`
 		Default string `json:"default,omitempty" doc:"Value used when left empty"`
 		// Hint is the template's own example, when it gives one.
 		Hint     string `json:"hint,omitempty" doc:"Example given by the app"`
@@ -83,12 +83,17 @@ type (
 		UpdatedAt   time.Time           `json:"updatedAt" doc:"Last change"`
 		Credentials *InstallCredentials `json:"credentials,omitempty" doc:"Admin account Nestor made, given once"`
 		ID          string              `json:"id" doc:"Identifier of the install"`
-		State       string              `json:"state" enum:"preparing,starting,done,failed" doc:"Where it stands"`
+		Name        string              `json:"name" doc:"Name of the app"`
+		State       string              `json:"state" enum:"preparing,building,starting,checking,done,failed" doc:"Where it stands"`
 		ProjectID   string              `json:"projectId,omitempty" doc:"The project made"`
 		ProjectName string              `json:"projectName,omitempty" doc:"Name of the project made"`
 		URL         string              `json:"url,omitempty" doc:"Address of the app"`
 		Error       string              `json:"error,omitempty" doc:"Why it failed"`
+		Log         string              `json:"log,omitempty" doc:"Last lines of what building or starting the app wrote"`
 		Ports       []InstallPort       `json:"ports,omitempty" doc:"Ports the app uses"`
+		Silent      bool                `json:"silent,omitempty" doc:"Whether the app runs but no page answered at its port, so that its address is not given"`
+		Moving      bool                `json:"moving,omitempty" doc:"Whether it changes the version of an app that is on the server already"`
+		Restored    bool                `json:"restored,omitempty" doc:"Whether the app went back to the version it ran, as the new one did not start"`
 	}
 
 	// InstallCredentials is the admin account Nestor set for an app, when the app has one to set.

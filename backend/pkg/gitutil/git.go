@@ -86,6 +86,7 @@ type (
 const (
 	binarySniffBytes     = 512
 	minShortCommitHexLen = 4
+	longestCommitTitle   = 120
 	CloneScratchPrefix   = "gitops-"
 	errUnsupportedURL    = "repository URL must use http(s)://, ssh://, git://, or git@host:path"
 
@@ -478,11 +479,16 @@ func (c *Client) CloneRef(ctx context.Context, url, ref string, auth AuthConfig)
 			Auth: prepared.authMethod,
 		})
 	case plumbing.IsHash(ref):
-		repo, err = git.PlainCloneContext(ctx, prepared.tmpDir, false, &git.CloneOptions{
-			URL:  prepared.url,
-			Auth: prepared.authMethod,
-		})
 		checkoutRef = strings.ToLower(ref)
+		if repo, err = fetchCommit(ctx, prepared, checkoutRef); err != nil && ctx.Err() == nil {
+			// Not every server gives a commit by its name: those send the whole history.
+			if err = (acfs.Host{}).RemoveAll(ctx, prepared.tmpDir); err == nil {
+				repo, err = git.PlainCloneContext(ctx, prepared.tmpDir, false, &git.CloneOptions{
+					URL:  prepared.url,
+					Auth: prepared.authMethod,
+				})
+			}
+		}
 	case strings.HasPrefix(ref, "refs/"):
 		repo, err = cloneSingleRef(ctx, prepared, plumbing.ReferenceName(ref))
 	default:
@@ -517,6 +523,25 @@ func (c *Client) CloneRef(ctx context.Context, url, ref string, auth AuthConfig)
 	}
 
 	return prepared.tmpDir, nil
+}
+
+// fetchCommit gets a commit without the history that led to it.
+func fetchCommit(ctx context.Context, prepared preparedClone, commit string) (*git.Repository, error) {
+	repo, err := git.PlainInit(prepared.tmpDir, false)
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize repository: %w", err)
+	}
+	if _, err = repo.CreateRemote(&config.RemoteConfig{Name: git.DefaultRemoteName, URLs: []string{prepared.url}}); err != nil {
+		return nil, fmt.Errorf("failed to configure remote: %w", err)
+	}
+	err = repo.FetchContext(ctx, &git.FetchOptions{
+		RemoteName: git.DefaultRemoteName,
+		Auth:       prepared.authMethod,
+		Depth:      1,
+		Tags:       git.NoTags,
+		RefSpecs:   []config.RefSpec{config.RefSpec(fmt.Sprintf("+%s:refs/remotes/%s/%s", commit, git.DefaultRemoteName, commit))},
+	})
+	return repo, err
 }
 
 func cloneSingleRef(ctx context.Context, prepared preparedClone, refName plumbing.ReferenceName) (*git.Repository, error) {
@@ -571,7 +596,7 @@ func checkoutRevision(ctx context.Context, repo *git.Repository, authMethod tran
 			RefSpecs:   []config.RefSpec{refSpec},
 		})
 		if fetchErr != nil && !errors.Is(fetchErr, git.NoErrAlreadyUpToDate) {
-			return fmt.Errorf("failed to fetch ref %q: %w", rev, fetchErr)
+			return fmt.Errorf("failed to fetch ref %q: %w", rev, errors.Join(plumbing.ErrReferenceNotFound, fetchErr))
 		}
 		hash, err = repo.ResolveRevision(plumbing.Revision(rev))
 	}
@@ -616,6 +641,30 @@ func (c *Client) GetCurrentCommit(ctx context.Context, repoPath string) (string,
 	}
 
 	return ref.Hash().String(), nil
+}
+
+// HeadCommit describes the commit a clone is at.
+func (c *Client) HeadCommit(ctx context.Context, repoPath string) (types.GitCommit, error) {
+	if err := ctx.Err(); err != nil {
+		return types.GitCommit{}, err
+	}
+	repo, err := git.PlainOpen(repoPath)
+	if err != nil {
+		return types.GitCommit{}, fmt.Errorf("failed to open repository: %w", err)
+	}
+	head, err := repo.Head()
+	if err != nil {
+		return types.GitCommit{}, fmt.Errorf("failed to get HEAD: %w", err)
+	}
+	commit, err := repo.CommitObject(head.Hash())
+	if err != nil {
+		return types.GitCommit{}, fmt.Errorf("failed to read commit: %w", err)
+	}
+	title, _, _ := strings.Cut(strings.TrimSpace(commit.Message), "\n")
+	if runes := []rune(title); len(runes) > longestCommitTitle {
+		title = string(runes[:longestCommitTitle]) + "…"
+	}
+	return types.GitCommit{Hash: head.Hash().String(), Title: title, Author: commit.Author.Name, Date: commit.Committer.When}, nil
 }
 
 func (c *Client) ListBranches(ctx context.Context, url string, auth AuthConfig) ([]BranchInfo, error) {

@@ -37,6 +37,10 @@ const (
 	SourceBuildLabel    = "com.getarcaneapp.arcane.build.id"
 	SourceRevisionLabel = "com.getarcaneapp.arcane.build.revision"
 
+	// SourceBranchLabel names the branch that an image pinned to one commit follows. Its updates change the Compose file
+	// of the project along with the image, so the image alone is never built again.
+	SourceBranchLabel = "nestor.origin.branch"
+
 	// LocalBuildRegistry is Arcane's reserved registry host for locally built image tags.
 	LocalBuildRegistry = "arcane.local"
 

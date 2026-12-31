@@ -6,7 +6,7 @@ export interface InstallContext {
 	username?: string;
 }
 
-export type InstallQuestionKind = 'folder' | 'email' | 'url' | 'secret' | 'text';
+export type InstallQuestionKind = 'folder' | 'email' | 'url' | 'secret' | 'text' | 'port' | 'keep';
 
 /** A setting Nestor could not guess. */
 export interface InstallQuestion {
@@ -83,7 +83,9 @@ export interface AdGuardState {
 /** An install running in the background. */
 export interface InstallJob {
 	id: string;
-	state: 'preparing' | 'starting' | 'done' | 'failed';
+	/** Name of the app. */
+	name: string;
+	state: 'preparing' | 'building' | 'starting' | 'checking' | 'done' | 'failed';
 	projectId?: string;
 	projectName?: string;
 	url?: string;
@@ -91,6 +93,88 @@ export interface InstallJob {
 	ports?: InstallPort[];
 	/** The admin account Nestor made, given once. */
 	credentials?: InstallCredentials;
+	/** Last lines of what building or starting the app wrote. */
+	log?: string;
+	/** The app runs, but no page answered at its port. */
+	silent?: boolean;
+	/** It changes the version of an app that is on the server already. */
+	moving?: boolean;
+	/** The new version did not start, and the app runs its former one. */
+	restored?: boolean;
+}
+
+export type RepositoryRisk = 'docker' | 'privileged' | 'network' | 'folders';
+
+export interface GitCommit {
+	hash: string;
+	title: string;
+	date: string;
+	author?: string;
+}
+
+export interface RepositorySource {
+	commit: GitCommit;
+	url: string;
+	page?: string;
+	branch: string;
+	file?: string;
+	files: string[];
+	built: string[];
+	risks: RepositoryRisk[];
+	private?: boolean;
+}
+
+/** What installing an app from the code of a Git repository does. */
+export interface RepositoryPlan extends InstallPlan {
+	obstacle?: 'address' | 'access' | 'branch' | 'nothing' | 'unsupported';
+	reason?: string;
+	repository: RepositorySource;
+}
+
+export interface OriginVersion extends GitCommit {
+	installedAt: string;
+	/** Still on the server; it is built again otherwise. */
+	ready: boolean;
+}
+
+/** The repository an app came from, and the version it runs. */
+export interface ProjectOrigin {
+	url: string;
+	page?: string;
+	branch: string;
+	file: string;
+	latest?: string;
+	error?: string;
+	/** Change of version in progress. */
+	job?: string;
+	current: GitCommit;
+	versions: OriginVersion[];
+	built: boolean;
+}
+
+export interface OriginChange {
+	commit: GitCommit;
+	compare?: string;
+	questions: InstallQuestion[];
+	/** What the version asks for that the one in use does not. */
+	risks: RepositoryRisk[];
+	fileChanged: boolean;
+}
+
+/** What the install window needs of an app, wherever it comes from. */
+export interface InstallSource {
+	key: string;
+	name: string;
+	/** Set for an app of the catalogue. */
+	templateId?: string;
+	repository?: RepositorySource;
+	plan: (context: InstallContext) => Promise<InstallPlan>;
+	install: (
+		context: InstallContext,
+		answers: Record<string, string>,
+		ports: Record<string, number>,
+		anotherCopy: boolean
+	) => Promise<InstallJob>;
 }
 
 export interface ForgeSetup {

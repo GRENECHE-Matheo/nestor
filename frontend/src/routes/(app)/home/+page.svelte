@@ -6,6 +6,7 @@
 	import { toast } from 'svelte-sonner';
 	import { flip } from 'svelte/animate';
 
+	import InstallNews from '#lib/components/install/install-news.svelte';
 	import Nestor from '#lib/components/nestor/nestor.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card } from '#lib/components/ui/card/index.js';
@@ -263,11 +264,14 @@
 
 	$effect(() => {
 		const request = interfaceMode.requestedApp;
-		if (!request || containersQuery.isLoading) return;
+		if (!request || containersQuery.isLoading || homeGroups.loading) return;
+		const tile = layout.tiles.find((item) => item.id === request.tileId && !item.hidden);
+		const found = tile?.detected?.container.id === request.containerId;
+		// What is shown first may date from before the app was installed.
+		if (!found && containersQuery.isFetching) return;
 		interfaceMode.requestedApp = null;
 		if (request.userId !== userStore.current?.id || !canSeeContainers) return;
-		const tile = layout.tiles.find((item) => item.id === request.tileId && !item.hidden);
-		if (containersQuery.isError || tile?.detected?.container.id !== request.containerId) {
+		if (containersQuery.isError || !tile || !found) {
 			toast.error(m.app_no_longer_available());
 			return;
 		}
@@ -593,6 +597,7 @@
 			>
 		</div>
 	{/if}
+	<InstallNews />
 	<RemoteNotice />
 	<UsageNotice {appName} />
 	{#if interfaceMode.simple && !query && (interfaceMode.adjustable || editing || attention)}

@@ -110,6 +110,8 @@ type (
 		Deleted                  *concurrency.Signal[string]
 		// BeforeUpdate returns once a project whose images are about to change can go back to those it runs.
 		BeforeUpdate func(ctx context.Context, update types.ProjectUpdateStart) error
+		// MoveToLatest brings a project that came from a repository to its newest version, and returns once it runs it.
+		MoveToLatest func(ctx context.Context, projectID string, user types.Actor) (types.OriginMove, error)
 		// NoteVersions keeps which images a project runs, for when it has no container left to tell.
 		NoteVersions func(ctx context.Context, projectID string)
 		// LeftVersions returns the images that projects went back from, by Compose name.
@@ -355,6 +357,7 @@ func NewProjectService(p ProjectServiceParams) *ProjectService {
 		Deleted:                  concurrency.NewSignal[string](),
 		// The module sets both once the backups, which need this service, are there.
 		BeforeUpdate: func(context.Context, types.ProjectUpdateStart) error { return nil },
+		MoveToLatest: func(context.Context, string, types.Actor) (types.OriginMove, error) { return types.OriginMove{}, nil },
 		NoteVersions: func(context.Context, string) {},
 		LeftVersions: func(context.Context) (map[string][]types.ProjectImage, error) { return nil, nil },
 	}
@@ -1551,12 +1554,7 @@ func (s *ProjectService) DeployProject(ctx context.Context, projectID string, us
 		return err
 	}
 	defer done()
-	unlock, err := s.LockProject(ctx, "deploy project", projectID)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	return s.deployProject(ctx, projectID, user, options, nil)
+	return s.DeployBackedUpProject(ctx, projectID, user, options)
 }
 
 // deployProject downloads the images pinned by name instead of the ones that these names lead to now.
@@ -3918,7 +3916,11 @@ func (s *ProjectService) UpdateProject(ctx context.Context, projectID string, na
 		return nil, err
 	}
 	defer unlock()
+	return s.updateProject(ctx, projectID, name, composeContent, envContent, overrideContent, user)
+}
 
+// updateProject writes the files of a project that the caller locked.
+func (s *ProjectService) updateProject(ctx context.Context, projectID string, name, composeContent, envContent, overrideContent *string, user types.Actor) (*Project, error) {
 	recoverErr := s.updates.RecoverProject(ctx, projectID)
 	proj, err := s.getMutableProject(ctx, projectID)
 	if err != nil {

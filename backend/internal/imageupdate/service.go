@@ -2128,6 +2128,18 @@ func (s *ImageUpdateService) DeleteRecordsForImages(ctx context.Context, imageID
 	return nil
 }
 
+// DeleteRecordsForProject removes what the checks found for a project and for the images that it no longer runs.
+func (s *ImageUpdateService) DeleteRecordsForProject(ctx context.Context, projectID string, imageIDs []string) error {
+	if err := s.db.WithContext(ctx).Where("project_id = ?", projectID).Delete(&ImageUpdateRecord{}).Error; err != nil {
+		return fmt.Errorf("failed to delete the update records of project %s: %w", projectID, err)
+	}
+	if err := s.DeleteRecordsForImages(ctx, imageIDs); err != nil {
+		return err
+	}
+	s.publishImageUpdateChange(ctx)
+	return nil
+}
+
 func (s *ImageUpdateService) CleanupOrphanedRecords(ctx context.Context) error {
 	dockerImages, err := s.dockerService.ListImages(ctx)
 	if err != nil {
