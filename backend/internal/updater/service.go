@@ -283,6 +283,10 @@ func (s *UpdaterService) ApplyPending(ctx context.Context, options types.Updater
 	if err != nil {
 		return nil, err
 	}
+	followers, err := s.followers(ctx, containerIDs)
+	if err != nil {
+		return nil, err
+	}
 	var release func()
 	ctx, release, err = s.acquireUpdate(ctx, containerIDs, true)
 	if err != nil {
@@ -336,7 +340,13 @@ func (s *UpdaterService) ApplyPending(ctx context.Context, options types.Updater
 		}
 	}
 
-	if applyErr := s.applyBatch(ctx, options, out); applyErr != nil {
+	// Apps from a repository change version last: the engine would lose sight of the containers that they recreate.
+	applyErr := s.applyBatch(ctx, options, out)
+	if errors.Is(applyErr, common.ErrUpdaterNoContainersMatched) && len(followers) > 0 {
+		applyErr, out.Success = nil, true
+	}
+	applyErr = errors.Join(applyErr, s.moveFollowers(ctx, followers, options, out))
+	if applyErr != nil {
 		return out, applyErr
 	}
 	batchCompleted = true
@@ -549,6 +559,15 @@ func (s *UpdaterService) applyScopedUpdates(ctx context.Context, options types.U
 	if err != nil {
 		return err
 	}
+	followers, err := s.followers(ctx, containerIDs)
+	if err != nil {
+		return err
+	}
+	containerIDs = slices.DeleteFunc(containerIDs, func(containerID string) bool {
+		return slices.ContainsFunc(slices.Concat(slices.Collect(maps.Values(followers))...), func(summary mobyContainer.Summary) bool {
+			return isContainer(summary, containerID)
+		})
+	})
 	if len(containerIDs) == 0 {
 		return common.ErrUpdaterNoContainersMatched
 	}
@@ -813,6 +832,15 @@ func (s *UpdaterService) runSingleContainerUpdate(ctx context.Context, container
 
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return out, ctxErr
+	}
+
+	followers, err := s.followers(ctx, []string{containerID})
+	if err != nil {
+		return out, err
+	}
+	if len(followers) > 0 {
+		out.Success = true
+		return out, s.moveFollowers(ctx, followers, types.UpdaterOptions{}, out)
 	}
 
 	// The caller picked this container, so the autoUpdateExcludedContainers setting and the
@@ -1338,6 +1366,10 @@ func (s *UpdaterService) loadPendingImageUpdates(ctx context.Context) ([]updater
 	var records []imageupdate.ImageUpdateRecord
 	if err := s.deps.DB.WithContext(ctx).Where("has_update = ? AND project_id = ?", true, "").Find(&records).Error; err != nil {
 		return nil, fmt.Errorf("query pending image updates: %w", err)
+	}
+	records, followErr := s.withoutFollowed(ctx, records)
+	if followErr != nil {
+		return nil, followErr
 	}
 
 	// Flush "Updates Available" notifications before the engine clears these records (#3132);

@@ -40,8 +40,33 @@ type (
 		Body types.InstallInput
 	}
 
+	RepositoryPlanInput struct{ Body types.RepositoryRequest }
+
+	RepositoryInstallInput struct{ Body types.RepositoryInstall }
+
+	OriginInput struct {
+		ProjectID string `path:"projectId" maxLength:"128" doc:"Project of the app"`
+		Refresh   bool   `query:"refresh" doc:"Ask the repository again instead of using its last answer"`
+	}
+
+	OriginPreviewInput struct {
+		ProjectID string `path:"projectId" maxLength:"128" doc:"Project of the app"`
+		Commit    string `path:"commit" pattern:"^[0-9a-f]{40}$" doc:"Commit to move the app to"`
+		Body      types.InstallPrepareInput
+	}
+
+	MoveOriginInput struct {
+		ProjectID string `path:"projectId" maxLength:"128" doc:"Project of the app"`
+		Body      types.MoveOrigin
+	}
+
 	JobInput struct {
-		ID string `path:"id" doc:"Identifier of the install"`
+		ID   string `path:"id" doc:"Identifier of the install"`
+		Away bool   `query:"away" doc:"Whether nobody looks at the answer: the end of the install then stays to be told"`
+	}
+	JobsResult struct {
+		CacheControl string `header:"Cache-Control"`
+		Body         types.ApiResponse[[]types.InstallJob]
 	}
 	JobResult struct {
 		CacheControl string `header:"Cache-Control"`
@@ -93,6 +118,65 @@ func RegisterInstaller(api huma.API, service *InstallerService) {
 	}, authz.PermProjectsCreate, h.Install)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "prepare-repository-install",
+		Method:      http.MethodPost,
+		Path:        "/install/repositories/plan",
+		Summary:     "What installing an app from a repository does",
+		Description: "Reads the repository and tells how its app would run, or what prevents it. Nothing is installed",
+		Tags:        []string{"Install"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsCreate, h.PrepareRepository)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "install-repository",
+		Method:      http.MethodPost,
+		Path:        "/install/repositories",
+		Summary:     "Install an app from a repository",
+		Description: "Builds the app at one commit, makes its project and starts it in the background",
+		Tags:        []string{"Install"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsCreate, h.InstallRepository)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "get-app-origin",
+		Method:      http.MethodGet,
+		Path:        "/install/origins/{projectId}",
+		Summary:     "Which repository an app comes from",
+		Description: "The version it runs, the newest one and those that ran before; nothing for an app that comes from no repository",
+		Tags:        []string{"Install"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsRead, h.Origin)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "preview-app-version",
+		Method:      http.MethodPost,
+		Path:        "/install/origins/{projectId}/versions/{commit}",
+		Summary:     "What moving an app to another version does",
+		Tags:        []string{"Install"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsUpdate, h.PreviewMove)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "move-app-version",
+		Method:      http.MethodPost,
+		Path:        "/install/origins/{projectId}",
+		Summary:     "Move an app to another version of its repository",
+		Description: "Builds the version while the app runs, backs the app up, then replaces it. It goes back by itself when the new version does not start",
+		Tags:        []string{"Install"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsUpdate, h.MoveOrigin)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "list-app-installs",
+		Method:      http.MethodGet,
+		Path:        "/install/jobs",
+		Summary:     "Installs to follow",
+		Description: "The installs and the changes of version that you started and that go on, or that ended without you looking",
+		Tags:        []string{"Install"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsRead, h.Jobs)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "get-app-install",
 		Method:      http.MethodGet,
 		Path:        "/install/jobs/{id}",
@@ -100,7 +184,7 @@ func RegisterInstaller(api huma.API, service *InstallerService) {
 		Description: "Where an install stands; once done, the admin account Nestor made is given once",
 		Tags:        []string{"Install"},
 		Security:    handlerutil.DefaultOperationSecurity(),
-	}, authz.PermProjectsCreate, h.Job)
+	}, authz.PermProjectsRead, h.Job)
 }
 
 func (h *InstallerHandler) Prepare(ctx context.Context, input *PrepareInput) (*handlerutil.Out[types.InstallPlan], error) {
@@ -112,9 +196,8 @@ func (h *InstallerHandler) Prepare(ctx context.Context, input *PrepareInput) (*h
 }
 
 func (h *InstallerHandler) Install(ctx context.Context, input *InstallInput) (*handlerutil.Out[types.InstallJob], error) {
-	// Installing writes a project and deploys it.
-	if permissions, _ := middleware.PermissionsFromContext(ctx); !permissions.AllowsRoute(authz.PermProjectsDeploy, "") {
-		return nil, huma.Error403Forbidden("permission denied: " + authz.PermProjectsDeploy)
+	if err := mayDeploy(ctx); err != nil {
+		return nil, err
 	}
 	started, err := h.service.Install(ctx, handlerutil.CurrentActor(ctx), input.ID, input.Body)
 	if err != nil {
@@ -123,8 +206,64 @@ func (h *InstallerHandler) Install(ctx context.Context, input *InstallInput) (*h
 	return &handlerutil.Out[types.InstallJob]{Body: types.ApiResponse[types.InstallJob]{Success: true, Data: started}}, nil
 }
 
+// mayDeploy refuses those who may write a project but not start it: installing an app does both.
+func mayDeploy(ctx context.Context) error {
+	return middleware.RequirePermissions(ctx, "", []string{authz.PermProjectsDeploy})
+}
+
+func (h *InstallerHandler) PrepareRepository(ctx context.Context, input *RepositoryPlanInput) (*handlerutil.Out[types.RepositoryPlan], error) {
+	plan, err := h.service.PrepareRepository(ctx, input.Body)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.RepositoryPlan]{Body: types.ApiResponse[types.RepositoryPlan]{Success: true, Data: plan}}, nil
+}
+
+func (h *InstallerHandler) InstallRepository(ctx context.Context, input *RepositoryInstallInput) (*handlerutil.Out[types.InstallJob], error) {
+	if err := mayDeploy(ctx); err != nil {
+		return nil, err
+	}
+	started, err := h.service.InstallRepository(ctx, handlerutil.CurrentActor(ctx), input.Body)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.InstallJob]{Body: types.ApiResponse[types.InstallJob]{Success: true, Data: started}}, nil
+}
+
+func (h *InstallerHandler) Origin(ctx context.Context, input *OriginInput) (*handlerutil.Out[*types.ProjectOrigin], error) {
+	told, err := h.service.Origin(ctx, input.ProjectID, input.Refresh)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[*types.ProjectOrigin]{Body: types.ApiResponse[*types.ProjectOrigin]{Success: true, Data: told}}, nil
+}
+
+func (h *InstallerHandler) PreviewMove(ctx context.Context, input *OriginPreviewInput) (*handlerutil.Out[types.OriginChange], error) {
+	preview, err := h.service.PreviewMove(ctx, input.ProjectID, input.Commit, input.Body.InstallContext)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.OriginChange]{Body: types.ApiResponse[types.OriginChange]{Success: true, Data: preview}}, nil
+}
+
+func (h *InstallerHandler) MoveOrigin(ctx context.Context, input *MoveOriginInput) (*handlerutil.Out[types.InstallJob], error) {
+	if err := mayDeploy(ctx); err != nil {
+		return nil, err
+	}
+	started, err := h.service.MoveOrigin(ctx, handlerutil.CurrentActor(ctx), input.ProjectID, input.Body)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.InstallJob]{Body: types.ApiResponse[types.InstallJob]{Success: true, Data: started}}, nil
+}
+
+func (h *InstallerHandler) Jobs(ctx context.Context, _ *struct{}) (*JobsResult, error) {
+	listed := h.service.Jobs(ctx, handlerutil.CurrentActor(ctx))
+	return &JobsResult{CacheControl: "no-store", Body: types.ApiResponse[[]types.InstallJob]{Success: true, Data: listed}}, nil
+}
+
 func (h *InstallerHandler) Job(ctx context.Context, input *JobInput) (*JobResult, error) {
-	installing, err := h.service.Job(ctx, handlerutil.CurrentActor(ctx), input.ID)
+	installing, err := h.service.Job(ctx, handlerutil.CurrentActor(ctx), input.ID, !input.Away)
 	if err != nil {
 		return nil, handlerutil.APIError(err)
 	}

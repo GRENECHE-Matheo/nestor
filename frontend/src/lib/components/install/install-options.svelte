@@ -16,7 +16,8 @@
 		ports = $bindable()
 	}: {
 		plan: InstallPlan;
-		templateId: string;
+		/** Missing for an app that does not come from the catalogue. */
+		templateId?: string;
 		answers: Record<string, string>;
 		ports: Record<string, number>;
 	} = $props();
@@ -53,7 +54,7 @@
 		}
 		return m.service_port({ port: String(n) });
 	};
-	const href = $derived(resolve(`/(app)/projects/new?templateId=${encodeURIComponent(templateId)}`));
+	const href = $derived(resolve(`/(app)/projects/new?templateId=${encodeURIComponent(templateId ?? '')}`));
 	function portChanged(port: InstallPort, value: number) {
 		const key = portKey(port);
 		if (value === port.host || !Number.isInteger(value)) delete ports[key];
@@ -129,15 +130,17 @@
 				{@render fields(common)}
 			</section>
 		{/if}
-		<details open={!interfaceMode.simple} class="min-w-0 border-t pt-2">
-			<summary class="cursor-pointer text-sm font-medium">{m.common_advanced()}</summary>
-			<div class="grid min-w-0 gap-3 pt-2">
-				{#if advanced.length}
-					<p class="text-xs text-muted-foreground">{m.install_advanced_hint()}</p>
-					{@render fields(advanced)}
-				{/if}
-				<Button variant="outline" {href}>{m.edit_full_template()}</Button>
-			</div>
-		</details>
+		{#if advanced.length || templateId}
+			<details open={!interfaceMode.simple} class="min-w-0 border-t pt-2">
+				<summary class="cursor-pointer text-sm font-medium">{m.common_advanced()}</summary>
+				<div class="grid min-w-0 gap-3 pt-2">
+					{#if advanced.length}
+						<p class="text-xs text-muted-foreground">{m.install_advanced_hint()}</p>
+						{@render fields(advanced)}
+					{/if}
+					{#if templateId}<Button variant="outline" {href}>{m.edit_full_template()}</Button>{/if}
+				</div>
+			</details>
+		{/if}
 	</div>
 </details>

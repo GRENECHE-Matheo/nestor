@@ -24,6 +24,8 @@
 	import IconImage from '#lib/components/icon-image.svelte';
 	import ProjectTagEditor from '#lib/components/project-tag-editor.svelte';
 	import ProjectUpdateItem from '#lib/components/project-update-item.svelte';
+	import OriginCard from '#lib/components/repository/origin-card.svelte';
+	import OriginDialog from '#lib/components/repository/origin-dialog.svelte';
 	import ResizableSplit from '#lib/components/resizable-split.svelte';
 	import { type TabItem } from '#lib/components/tab-bar/index.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -71,6 +73,7 @@
 	import { gitOpsSyncService } from '#lib/services/gitops-sync-service.js';
 	import { projectService } from '#lib/services/project-service.js';
 	import { projectWorkspaceService } from '#lib/services/project-workspace-service.js';
+	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import type { Project, ProjectIncludeFile, ProjectTagColor } from '#lib/types/project.js';
 	import type { ProjectUpdate, ProjectWritable } from '#lib/types/ui/project.js';
 	import type { ProjectEditorLayout } from '#lib/types/user.js';
@@ -147,6 +150,8 @@
 	const canArchiveProject = $derived(hasPermission('projects:archive', envId));
 	const canViewProjectLogs = $derived(hasPermission('projects:logs', envId));
 	let transferOpen = $state(false);
+	let versionsOpen = $state(false);
+	let versionsShown = $state.raw<{ commit?: string }>();
 	let exportOpen = $state(false);
 
 	let includeFilesState = $state<Record<string, string>>({});
@@ -1730,6 +1735,17 @@
 		<div class="flex h-full min-h-0 flex-col">
 			{@render configurationErrorNotice()}
 			{@render gitSourceNotice()}
+			{#if !gitOwnsFiles && envId === LOCAL_DOCKER_ENVIRONMENT_ID}
+				<div class="mb-4 max-w-xl shrink-0 empty:hidden">
+					<OriginCard
+						projectId={project.id}
+						onChange={(commit) => {
+							versionsShown = { commit };
+							versionsOpen = true;
+						}}
+					/>
+				</div>
+			{/if}
 			{@render composeFilesNotice()}
 			{#if lastPrefsProjectId === project.id}
 				<div class="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
@@ -2643,4 +2659,16 @@
 {/if}
 
 <ProjectTransferDialog bind:open={transferOpen} {project} environmentId={envId} />
+{#if project && versionsShown}
+	{#key versionsShown}
+		<OriginDialog
+			bind:open={versionsOpen}
+			projectId={project.id}
+			name={project.name}
+			commit={versionsShown.commit}
+			onChanged={() =>
+				void refreshProjectDetails({ forceRebaseDraft: true, preserveEditableDrafts: true, clearLoadedFileCache: true })}
+		/>
+	{/key}
+{/if}
 <ProjectExportDialog bind:open={exportOpen} {project} environmentId={envId} />

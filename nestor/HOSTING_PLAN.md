@@ -268,7 +268,7 @@ Les statuts concernent la fonction complète décrite, pas la seule présence de
 | H06 | P0       | Parcours Hosting dans l'interface et intégration à l'accueil          | H01–H05                                  | À faire ; gestion des applications déjà présente                                                 |
 | H07 | P0       | Routage HTTP/HTTPS par application avec proxy inverse                 | H04, H05                                 | À faire                                                                                          |
 | H08 | P0       | Accès distant Tailscale, puis Cloudflare Tunnel/Access                | H07                                      | À faire                                                                                          |
-| H09 | P1       | Déploiement depuis GitHub et mises à jour reproductibles              | H05 ; GitOps existant                    | À faire                                                                                          |
+| H09 | P1       | Déploiement depuis GitHub et mises à jour reproductibles              | H05 ; GitOps existant                    | Fait en 0.4.42 : commit et images épinglés, retour à une version, journaux bornés                |
 | H10 | P1       | Commandes Hosting dans la CLI existante                               | H02, H05, H08                            | Commencé : diagnostic, espaces, réservations, plan et journal ; orchestration complète à faire   |
 | H11 | P1       | Vue consommation/budgets/plafonds, alertes et historique              | H03, H05                                 | Fait en 0.4.39 : mesures datées, historique de 7 jours, alertes                                  |
 | H12 | P1       | Sauvegarde/restauration d'espace et retour à une version              | H02, H05 ; sauvegardes existantes        | Fait en 0.4.40 : copie par groupe, version des images, copie avant chaque mise à jour            |
@@ -329,6 +329,9 @@ Les statuts concernent la fonction complète décrite, pas la seule présence de
 ### H09–H10 — Git et CLI
 
 - Réutiliser les dépôts et synchronisations GitOps. Épingler le commit et l'image construite ; garder les journaux de construction et leur propre budget.
+  - Une version est un commit. Les images construites portent son empreinte ; celles des deux versions précédentes restent sur le serveur, les autres se reconstruisent à la demande.
+  - Ce que le dépôt a changé est reporté dans les fichiers de l'application ; ce que son propriétaire y a modifié garde le dernier mot. Une version qui ne tient pas ramène la précédente.
+  - Ces applications ne changent jamais de version sans quelqu'un pour le demander.
 - Ajouter les commandes au CLI du dépôt avec authentification, sélection de destination, sortie JSON, codes d'erreur et attente du résultat réel.
 - Commencer par un dépôt avec Dockerfile/Compose ; la détection automatique des frameworks est un travail ultérieur.
 - **Acceptation :** même commit redéployable ; secret Git absent des journaux ; une commande crée/déploie dans l'espace et retourne une URL seulement après confirmation de son routage. La commande `nestor deploy` n'est pas disponible tant que cette étape n'est pas livrée et distribuée.

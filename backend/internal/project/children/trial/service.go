@@ -14,18 +14,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 	"uuid"
 
 	composeTypes "github.com/compose-spec/compose-go/v2/types"
-	"github.com/containerd/errdefs"
-	"github.com/docker/compose/v5/pkg/api"
-	mobyContainer "github.com/moby/moby/api/types/container"
 	mobyClient "github.com/moby/moby/client"
 	"go.yaml.in/yaml/v4"
 
 	"kit.getarcane.app/acfs"
-	"kit.getarcane.app/docker"
 	"kit.getarcane.app/updater/refs"
 
 	"getarcane.dev/arcane/v3/internal/common"
@@ -107,13 +102,8 @@ const (
 	// deployTries bounds the starts of a copy that finds its ports taken.
 	deployTries = 5
 	nameTries   = 50
-	// steadyTime is how long the apps of a copy run before it counts as started, and recoveredTime the same for those that
-	// had to start again, as many do while their database is not ready. settleTime bounds the wait.
-	steadyTime    = 5 * time.Second
-	recoveredTime = 20 * time.Second
-	settleTime    = 90 * time.Second
-	digestMark    = "@sha256:"
-	markPrefix    = "trial.copying."
+	digestMark  = "@sha256:"
+	markPrefix  = "trial.copying."
 )
 
 // errCopyLeft says that a copy that failed is still on the server.
@@ -393,62 +383,11 @@ func (s *Service) settle(ctx context.Context, copyID string) error {
 	if err != nil {
 		return err
 	}
-	for deadline := time.Now().Add(settleTime); ; {
-		unsteady, readErr := unsteadyService(ctx, cli, project.ComposeName)
-		if readErr != nil || unsteady == "" {
-			return readErr
-		}
-		if time.Now().After(deadline) {
-			return blocked(types.TrialObstacleCrash, "service "+unsteady+" of the copy keeps stopping right after it starts")
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(time.Second):
-		}
+	unsteady, err := dockerInternal.WaitSteady(ctx, cli, project.ComposeName)
+	if err == nil && unsteady != "" {
+		return blocked(types.TrialObstacleCrash, "service "+unsteady+" of the copy keeps stopping right after it starts")
 	}
-}
-
-// unsteadyService returns a service of a Compose project that has not run for long enough yet, if there is one.
-func unsteadyService(ctx context.Context, cli *mobyClient.Client, composeName string) (string, error) {
-	listed, err := cli.ContainerList(ctx, mobyClient.ContainerListOptions{
-		All: true, Filters: make(mobyClient.Filters).Add("label", api.ProjectLabel+"="+composeName),
-	})
-	if err != nil {
-		return "", fmt.Errorf("list the containers of the copy: %w", err)
-	}
-	for _, container := range listed.Items {
-		if container.State == mobyContainer.StateCreated {
-			continue
-		}
-		inspected, inspectErr := cli.ContainerInspect(ctx, container.ID, mobyClient.ContainerInspectOptions{})
-		if errdefs.IsNotFound(inspectErr) {
-			continue
-		}
-		if inspectErr != nil {
-			return "", fmt.Errorf("inspect a container of the copy: %w", inspectErr)
-		}
-		state := inspected.Container.State
-		if !state.Running && !state.Restarting {
-			// What only had a task to do is over once it is done.
-			if state.ExitCode != 0 {
-				return docker.ComposeServiceLabel(container.Labels), nil
-			}
-			continue
-		}
-		started, parseErr := time.Parse(time.RFC3339Nano, state.StartedAt)
-		if parseErr != nil {
-			return "", fmt.Errorf("read when a container of the copy started: %w", parseErr)
-		}
-		wanted := steadyTime
-		if inspected.Container.RestartCount > 0 {
-			wanted = recoveredTime
-		}
-		if state.Restarting || time.Since(started) < wanted {
-			return docker.ComposeServiceLabel(container.Labels), nil
-		}
-	}
-	return "", nil
+	return err
 }
 
 func (s *Service) freeName(ctx context.Context, wanted string) (string, error) {

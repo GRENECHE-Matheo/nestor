@@ -16,6 +16,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
+	"getarcane.dev/arcane/v3/internal/installer/children/origin"
 	"getarcane.dev/arcane/v3/pkg/projects"
 	"getarcane.dev/types/v3"
 )
@@ -47,7 +48,15 @@ type (
 		// prefixPaths are folder variables written before a sub-folder, as ${BASE_PATH}/data.
 		prefixPaths map[string]bool
 
-		appID string
+		// settled are the settings of an app already installed, which stay as they are: by name, or service/name in the compose file.
+		settled map[string]bool
+		// literals are the settings written in the compose file, and secrets those made for several services.
+		literals map[string][2]*yaml.Node
+		secrets  map[string]string
+		appID    string
+		// unsure are the secrets of other services that the app may do without.
+		unsure []string
+
 		// source is the template's compose file, which the edits apply to; lines its env file.
 		source      string
 		credentials *types.InstallCredentials
@@ -61,6 +70,9 @@ type (
 		lines       []envLine
 		placed      []placedPort
 		urls        []urlFill
+
+		// careful leaves an app as its author wrote it, apart from what is plainly left to fill.
+		careful bool
 	}
 
 	// placedPort is a port of the app on the server, to move it again when the server turns out to use it.
@@ -242,8 +254,13 @@ func (f *filler) fill(compose, env string) (*filledApp, error) {
 	if err := yaml.Unmarshal([]byte(compose), &document); err != nil {
 		return nil, fmt.Errorf("read the app's compose file: %w", err)
 	}
+	required := map[string]string{}
 	f.collectReferences(&document)
+	if f.careful {
+		f.readRequired(&document, required)
+	}
 	mappings, environments := f.scanServices(&document, compose)
+	f.literals, f.secrets = environments, map[string]string{}
 
 	if err := f.placePorts(mappings, compose); err != nil {
 		return nil, err
@@ -254,11 +271,14 @@ func (f *filler) fill(compose, env string) (*filledApp, error) {
 		}
 	}
 	for _, key := range f.order {
-		if !f.portVars[key] && !f.bindVars[key] {
+		if !f.portVars[key] && !f.bindVars[key] && !f.settled[key] {
 			f.decide(key, f.values[key])
 		}
 	}
 	f.fillComposeEnvironment(environments, compose)
+	if f.careful {
+		f.settle(required)
+	}
 
 	if account := f.account(); account != nil {
 		f.credentials.Username = account.Username
@@ -296,7 +316,7 @@ func (f *filler) repick(port int) bool {
 		if placed.variable != "" {
 			f.set(placed.variable, strconv.Itoa(next))
 		} else {
-			f.edit(placed.node, literalPort(placed.mapping, next), f.source)
+			f.edit(placed.node, f.literalPort(placed.mapping, next), f.source)
 		}
 	}
 	if next == 0 {
@@ -387,6 +407,9 @@ func (f *filler) readPort(service string, item *yaml.Node) (portMapping, bool) {
 	container, err := strconv.Atoi(strings.TrimSpace(containerText))
 	if err != nil {
 		return portMapping{}, false
+	}
+	if f.careful {
+		return f.settledPort(item, service, match, container), true
 	}
 	if variable := wholeVar.FindStringSubmatch(match[1]); variable != nil {
 		f.bindVars[variable[1]] = true
@@ -484,12 +507,12 @@ func (f *filler) placePorts(mappings []portMapping, compose string) error {
 					f.set(name, strconv.Itoa(host))
 				}
 			}
-			if mapping.ip == "127.0.0.1" {
+			if mapping.ip == "127.0.0.1" && !f.careful {
 				// Reachable from the home network, not from the server alone.
 				f.edit(mapping.node, strings.TrimPrefix(mapping.node.Value, "127.0.0.1:"), compose)
 			}
 			f.placed = append(f.placed, placedPort{variable: name, mapping: mapping, host: host})
-			f.scorePort(name, host, mapping.container)
+			f.scorePort(name, host, mapping)
 		} else {
 			wanted, _ := strconv.Atoi(mapping.host)
 			if chosen, done := f.moves[wanted]; done {
@@ -502,11 +525,11 @@ func (f *filler) placePorts(mappings []portMapping, compose string) error {
 				f.moves[wanted] = host
 			}
 			moved = host != wanted
-			if moved || mapping.ip == "127.0.0.1" {
-				f.edit(mapping.node, literalPort(mapping, host), compose)
+			if moved || mapping.ip == "127.0.0.1" && !f.careful {
+				f.edit(mapping.node, f.literalPort(mapping, host), compose)
 			}
 			f.placed = append(f.placed, placedPort{node: mapping.node, mapping: mapping, host: host})
-			f.scorePort("", host, mapping.container)
+			f.scorePort("", host, mapping)
 		}
 		port := types.InstallPort{Service: mapping.service, Host: host, Container: mapping.container, Moved: moved}
 		if !slices.ContainsFunc(f.ports, func(p types.InstallPort) bool {
@@ -529,7 +552,11 @@ func (f *filler) freePort(wanted int) int {
 }
 
 // scorePort keeps the port that most looks like the app's pages.
-func (f *filler) scorePort(variable string, host, container int) {
+func (f *filler) scorePort(variable string, host int, mapping portMapping) {
+	container := mapping.container
+	if f.careful && (mapping.ip == "127.0.0.1" || mapping.proto == "/udp") {
+		return
+	}
 	switch container {
 	case 21, 22, 25, 53, 67, 68, 123, 853, 1025, 2022, 3306, 5432, 6379, 7777, 25565, 51820:
 		return
@@ -580,6 +607,8 @@ func (f *filler) decide(key, value string) {
 		f.folder(key, value)
 	case strings.HasPrefix(key, "HASHED_"):
 		return
+	case f.careful && f.decideCarefully(key, value, func(filled string) { f.set(key, filled) }):
+		return
 	case secretKey.MatchString(key) && !notSecret.MatchString(key):
 		f.secret(key, value, func(secret string) { f.set(key, secret) })
 	case emailKey.MatchString(key) && (value == "" || placeholder.MatchString(value)):
@@ -606,7 +635,7 @@ func (f *filler) folder(key, value string) {
 		}
 		return
 	}
-	if value == "." || strings.HasPrefix(value, "./") || strings.HasPrefix(value, "../") {
+	if value == "." || strings.HasPrefix(value, "./") || strings.HasPrefix(value, "../") || f.careful && origin.OfServer(value) {
 		return
 	}
 	if f.prefixPaths[key] {
@@ -653,7 +682,7 @@ func (f *filler) email(key, value string, apply func(string)) {
 
 // address points the app's own addresses at the server, and asks for those of other apps.
 func (f *filler) address(key, value string, apply func(string)) {
-	if f.context.Host == "" || value == "" || reference.MatchString(value) {
+	if f.context.Host == "" || value == "" || reference.MatchString(value) || f.careful && !f.ownAddress(value) {
 		return
 	}
 	if parsed, err := url.Parse(value); err == nil && parsed.Host != "" {
@@ -710,7 +739,7 @@ func (f *filler) fillComposeEnvironment(environments map[string][2]*yaml.Node, c
 	for _, entry := range keys {
 		pair := environments[entry]
 		key, node := pair[0].Value, pair[1]
-		if node.Kind != yaml.ScalarNode || reference.MatchString(node.Value) {
+		if node.Kind != yaml.ScalarNode || reference.MatchString(node.Value) || f.settled[entry] {
 			continue
 		}
 		apply := func(value string) { f.edit(node, value, compose) }
@@ -725,6 +754,7 @@ func (f *filler) fillComposeEnvironment(environments map[string][2]*yaml.Node, c
 			apply(strings.ReplaceAll(answer, "$", "$$"))
 		case timezoneKey.MatchString(key) && f.context.TimeZone != "":
 			apply(f.context.TimeZone)
+		case f.careful && (value == "" || f.decideCarefully(key, value, apply)):
 		case secretKey.MatchString(key) && !notSecret.MatchString(key) && (value == "" || changeMe.MatchString(value) || placeholder.MatchString(value)):
 			f.secret(key, value, apply)
 		case emailKey.MatchString(key) && placeholder.MatchString(value):
@@ -779,9 +809,9 @@ func (f *filler) edit(node *yaml.Node, value, compose string) {
 }
 
 // literalPort keeps explicit interface restrictions when the published port changes.
-func literalPort(mapping portMapping, host int) string {
+func (f *filler) literalPort(mapping portMapping, host int) string {
 	prefix := ""
-	if mapping.ip != "" && mapping.ip != "127.0.0.1" {
+	if mapping.ip != "" && (mapping.ip != "127.0.0.1" || f.careful) {
 		prefix = mapping.ip + ":"
 	}
 	return prefix + strconv.Itoa(host) + ":" + strconv.Itoa(mapping.container) + mapping.proto
