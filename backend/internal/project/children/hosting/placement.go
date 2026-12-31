@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/containerd/errdefs"
@@ -36,7 +37,10 @@ type (
 	Placement struct {
 		spaces *Spaces
 		apply  ApplyLimits
-		// What Rebalance keeps from one round to the next.
+		server MeasureServer
+		warn   WarnUser
+		latest atomic.Pointer[usageMeasure]
+		// What Follow keeps from one round to the next.
 		rounds balanceRounds
 		mu     sync.Mutex
 	}
@@ -84,10 +88,12 @@ var (
 	errAppUnplaceable = common.Classify(common.ErrConflict, &types.FieldError{Field: "app", Err: errors.New("this app cannot join a space")})
 )
 
-func NewPlacement(spaces *Spaces, apply ApplyLimits) *Placement {
+func NewPlacement(spaces *Spaces, apply ApplyLimits, server MeasureServer, warn WarnUser) *Placement {
 	return &Placement{ //exhaustruct:enforce
-		spaces: spaces, apply: apply, mu: sync.Mutex{},
-		rounds: balanceRounds{cpu: map[string]cpuReading{}, refused: map[string]time.Time{}},
+		spaces: spaces, apply: apply, server: server, warn: warn, latest: atomic.Pointer[usageMeasure]{}, mu: sync.Mutex{},
+		rounds: balanceRounds{ //exhaustruct:enforce
+			cpu: map[string]cpuReading{}, watched: map[string]usageWatch{}, refused: map[string]time.Time{}, server: nil,
+		},
 	}
 }
 
@@ -595,7 +601,7 @@ func (p *Placement) readContainers(ctx context.Context, server hostingShare) (ma
 				cpu, memory := containerLimits(inspected.Container.HostConfig.Resources, server.cpu, server.memory)
 				container := placementContainer{ //exhaustruct:enforce
 					id: item.ID, service: service, limits: hostingShare{cpu: cpu, memory: memory},
-					used: hostingShare{cpu: 0, memory: 0}, cpuTime: 0, readAt: time.Time{},
+					used: hostingShare{cpu: 0, memory: 0}, held: 0, cpuTime: 0, recentCPU: 0, readAt: time.Time{}, startedAt: time.Time{},
 					running: inspected.Container.State != nil && inspected.Container.State.Running,
 				}
 				if container.running {
@@ -608,6 +614,8 @@ func (p *Placement) readContainers(ctx context.Context, server hostingShare) (ma
 					}
 					container.used.memory = int64(min(stats.BuildSample(read).MemoryUsageBytes, uint64(server.memory)))
 					container.cpuTime, container.readAt = time.Duration(read.CPUStats.CPUUsage.TotalUsage), read.Read
+					container.held = min(heldMemory(read.MemoryStats), server.memory)
+					container.startedAt, _ = time.Parse(time.RFC3339Nano, inspected.Container.State.StartedAt)
 				}
 				read[index] = &container
 				return nil

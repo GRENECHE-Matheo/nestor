@@ -33,6 +33,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/kv"
 	"getarcane.dev/arcane/v3/internal/middleware"
 	"getarcane.dev/arcane/v3/internal/network"
+	"getarcane.dev/arcane/v3/internal/notification"
 	"getarcane.dev/arcane/v3/internal/project"
 	"getarcane.dev/arcane/v3/internal/role"
 	"getarcane.dev/arcane/v3/internal/s3"
@@ -139,6 +140,8 @@ type (
 		Containers     *backup.Containers
 		S3Destinations *s3.S3DestinationService
 		Container      *container.ContainerService
+		System         *system.SystemService
+		Notifications  *notification.NotificationService
 		KV             *kv.KVService
 	}
 
@@ -272,7 +275,9 @@ func provideProjectModule(p projectModuleParams) (*project.Module, error) {
 			KV:             p.KV,
 			LockVolumes:    p.Volumes.LockVolumes,
 		},
-		ApplyLimits: p.Container.UpdateContainerResources,
+		ApplyLimits:   p.Container.UpdateContainerResources,
+		MeasureServer: p.System.ServerUse,
+		WarnUser:      p.Notifications.SendUsageAlert,
 	})
 	if err := module.RegisterWorkflows(p.Engine); err != nil {
 		return nil, err

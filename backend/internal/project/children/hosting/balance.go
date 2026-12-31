@@ -14,11 +14,15 @@ import (
 )
 
 type (
-	// balanceRounds is what one round of Rebalance leaves for the next.
+	// balanceRounds is what one round of Follow leaves for the next.
 	balanceRounds struct {
 		cpu map[string]cpuReading
+		// What is running out, by alert and app.
+		watched map[string]usageWatch
 		// When the limits of an app could last not be set, by project ID.
 		refused map[string]time.Time
+		// Nothing before the first round.
+		server *types.ServerUse
 	}
 
 	// cpuReading is the CPU time a container had used at a moment.
@@ -35,40 +39,49 @@ const (
 	busyAppTimeout = 10 * time.Second
 )
 
-// Rebalance keeps the running apps of the spaces to their parts. When the containers of an app changed, or one of them
-// is short of memory or CPU, it splits the app's part again between them.
-func (p *Placement) Rebalance(ctx context.Context) error {
+// Follow measures what the server and its apps use, then keeps the running apps of the spaces to their parts.
+func (p *Placement) Follow(ctx context.Context) error {
 	// Someone is changing a space: the next round sees the result.
 	if !p.mu.TryLock() {
 		return nil
 	}
 	defer p.mu.Unlock()
-	var placed int64
-	if err := p.spaces.db.WithContext(ctx).Model(&Membership{}).Where("cpu_nano > 0").Count(&placed).Error; err != nil {
-		return fmt.Errorf("count the apps of the spaces: %w", err)
-	}
-	if placed == 0 {
-		return nil
-	}
+	apps, previous, err := p.look(ctx)
+	p.rebalance(ctx, apps, previous)
+	return err
+}
+
+// look reads the apps and measures what they use. It also returns what the previous look read of their processor time.
+func (p *Placement) look(ctx context.Context) ([]placementApp, map[string]cpuReading, error) {
 	server, err := p.spaces.docker.Call(ctx, dockerInternal.TimeoutDockerAPI, func(ctx context.Context, cli *mobyClient.Client) (hostingShare, error) {
 		info, infoErr := cli.Info(ctx, mobyClient.InfoOptions{})
 		return hostingShare{cpu: int64(info.Info.NCPU) * nanoCPUsPerCPU, memory: info.Info.MemTotal}, infoErr
 	})
 	if err != nil {
-		return fmt.Errorf("read the server: %w", err)
+		return nil, nil, fmt.Errorf("read the server: %w", err)
 	}
 	apps, err := p.readApps(ctx, server)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	previous := p.rounds.cpu
 	p.rounds.cpu = make(map[string]cpuReading, len(previous))
 	for _, app := range apps {
+		for _, container := range app.containers {
+			if container.running {
+				p.rounds.cpu[container.id] = cpuReading{used: container.cpuTime, at: container.readAt}
+			}
+		}
+	}
+	return apps, previous, p.measure(ctx, server.cpu, apps, previous)
+}
+
+// rebalance keeps the running apps of the spaces to their parts. When the containers of an app changed, or one of them
+// is short of memory or CPU, it splits the app's part again between them.
+func (p *Placement) rebalance(ctx context.Context, apps []placementApp, previous map[string]cpuReading) {
+	for _, app := range apps {
 		if app.membership == nil || app.membership.CPUNano == 0 {
 			continue
-		}
-		for _, container := range app.containers {
-			p.rounds.cpu[container.id] = cpuReading{used: container.cpuTime, at: container.readAt}
 		}
 		if time.Since(p.rounds.refused[app.id]) < refusedRetryDelay {
 			continue
@@ -83,7 +96,6 @@ func (p *Placement) Rebalance(ctx context.Context) error {
 			p.rounds.refused[app.id] = time.Now()
 		}
 	}
-	return nil
 }
 
 // rebalanceApp returns the limits to change for a running app to stay within its part and use it well.

@@ -1,14 +1,20 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 
 	import { Progress } from '#lib/components/ui/progress/index.js';
 	import { CpuIcon, DiskIcon, GpuIcon, MemoryIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
+	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { SystemStats } from '#lib/types/system.js';
+	import { canReachAccessSurfaceUrl } from '#lib/utils/auth.js';
 	import { bytes } from '#lib/utils/formatting.js';
 	import { createStatsWebSocket } from '#lib/utils/ws.js';
 
+	const usagePage = resolve('/(app)/projects/usage');
+	const canSeeUsage = $derived(canReachAccessSurfaceUrl(page.data['permissionsManifest'], usagePage, userStore.current));
 	let stats = $state<SystemStats | null>(null);
 	let failed = $state(false);
 
@@ -104,6 +110,9 @@
 				/>
 			</div>
 		{/each}
+		{#if canSeeUsage}
+			<a href={usagePage} class="self-start text-xs font-medium text-primary-text hover:underline">{m.usage_see()}</a>
+		{/if}
 	</div>
 {:else if failed}
 	<div class="flex h-full items-center text-sm text-muted-foreground">{m.home_system_unavailable()}</div>

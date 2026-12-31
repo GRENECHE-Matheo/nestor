@@ -54,6 +54,16 @@ func RegisterRoutes(api huma.API, h *Handler) {
 	}, authz.PermProjectsList, h.Overview)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "get-hosting-usage",
+		Method:      http.MethodGet,
+		Path:        "/agents/{id}/projects/hosting/usage",
+		Summary:     "What the server and its apps use",
+		Description: "Measured every two minutes on the server Nestor runs on. The averages of the last week are kept, by quarter of an hour.",
+		Tags:        []string{"Hosting Spaces"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsList, h.Usage)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "set-hosting-space-share",
 		Method:      http.MethodPut,
 		Path:        "/agents/{id}/projects/hosting/spaces/{spaceId}/share",

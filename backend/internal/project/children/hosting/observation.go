@@ -191,7 +191,7 @@ func (s *Spaces) observeInventory(ctx context.Context, cli *mobyClient.Client, i
 			project: project,
 			placementContainer: placementContainer{ //exhaustruct:enforce
 				id: container.ID, service: service, limits: hostingShare{cpu: cpu, memory: memory},
-				used: hostingShare{cpu: 0, memory: 0}, cpuTime: 0, readAt: time.Time{},
+				used: hostingShare{cpu: 0, memory: 0}, held: 0, cpuTime: 0, recentCPU: 0, readAt: time.Time{}, startedAt: time.Time{},
 				running: inspected.Container.State != nil && inspected.Container.State.Running,
 			},
 		}

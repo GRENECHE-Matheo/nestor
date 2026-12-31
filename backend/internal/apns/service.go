@@ -354,6 +354,7 @@ func (s *ApnsService) RegisterDevice(ctx context.Context, userID string, req typ
 			notifications.NotificationEventVulnerabilityFound,
 			notifications.NotificationEventPruneReport,
 			notifications.NotificationEventAutoHeal,
+			notifications.NotificationEventServerAlert,
 		} {
 			events[string(t)] = true
 		}
@@ -515,6 +516,8 @@ func (s *ApnsService) Enqueue(ctx context.Context, environmentID, environmentNam
 		if containerID, _ := metadata["containerID"].(string); containerID != "" {
 			route = types.ApnsRoute{Kind: "container", EnvironmentID: environmentID, ID: containerID}
 		}
+	case notifications.NotificationEventServerAlert:
+		title, body, severity = subject, "On "+environmentName, "warning"
 	}
 	envelope := types.ApnsEnvelope{
 		Version:         1,

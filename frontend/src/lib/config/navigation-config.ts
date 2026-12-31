@@ -66,6 +66,8 @@ export type NavigationItem = {
 	icon: Component<SVGAttributes<SVGSVGElement> & { size?: number }>;
 	shortcut?: ShortcutKey[];
 	items?: NavigationItem[];
+	/** Left out of the menu in simple view; its parent page still leads to it. */
+	technical?: boolean;
 	accessSurfaceId?: string;
 	requiredFeature?: FeatureID;
 	/** Optional part of Nestor the entry belongs to: hidden while that module is off. */
@@ -153,49 +155,57 @@ export const navigationItems: NavigationSections = {
 					title: m.storage_limits(),
 					url: resolve('/(app)/settings/storage'),
 					icon: VolumesIcon,
-					accessSurfaceId: 'settings.category.storage'
+					accessSurfaceId: 'settings.category.storage',
+					technical: true
 				},
 				{
 					title: m.docker_title(),
 					url: resolve('/(app)/settings/docker'),
 					icon: DockerBrandIcon,
-					accessSurfaceId: 'settings.category.docker'
+					accessSurfaceId: 'settings.category.docker',
+					technical: true
 				},
 				{
 					title: m.security(),
 					url: resolve('/(app)/settings/security'),
 					icon: SecurityIcon,
-					accessSurfaceId: 'settings.category.security'
+					accessSurfaceId: 'settings.category.security',
+					technical: true
 				},
 				{
 					title: m.timeouts_settings(),
 					url: resolve('/(app)/settings/timeouts'),
 					icon: ClockIcon,
-					accessSurfaceId: 'settings.category.timeouts'
+					accessSurfaceId: 'settings.category.timeouts',
+					technical: true
 				},
 				{
 					title: m.agent_tunnel_settings(),
 					url: resolve('/(app)/settings/tunnel'),
 					icon: AgentIcon,
-					accessSurfaceId: 'settings.category.tunnel'
+					accessSurfaceId: 'settings.category.tunnel',
+					technical: true
 				},
 				{
 					title: m.activity(),
 					url: resolve('/(app)/settings/activity'),
 					icon: ActivityIcon,
-					accessSurfaceId: 'settings.category.activity'
+					accessSurfaceId: 'settings.category.activity',
+					technical: true
 				},
 				{
 					title: m.builds(),
 					url: resolve('/(app)/settings/builds'),
 					icon: CodeIcon,
-					accessSurfaceId: 'settings.category.build'
+					accessSurfaceId: 'settings.category.build',
+					technical: true
 				},
 				{
 					title: m.automations(),
 					url: resolve('/(app)/settings/automations'),
 					icon: JobsIcon,
-					accessSurfaceId: 'settings.category.jobschedule'
+					accessSurfaceId: 'settings.category.jobschedule',
+					technical: true
 				}
 			]
 		}
@@ -236,6 +246,12 @@ export const navigationItems: NavigationSections = {
 					url: resolve('/(app)/projects/variables'),
 					icon: VariableIcon,
 					accessSurfaceId: 'route.projects.variables'
+				},
+				{
+					title: m.usage_title(),
+					url: resolve('/(app)/projects/usage'),
+					icon: ActivityIcon,
+					accessSurfaceId: 'route.projects.usage'
 				},
 				{
 					title: m.spaces_title(),
@@ -637,6 +653,11 @@ export const defaultMobileNavigationSettings: MobileNavigationSettings = {
 /** Drops the entries of modules the user turned off. */
 export function filterByModules(items: NavigationItem[], disabled: string[] | undefined): NavigationItem[] {
 	return items.filter((item) => !item.module || moduleEnabled(disabled, item.module));
+}
+
+/** What the menu shows in simple view: no technical sub-pages. */
+export function withoutTechnical(items: NavigationItem[]): NavigationItem[] {
+	return items.map((item) => ({ ...item, items: item.items?.filter((child) => !child.technical) }));
 }
 
 /** Every page of a menu section, sub-pages included, each without its own sub-pages. */

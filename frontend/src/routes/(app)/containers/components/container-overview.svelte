@@ -17,6 +17,7 @@
 	import { getStatusLabel } from '#lib/utils/docker.js';
 	import { formatDateTimeShort, formatElapsedTime, formatRelativeTime, parseInstant } from '#lib/utils/formatting.js';
 	import { hardenedSupportSummary } from '#lib/utils/hardened-images.js';
+	import { restartPolicies } from '#lib/utils/restart-policies.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
 	interface Props {
@@ -74,7 +75,10 @@
 	const startedInstant = $derived(parseInstant(container.state?.startedAt));
 	const finishedInstant = $derived(parseInstant(container.state?.finishedAt));
 
-	const restartPolicy = $derived(container.hostConfig?.restartPolicy || 'no');
+	const restartPolicy = $derived.by(() => {
+		const policy = container.hostConfig?.restartPolicy || 'no';
+		return restartPolicies().find((option) => option.value === policy)?.label ?? policy;
+	});
 
 	const uniquePorts = $derived.by(() => {
 		if (!container.ports?.length) return { published: 0, exposed: 0, total: 0 };
@@ -171,7 +175,7 @@
 			{/if}
 
 			<KeyValueCard label={m.common_restart_policy()} valueFormat="text">
-				<span class="capitalize">{restartPolicy}</span>
+				{restartPolicy}
 			</KeyValueCard>
 
 			<KeyValueCard label={m.auto_update_title()} stacked>

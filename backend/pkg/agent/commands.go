@@ -115,6 +115,7 @@ var (
 		{Method: http.MethodPost, PathPattern: "/api/agents/{id}/projects/hosting/spaces/{spaceId}/application/operations/{operationId}/check", CommandName: "project.hosting.space.application.check"},
 		{Method: http.MethodPost, PathPattern: "/api/agents/{id}/projects/hosting/spaces/{spaceId}/application/operations/{operationId}/cancel", CommandName: "project.hosting.space.application.cancel"},
 		{Method: http.MethodGet, PathPattern: "/api/agents/{id}/projects/hosting/overview", CommandName: "project.hosting.overview"},
+		{Method: http.MethodGet, PathPattern: "/api/agents/{id}/projects/hosting/usage", CommandName: "project.hosting.usage"},
 		{Method: http.MethodGet, PathPattern: "/api/agents/{id}/projects/hosting/groups", CommandName: "project.hosting.group.list"},
 		{Method: http.MethodPost, PathPattern: "/api/agents/{id}/projects/hosting/groups", CommandName: "project.hosting.group.create"},
 		{Method: http.MethodPut, PathPattern: "/api/agents/{id}/projects/hosting/groups/{spaceId}", CommandName: "project.hosting.group.update"},

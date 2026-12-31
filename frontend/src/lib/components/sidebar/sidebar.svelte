@@ -7,7 +7,8 @@
 		arrangeMainItems,
 		filterByModules,
 		filterByPermissions,
-		withoutShown
+		withoutShown,
+		withoutTechnical
 	} from '#lib/config/navigation-config.js';
 </script>
 
@@ -95,7 +96,8 @@
 		...adminItems
 	]);
 	// « Mon serveur » as the user arranged it, pages from the other sections included.
-	const arrangedMainItems = $derived(arrangeMainItems(mainItems, advancedItems, interfaceMode.menuLayout));
+	const everydayItems = $derived(interfaceMode.simple ? withoutTechnical(mainItems) : mainItems);
+	const arrangedMainItems = $derived(arrangeMainItems(everydayItems, advancedItems, interfaceMode.menuLayout));
 	// The other sections leave out what « Mon serveur » already shows: each page has one place in the menu.
 	const shownOverview = $derived(withoutShown(overviewItems, arrangedMainItems));
 	const shownDeploy = $derived(withoutShown(deployItems, arrangedMainItems));

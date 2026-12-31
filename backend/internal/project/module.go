@@ -45,7 +45,10 @@ type (
 		Transfer TransferDependencies
 		Backups  BackupDependencies
 		// ApplyLimits sets a container's CPU and memory limits without a restart; spaces use it for their apps.
-		ApplyLimits func(ctx context.Context, containerID string, limits types.ContainerResourceLimits, user types.Actor) (types.ContainerResources, error)
+		ApplyLimits hosting.ApplyLimits
+		// MeasureServer and WarnUser follow what the server and its apps use.
+		MeasureServer hosting.MeasureServer
+		WarnUser      hosting.WarnUser
 	}
 
 	BackupDependencies struct {
@@ -181,7 +184,7 @@ func New(p ModuleParams) *Module {
 		activity:  p.Activity,
 		bundles:   bundles,
 		spaces:    p.Service.hostingSpaces,
-		placement: hosting.NewPlacement(p.Service.hostingSpaces, p.ApplyLimits),
+		placement: hosting.NewPlacement(p.Service.hostingSpaces, p.ApplyLimits, p.MeasureServer, p.WarnUser),
 		transfer: transfer.NewService(transfer.Dependencies{
 			Environment: transfer.Environments{
 				Local: localTransferEnvironment{
@@ -220,9 +223,9 @@ func (m *Module) RegisterWorkflows(engine *flow.Engine) error {
 	return m.backups.RegisterWorkflows(engine)
 }
 
-// RebalanceSpaces keeps the apps of the spaces to their parts.
-func (m *Module) RebalanceSpaces(ctx context.Context) error {
-	return m.placement.Rebalance(ctx)
+// FollowUsage measures what the server and its apps use, and keeps the apps of the spaces to their parts.
+func (m *Module) FollowUsage(ctx context.Context) error {
+	return m.placement.Follow(ctx)
 }
 
 func (m *Module) ReconcileInterruptedBackups(ctx context.Context, protectedIDs ...string) error {

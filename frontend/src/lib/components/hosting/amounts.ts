@@ -19,8 +19,11 @@ export function spaceColor(index: number): string {
 /** Memory in the reader's own units: "1.6 GB", "1,6 Go". */
 export function memory(value: number): string {
 	const mib = value / MIB;
-	const [amount, unit] = mib >= 1024 ? [mib / 1024, 'gigabyte'] : [Math.round(mib), 'megabyte'];
-	return new Intl.NumberFormat(getLocale(), { style: 'unit', unit, maximumFractionDigits: 1 }).format(amount);
+	// Something small is not nothing.
+	let [amount, unit] = [value > 0 ? Math.max(1, Math.round(mib)) : 0, 'megabyte'];
+	if (mib >= 1024 * 1024) [amount, unit] = [mib / 1024 / 1024, 'terabyte'];
+	else if (mib >= 1024) [amount, unit] = [mib / 1024, 'gigabyte'];
+	return new Intl.NumberFormat(getLocale(), { style: 'unit', unit, maximumFractionDigits: amount < 100 ? 1 : 0 }).format(amount);
 }
 
 export function cpu(nano: number): string {

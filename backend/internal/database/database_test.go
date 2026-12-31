@@ -2167,3 +2167,20 @@ func TestMigration00135_ProjectBackupFoldersUpDown(t *testing.T) {
 	assert.Equal(t, 1, count, "the backup itself stays")
 	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 135))
 }
+
+func TestMigration00136_HostingUsageUpDown(t *testing.T) {
+	ctx := t.Context()
+	rawDB, _ := newSQLiteSQLDB(t, t.TempDir(), "nestor-hosting-usage.db")
+	rawDB.SetMaxOpenConns(1)
+
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 136))
+	_, err := rawDB.ExecContext(ctx, `INSERT INTO hosting_usage (project_id, at, samples, cpu_nano, memory_bytes) VALUES ('', 900, 1, 5, 7), ('app', 900, 1, 5, 7)`)
+	require.NoError(t, err)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO hosting_usage (project_id, at, samples, cpu_nano, memory_bytes) VALUES ('app', 900, 1, 5, 7)`)
+	require.Error(t, err)
+
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{AllowDowngrade: true}, 135))
+	var count int
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'hosting_usage'`).Scan(&count))
+	assert.Zero(t, count)
+}

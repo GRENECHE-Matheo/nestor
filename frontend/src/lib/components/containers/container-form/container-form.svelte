@@ -21,6 +21,7 @@
 	import { volumeListForEnvironmentQuery } from '#lib/query/volumes.js';
 	import { imageService } from '#lib/services/image-service.js';
 	import type { ImageSearchResult } from '#lib/types/image.js';
+	import { restartPolicies } from '#lib/utils/restart-policies.js';
 	import { preventDefault, createForm } from '#lib/utils/settings.svelte.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
@@ -60,13 +61,6 @@
 		{ value: 'volumes', label: m.resource_volumes_cap(), icon: VolumesIcon },
 		{ value: 'networks', label: m.resource_networks_cap(), icon: NetworksIcon },
 		{ value: 'advanced', label: m.common_advanced(), icon: SettingsIcon }
-	];
-
-	const restartPolicies = [
-		{ value: 'no', label: m.common_no() },
-		{ value: 'always', label: m.common_always() },
-		{ value: 'unless-stopped', label: m.restart_policy_unless_stopped() },
-		{ value: 'on-failure', label: m.restart_policy_on_failure() }
 	];
 
 	const healthModes = [
@@ -332,7 +326,7 @@
 								id="restart-policy"
 								bind:value={inputs.restartPolicy.value}
 								label={m.restart_policy_label()}
-								options={restartPolicies}
+								options={restartPolicies()}
 								placeholder={m.container_select_restart_policy()}
 								disabled={submitting}
 							/>

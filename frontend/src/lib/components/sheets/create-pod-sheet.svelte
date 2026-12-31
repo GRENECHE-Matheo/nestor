@@ -18,6 +18,7 @@
 	import { applyApiFieldError } from '#lib/utils/api.js';
 	import { destinationEnvironmentId } from '#lib/utils/environments.js';
 	import { parseList } from '#lib/utils/form-parsers.js';
+	import { restartPolicies } from '#lib/utils/restart-policies.js';
 	import { createForm, preventDefault } from '#lib/utils/settings.svelte.js';
 
 	type CreatePodFormProps = {
@@ -158,13 +159,7 @@
 		{ value: 'continue', label: m.podman_pod_exit_policy_continue() },
 		{ value: 'stop', label: m.podman_pod_exit_policy_stop() }
 	];
-	const restartPolicies = [
-		{ value: 'default', label: m.podman_pod_restart_policy_default() },
-		{ value: 'no', label: m.common_no() },
-		{ value: 'always', label: m.common_always() },
-		{ value: 'on-failure', label: m.restart_policy_on_failure() },
-		{ value: 'unless-stopped', label: m.restart_policy_unless_stopped() }
-	];
+	const podRestartPolicies = [{ value: 'default', label: m.podman_pod_restart_policy_default() }, ...restartPolicies()];
 	const networkModes = [
 		{ value: 'default', label: m.podman_pod_network_mode_default() },
 		{ value: 'bridge', label: m.bridge() },
@@ -818,7 +813,7 @@
 							bind:value={inputs.restartPolicy.value}
 							label={m.restart_policy_label()}
 							description={m.podman_pod_restart_policy_description()}
-							options={restartPolicies}
+							options={podRestartPolicies}
 							disabled={isLoading}
 						/>
 						{#if inputs.restartPolicy.value === 'on-failure'}

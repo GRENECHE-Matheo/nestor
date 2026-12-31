@@ -65,6 +65,16 @@ type (
 		PolicyRevision    int64  `gorm:"column:policy_revision"`
 	}
 
+	// UsageRecord is what an app, or the whole server when it has no project ID, used on average over a quarter of an hour.
+	UsageRecord struct {
+		ProjectID string `gorm:"column:project_id;primaryKey"`
+		// Start of the quarter, in Unix seconds.
+		At          int64 `gorm:"column:at;primaryKey;autoIncrement:false"`
+		Samples     int64 `gorm:"column:samples"`
+		CPUNano     int64 `gorm:"column:cpu_nano"`
+		MemoryBytes int64 `gorm:"column:memory_bytes"`
+	}
+
 	Application struct {
 		database.BaseModel
 		CancelledAt            *time.Time `gorm:"column:cancelled_at"`
@@ -109,6 +119,10 @@ func (Reservation) TableName() string {
 
 func (Application) TableName() string {
 	return "hosting_applications"
+}
+
+func (UsageRecord) TableName() string {
+	return "hosting_usage"
 }
 
 func (a Application) DTO() types.HostingApplication {

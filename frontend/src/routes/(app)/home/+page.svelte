@@ -53,6 +53,7 @@
 	import NotesWidget from './components/notes-widget.svelte';
 	import RemoteNotice from './components/remote-notice.svelte';
 	import SystemWidget from './components/system-widget.svelte';
+	import UsageNotice from './components/usage-notice.svelte';
 	import WeatherWidget from './components/weather-widget.svelte';
 
 	const isMobile = new IsMobile();
@@ -107,14 +108,19 @@
 		enabled: interfaceMode.simple && canReachAccessSurfaceUrl(page.data['permissionsManifest'], backupsPage, userStore.current),
 		refetchInterval: 60_000
 	}));
+	function appName(projectId: string, projectName: string): string {
+		const project = references.data?.find((p) => p.id === projectId);
+		const composeName = project?.composeProjectName || project?.name || projectName;
+		return appFace(
+			layout.tiles.filter((tile) => tile.detected?.project === composeName),
+			projectName
+		).name;
+	}
 	const unsaved = $derived.by(() => {
 		const app = (backups.data?.apps ?? [])
 			.filter((app) => urgency(app) > 0)
 			.toSorted((one, other) => urgency(other) - urgency(one))[0];
-		const project = app && references.data?.find((p) => p.id === app.projectId);
-		const composeName = project?.composeProjectName || project?.name || app?.projectName;
-		const tiles = layout.tiles.filter((tile) => tile.detected?.project === composeName);
-		return app && { app, name: appFace(tiles, app.projectName).name };
+		return app && { app, name: appName(app.projectId, app.projectName) };
 	});
 	const guidePose = $derived.by(() => {
 		if (editing) return 'take';
@@ -554,6 +560,7 @@
 		</div>
 	{/if}
 	<RemoteNotice />
+	<UsageNotice {appName} />
 	{#if interfaceMode.simple && !query && (interfaceMode.adjustable || editing || attention)}
 		<div
 			class="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/20 bg-linear-to-r from-primary/10 to-card/60 px-4 py-3 mobile-layout:rounded-3xl mobile-layout:border-0 mobile-layout:bg-(--m3-surface-container)"

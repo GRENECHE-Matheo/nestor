@@ -11,9 +11,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/shirou/gopsutil/v4/cpu"
-	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/shirou/gopsutil/v4/host"
-	"github.com/shirou/gopsutil/v4/mem"
 
 	kit "kit.getarcane.app"
 	"kit.getarcane.app/sys/cgroup"
@@ -189,22 +187,14 @@ func (h *WebSocketHandler) collectSystemStats(ctx context.Context) types.SystemS
 		h.systemStaticInfo.hostname = kit.FromPtr(hostInfo).Hostname
 	})
 
-	var memUsed, memTotal uint64
-	if memInfo, _ := mem.VirtualMemory(); memInfo != nil {
-		// gopsutil counts ZFS ARC as used memory; treat the reclaimable portion as cache, matching btop/htop.
-		memUsed = memInfo.Used - min(memInfo.Used, cgroup.ZFSARCReclaimable())
-		memTotal = memInfo.Total
-	}
+	memUsed, memTotal, _ := systemlib.MemoryUsage()
 	cpuCount, memUsed, memTotal := h.applyCgroupLimits(ctx, h.systemStaticInfo.cpuCount, memUsed, memTotal)
 
 	diskUsagePath, found, err := h.diskUsagePathCache.GetOrLoad(struct{}{}, func(struct{}) (string, bool, error) {
 		return cmp.Or(h.settingsService.GetSettingsConfig().DiskUsagePath.Value, "/"), true, nil
 	})
 	diskUsagePath = kit.Ternary(err != nil || !found, "/", diskUsagePath)
-	diskInfo, err := disk.Usage(diskUsagePath)
-	if (err != nil || diskInfo == nil || diskInfo.Total == 0) && diskUsagePath != "/" {
-		diskInfo, _ = disk.Usage("/")
-	}
+	diskInfo, _ := systemlib.DiskUsage(diskUsagePath)
 
 	var gpuStats []types.GPUStats
 	if monitor := h.gpuMonitor.Load(); monitor != nil && monitor.Enabled() {
