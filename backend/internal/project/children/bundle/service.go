@@ -90,6 +90,9 @@ type (
 	}
 
 	RestoreAsNewOptions struct {
+		// Adapt changes the files of the new project, in the folder they were restored to, so that it shares nothing with the
+		// one that was backed up. Its images are then those that its files name.
+		Adapt          func(ctx context.Context, projectPath string, manifest types.ProjectManifest) error
 		User           types.Actor
 		ProjectID      string
 		BackupID       string
@@ -546,7 +549,7 @@ func (s *Service) RestoreAsNew(ctx context.Context, opts RestoreAsNewOptions) (s
 		if volume.Included {
 			keys = append(keys, volume.Key)
 		}
-		if volume.Included && volume.Kind != types.ProjectVolumeExternal {
+		if volume.Included && (volume.Kind != types.ProjectVolumeExternal || opts.Adapt != nil) {
 			defaults = append(defaults, volume.Key)
 		}
 	}
@@ -580,7 +583,7 @@ func (s *Service) RestoreAsNew(ctx context.Context, opts RestoreAsNewOptions) (s
 	if len(included) > 0 && !opts.RestoreVolumes {
 		return "", common.Classify(common.ErrForbidden, errors.New("permission denied: restoring the backup's volumes requires volumes:create"))
 	}
-	if len(shared) > 0 && !request.ShareExternalVolumes {
+	if len(shared) > 0 && !request.ShareExternalVolumes && opts.Adapt == nil {
 		return "", common.Classify(common.ErrValidation, fmt.Errorf(
 			"the new project would use the external volumes %s under the same names and share their data with the original project; restore them into new volumes or allow sharing them",
 			strings.Join(shared, ", "),
@@ -603,14 +606,19 @@ func (s *Service) RestoreAsNew(ctx context.Context, opts RestoreAsNewOptions) (s
 	projectID, err := s.deps.CreateProject(ctx, NewProject{
 		User: opts.User,
 		Fill: func(ctx context.Context, projectPath string) error {
-			return s.deps.Backups.RestoreTo(ctx, types.ProjectBackupRestore{
-				Report:          report,
-				ProjectID:       opts.ProjectID,
-				BackupID:        opts.BackupID,
-				ProjectPath:     projectPath,
-				OwnEnv:          true,
-				MayWriteFolders: opts.RestoreFolders,
+			restoreErr := s.deps.Backups.RestoreTo(ctx, types.ProjectBackupRestore{
+				Report:           report,
+				ProjectID:        opts.ProjectID,
+				BackupID:         opts.BackupID,
+				ProjectPath:      projectPath,
+				OwnEnv:           true,
+				MayWriteFolders:  opts.RestoreFolders,
+				FoldersElsewhere: opts.Adapt != nil,
 			})
+			if restoreErr != nil || opts.Adapt == nil {
+				return restoreErr
+			}
+			return opts.Adapt(ctx, projectPath, manifest)
 		},
 		ID:   newID,
 		Name: request.Name,
@@ -635,8 +643,13 @@ func (s *Service) RestoreAsNew(ctx context.Context, opts RestoreAsNewOptions) (s
 			return s.discard(ctx, opts.User, projectID, request.Name)
 		},
 	}
+	if opts.Adapt != nil {
+		for index := range included {
+			included[index].Kind = types.ProjectVolumeNamed
+		}
+	}
 	target, err := s.importTarget(ctx, projectID, included)
-	if binds := sharedBinds(target.services, manifest.ProjectDirs); err == nil && len(binds) > 0 && !request.ShareExternalVolumes {
+	if binds := sharedBinds(target.services, manifest.ProjectDirs); err == nil && len(binds) > 0 && !request.ShareExternalVolumes && opts.Adapt == nil {
 		err = common.Classify(common.ErrValidation, fmt.Errorf(
 			"the new project would bind-mount %s from the original project's folder and share that data with the original project; change those bind mounts or allow sharing them",
 			strings.Join(binds, ", "),
@@ -652,6 +665,9 @@ func (s *Service) RestoreAsNew(ctx context.Context, opts RestoreAsNewOptions) (s
 	releaseBackups(context.WithoutCancel(ctx))
 	if err != nil {
 		return "", err
+	}
+	if opts.Adapt != nil {
+		return projectID, nil
 	}
 	images := s.deps.Backups.BringVersions(ctx, projectID, manifest.Images, opts.User, report)
 	if !request.Start {

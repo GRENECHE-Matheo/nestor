@@ -4,17 +4,19 @@ import { toast } from 'svelte-sonner';
 import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
 import { MIB, NANO_PER_CPU } from '#lib/components/hosting/amounts.js';
 import { refusalText } from '#lib/components/hosting/reasons.js';
+import { trialCopies } from '#lib/components/trial/trial.js';
 import { m } from '#lib/paraglide/messages.js';
 import { hostingGroupsQuery } from '#lib/query/hosting.js';
 import { queryKeys } from '#lib/query/query-keys.js';
 import { APIError } from '#lib/services/api-service.js';
 import { hostingService } from '#lib/services/hosting-service.js';
+import { projectService } from '#lib/services/project-service.js';
 import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 import userStore from '#lib/stores/user-store.svelte.js';
 import type { HostingGroup, SaveHostingGroup } from '#lib/types/hosting.js';
 import type { AppReference } from '#lib/types/install.js';
 import type { HomeBoard } from '#lib/types/user.js';
-import { extractApiErrorField } from '#lib/utils/api.js';
+import { extractApiErrorField, extractApiErrorMessage } from '#lib/utils/api.js';
 import { hasPermission } from '#lib/utils/auth.js';
 import {
 	addSection,
@@ -40,7 +42,7 @@ export type GroupDraft = {
 	/** The tiles the user wants in it. */
 	tileIds: string[];
 	/** Its share of the server, and the Nestor projects held to it. */
-	share?: { cpus: number; memoryMiB: number; projectIds: string[] };
+	share?: { cpus: number; memoryMiB: number; projectIds: string[]; trialDays?: number };
 };
 
 /**
@@ -206,6 +208,7 @@ export function useHomeGroups(options: {
 	}
 
 	function saveShare(spaceId: string | undefined, name: string, share: NonNullable<GroupDraft['share']>): Promise<HostingGroup> {
+		const ended = !!query.data?.find((space) => space.id === spaceId)?.trialEndedAt;
 		return inTurn(spaceId ? [spaceSectionId(spaceId)] : [], async () => {
 			const saved = spaceId
 				? await changeSpace(spaceId, (space) =>
@@ -213,8 +216,50 @@ export function useHomeGroups(options: {
 					)
 				: await hostingService.saveGroup(env, undefined, { name, ...share });
 			await refresh();
+			if (ended && share.trialDays !== undefined) void startAgain(saved);
 			return warnAboutLimits(saved);
 		});
+	}
+
+	/** Starts the apps that the end of a trial had stopped. */
+	async function startAgain(space: HostingGroup) {
+		for (const app of space.apps) {
+			try {
+				await projectService.deployProject(app.projectId, 'up', undefined, env);
+			} catch (error) {
+				toast.error(m.trial_restart_failed({ name: app.name }), { description: extractApiErrorMessage(error) });
+			}
+		}
+		await queryClient.invalidateQueries({ queryKey: queryKeys.containers.listPrefix(env) });
+	}
+
+	/** Makes a trial stop in some days from now, or never with 0; its apps start again if it was over. */
+	async function setTrial(group: HomeGroup, days: number): Promise<void> {
+		const space = group.space;
+		if (!space) return;
+		await inTurn([group.id], async () => {
+			const saved = await hostingService.setTrial(env, space.id, days);
+			await refresh();
+			if (space.trialEndedAt) await startAgain(saved);
+		});
+	}
+
+	/** Erases the copies of a trial with their data, then the group unless other apps are in it. */
+	async function removeTrial(group: HomeGroup): Promise<void> {
+		const space = group.space;
+		if (!space) return;
+		const copies = trialCopies(space);
+		await inTurn([group.id], async () => {
+			for (const copy of copies) await projectService.destroyProject(copy.projectId, true, env, true);
+			await refresh();
+			if (copies.length === space.apps.length) {
+				await changeSpace(space.id, (current) => hostingService.deleteSpace(env, space.id, current.revision));
+				await refresh();
+				save(removeSection(board(), options.layout().groups, group.id));
+			}
+			await queryClient.invalidateQueries({ queryKey: queryKeys.containers.listPrefix(env) });
+		});
+		toast.success(copies.length === space.apps.length ? m.home_group_deleted({ name: group.name }) : m.trial_copies_deleted());
 	}
 
 	function dropShare(spaceId: string): Promise<void> {
@@ -290,6 +335,8 @@ export function useHomeGroups(options: {
 		isBusy: (groupId: string) => busy.includes(groupId),
 		move,
 		update,
-		remove
+		setTrial,
+		remove,
+		removeTrial
 	};
 }

@@ -39,10 +39,23 @@ type (
 		apply  ApplyLimits
 		server MeasureServer
 		warn   WarnUser
+		stop   StopApp
+		keep   KeepCopy
+		left   CopiesLeft
 		latest atomic.Pointer[usageMeasure]
 		// What Follow keeps from one round to the next.
 		rounds balanceRounds
 		mu     sync.Mutex
+	}
+
+	// PlacementDependencies are what the server does for the spaces.
+	PlacementDependencies struct {
+		Apply  ApplyLimits
+		Server MeasureServer
+		Warn   WarnUser
+		Stop   StopApp
+		Keep   KeepCopy
+		Left   CopiesLeft
 	}
 
 	// placementApp is a Nestor project as the spaces screen sees it.
@@ -88,9 +101,9 @@ var (
 	errAppUnplaceable = common.Classify(common.ErrConflict, &types.FieldError{Field: "app", Err: errors.New("this app cannot join a space")})
 )
 
-func NewPlacement(spaces *Spaces, apply ApplyLimits, server MeasureServer, warn WarnUser) *Placement {
+func NewPlacement(spaces *Spaces, deps PlacementDependencies) *Placement {
 	return &Placement{ //exhaustruct:enforce
-		spaces: spaces, apply: apply, server: server, warn: warn, latest: atomic.Pointer[usageMeasure]{}, mu: sync.Mutex{},
+		spaces: spaces, apply: deps.Apply, server: deps.Server, warn: deps.Warn, stop: deps.Stop, keep: deps.Keep, left: deps.Left, latest: atomic.Pointer[usageMeasure]{}, mu: sync.Mutex{},
 		rounds: balanceRounds{ //exhaustruct:enforce
 			cpu: map[string]cpuReading{}, watched: map[string]usageWatch{}, refused: map[string]time.Time{}, server: nil,
 		},
@@ -209,7 +222,7 @@ func (p *Placement) Place(ctx context.Context, spaceID string, request types.Pla
 func joiningMember(spaceID, projectID string, members []Membership) Membership {
 	joining := Membership{ //exhaustruct:enforce
 		ProjectID: projectID, SpaceID: spaceID, AttachedAt: time.Now().UTC(),
-		CPUNano: 0, MemoryBytes: 0, Weight: defaultAppWeight, PreviousLimits: map[string]ServiceLimits{},
+		CPUNano: 0, MemoryBytes: 0, Weight: defaultAppWeight, PreviousLimits: map[string]ServiceLimits{}, CopyOf: "",
 	}
 	if len(members) > 0 {
 		var weight int64
@@ -232,20 +245,32 @@ func requestedShare(cpus float64, memoryMiB int64) (hostingShare, error) {
 
 // Remove takes an app out of a space and gives it back the limits it had before joining.
 func (p *Placement) Remove(ctx context.Context, spaceID, projectID string, revision int64, user types.Actor) (types.HostingOverview, error) {
-	return p.change(ctx, spaceID, revision, user, false, func(share hostingShare, members []Membership) (hostingShare, []Membership, error) {
+	copies, err := p.spaces.Copies(ctx)
+	if err != nil {
+		return types.HostingOverview{}, err
+	}
+	overview, err := p.change(ctx, spaceID, revision, user, false, func(share hostingShare, members []Membership) (hostingShare, []Membership, error) {
 		staying := slices.DeleteFunc(slices.Clone(members), func(member Membership) bool { return member.ProjectID == projectID })
 		if len(staying) == len(members) {
 			return hostingShare{}, nil, common.Classify(common.ErrNotFound, errors.New("this app is not in the space"))
 		}
 		return share, staying, nil
 	})
+	p.releaseCopies(ctx, copies, user)
+	return overview, err
 }
 
 // Delete takes every app out of a space, gives them back their limits, frees the space's share and deletes it.
 func (p *Placement) Delete(ctx context.Context, spaceID string, revision int64, user types.Actor) (types.HostingOverview, error) {
-	return p.change(ctx, spaceID, revision, user, true, func(hostingShare, []Membership) (hostingShare, []Membership, error) {
+	copies, err := p.spaces.Copies(ctx)
+	if err != nil {
+		return types.HostingOverview{}, err
+	}
+	overview, err := p.change(ctx, spaceID, revision, user, true, func(hostingShare, []Membership) (hostingShare, []Membership, error) {
 		return hostingShare{}, nil, nil
 	})
+	p.releaseCopies(ctx, copies, user)
+	return overview, err
 }
 
 // change records a space's new share and apps in one transaction, then sets the limits of the apps whose part

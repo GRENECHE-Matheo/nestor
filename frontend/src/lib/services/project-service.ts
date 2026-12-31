@@ -28,6 +28,7 @@ import type {
 	UpdateProjectBackupPolicy
 } from '#lib/types/project.js';
 import type { OperationStreamFrame } from '#lib/types/stream.js';
+import type { ProjectTrial, ProjectTrialCheck, StartProjectTrial } from '#lib/types/trial.js';
 import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 import type { ProjectUpdate } from '#lib/types/ui/project.js';
 import type { UploadProgressCallback } from '#lib/types/ui/upload.js';
@@ -388,6 +389,16 @@ class ProjectService extends BaseAPIService {
 		return this.handleResponse(
 			this.api.post(`/agents/${environmentId}/projects/${projectId}/backups/${backupId}/restore-as-new`, request)
 		);
+	}
+
+	/** Tells whether a copy of an app can run beside it. */
+	async checkTrial(projectId: string, environmentId: string): Promise<ProjectTrialCheck> {
+		return this.handleResponse(this.api.get(`/agents/${environmentId}/projects/${projectId}/trial`));
+	}
+
+	/** Begins a copy of an app in a temporary group of its own; checkTrial then tells how it goes. */
+	async startTrial(projectId: string, request: StartProjectTrial, environmentId: string): Promise<ProjectTrial> {
+		return this.handleResponse(this.api.post(`/agents/${environmentId}/projects/${projectId}/trial`, request));
 	}
 
 	async exportProject(projectId: string, request: ExportProjectArchiveRequest, environmentId: string): Promise<void> {

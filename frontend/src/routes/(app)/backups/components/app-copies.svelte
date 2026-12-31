@@ -2,6 +2,8 @@
 	import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
 
 	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
+	import CopyDialog from '#lib/components/trial/copy-dialog.svelte';
+	import { canCopyApps } from '#lib/components/trial/trial.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import type { AppBackups } from '#lib/hooks/use-app-backups.svelte.js';
@@ -40,6 +42,9 @@
 	const copies = $derived(query.data ?? []);
 	let all = $state(false);
 	const shown = $derived(all ? copies : copies.slice(0, FEW));
+
+	let tried = $state.raw<ProjectBackup>();
+	let trying = $state(false);
 
 	const REASONS: Partial<Record<BackupTrigger, () => string>> = {
 		safety: m.app_backups_made_before,
@@ -111,6 +116,20 @@
 								<HistoryIcon class="size-4" />{m.app_backups_go_back()}
 							</Button>
 						{/if}
+						{#if canCopyApps()}
+							<Button
+								size="sm"
+								variant="ghost"
+								disabled={busy}
+								aria-label={m.copy_try_moment_label({ date: formatDateTimeShort(copy.createdAt) })}
+								onclick={() => {
+									tried = { ...copy };
+									trying = true;
+								}}
+							>
+								{m.copy_try_moment()}
+							</Button>
+						{/if}
 						{#if canBackUp}
 							<Button
 								size="icon"
@@ -133,3 +152,13 @@
 		{/if}
 	{/if}
 </section>
+
+{#if tried}
+	{#key tried}
+		<CopyDialog
+			bind:open={trying}
+			app={{ projectId: app.projectId, projectName: app.projectName, name: face.name }}
+			backup={tried}
+		/>
+	{/key}
+{/if}

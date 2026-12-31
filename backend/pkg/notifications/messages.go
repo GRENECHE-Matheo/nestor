@@ -407,6 +407,12 @@ func ServerAlertTexts(alert types.UsageAlert) (title, text string) {
 		busiest = fmt.Sprintf(" %s uses the most.", alert.Name)
 	}
 	switch alert.Code {
+	case types.UsageAlertTrialEnding:
+		return alert.Name + " stops soon", fmt.Sprintf(
+			"The trial ends on %s. Its apps stop then, and nothing is deleted. You can extend it from the home page.", alert.Since.Local().Format("January 2 at 15:04"),
+		)
+	case types.UsageAlertTrialEnded:
+		return alert.Name + " has ended", "The apps of this trial were stopped. Their data is still there: extend the trial, keep it or delete it from the home page."
 	case types.UsageAlertDiskFull:
 		return "Disk almost full", fmt.Sprintf("%s left out of %s. Apps stop working when the disk is full.", bytes(alert.Limit-alert.Used), bytes(alert.Limit))
 	case types.UsageAlertServerMemory:

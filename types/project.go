@@ -348,6 +348,8 @@ type (
 		OwnEnv      bool
 		// MayWriteFolders lets a new project have back the folders outside its own one that this server lacks.
 		MayWriteFolders bool
+		// FoldersElsewhere tells that the caller puts those folders somewhere else.
+		FoldersElsewhere bool
 	}
 
 	ProjectBackupRestoreVolume struct {

@@ -124,6 +124,9 @@ func (s *Service) vacantFolders(
 			return inside
 		})
 		var why string
+		if opts.FoldersElsewhere && folder.ProjectPath == "" {
+			continue
+		}
 		switch {
 		case projects.IsSystemFolder(folder.Path):
 			why = "it is part of the server itself"

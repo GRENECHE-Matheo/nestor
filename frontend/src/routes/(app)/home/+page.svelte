@@ -53,6 +53,7 @@
 	import NotesWidget from './components/notes-widget.svelte';
 	import RemoteNotice from './components/remote-notice.svelte';
 	import SystemWidget from './components/system-widget.svelte';
+	import TrialDialog from './components/trial-dialog.svelte';
 	import UsageNotice from './components/usage-notice.svelte';
 	import WeatherWidget from './components/weather-widget.svelte';
 
@@ -326,6 +327,31 @@
 	let groupWindow = $state.raw<{ group: HomeGroup | null; preset: string[]; notice?: string }>();
 	let groupWindowOpen = $state(false);
 	let newGroupId = $state('');
+	// The one just made here, or the one another page leads to.
+	const soughtGroupId = $derived(page.url.searchParams.get('group') || newGroupId);
+	let reachedGroupId = '';
+
+	/** Brings a group into view once: the page then stays where the person scrolls it. */
+	function reach(section: HTMLElement, groupId: string) {
+		if (groupId !== soughtGroupId || groupId === reachedGroupId) return;
+		reachedGroupId = groupId;
+		const center = () => section.scrollIntoView({ block: 'center', behavior: 'smooth' });
+		center();
+		// What stands above it may still be loading, and push it away.
+		const settling = new ResizeObserver(center);
+		settling.observe(section.parentElement!);
+		const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+		const stop = () => {
+			settling.disconnect();
+			for (const event of events) window.removeEventListener(event, stop);
+		};
+		for (const event of events) window.addEventListener(event, stop, { passive: true });
+		setTimeout(stop, 4000);
+	}
+
+	let trialGroupId = $state('');
+	let trialOpen = $state(false);
+	const trialGroup = $derived(layout.groups.find((group) => group.id === trialGroupId && group.space?.trialEndsAt));
 
 	function openGroup(group: HomeGroup | null, preset: string[] = [], notice?: string) {
 		groupWindow = { group, preset, notice };
@@ -706,7 +732,7 @@
 					? 'rounded-2xl border border-primary/25 bg-primary/5 p-3'
 					: ''}"
 				aria-label={group.name}
-				{@attach group.id === newGroupId && ((section) => section.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))}
+				{@attach (section) => reach(section, group.id)}
 				ondragover={(event) => dragOverGroup(event, group)}
 				ondrop={drop}
 			>
@@ -720,6 +746,10 @@
 						busy={homeGroups.isBusy(group.id)}
 						onToggle={() => save(changeSection(board, layout.groups, group.id, { collapsed: !group.collapsed }))}
 						onEdit={() => openGroup(group)}
+						onTrial={() => {
+							trialGroupId = group.id;
+							trialOpen = true;
+						}}
 						onMove={(step) => save(swapSections(board, layout.groups, group.id, shownGroups[groupIndex + step]!.id))}
 						onRemove={() => homeGroups.remove(group)}
 					/>
@@ -860,6 +890,21 @@
 	onReset={() => dialogTile && save(forgetApp(board, dialogTile.id))}
 	onDelete={() => dialogTile && save(forgetApp(board, dialogTile.id))}
 />
+
+{#key trialGroupId}
+	{#if trialGroup}
+		<TrialDialog
+			bind:open={trialOpen}
+			group={trialGroup}
+			original={(projectId) => {
+				const project = references.data?.find((item) => item.id === projectId);
+				return project && appName(project.id, project.name);
+			}}
+			onSetDays={(days) => homeGroups.setTrial(trialGroup, days)}
+			onDelete={() => homeGroups.removeTrial(trialGroup)}
+		/>
+	{/if}
+{/key}
 
 {#key groupWindow}
 	{#if groupWindow}

@@ -62,7 +62,7 @@ func (s *Service) BeforeUpdate(ctx context.Context, update types.ProjectUpdateSt
 	// The time that the update has does not count the backup.
 	ctx, done := timeouts.Extend(ctx, longestBackup)
 	defer done()
-	if err = s.backUpFirst(ctx, project.ID, images, update.User); err != nil {
+	if _, err = s.backUpFirst(ctx, project.ID, images, update.User); err != nil {
 		return fmt.Errorf("%s was not updated, as the backup that comes first failed: %w", project.Name, err)
 	}
 	return nil
@@ -119,18 +119,40 @@ func (s *Service) newerOnline(ctx context.Context, image types.ProjectImage) boo
 	return err != nil || latest != image.Digest
 }
 
-func (s *Service) backUpFirst(ctx context.Context, projectID string, images []types.ProjectImage, user types.Actor) error {
+// BackUpNow returns the ID of a backup that holds a project as it is, taken now unless one was moments ago.
+func (s *Service) BackUpNow(ctx context.Context, projectID string, user types.Actor) (string, error) {
+	project, err := s.deps.Project(ctx, projectID, projectDetails)
+	if err != nil {
+		return "", err
+	}
+	images, err := s.imagesOf(ctx, project)
+	if err != nil {
+		return "", err
+	}
+	return s.backUpFirst(ctx, projectID, images, user)
+}
+
+// BackupSize returns how much data a restore of a backup writes.
+func (s *Service) BackupSize(ctx context.Context, projectID, backupID string) (int64, error) {
+	entry, err := s.restorable(ctx, projectID, backupID)
+	if err != nil {
+		return 0, err
+	}
+	return entry.Size, nil
+}
+
+func (s *Service) backUpFirst(ctx context.Context, projectID string, images []types.ProjectImage, user types.Actor) (string, error) {
 	series := seriesRun{trigger: types.VolumeBackupTriggerUpdate, policyID: updateSeries(projectID)}
 	admitted, err := s.admitScheduled(ctx, projectID, series, func(context.Context) (types.CreateProjectBackupRequest, error) {
 		return types.CreateProjectBackupRequest{Destination: types.VolumeBackupDestinationLocal, AllowMissing: true}, nil
 	})
 	if err != nil {
-		return err
+		return "", err
 	}
 	fresh, err := s.backedUp(ctx, projectID, images)
-	if err != nil || fresh {
+	if err != nil || fresh != "" {
 		release(context.WithoutCancel(ctx), admitted.leases)
-		return err
+		return fresh, err
 	}
 	// The files of a project whose folder is also that of others are not its own to bring back. Its data and versions are.
 	if soleErr := s.deps.SoleDirectory(ctx, admitted.project); errors.Is(soleErr, common.ErrValidation) {
@@ -138,19 +160,19 @@ func (s *Service) backUpFirst(ctx context.Context, projectID string, images []ty
 	}
 	entry, activityID, err := s.launch(ctx, admitted, series.trigger, user, runInput{Plan: admitted.plan, System: true})
 	if err != nil {
-		return err
+		return "", err
 	}
 	outcome, err := s.flow.Wait(ctx, s.workflow, activityID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if outcome.Status != types.RunStatusSucceeded {
 		saved, getErr := s.load(ctx, entry.ID)
 		if getErr != nil {
-			return errors.Join(errors.New(outcome.Message), getErr)
+			return "", errors.Join(errors.New(outcome.Message), getErr)
 		}
 		if saved.Status != types.VolumeBackupStatusSucceeded {
-			return &codedError{code: saved.ErrorCode, about: saved.ErrorAbout, error: common.Classify(common.ErrConflict, errors.New(cmp.Or(saved.Error, outcome.Message)))}
+			return "", &codedError{code: saved.ErrorCode, about: saved.ErrorAbout, error: common.Classify(common.ErrConflict, errors.New(cmp.Or(saved.Error, outcome.Message)))}
 		}
 		// The project was copied, though a file could not be read or something went wrong afterwards. Its backup tells it.
 		slog.WarnContext(ctx, "A project is updated after a backup that is not perfect", "projectId", projectID, "error", saved.Error)
@@ -158,24 +180,27 @@ func (s *Service) backUpFirst(ctx context.Context, projectID string, images []ty
 	if expireErr := s.expireUpdates(ctx, projectID); expireErr != nil {
 		slog.WarnContext(ctx, "Could not delete the oldest backups made before the updates of a project", "projectId", projectID, "error", expireErr)
 	}
-	return nil
+	return entry.ID, nil
 }
 
-// backedUp tells whether the newest backup of a project was made moments ago with the images it runs, and is as good as
-// another one would be.
-func (s *Service) backedUp(ctx context.Context, projectID string, images []types.ProjectImage) (bool, error) {
+// backedUp returns the ID of the newest backup of a project if it was made moments ago with the images it runs, and is as
+// good as another one would be.
+func (s *Service) backedUp(ctx context.Context, projectID string, images []types.ProjectImage) (string, error) {
 	good, err := s.good(ctx, projectID)
 	if err != nil || len(good) == 0 {
-		return false, err
+		return "", err
 	}
 	latest := good[0]
 	whole := latest.Trigger == types.VolumeBackupTriggerUpdate || (latest.Files && newestWhole(good) == 0)
 	if !whole || time.Since(kit.FromPtr(latest.CompletedAt)) >= freshBackup || !sameImages(latest.Images, images) {
-		return false, nil
+		return "", nil
 	}
 	// A restore since then has changed the data.
 	restore, err := s.deps.KV.GetTyped(ctx, restorePrefix+projectID, types.ProjectRestoreStatus{}, decode[types.ProjectRestoreStatus])
-	return err == nil && restore.StartedAt.Before(kit.FromPtr(latest.CompletedAt)), err
+	if err != nil || !restore.StartedAt.Before(kit.FromPtr(latest.CompletedAt)) {
+		return "", err
+	}
+	return latest.ID, nil
 }
 
 // expireUpdates keeps one backup for each of the latest versions that a project was updated from.

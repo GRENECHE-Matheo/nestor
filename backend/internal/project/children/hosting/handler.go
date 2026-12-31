@@ -3,6 +3,8 @@ package hosting
 import (
 	"context"
 
+	kit "kit.getarcane.app"
+
 	"getarcane.dev/arcane/v3/internal/middleware"
 	"getarcane.dev/arcane/v3/pkg/authz"
 	"getarcane.dev/arcane/v3/pkg/handlerutil"
@@ -14,6 +16,13 @@ type (
 	Handler struct {
 		spaces    *Spaces
 		placement *Placement
+	}
+
+	// trialChange is what a change may do to temporary spaces: give one an end, or take copies out of one.
+	trialChange struct {
+		days       *int
+		spaceID    string
+		projectIDs []string
 	}
 
 	ShareInput struct {
@@ -70,6 +79,12 @@ type (
 	ConfigureCapacityInput struct {
 		EnvironmentID string `path:"id" doc:"Environment ID"`
 		Body          types.ConfigureHostingCapacity
+	}
+
+	TrialInput struct {
+		EnvironmentID string `path:"id" doc:"Environment ID"`
+		SpaceID       string `path:"spaceId" doc:"Hosting space ID"`
+		Body          types.SetHostingTrial
 	}
 
 	ReserveSpaceInput struct {
@@ -163,51 +178,71 @@ func (h *Handler) Groups(ctx context.Context, input *CapacityInput) (*handleruti
 }
 
 func (h *Handler) CreateGroup(ctx context.Context, input *CreateGroupInput) (*handlerutil.Out[types.HostingGroup], error) {
-	return placed(ctx, input.EnvironmentID, func(user types.Actor) (types.HostingGroup, error) {
+	return h.placed(ctx, input.EnvironmentID, trialChange{days: input.Body.TrialDays, projectIDs: input.Body.ProjectIDs, spaceID: ""}, func(user types.Actor) (types.HostingGroup, error) {
 		return h.placement.SaveGroup(ctx, "", input.Body, user)
 	})
 }
 
 func (h *Handler) SaveGroup(ctx context.Context, input *SaveGroupInput) (*handlerutil.Out[types.HostingGroup], error) {
-	return placed(ctx, input.EnvironmentID, func(user types.Actor) (types.HostingGroup, error) {
+	return h.placed(ctx, input.EnvironmentID, trialChange{days: input.Body.TrialDays, projectIDs: input.Body.ProjectIDs, spaceID: input.SpaceID}, func(user types.Actor) (types.HostingGroup, error) {
 		return h.placement.SaveGroup(ctx, input.SpaceID, input.Body, user)
 	})
 }
 
+func (h *Handler) SetTrial(ctx context.Context, input *TrialInput) (*handlerutil.Out[types.HostingGroup], error) {
+	return h.placed(ctx, input.EnvironmentID, trialChange{days: &input.Body.Days, projectIDs: nil, spaceID: input.SpaceID}, func(user types.Actor) (types.HostingGroup, error) {
+		return h.placement.SetTrial(ctx, input.SpaceID, input.Body.Days, user)
+	})
+}
+
 func (h *Handler) SetShare(ctx context.Context, input *ShareInput) (*handlerutil.Out[types.HostingOverview], error) {
-	return placed(ctx, input.EnvironmentID, func(user types.Actor) (types.HostingOverview, error) {
+	return h.placed(ctx, input.EnvironmentID, trialChange{days: nil, projectIDs: nil, spaceID: ""}, func(user types.Actor) (types.HostingOverview, error) {
 		return h.placement.SetShare(ctx, input.SpaceID, input.Body, user)
 	})
 }
 
 func (h *Handler) SetParts(ctx context.Context, input *PartsInput) (*handlerutil.Out[types.HostingOverview], error) {
-	return placed(ctx, input.EnvironmentID, func(user types.Actor) (types.HostingOverview, error) {
+	return h.placed(ctx, input.EnvironmentID, trialChange{days: nil, projectIDs: nil, spaceID: ""}, func(user types.Actor) (types.HostingOverview, error) {
 		return h.placement.SetParts(ctx, input.SpaceID, input.Body, user)
 	})
 }
 
 func (h *Handler) PlaceApp(ctx context.Context, input *PlaceAppInput) (*handlerutil.Out[types.HostingOverview], error) {
-	return placed(ctx, input.EnvironmentID, func(user types.Actor) (types.HostingOverview, error) {
+	return h.placed(ctx, input.EnvironmentID, trialChange{days: nil, projectIDs: []string{input.Body.ProjectID}, spaceID: ""}, func(user types.Actor) (types.HostingOverview, error) {
 		return h.placement.Place(ctx, input.SpaceID, input.Body, user)
 	})
 }
 
 func (h *Handler) RemoveApp(ctx context.Context, input *RemoveAppInput) (*handlerutil.Out[types.HostingOverview], error) {
-	return placed(ctx, input.EnvironmentID, func(user types.Actor) (types.HostingOverview, error) {
+	return h.placed(ctx, input.EnvironmentID, trialChange{days: nil, projectIDs: []string{input.ProjectID}, spaceID: ""}, func(user types.Actor) (types.HostingOverview, error) {
 		return h.placement.Remove(ctx, input.SpaceID, input.ProjectID, input.Revision, user)
 	})
 }
 
 func (h *Handler) DeleteWithApps(ctx context.Context, input *EmptySpaceInput) (*handlerutil.Out[types.HostingOverview], error) {
-	return placed(ctx, input.EnvironmentID, func(user types.Actor) (types.HostingOverview, error) {
+	return h.placed(ctx, input.EnvironmentID, trialChange{days: nil, projectIDs: nil, spaceID: input.SpaceID}, func(user types.Actor) (types.HostingOverview, error) {
 		return h.placement.Delete(ctx, input.SpaceID, input.Revision, user)
 	})
 }
 
-// placed runs a change that sets container limits, which needs both project and container rights.
-func placed[T any](ctx context.Context, environmentID string, change func(types.Actor) (T, error)) (*handlerutil.Out[T], error) {
-	if err := middleware.RequirePermissions(ctx, environmentID, []string{authz.PermProjectsUpdate, authz.PermContainersUpdate}); err != nil {
-		return nil, err
+// placed runs a change that sets container limits, which needs both project and container rights. Giving a space an end stops
+// its apps later, and taking a copy out of its trial may start it again: both need the right to do it now.
+func (h *Handler) placed[T any](
+	ctx context.Context, environmentID string, trial trialChange, change func(types.Actor) (T, error),
+) (*handlerutil.Out[T], error) {
+	needed := []string{authz.PermProjectsUpdate, authz.PermContainersUpdate}
+	if kit.FromPtr(trial.days) > 0 {
+		needed = append(needed, authz.PermProjectsDown)
+	}
+	copies, err := h.spaces.HoldsCopies(ctx, trial.spaceID, trial.projectIDs)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	if copies {
+		needed = append(needed, authz.PermProjectsDeploy)
+	}
+	if permErr := middleware.RequirePermissions(ctx, environmentID, needed); permErr != nil {
+		return nil, permErr
 	}
 	user, err := handlerutil.RequireUser(ctx)
 	if err != nil {

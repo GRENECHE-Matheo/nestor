@@ -603,6 +603,48 @@ func (s *ProjectService) stopProject(ctx context.Context, projectID string, serv
 	return s.updateProjectStatusAndCounts(context.WithoutCancel(ctx), projectID, mo.Some(ProjectStatusStopped))
 }
 
+// stopForGood stops an app that Docker must not start again by itself, not even with the server. Nothing is deleted. It asks
+// whether the stop is still wanted once nothing else changes the app.
+func (s *ProjectService) stopForGood(ctx context.Context, projectID string, wanted func(ctx context.Context) (bool, error)) error {
+	unlock, err := s.LockProject(ctx, "stop project", projectID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if still, wantedErr := wanted(ctx); wantedErr != nil || !still {
+		return wantedErr
+	}
+	proj, err := s.GetProjectFromDatabaseByID(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	containers, err := s.details.ComposeContainers(ctx)
+	if err != nil {
+		return err
+	}
+	dockerClient, err := s.dockerService.GetClient(ctx)
+	if err != nil {
+		return err
+	}
+	var services []string
+	for _, container := range listing.IndexComposeContainers(containers).ProjectContainers(projectRecord(*proj)) {
+		services = append(services, docker.ComposeServiceLabel(container.Labels))
+		inspected, inspectErr := dockerClient.ContainerInspect(ctx, container.ID, mobyClient.ContainerInspectOptions{})
+		if inspectErr != nil {
+			return fmt.Errorf("inspect a container of project %s: %w", proj.Name, inspectErr)
+		}
+		if inspected.Container.HostConfig == nil || !inspected.Container.HostConfig.RestartPolicy.IsAlways() {
+			continue
+		}
+		if _, updateErr := dockerClient.ContainerUpdate(ctx, container.ID, mobyClient.ContainerUpdateOptions{
+			Resources: nil, RestartPolicy: &mobyContainer.RestartPolicy{Name: mobyContainer.RestartPolicyUnlessStopped},
+		}); updateErr != nil {
+			return fmt.Errorf("keep a container of project %s from starting again: %w", proj.Name, updateErr)
+		}
+	}
+	return s.stopProject(ctx, projectID, services, types.SystemUser)
+}
+
 func (s *ProjectService) startProject(ctx context.Context, projectID string, services []string, user types.Actor) error {
 	dockerHost, err := s.dockerService.DockerHost()
 	if err != nil {
@@ -944,6 +986,35 @@ func (s *ProjectService) loadComposeProjectForProject(ctx context.Context, proj 
 		return nil, loadErr
 	}
 	return composeProject, nil
+}
+
+// loadComposeAt reads the Compose files of a folder that may not be a project yet.
+func (s *ProjectService) loadComposeAt(ctx context.Context, dir, name string) (*composeTypes.Project, error) {
+	env := s.newProjectMetadataEnv(ctx, nil)
+	file, err := projects.DetectComposeFile(ctx, env.projectsDirectory, dir)
+	if err != nil {
+		return nil, err
+	}
+	return projects.LoadComposeProject(ctx, projects.LoadOptions{
+		ComposeFile:       file,
+		ProjectName:       projects.NormalizeProjectName(name),
+		ProjectsDirectory: env.projectsDirectory,
+		AutoInjectEnv:     env.autoInjectEnv,
+		PathMapper:        env.pathMapper(),
+	})
+}
+
+// hostPath returns where a folder of a project is on the server, as the loaded Compose files name it.
+func (s *ProjectService) hostPath(ctx context.Context, dir string) string {
+	mapper := s.projectPathMapper(ctx)
+	if mapper == nil {
+		return dir
+	}
+	host, mapped, err := mapper.ContainerToHost(dir)
+	if err != nil || !mapped {
+		return dir
+	}
+	return host
 }
 
 func (s *ProjectService) getCachedComposeProject(ctx context.Context, proj *Project, env *projectMetadataEnv) (*composeTypes.Project, error) {
@@ -4445,8 +4516,8 @@ func (s *ProjectService) UpdateServiceResourceLimits(ctx context.Context, reques
 		if loadErr != nil {
 			return fmt.Errorf("load project for resource limits: %w", loadErr)
 		}
-		if len(effective.ComposeFiles) != 1 {
-			return common.Classify(common.ErrValidation, errors.New("limits can only be saved to a project with one Compose file; change them in its files"))
+		if mainErr := update.CheckMainFile(ctx, effective, request.Service, "mem_limit", "memswap_limit", "cpus", "deploy"); mainErr != nil {
+			return common.Classify(common.ErrValidation, mainErr)
 		}
 		root := acfs.Root{Path: proj.Path}
 		logical, pathErr := root.LogicalPath(effective.ComposeFiles[0])

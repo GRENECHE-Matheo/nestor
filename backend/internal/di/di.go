@@ -308,6 +308,7 @@ var (
 			scheduler.NewBackupRepositoryPruneJob,
 			scheduler.NewProjectBackupDiscoveryJob,
 			scheduler.NewSpacesBalanceJob,
+			scheduler.NewSpacesTrialsJob,
 			fx.Annotate(scheduler.NewUpgradeLogCleanupJob, fx.ResultTags(`name:"upgrade-log-cleanup"`)),
 			fx.Annotate(scheduler.NewOldVersionsCleanupJob, fx.ResultTags(`name:"old-versions-cleanup"`)),
 		),

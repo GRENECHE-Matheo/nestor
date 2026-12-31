@@ -28,6 +28,11 @@ class HostingService extends BaseAPIService {
 		return this.handleResponse(this.api.put(`${this.base(environmentId)}/groups/${encodeURIComponent(id)}`, group));
 	}
 
+	/** Stops the apps of a space in some days from now, or never with 0. */
+	async setTrial(environmentId: string, id: string, days: number): Promise<HostingGroup> {
+		return this.handleResponse(this.api.put(`${this.base(environmentId)}/groups/${encodeURIComponent(id)}/trial`, { days }));
+	}
+
 	async createSpace(environmentId: string, name: string): Promise<{ id: string; revision: number }> {
 		return this.handleResponse(this.api.post(`${this.base(environmentId)}/spaces`, { name }));
 	}

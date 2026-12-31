@@ -17,9 +17,9 @@ import (
 )
 
 const (
-	groupsSelection = `SELECT s.id, s.name, s.revision, COALESCE(r.cpu_nano, 0) AS cpu_nano, COALESCE(r.memory_bytes, 0) AS memory_bytes
+	groupsSelection = `SELECT s.id, s.name, s.revision, s.trial_ends_at, s.trial_ended_at, COALESCE(r.cpu_nano, 0) AS cpu_nano, COALESCE(r.memory_bytes, 0) AS memory_bytes
 FROM hosting_spaces s LEFT JOIN hosting_reservations r ON r.space_id = s.id WHERE s.archived_at IS NULL ORDER BY s.created_at, s.id`
-	groupAppsSelection = `SELECT m.space_id, p.id, p.name, p.compose_project_name
+	groupAppsSelection = `SELECT m.space_id, m.copy_of, p.id, p.name, p.compose_project_name
 FROM hosting_space_projects m JOIN projects p ON p.id = m.project_id ORDER BY p.name, p.id`
 )
 
@@ -28,11 +28,13 @@ FROM hosting_space_projects m JOIN projects p ON p.id = m.project_id ORDER BY p.
 func (p *Placement) Groups(ctx context.Context) ([]types.HostingGroup, error) {
 	db := p.spaces.db.WithContext(ctx)
 	var spaces []struct {
-		ID          string
-		Name        string
-		Revision    int64
-		CPUNano     int64
-		MemoryBytes int64
+		TrialEndsAt  *time.Time
+		TrialEndedAt *time.Time
+		ID           string
+		Name         string
+		Revision     int64
+		CPUNano      int64
+		MemoryBytes  int64
 	}
 	if err := db.Raw(groupsSelection).Scan(&spaces).Error; err != nil {
 		return nil, fmt.Errorf("read hosting groups: %w", err)
@@ -40,6 +42,7 @@ func (p *Placement) Groups(ctx context.Context) ([]types.HostingGroup, error) {
 	var records []struct {
 		ComposeProjectName *string
 		SpaceID            string
+		CopyOf             string
 		ID                 string
 		Name               string
 	}
@@ -50,14 +53,14 @@ func (p *Placement) Groups(ctx context.Context) ([]types.HostingGroup, error) {
 	for _, record := range records {
 		apps[record.SpaceID] = append(apps[record.SpaceID], types.HostingGroupApp{ //exhaustruct:enforce
 			ProjectID: record.ID, Name: record.Name,
-			ComposeProject: cmp.Or(kit.FromPtr(record.ComposeProjectName), projects.NormalizeProjectName(record.Name)),
+			ComposeProject: cmp.Or(kit.FromPtr(record.ComposeProjectName), projects.NormalizeProjectName(record.Name)), CopyOf: record.CopyOf,
 		})
 	}
 	groups := make([]types.HostingGroup, 0, len(spaces))
 	for _, space := range spaces {
 		groups = append(groups, types.HostingGroup{ //exhaustruct:enforce
 			ID: space.ID, Name: space.Name, Problem: "", Apps: apps[space.ID], Revision: space.Revision,
-			CPUNano: space.CPUNano, MemoryBytes: space.MemoryBytes,
+			CPUNano: space.CPUNano, MemoryBytes: space.MemoryBytes, TrialEndsAt: space.TrialEndsAt, TrialEndedAt: space.TrialEndedAt,
 		})
 	}
 	return groups, nil
@@ -76,7 +79,7 @@ func withOnly(groups []types.HostingGroup, projectIDs []string) []types.HostingG
 		}
 		kept = append(kept, types.HostingGroup{ //exhaustruct:enforce
 			ID: group.ID, Name: group.Name, Problem: group.Problem, Apps: apps, Revision: group.Revision,
-			CPUNano: group.CPUNano, MemoryBytes: group.MemoryBytes,
+			CPUNano: group.CPUNano, MemoryBytes: group.MemoryBytes, TrialEndsAt: group.TrialEndsAt, TrialEndedAt: group.TrialEndedAt,
 		})
 	}
 	return kept
@@ -88,6 +91,7 @@ func withoutShares(groups []types.HostingGroup) []types.HostingGroup {
 	for _, group := range groups {
 		kept = append(kept, types.HostingGroup{ //exhaustruct:enforce
 			ID: group.ID, Name: group.Name, Problem: "", Apps: group.Apps, Revision: group.Revision, CPUNano: 0, MemoryBytes: 0,
+			TrialEndsAt: group.TrialEndsAt, TrialEndedAt: group.TrialEndedAt,
 		})
 	}
 	return kept
@@ -96,6 +100,16 @@ func withoutShares(groups []types.HostingGroup) []types.HostingGroup {
 // SaveGroup creates a space, or changes the given one, with its name, its share and its apps at once: all of it is
 // recorded, or nothing is. An app that was in another space leaves it.
 func (p *Placement) SaveGroup(ctx context.Context, spaceID string, request types.SaveHostingGroup, user types.Actor) (types.HostingGroup, error) {
+	copies, err := p.spaces.Copies(ctx)
+	if err != nil {
+		return types.HostingGroup{}, err
+	}
+	group, err := p.saveGroup(ctx, spaceID, request, "", user)
+	p.releaseCopies(ctx, copies, user)
+	return group, err
+}
+
+func (p *Placement) saveGroup(ctx context.Context, spaceID string, request types.SaveHostingGroup, copyOf string, user types.Actor) (types.HostingGroup, error) {
 	share, err := requestedShare(request.CPUs, request.MemoryMiB)
 	if err != nil {
 		return types.HostingGroup{}, err
@@ -118,7 +132,11 @@ func (p *Placement) SaveGroup(ctx context.Context, spaceID string, request types
 			return nil, leaveErr
 		}
 		given, settleErr := p.settle(tx, id, space.Revision, state, false, func(_ hostingShare, members []Membership) (hostingShare, []Membership, error) {
-			return share, groupMembers(id, request.ProjectIDs, members, moved), nil
+			kept := groupMembers(id, request.ProjectIDs, members, moved)
+			for index := range kept {
+				kept[index].CopyOf = cmp.Or(kept[index].CopyOf, copyOf)
+			}
+			return share, kept, nil
 		})
 		return append(freed, given...), settleErr
 	})
@@ -126,6 +144,14 @@ func (p *Placement) SaveGroup(ctx context.Context, spaceID string, request types
 		return types.HostingGroup{}, err
 	}
 	applyErr := p.applyAll(ctx, changes, user)
+	group, err := p.group(ctx, id)
+	if applyErr != nil {
+		group.Problem = applyErr.Error()
+	}
+	return group, err
+}
+
+func (p *Placement) group(ctx context.Context, id string) (types.HostingGroup, error) {
 	groups, err := p.Groups(ctx)
 	if err != nil {
 		return types.HostingGroup{}, err
@@ -133,9 +159,6 @@ func (p *Placement) SaveGroup(ctx context.Context, spaceID string, request types
 	index := slices.IndexFunc(groups, func(group types.HostingGroup) bool { return group.ID == id })
 	if index < 0 {
 		return types.HostingGroup{}, errSpaceNotFound
-	}
-	if applyErr != nil {
-		groups[index].Problem = applyErr.Error()
 	}
 	return groups[index], nil
 }
@@ -153,12 +176,17 @@ func saveGroupSpace(tx *gorm.DB, spaceID string, request types.SaveHostingGroup,
 		if err := tx.Model(&Space{}).Where("id = ? AND name <> ?", spaceID, request.Name).UpdateColumn("name", request.Name).Error; err != nil {
 			return Space{}, spaceNameError(tx, err)
 		}
-		return space, nil
+		if request.TrialDays == nil {
+			return space, nil
+		}
+		return space, setTrial(tx, spaceID, trialPeriod(*request.TrialDays))
 	}
+	trial := trialPeriod(kit.FromPtr(request.TrialDays))
 	space := Space{ //exhaustruct:enforce
 		BaseModel: database.BaseModel{CreatedAt: time.Now().UTC(), UpdatedAt: nil, ID: ""},
 		Name:      input.Name, Description: input.Description, Usage: input.Usage, OwnerID: ownerID, Revision: 1, ArchivedAt: nil,
 		CPUBudget: 0, MemoryBudgetMiB: 0, StorageBudgetMiB: 0, ProjectCount: 0,
+		TrialEndsAt: trial.endsAt, TrialWarnAt: trial.warnAt, TrialEndedAt: nil,
 	}
 	if err := tx.Create(&space).Error; err != nil {
 		return Space{}, spaceNameError(tx, err)
@@ -220,7 +248,7 @@ func groupMembers(spaceID string, projectIDs []string, members []Membership, mov
 		}
 		joining := joiningMember(spaceID, id, kept)
 		if before, held := moved[id]; held {
-			joining.CPUNano, joining.MemoryBytes, joining.PreviousLimits = before.CPUNano, before.MemoryBytes, before.PreviousLimits
+			joining.CPUNano, joining.MemoryBytes, joining.PreviousLimits, joining.CopyOf = before.CPUNano, before.MemoryBytes, before.PreviousLimits, before.CopyOf
 		}
 		kept = append(kept, joining)
 	}

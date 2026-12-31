@@ -13,6 +13,7 @@
 		roomFor
 	} from '#lib/components/hosting/amounts.js';
 	import { refusalText } from '#lib/components/hosting/reasons.js';
+	import TrialDaysSelect from '#lib/components/trial/trial-days-select.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -26,6 +27,7 @@
 	import { hostingOverviewQuery } from '#lib/query/hosting.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
+	import { formatDateTimeShort } from '#lib/utils/formatting.js';
 	import { DEFAULT_SECTION_ID, type HomeGroup, type HomeLayout } from '#lib/utils/home-board.svelte.js';
 
 	let {
@@ -73,6 +75,13 @@
 				: null
 		)
 	);
+	// The end it has already stays until another one is chosen.
+	const KEEP = -1;
+	const NEVER = 0;
+	const trialEnd = untrack(() => (group?.space?.trialEndedAt ? undefined : group?.space?.trialEndsAt));
+	const trialOver = untrack(() => !!group?.space?.trialEndedAt);
+	const trialNow = trialEnd || trialOver ? KEEP : NEVER;
+	let trialDays = $state(trialNow);
 	let saving = $state(false);
 	let problem = $state('');
 
@@ -178,7 +187,12 @@
 				name: name.trim(),
 				tileIds: chosen.map((entry) => entry.key),
 				share: sharing
-					? { cpus: shown.cpu / 100, memoryMiB: shown.memory, projectIds: held.map((app) => app.projectId) }
+					? {
+							cpus: shown.cpu / 100,
+							memoryMiB: shown.memory,
+							projectIds: held.map((app) => app.projectId),
+							trialDays: trialDays === trialNow ? undefined : trialDays
+						}
 					: undefined
 			});
 			open = false;
@@ -305,6 +319,16 @@
 									{m.home_group_unlimited({ names: unlimited.map((entry) => entry.name).join(', ') })}
 								</p>
 							{/if}
+							<div class="flex flex-col gap-1 border-t pt-4">
+								<TrialDaysSelect id="group-trial" bind:value={trialDays} disabled={saving}>
+									{#snippet before()}
+										{#if trialEnd}<option value={KEEP}>{m.trial_on_date({ date: formatDateTimeShort(trialEnd) })}</option>{/if}
+										{#if trialOver}<option value={KEEP}>{m.trial_ended()}</option>{/if}
+										<option value={NEVER}>{m.trial_never()}</option>
+									{/snippet}
+								</TrialDaysSelect>
+								{#if trialDays !== NEVER}<p class="text-xs text-muted-foreground">{m.trial_group_text()}</p>{/if}
+							</div>
 						{/if}
 					{/if}
 				</section>

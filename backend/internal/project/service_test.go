@@ -9424,7 +9424,7 @@ func TestUpdateProjectServiceImagesRejectsOverrideBeforeWriting(t *testing.T) {
 		map[string]updatertypes.ServiceImageChange{"app": {ExpectedRef: "app:1.2.0", TargetRef: "app:1.3.0"}},
 		ServiceUpdateOptions{User: types.SystemUser},
 	)
-	require.ErrorContains(t, err, "overrides")
+	require.ErrorContains(t, err, "also described in compose.override.yaml")
 	content, err := os.ReadFile(filepath.Join(projectPath, "compose.yaml"))
 	require.NoError(t, err)
 	require.Equal(t, original, content)

@@ -9,6 +9,8 @@
 	import AppAccess from '#lib/components/install/app-access.svelte';
 	import AppChange from '#lib/components/install/app-change.svelte';
 	import TakeoverDialog from '#lib/components/takeover/takeover-dialog.svelte';
+	import CopyDialog from '#lib/components/trial/copy-dialog.svelte';
+	import { canCopyApps, trialCopies } from '#lib/components/trial/trial.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import { CopyButton } from '#lib/components/ui/copy-button/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -16,6 +18,7 @@
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import {
 		BackupIcon,
+		CopyIcon,
 		EditIcon,
 		ExternalLinkIcon,
 		FileTextIcon,
@@ -80,6 +83,10 @@
 	let change = $state<{ app: AppReference; container: string }>();
 	let changeOpen = $state(false);
 	let taking = $state(false);
+	let copied = $state.raw<{ projectId: string; projectName: string; name: string }>();
+	let copying = $state(false);
+	// A copy is there to try things already.
+	const isCopy = $derived(groups.some((group) => trialCopies(group.space).some((app) => app.projectId === project?.id)));
 	const outside = createQuery(() => ({
 		queryKey: queryKeys.takeover.apps,
 		queryFn: () => takeoverService.apps(),
@@ -239,6 +246,22 @@
 							<BackupIcon class="size-4" />{m.backups()}
 						</Button>
 					{/if}
+					{#if canCopyApps() && !isCopy && !project.isArchived}
+						<div class="grid gap-1">
+							<Button
+								variant="outline"
+								onclick={() => {
+									if (!project || !tile) return;
+									copied = { projectId: project.id, projectName: project.name, name: tile.name };
+									copying = true;
+									open = false;
+								}}
+							>
+								<CopyIcon class="size-4" />{m.copy_try()}
+							</Button>
+							<p class="text-xs text-muted-foreground">{m.copy_try_hint()}</p>
+						</div>
+					{/if}
 				{:else if !project && candidate && userStore.current?.isGlobalAdmin && can('projects:create')}
 					<div class="grid gap-2 rounded-xl border p-3">
 						<p class="text-sm">{m.manage_external_app()}</p>
@@ -348,6 +371,11 @@
 
 {#if changeOpen && change}
 	<AppChange app={change.app} container={change.container} bind:open={changeOpen} onDone={() => (open = false)} />
+{/if}
+{#if copied}
+	{#key copied}
+		<CopyDialog bind:open={copying} app={copied} />
+	{/key}
 {/if}
 {#if taking && candidate}
 	<TakeoverDialog

@@ -44,6 +44,17 @@ func RegisterRoutes(api huma.API, h *Handler) {
 	}, authz.PermProjectsUpdate, h.SaveGroup)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "set-hosting-group-trial",
+		Method:      http.MethodPut,
+		Path:        "/agents/{id}/projects/hosting/groups/{spaceId}/trial",
+		Summary:     "Set when the apps of a space stop by themselves",
+		Description: "Makes the space temporary for some days from now, or keeps it for good with zero. At the end its apps are stopped; nothing is deleted. " +
+			"Apps that were stopped so are not started again by this.",
+		Tags:     []string{"Hosting Spaces"},
+		Security: handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsUpdate, h.SetTrial)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "get-hosting-overview",
 		Method:      http.MethodGet,
 		Path:        "/agents/{id}/projects/hosting/overview",
