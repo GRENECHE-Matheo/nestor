@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -26,6 +28,8 @@ import (
 	"kit.getarcane.app/semver"
 
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
+	"getarcane.dev/arcane/v3/internal/middleware"
+	"getarcane.dev/arcane/v3/pkg/authz"
 	"getarcane.dev/arcane/v3/pkg/rustic"
 	"getarcane.dev/arcane/v3/pkg/timeouts"
 	"getarcane.dev/arcane/v3/pkg/volumes"
@@ -44,6 +48,8 @@ type (
 )
 
 const secretsVolumeMinAge = time.Hour
+
+var volumePassword = regexp.MustCompile(`(?i)\b(pass|password|pwd|secret|token|credentials)=[^,]*`)
 
 func (s *VolumeService) requireVolumeHelperACFS(ctx context.Context, volumeName, containerID string) (bool, error) {
 	s.helperMu.Lock()
@@ -514,4 +520,18 @@ func (s *VolumeService) execInContainer(ctx context.Context, containerID, execUs
 	}
 
 	return stdout.String(), stderr.String(), nil
+}
+
+// hidePasswords masks the password a network folder is opened with, for a caller who could not create such a volume.
+func hidePasswords(ctx context.Context, envID string, volume *types.Volume) {
+	if ps, ok := middleware.PermissionsFromContext(ctx); !ok || ps.Allows(authz.PermVolumesCreate, envID) {
+		return
+	}
+	volume.Options = maps.Clone(volume.Options)
+	for key, value := range volume.Options {
+		volume.Options[key] = volumePassword.ReplaceAllString(value, "$1=•••")
+		if volumePassword.MatchString(key + "=") {
+			volume.Options[key] = "•••"
+		}
+	}
 }

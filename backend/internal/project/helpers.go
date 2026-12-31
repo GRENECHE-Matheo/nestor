@@ -82,14 +82,19 @@ func searchWithinRights(ctx context.Context, query *gorm.DB, params pagination.Q
 	return query, params.Sort
 }
 
-// hideSettings keeps what shows an app in the rows the caller may list but not read: neither its files nor how it is set.
+// hideSettings keeps what shows an app and how it is doing, for a caller who may not change it: its files and settings
+// hold its passwords. A caller who may not even read it sees less.
 func hideSettings(ctx context.Context, items []types.Project) {
 	ps, ok := middleware.PermissionsFromContext(ctx)
 	if !ok {
 		return
 	}
 	for i, item := range items {
+		if ps.AllowsResource(authz.PermProjectsUpdate, types.LocalDockerEnvironmentID, authz.ResourceTypeProject, item.ID) {
+			continue
+		}
 		if ps.AllowsResource(authz.PermProjectsRead, types.LocalDockerEnvironmentID, authz.ResourceTypeProject, item.ID) {
+			items[i] = withoutSettings(item)
 			continue
 		}
 		items[i] = types.Project{
@@ -110,6 +115,25 @@ func hideSettings(ctx context.Context, items []types.Project) {
 			IsArchived:     item.IsArchived,
 		}
 	}
+}
+
+func withoutSettings(item types.Project) types.Project {
+	face := func(service composeTypes.ServiceConfig) composeTypes.ServiceConfig {
+		return composeTypes.ServiceConfig{Name: service.Name, Image: service.Image, Ports: service.Ports}
+	}
+	item.ComposeContent, item.EnvContent, item.OverrideContent = "", "", ""
+	item.IncludeFiles, item.Volumes, item.Networks = nil, nil, nil
+	item.Services = slices.Clone(item.Services)
+	for i, service := range item.Services {
+		item.Services[i] = face(service)
+	}
+	item.RuntimeServices = slices.Clone(item.RuntimeServices)
+	for i, service := range item.RuntimeServices {
+		if service.ServiceConfig != nil {
+			item.RuntimeServices[i].ServiceConfig = new(face(*service.ServiceConfig))
+		}
+	}
+	return item
 }
 
 func (env *projectMetadataEnv) composeFile(projectID string, resolve func() (string, error)) (string, error) {

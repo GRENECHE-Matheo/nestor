@@ -35,7 +35,7 @@
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { downloadBlob } from '#lib/utils/browser-download.js';
 	import { isEnvironmentOnline } from '#lib/utils/docker.js';
-	import { formatTime } from '#lib/utils/formatting.js';
+	import { bytes, formatTime } from '#lib/utils/formatting.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 	import { createDiagnosticsWebSocket, type DiagnosticsWebSocket } from '#lib/utils/ws.js';
 
@@ -61,19 +61,6 @@
 		service_logs: m.diagnostics_ws_service_logs(),
 		diagnostics: m.diagnostics()
 	};
-
-	function fmtBytes(n: number): string {
-		if (!n) return '0 B';
-		if (n < 1024) return `${n} B`;
-		const units = ['KB', 'MB', 'GB', 'TB'];
-		let v = n;
-		let i = -1;
-		while (v >= 1024 && i < units.length - 1) {
-			v /= 1024;
-			i++;
-		}
-		return `${v.toFixed(1)} ${units[i]}`;
-	}
 
 	function fmtUptime(s: number): string {
 		if (s < 60) return `${s}s`;
@@ -179,7 +166,7 @@
 			},
 			{
 				title: m.diagnostics_stat_heap_alloc(),
-				value: fmtBytes(diag.memory.heapAlloc),
+				value: bytes.format(diag.memory.heapAlloc, { decimalPlaces: 1 }) ?? '',
 				icon: MemoryStickIcon,
 				iconColor: 'text-primary'
 			},
@@ -454,28 +441,37 @@
 											<span>
 												<span class="mr-1 inline-block size-2 rounded-full bg-primary"></span>
 												{m.diagnostics_mem_in_use()}
-												{fmtBytes(diag.memory.heapInuse)}
+												{bytes.format(diag.memory.heapInuse, { decimalPlaces: 1 })}
 											</span>
 											<span>
 												<span class="mr-1 inline-block size-2 rounded-full bg-primary/40"></span>
 												{m.idle()}
-												{fmtBytes(diag.memory.heapIdle - diag.memory.heapReleased)}
+												{bytes.format(diag.memory.heapIdle - diag.memory.heapReleased, { decimalPlaces: 1 })}
 											</span>
 											<span>
 												<span class="mr-1 inline-block size-2 rounded-full bg-muted-foreground/40"></span>
 												{m.diagnostics_mem_released()}
-												{fmtBytes(diag.memory.heapReleased)}
+												{bytes.format(diag.memory.heapReleased, { decimalPlaces: 1 })}
 											</span>
 										</div>
 									{/if}
 									{@render statusList([
-										{ label: m.diagnostics_mem_heap_alloc(), value: fmtBytes(diag.memory.heapAlloc) },
-										{ label: m.diagnostics_mem_heap_sys(), value: fmtBytes(diag.memory.heapSys) },
+										{
+											label: m.diagnostics_mem_heap_alloc(),
+											value: bytes.format(diag.memory.heapAlloc, { decimalPlaces: 1 }) ?? ''
+										},
+										{ label: m.diagnostics_mem_heap_sys(), value: bytes.format(diag.memory.heapSys, { decimalPlaces: 1 }) ?? '' },
 										{ label: m.diagnostics_mem_heap_objects(), value: fmtNum(diag.memory.heapObjects) },
-										{ label: m.diagnostics_mem_stack_in_use(), value: fmtBytes(diag.memory.stackInuse) },
-										{ label: m.diagnostics_mem_total_alloc(), value: fmtBytes(diag.memory.totalAlloc) },
-										{ label: m.diagnostics_mem_sys_total(), value: fmtBytes(diag.memory.sys) },
-										{ label: m.diagnostics_mem_next_gc(), value: fmtBytes(diag.memory.nextGc) },
+										{
+											label: m.diagnostics_mem_stack_in_use(),
+											value: bytes.format(diag.memory.stackInuse, { decimalPlaces: 1 }) ?? ''
+										},
+										{
+											label: m.diagnostics_mem_total_alloc(),
+											value: bytes.format(diag.memory.totalAlloc, { decimalPlaces: 1 }) ?? ''
+										},
+										{ label: m.diagnostics_mem_sys_total(), value: bytes.format(diag.memory.sys, { decimalPlaces: 1 }) ?? '' },
+										{ label: m.diagnostics_mem_next_gc(), value: bytes.format(diag.memory.nextGc, { decimalPlaces: 1 }) ?? '' },
 										{
 											label: m.diagnostics_mem_gc_cpu_fraction(),
 											value: `${(diag.memory.gcCpuFraction * 100).toFixed(3)}%`

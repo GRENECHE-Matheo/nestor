@@ -133,6 +133,9 @@ func (h *VolumeHandler) ListVolumes(ctx context.Context, input *ListVolumesInput
 	if err != nil {
 		return nil, huma.Error500InternalServerError("Failed to list volumes: " + err.Error())
 	}
+	for i := range volumes {
+		hidePasswords(ctx, input.EnvironmentID, &volumes[i])
+	}
 
 	return &ListVolumesOutput{
 		Body: types.PaginatedWithCounts[types.Volume, VolumeUsageCountsData]{
@@ -156,6 +159,7 @@ func (h *VolumeHandler) GetVolume(ctx context.Context, input *GetVolumeInput) (*
 	if err != nil {
 		return nil, huma.Error404NotFound("Volume not found: " + err.Error())
 	}
+	hidePasswords(ctx, input.EnvironmentID, vol)
 
 	return &handlerutil.Out[*types.Volume]{
 		Body: types.ApiResponse[*types.Volume]{

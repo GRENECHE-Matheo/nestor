@@ -429,7 +429,7 @@ func BuiltInDeployerPermissions() []string {
 		PermContainersPause,
 		PermContainersAutoUpdate,
 
-		PermProjectsList, PermProjectsRead, PermProjectsLogs, PermProjectsDeploy, PermProjectsJobsRun, PermProjectsDown, PermProjectsRestart, PermProjectsExport,
+		PermProjectsList, PermProjectsRead, PermProjectsLogs, PermProjectsDeploy, PermProjectsJobsRun, PermProjectsDown, PermProjectsRestart,
 		PermImagesList, PermImagesRead, PermImagesPull, PermImagesTag, PermImagesCommit,
 		PermVolumesList, PermVolumesRead,
 		PermNetworksList, PermNetworksRead,
@@ -518,8 +518,8 @@ func BuiltInMonitorPermissions() []string {
 }
 
 // BuiltInAppUserPermissions lets someone find and open their apps. It leaves out every "read" permission on purpose:
-// they show an app's settings, passwords included. For the same reason these two roles are not closed under the catalog's
-// requirements, which describe what the detailed screens need.
+// they show how an app is set, short of its files and passwords, which take the right to change it. For the same reason
+// these two roles are not closed under the catalog's requirements, which describe what the detailed screens need.
 func BuiltInAppUserPermissions() []string {
 	return []string{PermContainersList, PermProjectsList}
 }

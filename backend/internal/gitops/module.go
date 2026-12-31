@@ -196,7 +196,7 @@ func RegisterGitOpsSyncs(api huma.API, syncService *GitOpsSyncService) {
 			Tags:        []string{"GitOps Syncs"},
 			Metadata:    map[string]any{authz.MetaPermissionConditions: authz.GitOpsSyncModeConditions},
 		},
-		authz.PermGitOpsRead,
+		authz.PermGitOpsUpdate,
 		h.BackupRevision,
 	)
 	handlerutil.RegisterSecured(

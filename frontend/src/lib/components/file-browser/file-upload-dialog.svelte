@@ -3,12 +3,13 @@
 
 	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import { FileDropZone, displaySize, type FileDropZoneProps } from '#lib/components/ui/file-drop-zone/index.js';
+	import { FileDropZone, type FileDropZoneProps } from '#lib/components/ui/file-drop-zone/index.js';
 	import { Progress } from '#lib/components/ui/progress/index.js';
 	import { CloseIcon } from '#lib/icons/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { ChunkedUploadProgress, UploadProgressCallback } from '#lib/types/ui/upload.js';
 	import { activityToastOptions, extractActivityId } from '#lib/utils/activity-toast.js';
+	import { bytes } from '#lib/utils/formatting.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
 	let {
@@ -92,7 +93,7 @@
 							<div class="flex items-center justify-between gap-2">
 								<div class="flex flex-col overflow-hidden">
 									<span class="truncate text-xs font-medium">{file.name}</span>
-									<span class="text-3xs text-muted-foreground">{displaySize(file.size)}</span>
+									<span class="text-3xs text-muted-foreground">{bytes.format(file.size, { decimalPlaces: 0 })}</span>
 								</div>
 								<ArcaneButton
 									action="base"

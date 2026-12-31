@@ -27,7 +27,13 @@ body=$(mktemp)
 	sed "s/__VERSION__/$VERSION/g" <<'MARKDOWN'
 ## Installer le serveur
 
-Sur un serveur loué (VPS) ou chez vous, avec HTTPS automatique (Linux + Docker, un nom de domaine qui pointe vers le serveur, ports 80 et 443 ouverts) :
+Chez vous, sur un PC, un mini-PC ou un Raspberry Pi sous Linux (64 bits), sans nom de domaine :
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install/install.sh | sudo sh
+```
+
+Avec un nom de domaine et HTTPS automatique (serveur loué ou chez vous, ports 80 et 443 ouverts) :
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install/install.sh | sudo sh -s -- nestor.mondomaine.fr
@@ -36,6 +42,14 @@ curl -fsSL https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install
 Image Docker : `ghcr.io/greneche-matheo/nestor:__VERSION__`. Appli de bureau : `Nestor___VERSION___x64-setup.exe` (Windows), `.AppImage`, `.deb` ou `.rpm` (Linux).
 MARKDOWN
 } >"$body"
+
+# The same installers under names that never change, so that releases/latest/download/<name> always works.
+files=$(mktemp -d)
+gh release download "$tag" --repo "$repo" --dir "$files" \
+	--pattern '*-setup.exe' --pattern '*.AppImage' --pattern '*.deb' --pattern '*.rpm'
+mv "$files"/*-setup.exe "$files/Nestor-Windows.exe"
+for kind in AppImage deb rpm; do mv "$files"/*."$kind" "$files/Nestor-Linux.$kind"; done
+gh release upload "$tag" --repo "$repo" --clobber "$files"/Nestor-*
 
 # Publishing creates the tag on the commit the release was built from.
 gh api -X PATCH "repos/$repo/releases/$id" -f name="Nestor $VERSION (bêta)" -F body=@"$body" -F draft=false -f make_latest=true >/dev/null

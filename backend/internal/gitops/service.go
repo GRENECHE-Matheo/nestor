@@ -489,6 +489,9 @@ func (s *GitOpsSyncService) GetSyncsPaginated(ctx context.Context, environmentID
 	if mapErr != nil {
 		return nil, pagination.Response{}, types.GitOpsSyncCounts{}, fmt.Errorf("failed to map syncs: %w", mapErr)
 	}
+	for i := range out {
+		hideSettings(ctx, &out[i])
+	}
 
 	return out, paginationResp, counts, nil
 }

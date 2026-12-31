@@ -4464,16 +4464,6 @@ func (s *ProjectService) GetProjectWorkspace(ctx context.Context, projectID, fol
 	return s.workspace.Read(ctx, proj.Path, s.workspaceComposeFileName(ctx, proj), folderPath, kit.Ternary(ownedErr == nil, ownedPaths, nil))
 }
 
-// SharesFolders tells whether this is the project of the file sharing.
-func (s *ProjectService) SharesFolders(ctx context.Context, projectID string) (bool, error) {
-	proj, err := s.GetProjectFromDatabaseByID(ctx, projectID)
-	if err != nil {
-		return false, err
-	}
-	compose, _, err := projects.ReadProjectFiles(ctx, proj.Path, "")
-	return opensSharedFolders(compose), err
-}
-
 func (s *ProjectService) GetProjectWorkspaceFile(ctx context.Context, projectID, relativePath string) (*types.WorkspaceFileContent, error) {
 	proj, err := s.GetProjectFromDatabaseByID(ctx, projectID)
 	if err != nil {

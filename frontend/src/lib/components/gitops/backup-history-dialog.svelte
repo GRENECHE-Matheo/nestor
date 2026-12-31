@@ -10,6 +10,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { gitOpsBackupHistoryQuery, gitOpsBackupRevisionQuery } from '#lib/query/gitops.js';
 	import type { GitOpsBackupHistoryEntry, GitOpsSync } from '#lib/types/gitops.js';
+	import { hasPermission } from '#lib/utils/auth.js';
 	import { formatDateTimeShort, firstLine } from '#lib/utils/formatting.js';
 
 	let {
@@ -23,6 +24,8 @@
 	} = $props();
 
 	let selectedCommit = $state<string | null>(null);
+	// What changed in the files may show a password: it takes the right to change the sync.
+	const canSeeChanges = $derived(hasPermission('gitops:update', environmentId));
 
 	const history = createQuery(() => ({
 		...gitOpsBackupHistoryQuery(environmentId, sync?.id ?? ''),
@@ -31,7 +34,7 @@
 
 	const revision = createQuery(() => ({
 		...gitOpsBackupRevisionQuery(environmentId, sync?.id ?? '', selectedCommit ?? ''),
-		enabled: open && !!sync && !!selectedCommit
+		enabled: open && !!sync && !!selectedCommit && canSeeChanges
 	}));
 
 	const entries = $derived<GitOpsBackupHistoryEntry[]>(history.data?.entries ?? []);
@@ -81,7 +84,8 @@
 						<button
 							type="button"
 							class="flex w-full flex-col gap-1 px-3 py-2.5 text-left hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-							aria-expanded={isSelected}
+							aria-expanded={canSeeChanges ? isSelected : undefined}
+							disabled={!canSeeChanges}
 							onclick={() => (selectedCommit = isSelected ? null : entry.commit)}
 						>
 							<span class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">

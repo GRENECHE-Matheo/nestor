@@ -840,8 +840,8 @@ var permissionCatalog = []PermissionCatalogResource{
 				Key:         "export",
 				Permission:  PermProjectsExport,
 				Label:       "Export",
-				Description: "Export projects and download the archive",
-				Requires:    []string{PermProjectsRead, PermActivitiesRead},
+				Description: "Export projects and download the archive, which holds their files and passwords",
+				Requires:    []string{PermProjectsRead, PermProjectsUpdate, PermActivitiesRead},
 			},
 			{
 				Key:         "backup",

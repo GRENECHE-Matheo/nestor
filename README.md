@@ -33,18 +33,26 @@ Nestor gère ton serveur maison depuis une interface web simple, en français et
 
 ### Installer
 
-**Sur un serveur loué (VPS) ou un serveur chez vous, avec HTTPS automatique.** Il faut Linux, Docker, et un nom de domaine
-qui pointe vers le serveur (beaucoup d'hébergeurs en fournissent un), avec les ports 80 et 443 ouverts :
+**Chez toi**, sur un PC, un mini-PC ou un Raspberry Pi sous Linux (64 bits). Nestor s'ouvre depuis les appareils de ta
+maison, sans nom de domaine :
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install/install.sh | sudo sh
+```
+
+**Avec un nom de domaine et HTTPS automatique**, sur un serveur loué (VPS) ou chez toi. Le nom doit pointer vers le serveur,
+et les ports 80 et 443 être ouverts :
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install/install.sh | sudo sh -s -- nestor.mondomaine.fr
 ```
 
-Le script installe Nestor dans `/opt/nestor`, puis affiche l'adresse et le **code d'installation**. Ce code est demandé
+S'il manque Docker, le script propose de l'installer. Le script installe Nestor dans `/opt/nestor`, puis affiche l'adresse et le **code d'installation**. Ce code est demandé
 quand on crée le premier compte : seule la personne qui a accès au serveur peut donc le créer.
 Pour le retrouver plus tard : `cd /opt/nestor && docker compose logs nestor | grep setupCode`.
 
-Vous préférez tout faire à la main ? Le fichier [`install/compose.yaml`](install/compose.yaml) explique chaque étape.
+Tu préfères tout faire à la main ? Les fichiers [`install/compose.maison.yaml`](install/compose.maison.yaml) (chez toi) et
+[`install/compose.yaml`](install/compose.yaml) (avec un nom de domaine) expliquent chaque étape.
 
 **L'appli de bureau** (Windows, Linux) se télécharge dans les [versions](https://github.com/GRENECHE-Matheo/nestor/releases).
 
@@ -55,11 +63,18 @@ widgets and quick search; game servers shown with the address players join; one 
 set its memory and CPU limits without a restart; a desktop app for Windows and Linux that finds your server by itself
 and updates itself; and a full Docker manager (Compose stacks, images, volumes, networks, logs, updates) under "Advanced".
 
-**Install** on a rented server (VPS) or a home server, with automatic HTTPS (Linux, Docker, a domain name pointing to the
-server, ports 80 and 443 open):
+**Install at home**, on a PC, a mini PC or a Raspberry Pi running 64-bit Linux. Nestor opens from the devices of your home
+network, with no domain name:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install/install.sh | sudo sh -s -- nestor.example.com
+curl -fsSL https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install/install.sh | sudo NESTOR_LANG=en sh
+```
+
+**Install with a domain name and automatic HTTPS**, on a rented server (VPS) or at home. The name must point to the server,
+with ports 80 and 443 open:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install/install.sh | sudo NESTOR_LANG=en sh -s -- nestor.example.com
 ```
 
 The script prints the address and a **setup code**, asked for when the first account is created, so only

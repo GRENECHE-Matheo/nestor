@@ -73,7 +73,7 @@
 		listScopes,
 		rowKey
 	} from '#lib/utils/environments.js';
-	import { formatDateTimeShort } from '#lib/utils/formatting.js';
+	import { bytes, formatDateTimeShort } from '#lib/utils/formatting.js';
 	import { quadletUnitHref } from '#lib/utils/podman.js';
 	import { userPreferenceState } from '#lib/utils/user-preferences.js';
 
@@ -341,7 +341,9 @@
 	const canRestartContainers = $derived(hasShownPermission('containers:restart'));
 	const canDeleteContainers = $derived(hasShownPermission('containers:delete'));
 	const canConvertToCompose = $derived(
-		hasShownPermission('projects:create') && settingsStore.current?.experimentalFeaturesEnabled === true
+		hasShownPermission('projects:create') &&
+			hasShownPermission('containers:update') &&
+			settingsStore.current?.experimentalFeaturesEnabled === true
 	);
 	const selectedEnvironmentIds = $derived(
 		new Set(containers.data?.filter((c) => selectedIds?.includes(rowKey(c))).map((c) => c.environmentId))
@@ -1088,11 +1090,11 @@
 					if (item.state !== 'running') return m.common_na();
 					if (resourceSortActive) {
 						const usage = item.resourceSample?.memoryUsageBytes;
-						return usage === undefined ? m.common_unavailable() : `${(usage / 1024 / 1024).toFixed(0)} MB`;
+						return usage === undefined ? m.common_unavailable() : bytes.format(usage, { decimalPlaces: 0 });
 					}
 					const memData = statsManager.getMemoryUsage(rowKey(item));
 					if (!memData?.usage) return statsManager.hasError(rowKey(item)) ? m.common_unavailable() : '...';
-					return `${(memData.usage / 1024 / 1024).toFixed(0)} MB`;
+					return bytes.format(memData.usage, { decimalPlaces: 0 });
 				},
 				icon: ClockIcon,
 				iconVariant: 'purple' as const,
@@ -1141,7 +1143,7 @@
 				</DropdownMenu.Item>
 			{/if}
 
-			{#if canConvertToCompose && hasPermission('projects:create', envId) && !item.labels?.[COMPOSE_PROJECT_LABEL]}
+			{#if canConvertToCompose && hasPermission('projects:create', envId) && hasPermission('containers:update', envId) && !item.labels?.[COMPOSE_PROJECT_LABEL]}
 				<DropdownMenu.Item
 					onclick={() => goto(resolve(`/(app)/projects/new?fromContainers=${item.id}&fromEnv=${encodeURIComponent(envId)}`))}
 					disabled={isBulkActionRunning || !!status}

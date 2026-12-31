@@ -413,7 +413,7 @@
 		resolveServiceComposeSource(projectId, projectComposeContent, projectIncludeFiles, composeServiceName, composeInfo)
 	);
 
-	const showComposeTab = $derived(!!composeInfo && !!project);
+	const showComposeTab = $derived(!!composeInfo && !!project?.composeContent);
 
 	const urlTab = useUrlTab({
 		ready: () => !projectPending,

@@ -357,7 +357,7 @@ func (h *ContainerHandler) GetContainer(ctx context.Context, input *GetContainer
 	if err := h.containerService.CheckContainerAccess(ctx, input.EnvironmentID, authz.PermContainersRead, input.ContainerID); err != nil {
 		return nil, err
 	}
-	details, err := h.containerService.GetContainerDetails(ctx, input.ContainerID)
+	details, err := h.containerService.shownDetails(ctx, input.EnvironmentID, input.ContainerID)
 	if err != nil {
 		apiErr := common.ToAPIError(common.ClassifyDockerError(err))
 		return nil, huma.NewError(apiErr.HTTPStatus(), "Failed to retrieve container: "+apiErr.Message)
@@ -393,7 +393,7 @@ func (h *ContainerHandler) GetContainerProcesses(ctx context.Context, input *Get
 	if err := h.containerService.CheckContainerAccess(ctx, input.EnvironmentID, authz.PermContainersRead, input.ContainerID); err != nil {
 		return nil, err
 	}
-	processes, err := h.containerService.GetContainerProcesses(ctx, input.ContainerID)
+	processes, err := h.containerService.shownProcesses(ctx, input.EnvironmentID, input.ContainerID)
 	if err != nil {
 		apiErr := common.ToAPIError(err)
 		return nil, huma.NewError(apiErr.HTTPStatus(), "Failed to retrieve container processes: "+apiErr.Message)
@@ -421,7 +421,7 @@ func (h *ContainerHandler) DownloadContainerLogs(ctx context.Context, input *Get
 
 func (h *ContainerHandler) GenerateCompose(ctx context.Context, input *GenerateComposeInput) (*handlerutil.Out[types.ContainerGenerateComposeResponse], error) {
 	for _, containerID := range input.Body.ContainerIDs {
-		if err := h.containerService.CheckContainerAccess(ctx, input.EnvironmentID, authz.PermContainersRead, containerID); err != nil {
+		if err := h.containerService.CheckContainerAccess(ctx, input.EnvironmentID, authz.PermContainersUpdate, containerID); err != nil {
 			return nil, err
 		}
 	}
@@ -656,12 +656,12 @@ func (h *ContainerHandler) RedeployContainer(ctx context.Context, input *GetCont
 	activitylib.FlushWriter(activityWriter)
 	activitylib.CompleteHandlerActivity(runtimeCtx, h.activityService, activityID, "Container redeployed", nil)
 
-	return h.recreatedContainerOutput(runtimeCtx, newContainerID, activityID), nil
+	return h.recreatedContainerOutput(runtimeCtx, input.EnvironmentID, newContainerID, activityID), nil
 }
 
-func (h *ContainerHandler) recreatedContainerOutput(ctx context.Context, containerID, activityID string) *handlerutil.Out[types.ContainerDetails] {
+func (h *ContainerHandler) recreatedContainerOutput(ctx context.Context, environmentID, containerID, activityID string) *handlerutil.Out[types.ContainerDetails] {
 	trimmedActivityID := mo.EmptyableToOption(strings.TrimSpace(activityID)).ToPointer()
-	details, inspectErr := h.containerService.GetContainerDetails(ctx, containerID)
+	details, inspectErr := h.containerService.shownDetails(ctx, environmentID, containerID)
 	if inspectErr != nil {
 		// Container was recreated successfully, but we couldn't fetch full details.
 		// Return minimal response with just the ID so frontend can still navigate.
@@ -708,7 +708,7 @@ func (h *ContainerHandler) recreatedContainerOutput(ctx context.Context, contain
 }
 
 func (h *ContainerHandler) GetContainerEditConfig(ctx context.Context, input *GetContainerEditConfigInput) (*handlerutil.Out[types.ContainerEditConfig], error) {
-	if err := h.containerService.CheckContainerAccess(ctx, input.EnvironmentID, authz.PermContainersRead, input.ContainerID); err != nil {
+	if err := h.containerService.CheckContainerAccess(ctx, input.EnvironmentID, authz.PermContainersUpdate, input.ContainerID); err != nil {
 		return nil, err
 	}
 	editConfig, err := h.containerService.GetContainerEditConfig(ctx, input.ContainerID)
@@ -771,7 +771,7 @@ func (h *ContainerHandler) EditContainer(ctx context.Context, input *EditContain
 	activitylib.FlushWriter(activityWriter)
 	activitylib.CompleteHandlerActivity(runtimeCtx, h.activityService, activityID, "Container edited", nil)
 
-	return h.recreatedContainerOutput(runtimeCtx, newContainerID, activityID), nil
+	return h.recreatedContainerOutput(runtimeCtx, input.EnvironmentID, newContainerID, activityID), nil
 }
 
 func (h *ContainerHandler) GetContainerResources(ctx context.Context, input *GetContainerResourcesInput) (*handlerutil.Out[types.ContainerResources], error) {

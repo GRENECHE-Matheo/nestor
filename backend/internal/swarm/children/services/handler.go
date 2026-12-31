@@ -5,7 +5,10 @@ import (
 
 	"github.com/containerd/errdefs"
 	"github.com/danielgtaylor/huma/v2"
+	mobySwarm "github.com/moby/moby/api/types/swarm"
 
+	"getarcane.dev/arcane/v3/internal/middleware"
+	"getarcane.dev/arcane/v3/pkg/authz"
 	"getarcane.dev/arcane/v3/pkg/handlerutil"
 	"getarcane.dev/arcane/v3/pkg/httpx"
 	"getarcane.dev/types/v3"
@@ -103,6 +106,17 @@ func (h *Handler) GetService(ctx context.Context, input *GetSwarmServiceInput) (
 			return nil, huma.Error404NotFound("Swarm service not found: " + err.Error())
 		}
 		return nil, h.mapError(err, "Swarm service not found: "+err.Error())
+	}
+
+	if ps, ok := middleware.PermissionsFromContext(ctx); ok && !ps.Allows(authz.PermSwarmServicesUpdate, input.EnvironmentID) {
+		// The way a service is set holds its passwords.
+		service.Spec.Labels = nil
+		for i := range service.Mounts {
+			service.Mounts[i].VolumeOptions = nil
+		}
+		if container := service.Spec.TaskTemplate.ContainerSpec; container != nil {
+			service.Spec.TaskTemplate.ContainerSpec = &mobySwarm.ContainerSpec{Image: container.Image, Mounts: container.Mounts}
+		}
 	}
 
 	return &handlerutil.Out[types.SwarmServiceInspect]{Body: types.ApiResponse[types.SwarmServiceInspect]{Success: true, Data: *service}}, nil

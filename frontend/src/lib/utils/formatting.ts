@@ -68,15 +68,11 @@ export function isSensitiveEnvKey(key: string, value: string): boolean {
 export type BytesFormatOptions = {
 	decimalPlaces?: number;
 	fixedDecimals?: boolean;
-	thousandsSeparator?: string;
 	unit?: string;
 	unitSeparator?: string;
 };
 
 export type BytesValue = string | number;
-
-const formatThousandsRegExp = /\B(?=(\d{3})+(?!\d))/g;
-const formatDecimalsRegExp = /(?:\.0*|(\.[^0]+)0+)$/;
 
 const bytesUnitMap = {
 	b: 1,
@@ -117,7 +113,6 @@ function formatBytes(value: number, options?: BytesFormatOptions): string | null
 	}
 
 	const magnitude = Math.abs(value);
-	const thousandsSeparator = options?.thousandsSeparator ?? '';
 	const unitSeparator = options?.unitSeparator ?? ' ';
 	const decimalPlaces = options?.decimalPlaces !== undefined ? options.decimalPlaces : 2;
 	const fixedDecimals = Boolean(options?.fixedDecimals);
@@ -133,20 +128,14 @@ function formatBytes(value: number, options?: BytesFormatOptions): string | null
 
 	const divisor = bytesUnitMap[unit.toLowerCase() as keyof typeof bytesUnitMap];
 	const val = value / divisor;
-	let str = val.toFixed(decimalPlaces);
+	const amount = new Intl.NumberFormat(getLocale(), {
+		minimumFractionDigits: fixedDecimals ? decimalPlaces : 0,
+		maximumFractionDigits: decimalPlaces,
+		useGrouping: false
+	}).format(val);
 
-	if (!fixedDecimals) {
-		str = str.replace(formatDecimalsRegExp, '$1');
-	}
-
-	if (thousandsSeparator) {
-		str = str
-			.split('.')
-			.map((part, index) => (index === 0 ? part.replace(formatThousandsRegExp, thousandsSeparator) : part))
-			.join('.');
-	}
-
-	return str + unitSeparator + unit;
+	// French counts in « octets »: Mo, Go.
+	return amount + unitSeparator + (getLocale() === 'fr' ? unit.replace('B', 'o') : unit);
 }
 
 function parseBytes(val: string | number): number | null {
