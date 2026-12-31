@@ -28,7 +28,7 @@ func Command() *cobra.Command {
 	cmd := &cobra.Command{
 		Annotations: map[string]string{"arcane:scope": cmdutil.ScopeGlobal},
 		Use:         "config",
-		Short:       "Manage Arcane CLI's Configuration",
+		Short:       "Manage Nestor CLI's Configuration",
 	}
 	cmd.AddCommand(newConfigShowCmd(), newConfigSetCmd(), newConfigInitCmd(), newConfigBackupCmd(), newConfigPathCmd(), newConfigTestCmd())
 	return cmd
@@ -63,7 +63,6 @@ func newConfigShowCmd() *cobra.Command {
 			output.KeyValue("API key", maskAPIKey(cfg.APIKey))
 			output.KeyValue("Federated audience", cmp.Or(cfg.FederatedAudience, "(not set)"))
 			output.KeyValue("Log level", cmp.Or(cfg.LogLevel, "info (default)"))
-			output.KeyValue("Update channel", cmp.Or(cfg.CLIUpdateChannel, "(auto)"))
 			output.KeyValue("Pagination limit", kit.Ternary(cfg.Pagination.Default.Limit > 0, strconv.Itoa(cfg.Pagination.Default.Limit), "(not set)"))
 			if cfg.JWTToken != "" || cfg.RefreshToken != "" {
 				output.Header("Session")
@@ -99,7 +98,7 @@ func newConfigShowCmd() *cobra.Command {
 			if cfg.IsConfigured() {
 				_, _ = fmt.Fprintln(output.Stdout(), "\n✓ Configuration is complete")
 			} else {
-				_, _ = fmt.Fprintln(output.Stdout(), "\n✗ Configuration is incomplete. Run: arcane config set --help")
+				_, _ = fmt.Fprintln(output.Stdout(), "\n✗ Configuration is incomplete. Run: nestor config set --help")
 			}
 
 			return nil
@@ -120,22 +119,23 @@ func newConfigSetCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "set [key value]...",
 		Short: "Set configuration values",
-		Long: `Set configuration values for connecting to an Arcane server.
+		Long: `Set configuration values for connecting to a Nestor server.
 
 Preferred syntax (key/value pairs):
 
 Examples:
-	arcane config set server-url http://localhost:3553
-	arcane config set api-key arc_xxxxxxxxxxxxx
-	arcane config set pagination.default.limit 25
-	arcane config set pagination.resources.images.limit 100
-	arcane config set server-url http://localhost:3553 api-key arc_xxxxxxxxxxxxx
+	nestor config set server-url http://localhost:3553
+	nestor config set api-key arc_xxxxxxxxxxxxx
+	nestor config set api-key              (asks for the key without showing it)
+	nestor config set pagination.default.limit 25
+	nestor config set pagination.resources.images.limit 100
+	nestor config set server-url http://localhost:3553 api-key arc_xxxxxxxxxxxxx
 
 Legacy flag syntax (flags shown below) is still supported:
-	arcane config set --server-url http://localhost:3553
-	arcane config set --api-key arc_xxxxxxxxxxxxx
-	arcane auth login
-	arcane config set --jwt-token eyJhbGciOi...`,
+	nestor config set --server-url http://localhost:3553
+	nestor config set --api-key arc_xxxxxxxxxxxxx
+	nestor auth login
+	nestor config set --jwt-token eyJhbGciOi...`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := config.Load(cmd.Context())
@@ -146,6 +146,14 @@ Legacy flag syntax (flags shown below) is still supported:
 			w := output.Stdout()
 			if cmdutil.JSONOutputEnabled(cmd) {
 				w = io.Discard
+			}
+			if len(args)%2 == 1 && args[len(args)-1] == "api-key" {
+				// Asked for, the key stays out of the history of the shell.
+				key, secretErr := output.Secret(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), "API key", "api-key")
+				if secretErr != nil {
+					return secretErr
+				}
+				args = append(args, key)
 			}
 			var flagArgs []string
 			updatedKeys := make([]string, 0, len(args)/2)
@@ -183,7 +191,7 @@ Legacy flag syntax (flags shown below) is still supported:
 
 			if len(args) == 0 && len(opts.resourceLimits) == 0 && !cmd.Flags().Changed("default-limit") &&
 				cmp.Or(opts.serverURL, opts.apiKey, opts.jwtToken, opts.federatedAudience, opts.logLevel) == "" {
-				return errors.New("no configuration values provided. Use `arcane config set <key> <value>` (e.g. `arcane config set server-url " +
+				return errors.New("no configuration values provided. Use `nestor config set <key> <value>` (e.g. `nestor config set server-url " +
 					"http://localhost:3552`) or legacy flags (--server-url, --api-key, --jwt-token, --log-level, " +
 					"--default-limit, --resource-limit)")
 			}
@@ -211,7 +219,7 @@ Legacy flag syntax (flags shown below) is still supported:
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&opts.serverURL, "server-url", "", "Arcane server URL (e.g., http://localhost:3553)")
+	cmd.Flags().StringVar(&opts.serverURL, "server-url", "", "Nestor server URL (e.g., http://localhost:3553)")
 	cmd.Flags().StringVar(&opts.apiKey, "api-key", "", "API key for authentication")
 	cmd.Flags().StringVar(&opts.jwtToken, "jwt-token", "", "JWT access token for authentication (Bearer token)")
 	cmd.Flags().StringVar(&opts.federatedAudience, "federated-audience", "", "Default audience for federated authentication")
@@ -326,7 +334,7 @@ If the config file already exists, this command is a no-op and does not overwrit
 			}
 
 			_, _ = fmt.Fprintf(output.Stdout(), "Created default config at %s\n", path)
-			_, _ = fmt.Fprintln(output.Stdout(), "Update values with `arcane config set <key> <value>` or run `arcane auth login`.")
+			_, _ = fmt.Fprintln(output.Stdout(), "Update values with `nestor config set <key> <value>` or run `nestor auth login`.")
 			return nil
 		},
 	}
@@ -342,7 +350,7 @@ func newConfigBackupCmd() *cobra.Command {
 		Long: `Move the active config file to <config-path>.bak.
 
 This removes the original config file from its previous path.
-With --auth, move ~/.arcanecli/auth.json instead, for example when it is damaged.`,
+With --auth, move ~/.nestor/auth.json instead, for example when it is damaged.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			pathFn := config.ConfigPath
 			if opts.auth {
@@ -395,7 +403,7 @@ func maskAPIKey(key string) string {
 
 func applyConfigSetArgs(ctx context.Context, cfg *types.Config, args, flags []string, w io.Writer) error {
 	if len(args)%2 != 0 {
-		return fmt.Errorf("expected key/value pairs, got odd number of arguments (%d). Example: `arcane config set server-url http://localhost:3552`", len(args))
+		return fmt.Errorf("expected key/value pairs, got odd number of arguments (%d). Example: `nestor config set server-url http://localhost:3552`", len(args))
 	}
 	args = append(slices.Clone(args), flags...)
 	// Switch servers before credential keys so tokens attach to the final server regardless of order.
@@ -441,14 +449,6 @@ func applyConfigSetArg(ctx context.Context, cfg *types.Config, key, value string
 	case "log-level", "loglevel", "log_level":
 		cfg.LogLevel = value
 		_, _ = fmt.Fprintf(w, "Set log_level = %s\n", value)
-		return nil
-	case "cli-update-channel", "cli_update_channel", "cli-channel", "channel":
-		channel := strings.ToLower(strings.TrimSpace(value))
-		if channel != "stable" && channel != "next" {
-			return fmt.Errorf("invalid cli update channel %q (expected stable or next)", value)
-		}
-		cfg.CLIUpdateChannel = channel
-		_, _ = fmt.Fprintf(w, "Set cli_update_channel = %s\n", channel)
 		return nil
 	case "default-limit", "default_limit", "pagination.default.limit":
 		limit, err := strconv.Atoi(strings.TrimSpace(value))

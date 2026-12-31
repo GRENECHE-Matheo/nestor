@@ -32,7 +32,7 @@ var ImageRef = cmdutil.ResourceRef[types.ImageDetailSummary, types.ImageSummary]
 	Singular:          "image",
 	Plural:            "images",
 	IDHint:            "the image ID",
-	ListCmd:           "arcane images list",
+	ListCmd:           "nestor images list",
 	GetPath:           clitypes.Image,
 	ListPath:          clitypes.Images,
 	SearchCandidates:  searchImageCandidates,

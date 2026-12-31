@@ -40,8 +40,8 @@ func Command() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "backups",
 		Aliases: []string{"backup"},
-		Short:   "Manage Arcane system backups (admin only)",
-		Long: `System backups snapshot Arcane's database and configuration, encrypted with the recovery key.
+		Short:   "Manage Nestor system backups (admin only)",
+		Long: `System backups snapshot Nestor's database and configuration, encrypted with the recovery key.
 Backups are stored in the local repository, a saved S3 destination, or both; policies schedule automatic runs.`,
 	}
 	cmd.AddCommand(newListCmd())
@@ -65,7 +65,7 @@ func newListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "list",
 		Aliases:      []string{"ls"},
-		Short:        "List Arcane system backups",
+		Short:        "List Nestor system backups",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -109,7 +109,7 @@ func newCreateCmd() *cobra.Command {
 	}
 	cmd := &cobra.Command{
 		Use:   "create",
-		Short: "Create an Arcane system backup",
+		Short: "Create a Nestor system backup",
 		Long: `Create a system backup. With no flags the backup is stored locally; --s3-destination
 alone stores it in S3, and --local together with --s3-destination stores it in both.`,
 		Args:         cobra.NoArgs,
@@ -194,7 +194,7 @@ func newDeleteCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "delete <backup-id>",
 		Aliases:      []string{"rm", "remove"},
-		Short:        "Delete an Arcane system backup",
+		Short:        "Delete a Nestor system backup",
 		Args:         cobra.ExactArgs(1),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -225,13 +225,13 @@ func newRestoreCmd() *cobra.Command {
 	}
 	cmd := &cobra.Command{
 		Use:          "restore <backup-id>",
-		Short:        "Restore Arcane from a system backup",
-		Long:         `Restore overwrites the current Arcane database and configuration with the backup contents, then restarts Arcane.`,
+		Short:        "Restore Nestor from a system backup",
+		Long:         `Restore overwrites the current Nestor database and configuration with the backup contents, then restarts Nestor.`,
 		Args:         cobra.ExactArgs(1),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !opts.force {
-				output.Warning("Restoring backup %s will OVERWRITE the current Arcane database and configuration, then restart Arcane. This cannot be undone.", args[0])
+				output.Warning("Restoring backup %s will OVERWRITE the current Nestor database and configuration, then restart Nestor. This cannot be undone.", args[0])
 			}
 			confirmed, confirmErr := cmdutil.ConfirmOrCancel(cmd, cmdutil.ConfirmOptions{Label: "Are you absolutely sure you want to restore this backup?", Force: opts.force})
 			if confirmErr != nil || !confirmed {
@@ -261,7 +261,7 @@ func newRestoreCmd() *cobra.Command {
 				FailureMessage: "failed to restore backup",
 				Render: func(data types.MessageResponse) error {
 					output.Success("%s", data.Message)
-					output.Warning("Arcane will restart while the restore is applied; the server may be unavailable for a short time.")
+					output.Warning("Nestor will restart while the restore is applied; the server may be unavailable for a short time.")
 					return nil
 				},
 			})
@@ -279,7 +279,7 @@ func newUploadCmd() *cobra.Command {
 	}
 	cmd := &cobra.Command{
 		Use:          "upload <backup-id>",
-		Short:        "Upload an Arcane system backup to an S3 destination",
+		Short:        "Upload a Nestor system backup to an S3 destination",
 		Args:         cobra.ExactArgs(1),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -329,8 +329,8 @@ func newDiscoverCmd() *cobra.Command {
 	}
 	cmd := &cobra.Command{
 		Use:          "discover",
-		Short:        "Discover Arcane system backups in local storage or an S3 destination",
-		Long:         `Discover scans local backup storage or an S3 destination and imports records for backups this Arcane instance does not know, such as after its data volume was lost.`,
+		Short:        "Discover Nestor system backups in local storage or an S3 destination",
+		Long:         `Discover scans local backup storage or an S3 destination and imports records for backups this Nestor instance does not know, such as after its data volume was lost.`,
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -378,7 +378,7 @@ func newDiscoverCmd() *cobra.Command {
 func newPoliciesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "policies",
-		Short:        "Show Arcane system backup policies",
+		Short:        "Show Nestor system backup policies",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -407,7 +407,7 @@ func newPoliciesUpdateCmd() *cobra.Command {
 	var opts policiesUpdateOptions
 	cmd := &cobra.Command{
 		Use:   "update",
-		Short: "Update Arcane system backup policies",
+		Short: "Update Nestor system backup policies",
 		Long: `Update a system backup policy with flags: the current policies are fetched, the targeted
 policy is modified, and the whole set is saved back. A new policy is created when none exist.
 Alternatively, --file replaces all policies from a raw JSON payload.`,
@@ -467,7 +467,7 @@ Alternatively, --file replaces all policies from a raw JSON payload.`,
 func newRecoveryKeyCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "recovery",
-		Short: "Manage the Arcane system backup recovery key",
+		Short: "Manage the Nestor system backup recovery key",
 	}
 	cmd.AddCommand(newRecoveryKeyGenerateCmd())
 	cmd.AddCommand(newRecoveryKeySetCmd())
@@ -480,7 +480,7 @@ func newRecoveryKeyGenerateCmd() *cobra.Command {
 	}
 	cmd := &cobra.Command{
 		Use:          "generate",
-		Short:        "Generate a new Arcane system backup recovery key",
+		Short:        "Generate a new Nestor system backup recovery key",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -512,7 +512,7 @@ func newRecoveryKeyGenerateCmd() *cobra.Command {
 				if jsonMode {
 					return cmdutil.PrintJSON(result)
 				}
-				_, _ = fmt.Fprintln(output.Stdout(), "Run `arcane admin backups recovery set` to store it on the server later.")
+				_, _ = fmt.Fprintln(output.Stdout(), "Run `nestor admin backups recovery set` to store it on the server later.")
 				return nil
 			}
 			storeRequest := types.SystemBackupRecoveryKey{RecoveryKey: result.RecoveryKey}
@@ -536,7 +536,7 @@ func newRecoveryKeySetCmd() *cobra.Command {
 	}
 	cmd := &cobra.Command{
 		Use:          "set",
-		Short:        "Configure the Arcane system backup recovery key",
+		Short:        "Configure the Nestor system backup recovery key",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -653,7 +653,7 @@ func (opts policiesUpdateOptions) requestFromFlags(cmd *cobra.Command, c *client
 
 	switch {
 	case opts.id != "" && targetIndex == -1:
-		return req, fmt.Errorf("policy %q not found; run `arcane admin backups policies`", opts.id)
+		return req, fmt.Errorf("policy %q not found; run `nestor admin backups policies`", opts.id)
 	case opts.id == "" && len(req.Policies) > 1:
 		return req, fmt.Errorf("%d backup policies exist; select one with --policy-id", len(req.Policies))
 	case opts.id == "" && len(req.Policies) == 1:

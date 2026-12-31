@@ -52,7 +52,7 @@ var ContainerRef = cmdutil.ResourceRef[types.ContainerDetails, types.ContainerSu
 	Singular:          "container",
 	Plural:            "containers",
 	IDHint:            "the container ID",
-	ListCmd:           "arcane containers list",
+	ListCmd:           "nestor containers list",
 	GetPath:           clitypes.Container,
 	ListPath:          clitypes.Containers,
 	Matches: func(item types.ContainerSummary, identifierLower, original string) bool {
@@ -206,7 +206,7 @@ func newContainerListCmd(updatesOnly bool) *cobra.Command {
 		cmdutil.EnumVarP(command, command.Flags(), &opts.standalone, "standalone", "", "", "Filter standalone containers only", "true", "false")
 		command.Flags().StringVar(&opts.labelFilter, "label", "", "Filter by label (key or key=value)")
 		command.Flags().BoolVar(&opts.includeHidden, "include-hidden", false, "Include hidden containers")
-		command.Flags().BoolVar(&opts.include, "include-internal", false, "Include Arcane-internal containers")
+		command.Flags().BoolVar(&opts.include, "include-internal", false, "Include Nestor-internal containers")
 	}
 
 	return command
@@ -477,7 +477,7 @@ func newCreateCmd() *cobra.Command {
 		Annotations:  map[string]string{"arcane:scope": cmdutil.ScopeDestination},
 		Use:          "create",
 		Short:        "Create a new container",
-		Example:      "  arcane containers create --name web --image nginx --env-var KEY=VALUE\n  arcane containers create --name web --image nginx -e KEY=VALUE",
+		Example:      "  nestor containers create --name web --image nginx --env-var KEY=VALUE\n  nestor containers create --name web --image nginx -e KEY=VALUE",
 		SilenceUsage: true,
 		Args:         cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {

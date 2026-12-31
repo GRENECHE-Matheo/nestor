@@ -25,7 +25,6 @@ type (
 		RefreshToken      string           `yaml:"-"`
 		FederatedAudience string           `yaml:"federated_audience,omitempty"`
 		LogLevel          string           `yaml:"log_level,omitempty"`
-		CLIUpdateChannel  string           `yaml:"cli_update_channel,omitempty"`
 	}
 )
 
@@ -106,7 +105,7 @@ func (c *Config) HasAuth() bool {
 
 func (c *Config) ValidateServerURL() error {
 	if c.ServerURL == "" {
-		return errors.New("server_url is not configured. Run: arcane config set --server-url <url>")
+		return errors.New("server_url is not configured. Run: nestor config set --server-url <url>")
 	}
 	return nil
 }
@@ -116,7 +115,7 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if !c.HasAuth() {
-		return errors.New("authentication is not configured. Run: arcane config set --api-key <key> OR arcane auth login")
+		return errors.New("authentication is not configured. Run: nestor config set --api-key <key> OR nestor auth login")
 	}
 	return nil
 }

@@ -513,7 +513,7 @@
   "account_save_profile": "Save profile",
   "account_update_password": "Update password",
   "account_api_keys_title": "API keys",
-  "account_api_keys_description": "Personal tokens for programmatic access",
+  "account_api_keys_description": "Personal keys for the nestor command and for your scripts. They have the same rights as you.",
   "account_new_key": "New key",
   "account_passkeys_title": "Passkeys",
   "account_passkeys_description": "Sign in securely without a password",
@@ -8426,5 +8426,6 @@
   "install_moving": "{name} is changing version…",
   "install_moved": "{name} changed version.",
   "origin_restored_of": "The new version of {name} did not start: Nestor put the former one back.",
-  "repository_file_refused": "Nestor cannot use this file: the former one stays chosen."
+  "repository_file_refused": "Nestor cannot use this file: the former one stays chosen.",
+  "nestor_command_guide": "Use the nestor command"
 }

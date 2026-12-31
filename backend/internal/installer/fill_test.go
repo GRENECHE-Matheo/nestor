@@ -256,6 +256,22 @@ func TestFillAsksForAnEmailItDoesNotKnow(t *testing.T) {
 	require.Equal(t, []types.InstallQuestion{{Key: "ADMIN_EMAIL", Kind: "email", Required: true}}, app.questions)
 }
 
+func TestFillAsksForARequiredSettingLeftEmpty(t *testing.T) {
+	compose := "services:\n  app:\n    image: app\n    environment:\n      TITLE: ${TITLE:?}\n      MOTTO: ${MOTTO?}\n"
+	f := newFiller("app")
+	f.careful = true
+	app, err := f.fill(compose, "TITLE=\nMOTTO=\n")
+	require.NoError(t, err)
+	require.Equal(t, []types.InstallQuestion{{Key: "TITLE", Kind: "text", Required: true}}, app.questions)
+
+	installed := newFiller("app")
+	installed.careful, installed.settled, installed.answers = true, map[string]bool{"TITLE": true, "MOTTO": true}, map[string]string{"TITLE": "Hello"}
+	app, err = installed.fill(compose, "TITLE=\nMOTTO=\n")
+	require.NoError(t, err)
+	require.Empty(t, app.questions)
+	require.Equal(t, "TITLE=Hello\nMOTTO=\n", app.env)
+}
+
 func TestFillKeepsTheKeyFormatsAppsWant(t *testing.T) {
 	env := "APP_KEY=base64:change-me-run-openssl-rand-base64-32\nTDARR_API_KEY=tapi_replace_with_random_key_12345\n"
 	app, err := newFiller("bookstack").fill("services:\n  app:\n    image: app\n", env)

@@ -105,15 +105,15 @@
 	}
 
 	function instructionsSnippet(credential: FederatedCredential | null): string {
-		const audience = credential?.audiences?.[0] ?? 'https://arcane.example.com';
-		const serverURL = globalThis.location?.origin ?? 'https://arcane.example.com';
+		const audience = credential?.audiences?.[0] ?? 'https://nestor.example.com';
+		const serverURL = globalThis.location?.origin ?? 'https://nestor.example.com';
 		return `permissions: { id-token: write, contents: read }
 steps:
   - run: |
-      eval "$(arcane-cli auth federated \\
+      eval "$(nestor auth federated \\
         --server ${serverURL} \\
         --audience ${audience} --export)"
-  - run: arcane-cli projects up my-app`;
+  - run: nestor projects up my-app`;
 	}
 </script>
 

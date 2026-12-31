@@ -22,7 +22,7 @@ var volumeRef = cmdutil.ResourceRef[types.Volume, types.Volume]{
 	Singular:          "volume",
 	Plural:            "volumes",
 	IDHint:            "the volume name",
-	ListCmd:           "arcane volumes list",
+	ListCmd:           "nestor volumes list",
 	GetPath:           clitypes.Volume,
 	IdentifierOf:      func(data types.Volume) string { return data.Name },
 	ListPath:          clitypes.Volumes,
@@ -124,7 +124,7 @@ func newListCmd() *cobra.Command {
 	cmd.Flags().BoolVarP(&opts.allFlag, "all", "a", false, cmdutil.AllFlagUsage)
 	cmd.Flags().BoolVar(&opts.inUseOnlyFlag, "inuse", false, "Only show volumes currently in use")
 	cmd.Flags().BoolVar(&opts.unusedOnlyFlag, "unused", false, "Only show volumes not in use")
-	cmd.Flags().BoolVar(&opts.includeFlag, "include-internal", false, "Include Arcane-internal volumes")
+	cmd.Flags().BoolVar(&opts.includeFlag, "include-internal", false, "Include Nestor-internal volumes")
 	cmdutil.SetScope(cmdutil.ScopeMerged, cmd)
 	cmd.PreRunE = func(cmd *cobra.Command, _ []string) error { return cmdutil.ExclusiveFlags(cmd, "inuse", "unused") }
 	return cmd

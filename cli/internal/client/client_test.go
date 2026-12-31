@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"getarcane.dev/cli/v3/internal/config"
 	"getarcane.dev/cli/v3/internal/types"
 )
 
@@ -67,8 +69,13 @@ func TestClient_UsesBearerTokenHeader(t *testing.T) {
 		t.Run(source, func(t *testing.T) {
 			cfg := &types.Config{ServerURL: srv.URL, JWTToken: "header.payload.sig"}
 			if source == "environment" {
-				t.Setenv("ARCANE_TOKEN", "header.payload.sig")
-				cfg.APIKey, cfg.JWTToken, cfg.RefreshToken = "arc_test_key", "", "saved-refresh"
+				t.Setenv(config.TokenVariable, "header.payload.sig")
+				require.NoError(t, config.SetConfigPath(filepath.Join(t.TempDir(), "nestor.yml")))
+				t.Cleanup(func() { require.NoError(t, config.SetConfigPath("")) })
+				require.NoError(t, config.Save(t.Context(), &types.Config{ServerURL: srv.URL, APIKey: "arc_test_key"}))
+				var loadErr error
+				cfg, loadErr = config.Current(t.Context())
+				require.NoError(t, loadErr)
 			}
 			c, err := New(cfg)
 
@@ -84,10 +91,6 @@ func TestClient_UsesBearerTokenHeader(t *testing.T) {
 
 			require.Equal(t, http.StatusOK, resp.StatusCode,
 				"unexpected status: %d", resp.StatusCode)
-			if source == "environment" {
-				require.Equal(t, "saved-refresh", cfg.RefreshToken)
-				require.Empty(t, c.refreshToken)
-			}
 		})
 	}
 }

@@ -109,7 +109,7 @@ func newCreateCmd() *cobra.Command {
 	command := &cobra.Command{
 		Use:   "create",
 		Short: "Create a federated credential",
-		Example: `  arcane admin federated create --name github-actions --issuer-url https://token.actions.githubusercontent.com \
+		Example: `  nestor admin federated create --name github-actions --issuer-url https://token.actions.githubusercontent.com \
     --audience arcane --subject-match "repo:myorg/*" --match-type glob --role role_deployer`,
 		SilenceUsage: true,
 		Args:         cobra.NoArgs,

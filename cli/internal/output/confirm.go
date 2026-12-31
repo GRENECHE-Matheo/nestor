@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -116,7 +117,8 @@ func ReadWithContext[T any](ctx context.Context, input io.Reader, read func(io.R
 		}
 	}
 	var reader cancelreader.CancelReader
-	if isFile && !mode.IsRegular() {
+	// On Windows the reader would open the console, and never see what comes through a pipe.
+	if isFile && !mode.IsRegular() && (runtime.GOOS != "windows" || IsTerminal(input)) {
 		reader, _ = cancelreader.NewReader(input)
 	}
 	switch {

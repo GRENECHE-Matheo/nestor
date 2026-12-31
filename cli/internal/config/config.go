@@ -32,15 +32,18 @@ type (
 )
 
 const (
-	configFileName             = "arcanecli.yml"
+	// TokenVariable holds the token that « nestor auth federated --export » gives to the commands after it.
+	TokenVariable  = "NESTOR_TOKEN"
+	serverVariable = "NESTOR_URL"
+	keyVariable    = "NESTOR_API_KEY"
+
+	configFileName             = "nestor.yml"
 	defaultPaginationInitLimit = 20
 )
 
 var (
-	Version          = "dev"
-	Revision         = "unknown"
-	CLIStableBaseURL = "https://github.com/getarcaneapp/arcane/releases/download"
-	CLINextBaseURL   = "https://bucket.getarcane.app/bin/cli-next"
+	Version  = "dev"
+	Revision = "unknown"
 
 	customConfigPath string
 
@@ -135,6 +138,42 @@ func Load(ctx context.Context) (*types.Config, error) {
 	})
 
 	return normalized, nil
+}
+
+// Current is the configuration to run with: what is saved, unless the environment tells otherwise, so that a script needs no file.
+// What signs in to the saved server is never sent to another.
+func Current(ctx context.Context) (*types.Config, error) {
+	cfg, err := Load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if address := strings.TrimSpace(os.Getenv(serverVariable)); address != "" {
+		if !sameServer(address, cfg.ServerURL) {
+			cfg.APIKey = ""
+		}
+		if switchErr := SwitchServer(ctx, cfg, address); switchErr != nil {
+			return nil, switchErr
+		}
+	}
+	key, token := strings.TrimSpace(os.Getenv(keyVariable)), strings.TrimSpace(os.Getenv(TokenVariable))
+	switch {
+	case key != "":
+		cfg.APIKey, cfg.JWTToken, cfg.RefreshToken = key, "", ""
+	case token != "":
+		cfg.APIKey, cfg.JWTToken, cfg.RefreshToken = "", token, ""
+	}
+	return cfg, nil
+}
+
+// CanSaveSession refuses to sign in or out while the environment decides: the session would be of another server than the saved
+// one, or of no use.
+func CanSaveSession() error {
+	for _, name := range []string{serverVariable, keyVariable, TokenVariable} {
+		if strings.TrimSpace(os.Getenv(name)) != "" {
+			return fmt.Errorf("%s is set, and comes before a saved session: remove it from the environment first", name)
+		}
+	}
+	return nil
 }
 
 func Save(ctx context.Context, c *types.Config) error {
@@ -238,14 +277,18 @@ func AuthPath() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to get home directory: %w", err)
 	}
-	return filepath.Join(home, ".arcanecli", "auth.json"), nil
+	return filepath.Join(home, ".nestor", "auth.json"), nil
+}
+
+func sameServer(address, other string) bool {
+	return strings.TrimRight(strings.TrimSpace(address), "/") == strings.TrimRight(strings.TrimSpace(other), "/")
 }
 
 func SwitchServer(ctx context.Context, cfg *types.Config, serverURL string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if strings.TrimRight(strings.TrimSpace(serverURL), "/") == strings.TrimRight(strings.TrimSpace(cfg.ServerURL), "/") {
+	if sameServer(serverURL, cfg.ServerURL) {
 		cfg.ServerURL = serverURL
 		return nil
 	}
@@ -276,7 +319,7 @@ func loadAuth(ctx context.Context) (map[string]authTokens, error) {
 		return nil, fmt.Errorf("failed to read auth file: %w", err)
 	}
 	if unmarshalErr := json.Unmarshal(data, &auth); unmarshalErr != nil {
-		return nil, fmt.Errorf("failed to parse auth file %s: %w (run `arcane-cli config backup --auth` to set it aside)", path, unmarshalErr)
+		return nil, fmt.Errorf("failed to parse auth file %s: %w (run `nestor config backup --auth` to set it aside)", path, unmarshalErr)
 	}
 	if auth == nil {
 		auth = make(map[string]authTokens)
@@ -305,7 +348,15 @@ func lockAuth(ctx context.Context) (func() error, error) {
 	}, nil
 }
 
-func SaveTokens(ctx context.Context, cfg *types.Config) (err error) {
+func SaveTokens(ctx context.Context, cfg *types.Config) error {
+	if err := SaveSession(ctx, cfg); err != nil {
+		return err
+	}
+	return Save(ctx, cfg)
+}
+
+// SaveSession keeps the session of the server that cfg leads to, and leaves the rest of the configuration alone.
+func SaveSession(ctx context.Context, cfg *types.Config) (err error) {
 	unlock, err := lockAuth(ctx)
 	if err != nil {
 		return err
@@ -341,7 +392,7 @@ func SaveTokens(ctx context.Context, cfg *types.Config) (err error) {
 			}
 		}
 	}
-	return Save(ctx, cfg)
+	return nil
 }
 
 func BackupFile(ctx context.Context) (backupPath string, moved bool, err error) {

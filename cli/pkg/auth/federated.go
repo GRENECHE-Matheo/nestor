@@ -44,26 +44,31 @@ func newFederatedCmd() *cobra.Command {
 	}
 	cmd := &cobra.Command{
 		Use:          "federated",
-		Short:        "Exchange a CI OIDC token for a short-lived Arcane token",
+		Short:        "Exchange a CI OIDC token for a short-lived Nestor token",
 		SilenceUsage: true,
-		Long: `Exchange an external OIDC token for a short-lived Arcane bearer token.
+		Long: `Exchange an external OIDC token for a short-lived Nestor bearer token.
 
 GitHub Actions example:
   permissions: { id-token: write, contents: read }
   steps:
     - run: |
-        eval "$(arcane-cli auth federated \
+        eval "$(nestor auth federated \
           --server https://arcane.example.com \
           --audience https://arcane.example.com --export)"
-    - run: arcane-cli projects up my-app`,
+    - run: nestor projects up my-app`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if cmdutil.JSONOutputEnabled(cmd) && opts.export {
 				return errors.New("flags --json and --export cannot be used together")
 			}
+			if opts.persist {
+				if err := config.CanSaveSession(); err != nil {
+					return err
+				}
+			}
 			audience := opts.audience
 
-			cfg, err := config.Load(cmd.Context())
+			cfg, err := config.Current(cmd.Context())
 			if err != nil {
 				return fmt.Errorf("failed to load config: %w", err)
 			}
@@ -123,8 +128,8 @@ GitHub Actions example:
 					Persisted:       opts.persist,
 				})
 			case opts.export:
-				_, _ = fmt.Fprintf(output.Stdout(), "export ARCANE_TOKEN=%s\n", "'"+strings.ReplaceAll(tokenResp.AccessToken, "'", "'\\''")+"'")
-				_, _ = fmt.Fprintf(output.Stdout(), "export ARCANE_TOKEN_EXPIRES_AT=%s\n", "'"+strings.ReplaceAll(expiresAt.Format(time.RFC3339), "'", "'\\''")+"'")
+				_, _ = fmt.Fprintf(output.Stdout(), "export "+config.TokenVariable+"=%s\n", "'"+strings.ReplaceAll(tokenResp.AccessToken, "'", "'\\''")+"'")
+				_, _ = fmt.Fprintf(output.Stdout(), "export "+config.TokenVariable+"_EXPIRES_AT=%s\n", "'"+strings.ReplaceAll(expiresAt.Format(time.RFC3339), "'", "'\\''")+"'")
 			default:
 				output.Success("Federated token exchange successful")
 				output.KeyValue("Token source", tokenSource)
@@ -140,15 +145,15 @@ GitHub Actions example:
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&opts.server, "server", "", "Arcane server URL for this exchange")
+	cmd.Flags().StringVar(&opts.server, "server", "", "Nestor server URL for this exchange")
 	cmd.Flags().StringVar(&opts.audience, "audience", "", "Audience to request from the external OIDC provider")
 	cmd.Flags().StringVar(&opts.token, "token", "", "External OIDC token to exchange")
 	cmd.Flags().StringVar(&opts.tokenFile, "token-file", "", "Path to a file containing the external OIDC token")
 	cmd.Flags().BoolVar(&opts.tokenStdin, "token-stdin", false, "Read the external OIDC token from stdin")
 	cmdutil.EnumVarP(cmd, cmd.Flags(), &opts.provider, "provider", "", ci.ProviderAuto, "OIDC token source",
 		ci.ProviderAuto, ci.ProviderGitHub, ci.ProviderGitLab, ci.ProviderGeneric)
-	cmd.Flags().BoolVar(&opts.persist, "persist", false, "Persist the exchanged Arcane token in CLI config")
-	cmd.Flags().BoolVar(&opts.export, "export", false, "Print shell exports for ARCANE_TOKEN and ARCANE_TOKEN_EXPIRES_AT")
+	cmd.Flags().BoolVar(&opts.persist, "persist", false, "Persist the exchanged Nestor token in CLI config")
+	cmd.Flags().BoolVar(&opts.export, "export", false, "Print shell exports for NESTOR_TOKEN and NESTOR_TOKEN_EXPIRES_AT")
 	return cmd
 }
 

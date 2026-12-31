@@ -55,6 +55,8 @@ backend/build-errors.log
 *.out
 
 cli/arcane-cli
+cli/nestor
+cli/nestor.exe
 completions
 *.txt
 inspections/**

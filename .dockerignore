@@ -57,6 +57,8 @@ frontend/src/paraglide
 /backend/.bin
 /cli/arcane-cli
 /cli/arcane-cli.exe
+/cli/nestor
+/cli/nestor.exe
 /backend/local-*.crt
 /backend/local-*.key
 /backend/local-*.pem

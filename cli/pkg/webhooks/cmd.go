@@ -22,7 +22,7 @@ import (
 var webhookRef = cmdutil.ResourceRef[types.Webhook, types.Webhook]{
 	EnvironmentScoped: true,
 	Singular:          "webhook", Plural: "webhooks",
-	IDHint: "the identifier", ListCmd: "arcane-cli webhooks list",
+	IDHint: "the identifier", ListCmd: "nestor webhooks list",
 	GetPath: nil, ListPath: clitypes.Webhooks,
 	Matches: func(item types.Webhook, lower, original string) bool {
 		return strings.EqualFold(item.ID, original)

@@ -18,7 +18,7 @@ import (
 const mostUnsure = 5
 
 var (
-	requiredReference = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*):?\?([^}]*)\}`)
+	requiredReference = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)(:?)\?([^}]*)\}`)
 	// ownSecret names the secrets that an app makes up for itself. The others come from another service.
 	ownSecret = regexp.MustCompile(`^((APP|JWT|SESSION|COOKIE|AUTH|NEXTAUTH|BETTER_AUTH|ENCRYPTION|SIGNING|CSRF|DJANGO|FLASK|LARAVEL|PAYLOAD|HASH|TOKEN|` +
 		`INTERNAL|SERVER|ACCESS_TOKEN|REFRESH_TOKEN|JWT_ACCESS|JWT_REFRESH)_?)?(SECRET|SECRET_KEY|SECRET_KEY_BASE|KEY_BASE|SALT|PEPPER)$` +
@@ -26,13 +26,16 @@ var (
 		`|^((DB|DATABASE|POSTGRES|POSTGRESQL|PG|MYSQL|MYSQL_ROOT|MARIADB|MARIADB_ROOT|MONGO|MONGO_ROOT|MONGO_INITDB_ROOT|REDIS|ADMIN|INITIAL|DEFAULT|WEB|UI)_?)?(ADMIN_)?(PASSWORD|PASSWD|PASS)$`)
 )
 
-// readRequired notes the settings that the Compose file cannot do without: what follows the mark is a message, not a value.
+// readRequired notes the settings that the Compose file cannot do without: what follows the mark is a message, not a value. One
+// that the env file names without a value is there, but only a colon asks for more than that.
 func (f *filler) readRequired(node *yaml.Node, found map[string]string) {
 	if node.Kind == yaml.ScalarNode {
 		for _, match := range requiredReference.FindAllStringSubmatch(node.Value, -1) {
 			if !f.inEnv[match[1]] {
-				found[match[1]] = match[2]
 				f.values[match[1]] = ""
+			}
+			if !f.inEnv[match[1]] || match[2] != "" {
+				found[match[1]] = match[3]
 			}
 		}
 	}
@@ -44,11 +47,14 @@ func (f *filler) readRequired(node *yaml.Node, found map[string]string) {
 // settle asks for the required settings that are still empty, and gives the others a value, even an empty one.
 func (f *filler) settle(required map[string]string) {
 	for _, key := range f.order {
-		if f.inEnv[key] || f.portVars[key] {
+		if f.portVars[key] {
 			continue
 		}
 		if message, needed := required[key]; needed && f.values[key] == "" {
 			switch {
+			case strings.TrimSpace(f.answers[key]) != "":
+				// What an installed app already has is not decided again, except for what it lacks.
+				f.set(key, f.answers[key])
 			case ownEmail(key):
 				f.ask(key, "email", f.context.Email, message, true)
 			case secretKey.MatchString(key) && !notSecret.MatchString(key):
@@ -57,7 +63,7 @@ func (f *filler) settle(required map[string]string) {
 				f.ask(key, "text", "", message, true)
 			}
 		}
-		f.changed[key] = f.changed[key] || f.values[key] == ""
+		f.changed[key] = f.changed[key] || !f.inEnv[key] && f.values[key] == ""
 	}
 	// Past a few, what the author left empty is rather what most people do without: it stays among the settings.
 	if len(f.unsure) <= mostUnsure {

@@ -22,7 +22,7 @@ import (
 var activityRef = cmdutil.ResourceRef[types.ActivityDetail, types.Activity]{
 	EnvironmentScoped: true,
 	Singular:          "activity", Plural: "activities",
-	IDHint: "the identifier", ListCmd: "arcane-cli activities list",
+	IDHint: "the identifier", ListCmd: "nestor activities list",
 	GetPath: clitypes.Activity, ListPath: clitypes.Activities,
 	Matches: func(item types.Activity, lower, original string) bool {
 		return strings.EqualFold(item.ID, original)

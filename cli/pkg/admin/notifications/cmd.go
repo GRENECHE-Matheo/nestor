@@ -22,7 +22,7 @@ import (
 var providerRef = cmdutil.ResourceRef[types.NotificationSettings, types.NotificationSettings]{
 	EnvironmentScoped: true,
 	Singular:          "provider", Plural: "providers",
-	IDHint: "the identifier", ListCmd: "arcane-cli admin notifications settings get",
+	IDHint: "the identifier", ListCmd: "nestor admin notifications settings get",
 	GetPath:  func(_, identifier string) string { return clitypes.NotificationSettingsProvider(identifier) },
 	ListPath: func(string) string { return clitypes.NotificationsSettings() },
 	Matches: func(item types.NotificationSettings, lower, original string) bool {
@@ -140,8 +140,8 @@ func newSettingsSetCmd() *cobra.Command {
 	command := &cobra.Command{
 		Use:   "set",
 		Short: "Create or update notification provider settings",
-		Example: "  arcane admin notifications settings set --file provider.json\n" +
-			"  arcane admin notifications settings set --provider generic --enabled --provider-config '{\"webhookUrl\":\"https://example.com/notify\"}'",
+		Example: "  nestor admin notifications settings set --file provider.json\n" +
+			"  nestor admin notifications settings set --provider generic --enabled --provider-config '{\"webhookUrl\":\"https://example.com/notify\"}'",
 		SilenceUsage: true,
 		Args:         cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {

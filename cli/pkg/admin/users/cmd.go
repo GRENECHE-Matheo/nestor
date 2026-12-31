@@ -21,7 +21,7 @@ func Command() *cobra.Command {
 		Use:     "users",
 		Aliases: []string{"user", "usr"},
 		Short:   "Manage users",
-		Long:    "Manage users. Role assignments are managed separately via `arcane admin roles assign` — the legacy `--role` flag has been removed alongside the binary admin/user model.",
+		Long:    "Manage users. Role assignments are managed separately via `nestor admin roles assign` — the legacy `--role` flag has been removed alongside the binary admin/user model.",
 	}
 	command.AddCommand(newListCmd())
 	command.AddCommand(newCreateCmd())
@@ -82,7 +82,7 @@ func newCreateCmd() *cobra.Command {
 	command := &cobra.Command{
 		Use:   "create",
 		Short: "Create a new user",
-		Long:  "Create a new user. The user is created without any role assignments — grant them via `arcane admin roles assign <userId>` after creation.",
+		Long:  "Create a new user. The user is created without any role assignments — grant them via `nestor admin roles assign <userId>` after creation.",
 
 		SilenceUsage: true,
 		Args:         cobra.NoArgs,
@@ -112,7 +112,7 @@ func newCreateCmd() *cobra.Command {
 					output.Success("User %s created successfully", data.Username)
 					output.KeyValue("ID", data.ID)
 					output.KeyValue("Username", data.Username)
-					output.Info("No roles assigned. Use `arcane admin roles assign %s --role <roleId>` to grant access.", data.ID)
+					output.Info("No roles assigned. Use `nestor admin roles assign %s --role <roleId>` to grant access.", data.ID)
 					return nil
 				},
 			})

@@ -81,7 +81,7 @@ func TestRunScopedMerged(t *testing.T) {
 			}))
 			defer server.Close()
 			t.Setenv("HOME", t.TempDir())
-			require.NoError(t, config.SetConfigPath(filepath.Join(t.TempDir(), "arcanecli.yml")))
+			require.NoError(t, config.SetConfigPath(filepath.Join(t.TempDir(), "nestor.yml")))
 			t.Cleanup(func() { require.NoError(t, config.SetConfigPath("")) })
 			cfg := config.DefaultConfig()
 			cfg.ServerURL, cfg.APIKey = server.URL, "test-key"
@@ -138,7 +138,7 @@ func TestRunScopedRefusals(t *testing.T) {
 			}))
 			defer server.Close()
 			t.Setenv("HOME", t.TempDir())
-			require.NoError(t, config.SetConfigPath(filepath.Join(t.TempDir(), "arcanecli.yml")))
+			require.NoError(t, config.SetConfigPath(filepath.Join(t.TempDir(), "nestor.yml")))
 			t.Cleanup(func() { require.NoError(t, config.SetConfigPath("")) })
 			require.NoError(t, config.Save(t.Context(), &clitypes.Config{
 				ServerURL: server.URL,

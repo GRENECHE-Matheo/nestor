@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -62,16 +61,31 @@ var retryableStatusCodes = map[int]struct{}{
 }
 
 func (e *StatusError) Error() string {
-	return fmt.Sprintf("request failed with status %d: %s", e.StatusCode, e.Body)
+	return fmt.Sprintf("request failed with status %d: %s", e.StatusCode, e.reason())
+}
+
+// reason is what the server said, without the JSON around it.
+func (e *StatusError) reason() string {
+	var said struct {
+		Detail  string `json:"detail"`
+		Message string `json:"message"`
+		Error   string `json:"error"`
+		Errors  []struct {
+			Location string `json:"location"`
+			Message  string `json:"message"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal([]byte(e.Body), &said); err != nil {
+		return e.Body
+	}
+	reasons := []string{cmp.Or(said.Detail, said.Message, said.Error, e.Body)}
+	for _, detail := range said.Errors {
+		reasons = append(reasons, strings.TrimSpace(detail.Location+" "+detail.Message))
+	}
+	return strings.Join(reasons, "; ")
 }
 
 func New(cfg *clitypes.Config) (*Client, error) {
-	cfg = cfg.Clone()
-	if token := strings.TrimSpace(os.Getenv("ARCANE_TOKEN")); token != "" {
-		cfg.JWTToken = token
-		cfg.APIKey = ""
-		cfg.RefreshToken = ""
-	}
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
@@ -86,10 +100,6 @@ func New(cfg *clitypes.Config) (*Client, error) {
 }
 
 func NewUnauthenticated(cfg *clitypes.Config) (*Client, error) {
-	cfg = cfg.Clone()
-	if strings.TrimSpace(os.Getenv("ARCANE_TOKEN")) != "" {
-		cfg.RefreshToken = ""
-	}
 	if err := cfg.ValidateServerURL(); err != nil {
 		return nil, err
 	}
@@ -116,7 +126,7 @@ func NewUnauthenticated(cfg *clitypes.Config) (*Client, error) {
 }
 
 func NewFromConfig(ctx context.Context) (*Client, error) {
-	cfg, err := config.Load(ctx)
+	cfg, err := config.Current(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load config: %w", err)
 	}
@@ -133,7 +143,7 @@ func NewFromConfig(ctx context.Context) (*Client, error) {
 }
 
 func NewFromConfigUnauthenticated(ctx context.Context) (*Client, error) {
-	cfg, err := config.Load(ctx)
+	cfg, err := config.Current(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load config: %w", err)
 	}
@@ -161,6 +171,11 @@ func (c *Client) SetRetryPolicy(maxAttempts int, baseBackoff, maxBackoff time.Du
 	c.maxAttempts = max(maxAttempts, 1)
 	c.baseBackoff = baseBackoff
 	c.maxBackoff = maxBackoff
+}
+
+// Hostname is the name or the address that the server is reached at, without its port.
+func (c *Client) Hostname() string {
+	return c.baseURLParsed.Hostname()
 }
 
 func (c *Client) EnvID() string {
@@ -387,7 +402,7 @@ func (c *Client) applyAuth(req *http.Request) {
 
 func (c *Client) refreshAccessToken(ctx context.Context) error {
 	if c.refreshToken == "" {
-		return errors.New("refresh token not configured; run `arcane auth login`")
+		return errors.New("refresh token not configured; run `nestor auth login`")
 	}
 
 	bodyBytes, err := json.Marshal(map[string]string{"refreshToken": c.refreshToken})
@@ -440,14 +455,8 @@ func (c *Client) refreshAccessToken(ctx context.Context) error {
 	c.refreshToken = newRefresh
 	charmLog.Default().Debug("Access token refreshed successfully")
 
-	cfg, err := config.Load(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to load config: %w", err)
-	}
-	cfg.JWTToken = result.Data.Token
-	cfg.APIKey = ""
-	cfg.RefreshToken = newRefresh
-	if saveErr := config.SaveTokens(ctx, cfg); saveErr != nil {
+	session := &clitypes.Config{ServerURL: c.baseURL, JWTToken: result.Data.Token, RefreshToken: newRefresh}
+	if saveErr := config.SaveSession(ctx, session); saveErr != nil {
 		return fmt.Errorf("failed to save refreshed token: %w", saveErr)
 	}
 

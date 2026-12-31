@@ -58,6 +58,34 @@ Tu préfères tout faire à la main ? Les fichiers [`install/compose.maison.yaml
 
 **L'appli de bureau** (Windows, Linux) se télécharge dans les [versions](https://github.com/GRENECHE-Matheo/nestor/releases).
 
+### La commande nestor
+
+Pour les habitués du terminal, les scripts et les automatismes : installer une appli depuis son dépôt, la mettre à jour,
+revenir à une version d'avant. Chaque [version](https://github.com/GRENECHE-Matheo/nestor/releases/latest) contient la
+commande pour Linux, macOS et Windows (fichiers `nestor-cli-…`). Par exemple, sous Linux :
+
+```sh
+curl -fL https://github.com/GRENECHE-Matheo/nestor/releases/latest/download/nestor-cli-linux-amd64 -o nestor
+sudo install nestor /usr/local/bin/nestor
+```
+
+Crée une clé API dans Nestor, sur la page de ton compte, puis donne-la à la commande (elle te la demande sans l'afficher) :
+
+```sh
+nestor config set server-url http://192.168.1.50:3552
+nestor config set api-key
+```
+
+Il ne reste qu'à donner l'adresse d'un projet :
+
+```sh
+nestor deploy https://github.com/example/app
+```
+
+Nestor construit l'appli, la lance, attend que sa page réponde, puis donne son adresse. La même commande la met à jour plus
+tard, sans toucher à ses réglages ni à ses données. Si la nouvelle version ne démarre pas, celle d'avant revient.
+Options, codes de retour, sortie JSON et exemple pour GitHub Actions : [le mode d'emploi complet](cli/README.md) (en anglais).
+
 ## English
 
 Nestor manages your home server from a simple web interface: a home page with a tile for each app found in Docker,
@@ -81,6 +109,9 @@ curl -fsSL https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install
 
 The script prints the address and a **setup code**, asked for when the first account is created, so only
 whoever runs the server can create it. The desktop app is in the [releases](https://github.com/GRENECHE-Matheo/nestor/releases).
+
+**The nestor command** installs apps from their repository, updates them and manages the server from a terminal, a script or
+your CI: see [its manual](cli/README.md).
 
 ## Sécurité · Security
 

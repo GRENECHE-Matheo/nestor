@@ -37,6 +37,21 @@ func WaitSteady(ctx context.Context, cli *mobyClient.Client, composeName string)
 	}
 }
 
+// Running returns the containers of a Compose project that run, by ID.
+func Running(ctx context.Context, cli *mobyClient.Client, composeName string) ([]string, error) {
+	listed, err := cli.ContainerList(ctx, mobyClient.ContainerListOptions{
+		Filters: make(mobyClient.Filters).Add("label", api.ProjectLabel+"="+composeName).Add("status", string(mobyContainer.StateRunning)),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list what runs of the app: %w", err)
+	}
+	running := make([]string, 0, len(listed.Items))
+	for _, container := range listed.Items {
+		running = append(running, container.ID)
+	}
+	return running, nil
+}
+
 // unsteadyService returns a service of a Compose project that has not run for long enough yet, if there is one.
 func unsteadyService(ctx context.Context, cli *mobyClient.Client, composeName string) (string, error) {
 	listed, err := cli.ContainerList(ctx, mobyClient.ContainerListOptions{

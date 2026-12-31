@@ -6,6 +6,7 @@
 	import ApiKeyFormSheet from '#lib/components/sheets/api-key-form-sheet.svelte';
 	import { AddIcon, ApiKeyIcon, CopyIcon, TrashIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { apiKeysMineQuery } from '#lib/query/api-keys.js';
 	import { apiKeyService } from '#lib/services/api-key-service.js';
 	import type { ApiKey, ApiKeyCreatedDto } from '#lib/types/apikey.js';
@@ -14,7 +15,10 @@
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { copyText } from '#lib/utils/clipboard.js';
 	import { formatDate, formatRelativeTime } from '#lib/utils/formatting.js';
+	import { NESTOR_REPOSITORY } from '#lib/utils/report-problem.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
+
+	const commandGuide = `${NESTOR_REPOSITORY}${getLocale() === 'fr' ? '#la-commande-nestor' : '/blob/main/cli/README.md'}`;
 
 	const apiKeysQuery = createQuery(() => ({
 		...apiKeysMineQuery(),
@@ -83,7 +87,12 @@
 	<div class="flex flex-wrap items-start justify-between gap-3">
 		<div class="min-w-0">
 			<h2 class="text-base font-semibold tracking-tight sm:text-lg">{m.account_api_keys_title()}</h2>
-			<p class="mt-1 text-xs text-muted-foreground sm:text-sm">{m.account_api_keys_description()}</p>
+			<p class="mt-1 text-xs text-muted-foreground sm:text-sm">
+				{m.account_api_keys_description()}
+				<a href={commandGuide} target="_blank" rel="noopener noreferrer" class="text-primary underline-offset-4 hover:underline">
+					{m.nestor_command_guide()}
+				</a>
+			</p>
 		</div>
 		{#if !showCreateKeyForm && !createdKey}
 			<ArcaneButton

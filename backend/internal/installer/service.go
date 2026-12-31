@@ -53,6 +53,8 @@ type (
 		heads    map[string]head
 		forgeJob string
 		mu       sync.Mutex
+		// creating is held while the project of an app from a repository gets its name.
+		creating sync.Mutex
 	}
 
 	InstallerServiceParams struct {
