@@ -142,6 +142,13 @@ func (h *Handler) Restore(ctx context.Context, input *RestoreInput) (*handleruti
 	return handlerutil.MessageOutput("Project restore started", activityID), nil
 }
 
+func (h *Handler) NoteKey(ctx context.Context, _ *struct{}) (*handlerutil.Out[types.MessageResponse], error) {
+	if err := h.service.NoteKey(ctx); err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return handlerutil.MessageOutput("Encryption key noted", ""), nil
+}
+
 func (h *Handler) Discover(ctx context.Context, input *DiscoverInput) (*handlerutil.Out[types.DiscoverVolumeBackupsResponse], error) {
 	if _, err := handlerutil.RequireUser(ctx); err != nil {
 		return nil, err

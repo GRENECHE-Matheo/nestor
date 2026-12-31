@@ -110,6 +110,7 @@ func New(p ModuleParams) *Module {
 		Volume:         base.Volume,
 		BackupStore:    p.Backups.Repository.StorageVolume,
 		LockProject:    p.Service.LockProject,
+		FillDirectory:  p.Service.fillDirectory,
 		SoleDirectory:  p.Service.soleDirectory,
 		RunsArcane:     runsArcane,
 		ProjectContainers: func(ctx context.Context, projectID string) ([]mobyContainer.Summary, error) {
@@ -180,6 +181,7 @@ func New(p ModuleParams) *Module {
 		KV:           p.Backups.KV,
 	})
 	p.Service.BeforeUpdate, p.Service.LeftVersions, p.Service.NoteVersions = backups.BeforeUpdate, backups.LeftVersions, backups.RememberVersions
+	p.Service.Recovering = backups.Recovering
 	p.Service.Deleted.Subscribe(func(projectID string) { backups.Forget(p.Backups.Ctx, projectID) })
 	bundles := bundle.New(bundle.Dependencies{
 		Backups:             backups,

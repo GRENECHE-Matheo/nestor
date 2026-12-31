@@ -22,6 +22,7 @@
 	import AppCopies from './app-copies.svelte';
 	import AppData from './app-data.svelte';
 	import AppNotices from './app-notices.svelte';
+	import LostApp from './lost-app.svelte';
 
 	let {
 		open = $bindable(false),
@@ -82,7 +83,9 @@
 				{busy}
 			/>
 
-			{#if canBackUp}
+			{#if app.lost}
+				<LostApp {app} name={face.name} {backups} {canGoBack} canForget={can('projects:delete')} {busy} />
+			{:else if canBackUp}
 				<div class="grid gap-1.5">
 					<Button
 						class="mobile-layout:h-11"
@@ -98,7 +101,9 @@
 
 			<AppCopies {app} {face} {backups} {canBackUp} {canGoBack} {busy} />
 
-			{#if app.ownSchedule}
+			{#if app.lost}
+				<!-- The rest is about an app that is here. -->
+			{:else if app.ownSchedule}
 				<p class="text-sm text-muted-foreground">{m.app_backups_own_schedule()}</p>
 			{:else if plan?.on && !plan.custom}
 				<div class="flex items-center gap-4 rounded-xl border p-3">
@@ -123,12 +128,14 @@
 				</div>
 			{/if}
 
-			<AppData
-				{app}
-				choices={backups.choosing(app.projectId) ?? app.choices}
-				canChoose={canBackUp && backups.asking !== app.projectId}
-				onChoose={(choices) => backups.choose(app.projectId, choices)}
-			/>
+			{#if !app.lost}
+				<AppData
+					{app}
+					choices={backups.choosing(app.projectId) ?? app.choices}
+					canChoose={canBackUp && backups.asking !== app.projectId}
+					onChoose={(choices) => backups.choose(app.projectId, choices)}
+				/>
+			{/if}
 		</div>
 	</Sheet.Content>
 </Sheet.Root>

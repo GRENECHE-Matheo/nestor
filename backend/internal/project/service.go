@@ -115,6 +115,8 @@ type (
 		NoteVersions func(ctx context.Context, projectID string)
 		// LeftVersions returns the images that projects went back from, by Compose name.
 		LeftVersions func(ctx context.Context) (map[string][]types.ProjectImage, error)
+		// Recovering tells whether projects without their folder are waiting for a backup to bring it back.
+		Recovering func(ctx context.Context) (bool, error)
 
 		opLock concurrency.KeyedMutex
 
@@ -354,11 +356,12 @@ func NewProjectService(p ProjectServiceParams) *ProjectService {
 		composeNames:             composeNameCache{byName: make(map[string]string)},
 		FilesChanged:             concurrency.NewSignal[string](),
 		Deleted:                  concurrency.NewSignal[string](),
-		// The module sets both once the backups, which need this service, are there.
+		// The module sets these once the backups, which need this service, are there.
 		BeforeUpdate: func(context.Context, types.ProjectUpdateStart) error { return nil },
 		MoveToLatest: func(context.Context, string, types.Actor) (types.OriginMove, error) { return types.OriginMove{}, nil },
 		NoteVersions: func(context.Context, string) {},
 		LeftVersions: func(context.Context) (map[string][]types.ProjectImage, error) { return nil, nil },
+		Recovering:   func(context.Context) (bool, error) { return false, nil },
 	}
 	return s
 }
@@ -1926,6 +1929,40 @@ func stageRestore(ctx context.Context, projectsDirectory string, restore func(ct
 		return "", nil, fmt.Errorf("restore the project files: %w", restoreErr)
 	}
 	return staged, cleanup, nil
+}
+
+// fillDirectory gives a project whose folder is gone or empty the one that fill writes.
+func (s *ProjectService) fillDirectory(ctx context.Context, projectID string, fill func(ctx context.Context, projectPath string) error) error {
+	proj, err := s.GetProjectFromDatabaseByID(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	projectsRoot, err := s.ProjectRootDirectory(ctx, proj.Path)
+	if err != nil {
+		return err
+	}
+	staged, cleanup, err := stageRestore(ctx, projectsRoot, fill)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	root := acfs.Root{Path: projectsRoot}
+	projectLogical, err := root.LogicalPath(proj.Path)
+	if err != nil {
+		return fmt.Errorf("find the place of the project folder: %w", err)
+	}
+	if err = root.MkdirAll(ctx, projectLogical, fs.DirPerm); err == nil {
+		// Only an empty folder can be removed, so what came there meanwhile stays.
+		err = root.Remove(ctx, projectLogical)
+	}
+	if err == nil {
+		err = root.Rename(ctx, staged, projectLogical)
+	}
+	if err != nil {
+		return fmt.Errorf("move the restored project files into place: %w", err)
+	}
+	s.invalidateProjectCaches(projectID)
+	return nil
 }
 
 // unpackProjectArchive extracts an imported project, renames its Compose
@@ -3705,8 +3742,15 @@ func (s *ProjectService) SyncProjectsFromFileSystem(ctx context.Context) error {
 			slog.WarnContext(ctx, "project directory present but compose file unresolved during cleanup; keeping DB record", "projectId", p.ID, "path", p.Path, "error", resolveErr)
 		}
 	}
+	recovering, err := s.Recovering(ctx)
+	if err != nil {
+		return err
+	}
 	// Pruning over half the candidates usually means an unmounted projects directory, so keep every record.
 	for rootPath, pending := range pendingDeletions {
+		if recovering {
+			pending = slices.DeleteFunc(pending, func(decision projectCleanupDecision) bool { return decision.checkSource })
+		}
 		if len(pending) <= 1 || len(pending)*2 <= candidates[rootPath] {
 			deletions = append(deletions, pending...)
 			continue

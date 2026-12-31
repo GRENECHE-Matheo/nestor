@@ -10,11 +10,22 @@ import { extractApiErrorField, extractApiErrorMessage, extractApiErrorValue } fr
 import { bytes, formatRelativeTime, instantEpochMilliseconds } from '#lib/utils/formatting.js';
 
 /** Where the backups of an app stand; the first ones matter most. */
-export type AppBackupState = 'restoring' | 'copying' | 'stuck' | 'asleep' | 'failed' | 'late' | 'partial' | 'never' | 'saved';
+export type AppBackupState =
+	| 'restoring'
+	| 'copying'
+	| 'lost'
+	| 'stuck'
+	| 'asleep'
+	| 'failed'
+	| 'late'
+	| 'partial'
+	| 'never'
+	| 'saved';
 
 export function appBackupState(app: ProjectBackupStatus): AppBackupState {
 	if (app.lastRestore?.status === 'running') return 'restoring';
 	if (app.lastRun?.status === 'running') return 'copying';
+	if (app.lost) return 'lost';
 	if (app.lastRestore?.unsettled) return 'stuck';
 	if (app.asleep) return 'asleep';
 	if (app.lastRun) return 'failed';
@@ -35,7 +46,7 @@ export function isWorking(app: ProjectBackupStatus): boolean {
 
 /** How much an app needs someone: 0 when all is well, and more when it matters more. */
 export function urgency(app: ProjectBackupStatus): number {
-	return ['partial', 'late', 'failed', 'asleep', 'stuck'].indexOf(appBackupState(app)) + 1;
+	return ['partial', 'late', 'failed', 'asleep', 'stuck', 'lost'].indexOf(appBackupState(app)) + 1;
 }
 
 /** The bytes that the latest copy leaves out for being too big, without anyone having asked for it. */
@@ -60,9 +71,11 @@ export function appBackupLabel(app: ProjectBackupStatus): string {
 	const when = formatRelativeTime(app.lastGood?.createdAt);
 	switch (appBackupState(app)) {
 		case 'restoring':
-			return m.app_backups_going_back();
+			return app.lost ? m.app_backups_coming_back() : m.app_backups_going_back();
 		case 'copying':
 			return m.app_backups_copying();
+		case 'lost':
+			return app.lastGood ? m.app_backups_awaited({ when }) : m.app_backups_lost();
 		case 'stuck':
 			return m.app_backups_stuck();
 		case 'asleep':

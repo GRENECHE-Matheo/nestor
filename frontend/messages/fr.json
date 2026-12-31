@@ -8490,8 +8490,13 @@
   "manage_action_ask": "Demandez à la personne qui s'occupe de ce serveur.",
   "accounts_apps_gone": [
     {
-      "declarations": ["input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
       "match": {
         "countPlural=one": "{count} appli choisie n'existe plus.",
         "countPlural=*": "{count} applis choisies n'existent plus."
@@ -8889,5 +8894,59 @@
   "install_moved": "{name} a changé de version.",
   "origin_restored_of": "La nouvelle version de {name} n'a pas démarré : Nestor a remis celle d'avant.",
   "repository_file_refused": "Nestor ne sait pas utiliser ce fichier : celui d'avant reste choisi.",
-  "nestor_command_guide": "Utiliser la commande nestor"
+  "nestor_command_guide": "Utiliser la commande nestor",
+  "app_backups_coming_back": "Retour en cours…",
+  "app_backups_awaited": "À ramener · dernière copie {when}",
+  "app_backups_lost": "Perdue avec le disque : il n'en existe aucune copie",
+  "app_backups_bring_back": "Ramener l'appli",
+  "app_backups_bring_back_text": "{name} n'est pas encore sur ce serveur. Nestor remet ses fichiers, ses données et sa version à partir d'une copie, puis la démarre.",
+  "app_backups_nothing_left": "Nestor connaît cette appli mais n'en a aucune copie : il ne peut pas la ramener. Vous pouvez la réinstaller.",
+  "app_backups_not_back": "L'appli n'a pas pu revenir. Vous pouvez réessayer.",
+  "app_backups_came_back_off": "L'appli est revenue avec ses données, mais elle n'a pas démarré.",
+  "app_backups_start_app": "Démarrer l'appli",
+  "app_backups_forget": "Ne pas la ramener",
+  "app_backups_forget_title": "Se passer de {name} ?",
+  "app_backups_forget_text": "Nestor ne proposera plus de la ramener. Les copies déjà faites ne sont pas supprimées.",
+  "app_backups_forget_lost": "Nestor ne l'affichera plus.",
+  "app_backups_forget_failed": "Nestor n'a pas pu retirer cette appli",
+  "recovery_title": "Vos applis peuvent revenir",
+  "recovery_text": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Nestor a une copie de {count} appli. Il remet ses fichiers, ses données et sa version, puis la démarre.",
+        "countPlural=*": "Nestor a une copie de {count} applis. Il remet leurs fichiers, leurs données et leur version, puis les démarre."
+      }
+    }
+  ],
+  "recovery_coming_title": "Nestor ramène vos applis",
+  "recovery_coming_text": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Il en reste {count}. Vous pouvez quitter cette page : Nestor continue tout seul.",
+        "countPlural=*": "Il en reste {count}. Vous pouvez quitter cette page : Nestor continue tout seul."
+      }
+    }
+  ],
+  "recovery_searching": "Les réglages de Nestor sont revenus. Il cherche les dernières copies de vos applis…",
+  "recovery_without": "Sans copie, donc impossible à ramener : {names}",
+  "recovery_bring_all": "Tout ramener",
+  "recovery_key_title": "Dernière étape : gardez la clé de votre ancien serveur",
+  "recovery_key_text": "Nestor est revenu et fonctionne, mais il n'a pas trouvé où ranger son ancienne clé de chiffrement. Si son conteneur est refait sans elle, Nestor ne pourra plus ouvrir ses données.",
+  "recovery_key_read": "Sur le serveur, affichez la clé avec cette commande :",
+  "recovery_key_write": "Dans le dossier d'où Nestor a été installé, mettez-la dans le fichier « {file} » à la place de la valeur de « {name} ».",
+  "recovery_key_done": "Je l'ai mise"
 }

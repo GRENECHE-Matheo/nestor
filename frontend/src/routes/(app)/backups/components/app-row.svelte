@@ -12,6 +12,7 @@
 	const DOTS = {
 		restoring: '',
 		copying: '',
+		lost: 'bg-warning',
 		stuck: 'bg-destructive',
 		asleep: 'bg-destructive',
 		failed: 'bg-warning',

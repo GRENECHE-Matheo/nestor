@@ -73,10 +73,10 @@
 
 	function goBack(copy: ProjectBackup) {
 		const message = [
-			m.app_backups_go_back_text({ name: face.name }),
-			versionText(copy),
+			app.lost ? m.app_backups_bring_back_text({ name: face.name }) : m.app_backups_go_back_text({ name: face.name }),
+			copy.images || !app.lost ? versionText(copy) : undefined,
 			copy.unread ? m.app_backups_go_back_incomplete({ name: pathEnd(copy.unread, 2) }) : undefined,
-			face.minecraft ? m.app_backups_players() : undefined
+			face.minecraft && !app.lost ? m.app_backups_players() : undefined
 		];
 		openConfirmDialog({
 			title: m.app_backups_go_back_title({ date: formatDateTimeShort(copy.createdAt) }),

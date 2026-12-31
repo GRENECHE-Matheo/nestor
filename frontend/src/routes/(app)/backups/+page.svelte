@@ -12,7 +12,7 @@
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
-	import { urgency } from '#lib/utils/app-backups.js';
+	import { isWorking, urgency } from '#lib/utils/app-backups.js';
 	import { bytes } from '#lib/utils/formatting.js';
 
 	import AppBackupsSheet from './components/app-backups-sheet.svelte';
@@ -20,7 +20,9 @@
 	import AutomaticCard from './components/automatic-card.svelte';
 	import GroupList from './components/group-list.svelte';
 	import GroupSheet from './components/group-sheet.svelte';
+	import KeyNotice from './components/key-notice.svelte';
 	import OutsideList from './components/outside-list.svelte';
+	import RecoveryCard from './components/recovery-card.svelte';
 	import UpdateCopies from './components/update-copies.svelte';
 
 	const queryClient = useQueryClient();
@@ -85,14 +87,21 @@
 			<p class="text-sm text-muted-foreground">{extractApiErrorMessage(backups.query.error)}</p>
 			<Button variant="outline" onclick={() => backups.query.refetch()}>{m.common_retry()}</Button>
 		</div>
-	{:else if apps.length === 0}
+	{:else if apps.length === 0 && !overview.keyUnsaved}
 		<div class="flex flex-col items-center gap-3 rounded-2xl border border-dashed p-8 text-center">
 			<Nestor pose="sleep" size={96} />
 			<p class="font-medium">{m.app_backups_empty()}</p>
 			<p class="text-sm text-muted-foreground">{m.app_backups_empty_text()}</p>
 		</div>
 	{:else}
-		<AutomaticCard {control} apps={overview.apps} />
+		{#if overview.keyUnsaved}
+			<KeyNotice {backups} />
+		{/if}
+		{#if apps.some(({ app }) => app.lost && (overview.searching || app.lastGood || isWorking(app)))}
+			<RecoveryCard {apps} searching={overview.searching} {backups} />
+		{:else}
+			<AutomaticCard {control} apps={overview.apps} />
+		{/if}
 		<div class="grid gap-3">
 			<ul
 				class="divide-y overflow-hidden rounded-2xl border bg-card mobile-layout:rounded-3xl mobile-layout:border-0 mobile-layout:bg-(--m3-surface-container)"

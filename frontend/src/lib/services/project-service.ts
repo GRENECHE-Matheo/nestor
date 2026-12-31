@@ -380,6 +380,10 @@ class ProjectService extends BaseAPIService {
 		);
 	}
 
+	async noteRecoveredKey(): Promise<MessageResponse> {
+		return this.handleResponse(this.api.post('/backups/projects/recovery/key-noted'));
+	}
+
 	async restoreBackupAsNew(
 		projectId: string,
 		backupId: string,

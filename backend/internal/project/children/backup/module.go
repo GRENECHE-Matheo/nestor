@@ -68,6 +68,15 @@ func RegisterRoutes(api huma.API, h *Handler) {
 		Tags:        []string{"Project Backup"},
 	}, authz.PermSystemBackupsUpdate, h.Discover)
 
+	middleware.RegisterWithPermission(api, middleware.RequireGlobalAdmin(api, huma.Operation{
+		OperationID: "note-recovered-encryption-key",
+		Method:      http.MethodPost,
+		Path:        "/backups/projects/recovery/key-noted",
+		Summary:     "Tell that the encryption key of a recovered server was noted",
+		Description: "End the reminder to put it where Nestor was installed from, which a recovery leaves when it could not do so itself",
+		Tags:        []string{"Project Backup"},
+	}), authz.PermSystemBackupsRecoveryKey, h.NoteKey)
+
 	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "get-project-backup",
 		Method:      http.MethodGet,

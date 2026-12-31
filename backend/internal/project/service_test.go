@@ -6136,6 +6136,13 @@ func TestProjectService_SyncProjectsFromFileSystem_RemovesDeletedNestedProject(t
 		require.NoError(t, err)
 		require.Len(t, items, 1, "cleanup must preserve the project while its source is being changed")
 	}()
+	svc.Recovering = func(context.Context) (bool, error) { return true, nil }
+	require.NoError(t, svc.SyncProjectsFromFileSystem(ctx))
+	items, err = svc.ListAllProjects(ctx)
+	require.NoError(t, err)
+	require.Len(t, items, 1, "a recovered server keeps the projects whose files are still to come back")
+
+	svc.Recovering = func(context.Context) (bool, error) { return false, nil }
 	require.NoError(t, svc.SyncProjectsFromFileSystem(ctx))
 
 	items, err = svc.ListAllProjects(ctx)

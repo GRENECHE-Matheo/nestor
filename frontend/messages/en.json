@@ -8028,8 +8028,13 @@
   "manage_action_ask": "Ask the person who looks after this server.",
   "accounts_apps_gone": [
     {
-      "declarations": ["input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
       "match": {
         "countPlural=one": "{count} chosen app no longer exists.",
         "countPlural=*": "{count} chosen apps no longer exist."
@@ -8427,5 +8432,59 @@
   "install_moved": "{name} changed version.",
   "origin_restored_of": "The new version of {name} did not start: Nestor put the former one back.",
   "repository_file_refused": "Nestor cannot use this file: the former one stays chosen.",
-  "nestor_command_guide": "Use the nestor command"
+  "nestor_command_guide": "Use the nestor command",
+  "app_backups_coming_back": "Coming back…",
+  "app_backups_awaited": "To bring back · latest copy {when}",
+  "app_backups_lost": "Lost with the disk: there is no copy of it",
+  "app_backups_bring_back": "Bring the app back",
+  "app_backups_bring_back_text": "{name} is not on this server yet. Nestor puts back its files, its data and its version from a copy, then starts it.",
+  "app_backups_nothing_left": "Nestor knows this app but has no copy of it: it cannot bring it back. You can install it again.",
+  "app_backups_not_back": "The app could not come back. You can try again.",
+  "app_backups_came_back_off": "The app is back with its data, but it did not start.",
+  "app_backups_start_app": "Start the app",
+  "app_backups_forget": "Do not bring it back",
+  "app_backups_forget_title": "Do without {name}?",
+  "app_backups_forget_text": "Nestor will not offer to bring it back anymore. The copies already made are not deleted.",
+  "app_backups_forget_lost": "Nestor will not show it anymore.",
+  "app_backups_forget_failed": "Nestor could not remove this app",
+  "recovery_title": "Your apps can come back",
+  "recovery_text": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Nestor has a copy of {count} app. It puts back its files, its data and its version, then starts it.",
+        "countPlural=*": "Nestor has a copy of {count} apps. It puts back their files, their data and their version, then starts them."
+      }
+    }
+  ],
+  "recovery_coming_title": "Nestor is bringing your apps back",
+  "recovery_coming_text": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} app left. You can leave this page: Nestor carries on by itself.",
+        "countPlural=*": "{count} apps left. You can leave this page: Nestor carries on by itself."
+      }
+    }
+  ],
+  "recovery_searching": "Nestor's settings are back. It is looking for the latest copies of your apps…",
+  "recovery_without": "No copy, so it cannot come back: {names}",
+  "recovery_bring_all": "Bring everything back",
+  "recovery_key_title": "One thing left: keep the key of your former server",
+  "recovery_key_text": "Nestor is back and works, but it did not find where to put its former encryption key. If its container is made again without it, Nestor will no longer open its data.",
+  "recovery_key_read": "On the server, show the key with this command:",
+  "recovery_key_write": "In the folder Nestor was installed from, put it in the “{file}” file in place of the value of “{name}”.",
+  "recovery_key_done": "I have put it there"
 }
