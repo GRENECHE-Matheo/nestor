@@ -31,7 +31,9 @@ export const load: PageLoad = async ({ params, parent, url }) => {
 	}
 	const project = projectLoad.data;
 
-	void queryClient.prefetchQuery(projectWorkspaceFolderQuery(envId, params.projectId, ''));
+	if (userHasPermission(user, 'projects:update', envId)) {
+		void queryClient.prefetchQuery(projectWorkspaceFolderQuery(envId, params.projectId, ''));
+	}
 
 	return {
 		envId,

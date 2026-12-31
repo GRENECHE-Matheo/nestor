@@ -4,8 +4,8 @@
 	import { UpdateIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
+	import { bytes } from '#lib/utils/formatting.js';
 
-	import { displaySize } from './display-size';
 	import type { FileDropZoneProps, FileRejectedReason } from './types';
 
 	let {
@@ -158,10 +158,10 @@
 							<span>{m.file_drop_zone_max_files({ maxFiles: maxFiles.toString() })}</span>
 						{/if}
 						{#if maxFiles && maxFileSize}
-							<span> {m.file_drop_zone_up_to_each({ maxSize: displaySize(maxFileSize) })}</span>
+							<span> {m.file_drop_zone_up_to_each({ maxSize: bytes.format(maxFileSize, { decimalPlaces: 0 }) ?? '' })}</span>
 						{/if}
 						{#if maxFileSize && !maxFiles}
-							<span>{m.file_drop_zone_max_size({ maxSize: displaySize(maxFileSize) })}</span>
+							<span>{m.file_drop_zone_max_size({ maxSize: bytes.format(maxFileSize, { decimalPlaces: 0 }) ?? '' })}</span>
 						{/if}
 					</span>
 				{/if}

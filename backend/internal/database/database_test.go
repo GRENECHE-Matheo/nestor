@@ -471,7 +471,11 @@ func TestMigration102_CleansUpRBACPermissions(t *testing.T) {
 	}
 	for id, permissions := range rolePermissionsWhere(`id LIKE 'c%'`) {
 		permission := catalogRoles[id]
-		assert.Equal(t, permissions, expanded(permissions...), "%s must be closed under catalog requirements", permission)
+		// Exporting a project has required the right to change it since: a migration does not grant it, the export is refused.
+		closed := slices.DeleteFunc(expanded(permissions...), func(required string) bool {
+			return required == authz.PermProjectsUpdate && !slices.Contains(permissions, required)
+		})
+		assert.Equal(t, permissions, closed, "%s must be closed under catalog requirements", permission)
 		assert.Subset(t, permissions, authz.ExpandPermissions([]string{permission}), permission)
 		if !slices.Contains(renamedCatalogPermissions, permission) {
 			assert.Equal(t, expanded(permission), permissions, permission)

@@ -358,7 +358,7 @@ func (s *Service) authorize(ctx context.Context, required []types.BackupRequeste
 func requesters(ctx context.Context, opts Options, webhooks bool) []types.BackupRequester {
 	source, target, request := opts.SourceEnvironmentID, opts.Request.TargetEnvironmentID, opts.Request
 	required := []types.BackupRequester{
-		backup.NewRequester(ctx, opts.User, source, authz.PermProjectsRead),
+		backup.NewRequester(ctx, opts.User, source, authz.PermProjectsUpdate),
 		backup.NewRequester(ctx, opts.User, target, authz.PermProjectsCreate),
 		backup.NewRequester(ctx, opts.User, target, authz.PermProjectsRead),
 		backup.NewRequester(ctx, opts.User, target, authz.PermVolumesRead),

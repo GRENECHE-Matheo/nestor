@@ -4,12 +4,7 @@
 	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import EnvironmentDestinationSelect from '#lib/components/form/environment-destination-select.svelte';
 	import LabeledSwitch from '#lib/components/form/labeled-switch.svelte';
-	import {
-		displaySize,
-		FileDropZone,
-		fileRejectedMessage,
-		type FileDropZoneProps
-	} from '#lib/components/ui/file-drop-zone/index.js';
+	import { FileDropZone, fileRejectedMessage, type FileDropZoneProps } from '#lib/components/ui/file-drop-zone/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Progress } from '#lib/components/ui/progress/index.js';
@@ -22,6 +17,7 @@
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { destinationEnvironmentId } from '#lib/utils/environments.js';
+	import { bytes } from '#lib/utils/formatting.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
 	let {
@@ -123,7 +119,7 @@
 			<div class="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border bg-muted/50 p-3">
 				<div class="flex min-w-0 flex-col">
 					<span class="text-sm font-medium break-all">{file.name}</span>
-					<span class="text-xs text-muted-foreground">{displaySize(file.size)}</span>
+					<span class="text-xs text-muted-foreground">{bytes.format(file.size, { decimalPlaces: 0 })}</span>
 				</div>
 				<ArcaneButton
 					action="base"

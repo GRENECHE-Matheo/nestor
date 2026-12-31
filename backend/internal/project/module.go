@@ -351,7 +351,7 @@ func RegisterProjects(api huma.API, h *ProjectHandler) {
 		Summary:     "Get project workspace",
 		Tags:        []string{"Project Workspace"},
 		Security:    handlerutil.DefaultOperationSecurity(),
-	}, authz.PermProjectsRead, h.GetProjectWorkspace)
+	}, authz.PermProjectsUpdate, h.GetProjectWorkspace)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "get-project-workspace-file",
@@ -360,7 +360,7 @@ func RegisterProjects(api huma.API, h *ProjectHandler) {
 		Summary:     "Get project workspace file",
 		Tags:        []string{"Project Workspace"},
 		Security:    handlerutil.DefaultOperationSecurity(),
-	}, authz.PermProjectsRead, h.GetProjectWorkspaceFile)
+	}, authz.PermProjectsUpdate, h.GetProjectWorkspaceFile)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "download-project-workspace-file",
@@ -369,7 +369,7 @@ func RegisterProjects(api huma.API, h *ProjectHandler) {
 		Summary:     "Download project workspace file",
 		Tags:        []string{"Project Workspace"},
 		Security:    handlerutil.DefaultOperationSecurity(),
-	}, authz.PermProjectsRead, h.DownloadProjectWorkspaceFile)
+	}, authz.PermProjectsUpdate, h.DownloadProjectWorkspaceFile)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "update-project-workspace",
@@ -572,7 +572,8 @@ func RegisterProjects(api huma.API, h *ProjectHandler) {
 		Path:        "/agents/{id}/projects/{projectId}/export",
 		Summary:     "Export project archive",
 		Description: "Package the project's directory as a tar.gz into a complete project-archive upload session. " +
-			"With volumes the session holds a project bundle with their data, which requires volumes:backup; stopProject also requires projects:down and projects:deploy.",
+			"With volumes the session holds a project bundle with their data, which requires volumes:backup; stopProject also requires projects:down and projects:deploy. " +
+			"The files hold the passwords, so it also requires projects:update.",
 		Tags:     []string{"Projects"},
 		Security: handlerutil.DefaultOperationSecurity(),
 		Metadata: map[string]any{authz.MetaPermissionConditions: authz.ProjectExportConditions},

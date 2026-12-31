@@ -2,7 +2,7 @@ import * as m from '#lib/paraglide/messages.js';
 
 import FileDropZone from './file-drop-zone.svelte';
 import { type FileRejectedReason, type FileDropZoneProps } from './types';
-export { BYTE, KILOBYTE, MEGABYTE, GIGABYTE, displaySize } from './display-size';
+export { BYTE, KILOBYTE, MEGABYTE, GIGABYTE } from './display-size';
 
 // utilities for limiting accepted files
 export const ACCEPT_IMAGE = 'image/*';

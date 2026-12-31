@@ -1,0 +1,41 @@
+# Nestor sur un serveur à la maison, sans nom de domaine : il s'ouvre depuis les appareils du réseau de la maison.
+# Le plus simple : le script install.sh à côté de ce fichier prépare tout. À la main :
+#   1. dans le même dossier, ce fichier nommé compose.yaml et un fichier .env avec :
+#        NESTOR_URL=http://<adresse du serveur>:3552
+#        NESTOR_ENCRYPTION_KEY=hex:<64 caractères hexadécimaux au hasard>
+#   2. docker compose up -d, puis ouvrez cette adresse. Le code d'installation demandé à la création
+#      du premier compte s'affiche avec : docker compose logs nestor | grep setupCode
+# N'ouvrez pas ce port sur votre box : pour y accéder de l'extérieur, utilisez Réglages › Accéder de partout.
+name: nestor
+
+services:
+  nestor:
+    image: ghcr.io/greneche-matheo/nestor:${NESTOR_VERSION:-latest}
+    container_name: nestor
+    restart: unless-stopped
+    environment:
+      - ARCANE_APP_URL=${NESTOR_URL:?indiquez NESTOR_URL dans .env}
+      - ARCANE_ENCRYPTION_KEY=${NESTOR_ENCRYPTION_KEY:?indiquez NESTOR_ENCRYPTION_KEY dans .env}
+      - ARCANE_PROJECTS_DIRECTORY=/opt/nestor/projets
+      - ARCANE_ANALYTICS_ENABLED=false
+      - TZ=${TZ:-Europe/Paris}
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - '${NESTOR_PORT:-3552}:3552'
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - donnees:/app/data
+      # Same path inside and outside, so the apps' Compose files find their folders.
+      - /opt/nestor/projets:/opt/nestor/projets
+    # Lets Nestor recognise its own container.
+    cgroup: host
+    healthcheck:
+      test: ['CMD', './arcane', 'health', '--timeout', '2s']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  donnees: {}

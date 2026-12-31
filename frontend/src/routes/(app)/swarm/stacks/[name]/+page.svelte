@@ -113,7 +113,7 @@
 	const stackName = $derived(stack?.name ?? data.stackName);
 	const hasLiveStack = $derived((stack?.services ?? 0) > 0);
 	const envId = $derived(data.envId);
-	const canReadStackSource = $derived(hasPermission('swarm-stacks:read', envId));
+	const canReadStackSource = $derived(hasPermission('swarm-stacks:update', envId));
 	const sourceQuery = createQuery(() => ({
 		...swarmStackSourceQuery(envId, data.stackName),
 		enabled: canReadStackSource,

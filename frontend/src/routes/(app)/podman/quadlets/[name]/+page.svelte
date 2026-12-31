@@ -68,8 +68,8 @@
 	);
 	const canViewLogs = $derived(hasPermission('containers:logs', envId));
 
-	let content = $derived(data.file.content);
-	let savedContent = $derived(data.file.content);
+	let content = $derived(data.file?.content ?? '');
+	let savedContent = $derived(data.file?.content ?? '');
 	let workspace = $state.raw(createQuadletWorkspace());
 	const leaveGuard = useUnsavedChangesGuard(() => content !== savedContent || workspace.files.length > 0);
 	let saving = $state(false);
@@ -81,7 +81,7 @@
 	const urlTab = useUrlTab({
 		tabs: () => [
 			{ value: 'overview', label: m.common_overview(), icon: InfoIcon },
-			{ value: 'files', label: m.podman_quadlet_files(), icon: CodeIcon },
+			{ value: 'files', label: m.podman_quadlet_files(), icon: CodeIcon, visible: canEdit },
 			{ value: 'containers', label: m.containers(), icon: ContainersIcon },
 			{ value: 'logs', label: m.common_logs(), icon: FileTextIcon, visible: canViewLogs && containers.length > 0 }
 		],

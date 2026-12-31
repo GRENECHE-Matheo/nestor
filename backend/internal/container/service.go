@@ -2330,7 +2330,7 @@ func (s *ContainerService) resolveContainerAccess(ctx context.Context, envID, pe
 		}
 	}
 	if containerLabels := kit.FromPtr(inspected.Config).Labels; labels.IsArcaneContainer(containerLabels) {
-		readable, readErr := s.readable(ctx)
+		readable, readErr := s.permitted(ctx, authz.PermContainersRead)
 		if readErr != nil {
 			return "", readErr
 		}
@@ -2834,7 +2834,7 @@ func boundPorts(hostConfig *mobyContainer.HostConfig) []types.ContainerPort {
 
 // updateInfo degrades lookup failures to missing status rather than a failed list, and leaves out what the caller may not read.
 func (s *ContainerService) updateInfo(ctx context.Context, containers []mobyContainer.Summary) map[string]*types.ImageUpdateInfo {
-	readable, err := s.readable(ctx)
+	readable, err := s.permitted(ctx, authz.PermContainersRead)
 	if err != nil {
 		slog.WarnContext(ctx, "Failed to resolve readable containers", "error", err)
 		return map[string]*types.ImageUpdateInfo{}

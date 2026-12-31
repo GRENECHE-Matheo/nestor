@@ -33,7 +33,7 @@ func RegisterTakeover(api huma.API, service *TakeoverService) {
 		Description: "The project Nestor would write for the app of a container, and what it would change",
 		Tags:        []string{"Takeover"},
 		Security:    handlerutil.DefaultOperationSecurity(),
-	}, authz.PermContainersRead, h.GetPlan)
+	}, authz.PermProjectsCreate, h.GetPlan)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "take-over-app",

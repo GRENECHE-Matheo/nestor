@@ -197,7 +197,7 @@
 
 	const projectWorkspaceFolders = useWorkspaceFolders({
 		folderQuery: (path) => projectWorkspaceFolderQuery(envId, projectId, path),
-		enabled: () => !!projectId,
+		enabled: () => !!projectId && canUpdateProject,
 		changes: () => projectWorkspaceChanges
 	});
 
@@ -572,13 +572,10 @@
 				label: m.services(),
 				icon: LayersIcon,
 				badge: project?.serviceCount
-			},
-			{
-				value: 'compose',
-				label: m.common_configuration(),
-				icon: SettingsIcon
 			}
 		];
+		// The files hold the passwords of the app: they take the right to change it.
+		if (canUpdateProject) items.push({ value: 'compose', label: m.common_configuration(), icon: SettingsIcon });
 		if (!gitOwnsFiles) {
 			items.push({
 				value: 'backup',
@@ -1695,7 +1692,7 @@
 				onclick: handleArchiveToggle
 			});
 		}
-		if (projectTransferTargets(envId).length > 0) {
+		if (canUpdateProject && projectTransferTargets(envId).length > 0) {
 			list.push({
 				id: 'copy-or-move',
 				action: 'base',
@@ -1705,7 +1702,7 @@
 				onclick: () => (transferOpen = true)
 			});
 		}
-		if (!project?.isDiscovered && hasPermission('projects:export', envId)) {
+		if (canUpdateProject && !project?.isDiscovered && hasPermission('projects:export', envId)) {
 			list.push({
 				id: 'export',
 				action: 'base',

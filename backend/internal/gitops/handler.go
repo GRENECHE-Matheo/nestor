@@ -260,6 +260,8 @@ func (h *GitOpsSyncHandler) GetSync(ctx context.Context, input *GetGitOpsSyncInp
 		return nil, mapErr
 	}
 
+	hideSettings(ctx, &body.Data)
+
 	return &handlerutil.Out[types.GitOpsSync]{
 		Body: body,
 	}, nil
@@ -434,7 +436,7 @@ func (h *GitOpsSyncHandler) BackupHistory(ctx context.Context, input *BackupHist
 }
 
 func (h *GitOpsSyncHandler) BackupRevision(ctx context.Context, input *BackupRevisionInput) (*handlerutil.Out[types.GitOpsBackupRevision], error) {
-	if err := h.requireSyncAccess(ctx, input.EnvironmentID, authz.PermGitOpsRead, input.SyncID); err != nil {
+	if err := h.requireSyncAccess(ctx, input.EnvironmentID, authz.PermGitOpsUpdate, input.SyncID); err != nil {
 		return nil, err
 	}
 	if err := h.requireBackupSyncPermission(ctx, input.EnvironmentID, input.SyncID, authz.GitOpsSyncModeConditions); err != nil {

@@ -33,7 +33,7 @@ func RegisterRoutes(api huma.API, h *Handler) {
 		authz.PermPodmanQuadletsRead, h.Get)
 	handlerutil.RegisterSecured(api,
 		handlerutil.Operation("get-podman-quadlet-file", http.MethodGet, quadletsPath+"/{name}/file", "Get quadlet file", "", quadletsTag),
-		authz.PermPodmanQuadletsRead, h.File)
+		authz.PermPodmanQuadletsUpdate, h.File)
 	handlerutil.RegisterSecured(api,
 		handlerutil.Operation("update-podman-quadlet", http.MethodPut, quadletsPath+"/{name}", "Update quadlet", "Replace a quadlet file, keeping its application", quadletsTag),
 		authz.PermPodmanQuadletsUpdate, h.Update)

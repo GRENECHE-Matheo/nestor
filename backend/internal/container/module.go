@@ -165,7 +165,7 @@ func RegisterContainers(
 		Description: "Generate a compose file from existing containers",
 		Tags:        []string{"Containers"},
 		Security:    handlerutil.DefaultOperationSecurity(),
-	}, authz.PermContainersRead, h.GenerateCompose)
+	}, authz.PermContainersUpdate, h.GenerateCompose)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "get-container-edit-config",
@@ -175,7 +175,7 @@ func RegisterContainers(
 		Description: "Editable configuration snapshot backing the container edit form",
 		Tags:        []string{"Containers"},
 		Security:    handlerutil.DefaultOperationSecurity(),
-	}, authz.PermContainersRead, h.GetContainerEditConfig)
+	}, authz.PermContainersUpdate, h.GetContainerEditConfig)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "edit-container",

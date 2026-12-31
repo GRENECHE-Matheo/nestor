@@ -69,7 +69,7 @@ func RegisterRoutes(api huma.API, h *Handler) {
 			},
 			Security: handlerutil.DefaultOperationSecurity(),
 		},
-		authz.PermSwarmStacksRead,
+		authz.PermSwarmStacksUpdate,
 		h.GetStackSource,
 	)
 	middleware.RegisterWithPermission(

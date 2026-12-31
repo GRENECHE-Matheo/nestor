@@ -2,6 +2,7 @@ package gitops
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"path"
@@ -13,7 +14,9 @@ import (
 	kit "kit.getarcane.app"
 
 	"getarcane.dev/arcane/v3/internal/common"
+	"getarcane.dev/arcane/v3/internal/middleware"
 	"getarcane.dev/arcane/v3/internal/project"
+	"getarcane.dev/arcane/v3/pkg/authz"
 	"getarcane.dev/arcane/v3/pkg/projects"
 	"getarcane.dev/types/v3"
 )
@@ -182,4 +185,19 @@ func applyRedeployPolicyUpdate(syncRecord *project.GitOpsSync, req types.GitOpsS
 		updates["pending_redeploy"] = false
 	}
 	return policy != syncRecord.EffectiveRedeployPolicy(), nil
+}
+
+// hideSettings leaves out the variables of a sync, which hold passwords, for a caller who may not change it.
+func hideSettings(ctx context.Context, sync *types.GitOpsSync) {
+	if _, ok := middleware.PermissionsFromContext(ctx); !ok {
+		return
+	}
+	if middleware.RequireGitOpsSyncPermission(ctx, middleware.GitOpsSyncAccessInput{
+		EnvID:      sync.EnvironmentID,
+		Permission: authz.PermGitOpsUpdate,
+		SyncID:     sync.ID,
+		ProjectID:  sync.ProjectID,
+	}) != nil {
+		sync.EnvContent = nil
+	}
 }

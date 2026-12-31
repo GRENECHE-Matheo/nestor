@@ -22,6 +22,7 @@ func TestHideSettings(t *testing.T) {
 				"com.docker.compose.service":         "web",
 				"nestor.name":                        "My app",
 				"nestor.widget.key":                  "secret",
+				"com.docker.compose.config-hash":     "abc",
 				"traefik.http.routers.app.rule":      "Host(`app.example.com`)",
 				"traefik.http.middlewares.auth.user": "secret",
 			},
@@ -32,12 +33,19 @@ func TestHideSettings(t *testing.T) {
 	ps := authz.NewPermissionSet()
 	ps.AddResource(types.LocalDockerEnvironmentID, authz.ResourceTypeContainer, "open", authz.PermContainersList)
 	ps.AddResource(types.LocalDockerEnvironmentID, authz.ResourceTypeContainer, "read", authz.PermContainersList, authz.PermContainersRead)
-	items := []types.ContainerSummary{container("open"), container("read")}
+	ps.AddResource(types.LocalDockerEnvironmentID, authz.ResourceTypeContainer, "change",
+		authz.PermContainersList, authz.PermContainersRead, authz.PermContainersUpdate)
+	items := []types.ContainerSummary{container("open"), container("read"), container("change")}
 
 	ctx := context.WithValue(t.Context(), middleware.ContextKeyUserPermissions, ps)
 	require.NoError(t, (&ContainerService{}).hideSettings(ctx, items))
 
-	require.Equal(t, container("read"), items[1])
+	require.Equal(t, container("change"), items[2])
+	read := container("read")
+	read.Command = ""
+	delete(read.Labels, "nestor.widget.key")
+	delete(read.Labels, "traefik.http.middlewares.auth.user")
+	require.Equal(t, read, items[1])
 	require.Empty(t, items[0].Command)
 	require.Empty(t, items[0].Mounts)
 	require.Equal(t, types.ContainerHostConfig{NetworkMode: "host"}, items[0].HostConfig)

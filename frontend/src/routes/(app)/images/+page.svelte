@@ -11,7 +11,7 @@
 	import SettingsSection from '#lib/components/settings/settings-section.svelte';
 	import ImagePullSheet from '#lib/components/sheets/image-pull-sheet.svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import { displaySize, FileDropZone, MEGABYTE, type FileDropZoneProps } from '#lib/components/ui/file-drop-zone/index.js';
+	import { FileDropZone, MEGABYTE, type FileDropZoneProps } from '#lib/components/ui/file-drop-zone/index.js';
 	import { Progress } from '#lib/components/ui/progress/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { CloseIcon, VolumesIcon, LocalFolderComputerIcon, SearchIcon } from '#lib/icons/index.js';
@@ -383,7 +383,7 @@
 								<div class="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/50 p-3">
 									<div class="flex flex-col">
 										<span class="text-sm font-medium">{file.name}</span>
-										<span class="text-xs text-muted-foreground">{displaySize(file.size)}</span>
+										<span class="text-xs text-muted-foreground">{bytes.format(file.size, { decimalPlaces: 0 })}</span>
 									</div>
 									<ArcaneButton
 										action="base"
