@@ -31,6 +31,7 @@ type (
 		Unread            string                        `gorm:"column:unread"`
 		Volumes           []types.ProjectBackupVolume   `gorm:"column:volumes;serializer:json"`
 		Folders           []types.ProjectFolder         `gorm:"column:folders;serializer:json"`
+		Images            []types.ProjectImage          `gorm:"column:images;serializer:json"`
 		Size              int64                         `gorm:"column:size"`
 		StoppedContainers bool                          `gorm:"column:stopped_containers"`
 		Files             bool                          `gorm:"column:files"`
@@ -78,6 +79,7 @@ func (b *ProjectBackup) DTO(opts DTOOptions) types.ProjectBackup {
 		Unread:            b.Unread,
 		Volumes:           b.Volumes,
 		Folders:           folders,
+		Images:            b.Images,
 		Size:              b.Size,
 		StoppedContainers: b.StoppedContainers,
 		Files:             b.Files,

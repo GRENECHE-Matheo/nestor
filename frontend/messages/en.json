@@ -7363,7 +7363,7 @@
   "nestor_ask": "Ask",
   "nestor_unsure": "I can’t help with that request. Try a shortcut or ask about one app at a time. Nothing has changed.",
   "nestor_catalogue_guide": "Choose an app in the catalogue. Review its settings before starting the installation.",
-  "nestor_updates_guide": "Check the available versions. Back up your data before updating.",
+  "nestor_updates_guide": "See which versions are available. Nestor copies each app before updating it, unless you turned that copy off in the backups.",
   "nestor_game_guide": "Minecraft now · {online} of {total} online",
   "nestor_pc_guide": "Check which computer is online before choosing a command.",
   "nestor_no_access": "This feature is unavailable for your account or disabled.",
@@ -8238,5 +8238,55 @@
   "usage_alert_app_cpu_hint": "The app may be slow in the meantime.",
   "usage_event_label": "Server almost full",
   "usage_event_description": "Warn when the disk, the memory or the processor of the server, or of an app, is running out",
-  "remote_down": "Your server can no longer be reached from outside your home."
+  "remote_down": "Your server can no longer be reached from outside your home.",
+  "backups_trigger_update": "Before an update",
+  "app_backups_version": "version {version}",
+  "app_backups_made_update": "made before an update",
+  "app_backups_go_back_version": "It also gets back the version of this copy: {version}.",
+  "app_backups_go_back_former": "It also gets back the version it had then.",
+  "app_backups_go_back_unknown": "This copy was made before Nestor kept track of versions: the app keeps its current one.",
+  "app_backups_back_version": "Version {version} is back with its data. The one you left only returns if you update this app yourself; Nestor waits for the next one.",
+  "app_backups_back_former": "Its former version is back with its data. The one you left only returns if you update this app yourself; Nestor waits for the next one.",
+  "app_backups_version_shared": "“{names}” stays at its current version, because another app uses it too.",
+  "app_backups_error_version": "The former version ({version}) can no longer be downloaded.",
+  "app_backups_without_version": "Go back without it",
+  "app_backups_without_version_title": "Go back and keep the current version?",
+  "app_backups_without_version_text": "The files and data of {name} go back to the copy, but the app keeps its current version. Most apps can read their older data. If this one cannot, you can put everything back as before.",
+  "update_backup_title": "Copy before each update",
+  "update_backup_text": "If a new version causes trouble, you can go back to the one before, with its data. Nestor keeps the last 3 for each app.",
+  "update_backup_first": "Nestor makes a copy first, so you can go back to the version before.",
+  "update_backup_failed": "The copy that comes before the update failed, so the app was not updated. Its backups tell why.",
+  "group_backups_title": "By group",
+  "group_backups_text": "Back up or bring back all the apps of a group at once.",
+  "group_backups_all_now": "Back up the whole group",
+  "group_backups_all_now_text": "Each app of the group stops for a short while during its copy; Minecraft servers stay on.",
+  "group_backups_moments": "Go back in time",
+  "group_backups_no_moment": "No moment yet when several of these apps were copied together. Back up the whole group to be able to come back to now.",
+  "group_backups_covered": "{count} of {total} apps",
+  "group_backups_go_back": "Go back to it",
+  "group_backups_go_back_title": "Go back to {date}?",
+  "group_backups_go_back_text": "The files, the data and the version of the apps ticked below become what they were then. Nestor copies each one first, so you can undo it. They are stopped meanwhile.",
+  "group_backups_not_copied": "No copy at that time: it does not change",
+  "group_backups_copy_of": "copied {time}",
+  "group_backups_bring_back": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Bring back {count} app",
+        "countPlural=*": "Bring back {count} apps"
+      }
+    }
+  ],
+  "group_backups_returned": "Gone back in time: {names}",
+  "group_backups_undo_title": "Put these apps back as before?",
+  "group_backups_undo_text": "They become what they were just before going back. What changed since is replaced.",
+  "group_backups_some_refused": "Some apps did not follow",
+  "group_backups_apps": "Apps of the group",
+  "group_backups_all_moments": "Show all {count} moments"
 }

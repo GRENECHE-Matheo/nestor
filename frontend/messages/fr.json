@@ -7825,7 +7825,7 @@
   "nestor_ask": "Demander",
   "nestor_unsure": "Je ne sais pas traiter cette demande. Essayez un raccourci ou une seule appli à la fois. Rien n'a été modifié.",
   "nestor_catalogue_guide": "Choisissez une appli dans le catalogue. Vérifiez les réglages proposés avant de lancer l'installation.",
-  "nestor_updates_guide": "Consultez les versions disponibles. Pensez à sauvegarder vos données avant une mise à jour.",
+  "nestor_updates_guide": "Consultez les versions disponibles. Nestor copie chaque appli avant de la mettre à jour, sauf si vous avez désactivé cette copie dans les sauvegardes.",
   "nestor_game_guide": "Minecraft en ce moment · {online} sur {total} en ligne",
   "nestor_pc_guide": "Vérifiez quel ordinateur est en ligne avant de choisir une commande.",
   "nestor_no_access": "Cette fonction est désactivée ou inaccessible avec votre compte.",
@@ -8700,5 +8700,55 @@
   "usage_alert_app_cpu_hint": "L'appli peut être lente en attendant.",
   "usage_event_label": "Serveur presque plein",
   "usage_event_description": "Prévenir quand le disque, la mémoire ou le processeur du serveur, ou d'une appli, arrive au bout",
-  "remote_down": "Votre serveur n'est plus joignable en dehors de chez vous."
+  "remote_down": "Votre serveur n'est plus joignable en dehors de chez vous.",
+  "backups_trigger_update": "Avant une mise à jour",
+  "app_backups_version": "version {version}",
+  "app_backups_made_update": "faite avant une mise à jour",
+  "app_backups_go_back_version": "Elle retrouve aussi la version de cette copie : {version}.",
+  "app_backups_go_back_former": "Elle retrouve aussi la version qu'elle avait à ce moment-là.",
+  "app_backups_go_back_unknown": "Cette copie date d'avant que Nestor retienne les versions : l'appli garde sa version actuelle.",
+  "app_backups_back_version": "La version {version} est revenue avec ses données. Celle que vous avez quittée ne reviendra que si vous mettez cette appli à jour vous-même ; Nestor attend la suivante.",
+  "app_backups_back_former": "Son ancienne version est revenue avec ses données. Celle que vous avez quittée ne reviendra que si vous mettez cette appli à jour vous-même ; Nestor attend la suivante.",
+  "app_backups_version_shared": "« {names} » reste à sa version actuelle, car une autre appli s'en sert aussi.",
+  "app_backups_error_version": "L'ancienne version ({version}) ne se télécharge plus.",
+  "app_backups_without_version": "Revenir sans elle",
+  "app_backups_without_version_title": "Revenir en gardant la version actuelle ?",
+  "app_backups_without_version_text": "Les fichiers et les données de {name} reviennent à la copie, mais l'appli garde sa version actuelle. La plupart des applis savent relire leurs anciennes données. Si celle-ci n'y arrive pas, vous pourrez tout remettre comme avant.",
+  "update_backup_title": "Copie avant chaque mise à jour",
+  "update_backup_text": "Si une nouvelle version pose problème, vous pouvez revenir à celle d'avant, avec ses données. Nestor garde les 3 dernières de chaque appli.",
+  "update_backup_first": "Nestor fait d'abord une copie, pour que vous puissiez revenir à la version d'avant.",
+  "update_backup_failed": "La copie faite avant la mise à jour a échoué, donc l'appli n'a pas été mise à jour. Ses sauvegardes disent pourquoi.",
+  "group_backups_title": "Par groupe",
+  "group_backups_text": "Sauvegardez ou ramenez toutes les applis d'un groupe en une fois.",
+  "group_backups_all_now": "Sauvegarder tout le groupe",
+  "group_backups_all_now_text": "Chaque appli du groupe s'arrête un court moment pendant sa copie ; les serveurs Minecraft restent allumés.",
+  "group_backups_moments": "Revenir en arrière",
+  "group_backups_no_moment": "Aucun moment où plusieurs de ces applis ont été copiées ensemble. Sauvegardez tout le groupe pour pouvoir revenir à maintenant.",
+  "group_backups_covered": "{count} applis sur {total}",
+  "group_backups_go_back": "Revenir à ce moment",
+  "group_backups_go_back_title": "Revenir au {date} ?",
+  "group_backups_go_back_text": "Les fichiers, les données et la version des applis cochées redeviennent comme à ce moment. Nestor fait d'abord une copie de chacune, pour que vous puissiez annuler. Elles sont arrêtées pendant ce temps.",
+  "group_backups_not_copied": "Pas de copie à ce moment : elle ne change pas",
+  "group_backups_copy_of": "copie du {time}",
+  "group_backups_bring_back": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Ramener {count} appli",
+        "countPlural=*": "Ramener {count} applis"
+      }
+    }
+  ],
+  "group_backups_returned": "Revenues en arrière : {names}",
+  "group_backups_undo_title": "Remettre ces applis comme avant ?",
+  "group_backups_undo_text": "Elles redeviennent comme elles étaient juste avant le retour en arrière. Ce qui a changé depuis est remplacé.",
+  "group_backups_some_refused": "Certaines applis n'ont pas suivi",
+  "group_backups_apps": "Applis du groupe",
+  "group_backups_all_moments": "Afficher les {count} moments"
 }

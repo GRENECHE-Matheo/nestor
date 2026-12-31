@@ -15,6 +15,7 @@ export type Settings = {
 	autoUpdate: boolean;
 	autoUpdateInterval: number;
 	autoUpdateDelay?: number;
+	backupBeforeUpdate?: boolean;
 	autoUpdateMode?: 'exclude' | 'include';
 	autoUpdateExcludedContainers?: string;
 	pollingEnabled: boolean;

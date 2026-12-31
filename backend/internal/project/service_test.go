@@ -843,6 +843,14 @@ func TestProjectService_GetProjectByComposeName(t *testing.T) {
 		_, cached = svc.composeNames.projectID("myapp").Get()
 		assert.False(t, cached)
 	})
+
+	t.Run("does not share the scanned names with the lookup that still reads them", func(t *testing.T) {
+		var cache composeNameCache
+		scanned := map[string]string{"myapp": "p6"}
+		cache.replace(scanned)
+		cache.put("other", "p7")
+		assert.Equal(t, map[string]string{"myapp": "p6"}, scanned)
+	})
 }
 
 func TestProjectService_ComposeMetadataByName(t *testing.T) {

@@ -172,7 +172,7 @@ func projectSourceMounts(ctx context.Context, dockerClient *mobyClient.Client, s
 	return volumes.BindSubpaths(ctx, dockerClient, resolved)
 }
 
-func backupManifest(project types.Project, p plan, externalEnv bool) types.ProjectManifest {
+func backupManifest(project types.Project, p plan, externalEnv bool, images []types.ProjectImage) types.ProjectManifest {
 	resolved, _ := filepath.EvalSymlinks(project.Path)
 	whole := !slices.ContainsFunc(p.Folders, func(folder types.ProjectFolder) bool { return !folder.Included || folder.Apart })
 	return types.ProjectManifest{ //exhaustruct:enforce
@@ -187,6 +187,7 @@ func backupManifest(project types.Project, p plan, externalEnv bool) types.Proje
 		ProjectDirs:   slices.Compact([]string{project.Path, cmp.Or(resolved, project.Path)}),
 		Volumes:       p.Volumes,
 		Folders:       p.Folders,
+		Images:        images,
 		FormatVersion: kit.Ternary(whole, types.ProjectManifestFormatVersion, types.ProjectBackupFormatVersion),
 		Consistent:    p.StopContainers && !slices.ContainsFunc(p.Volumes, func(volume types.ProjectVolume) bool { return volume.InUse }),
 		ExternalEnv:   externalEnv,

@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/activity"
 	"getarcane.dev/arcane/v3/internal/backup"
 	"getarcane.dev/arcane/v3/internal/environment"
+	"getarcane.dev/arcane/v3/internal/image"
 	"getarcane.dev/arcane/v3/internal/kv"
 	"getarcane.dev/arcane/v3/internal/middleware"
 	projectbackup "getarcane.dev/arcane/v3/internal/project/children/backup"
@@ -110,7 +112,13 @@ func New(p ModuleParams) *Module {
 			owned, err := p.Service.gitOpsOwnedWorkspacePaths(ctx, proj)
 			return len(owned) > 0, err
 		},
-		Deploy:             p.Service.deployProject,
+		Deploy: func(ctx context.Context, projectID string, user types.Actor, pinnedImages map[string]string) error {
+			return p.Service.deployProject(ctx, projectID, user, nil, pinnedImages)
+		},
+		Recreate: p.Service.recreateProject,
+		PullImage: func(ctx context.Context, ref string, user types.Actor) error {
+			return p.Service.imageService.Pull(ctx, image.PullRequest{Ref: ref, Progress: io.Discard, User: user})
+		},
 		RewriteComposeName: p.Service.rewriteComposeName,
 		ProjectName: func(ctx context.Context, projectID string) (string, error) {
 			proj, err := p.Service.GetProjectFromDatabaseByID(ctx, projectID)
@@ -138,6 +146,7 @@ func New(p ModuleParams) *Module {
 		Admission:    p.Backups.Admission,
 		KV:           p.Backups.KV,
 	})
+	p.Service.BeforeUpdate, p.Service.LeftVersions = backups.BeforeUpdate, backups.LeftVersions
 	p.Service.Deleted.Subscribe(func(projectID string) { backups.Forget(p.Backups.Ctx, projectID) })
 	bundles := bundle.New(bundle.Dependencies{
 		Backups:             backups,
@@ -155,10 +164,12 @@ func New(p ModuleParams) *Module {
 			}
 			return imported.ID, nil
 		},
-		LockProject:    p.Service.LockProject,
-		StopProject:    p.Service.stopProject,
-		StartProject:   p.Service.startProject,
-		DeployProject:  p.Service.deployProject,
+		LockProject:  p.Service.LockProject,
+		StopProject:  p.Service.stopProject,
+		StartProject: p.Service.startProject,
+		DeployProject: func(ctx context.Context, projectID string, user types.Actor, options *types.ProjectDeployOptions) error {
+			return p.Service.deployProject(ctx, projectID, user, options, nil)
+		},
 		RemoveProject:  p.Service.destroyProject,
 		LockVolumes:    p.Backups.LockVolumes,
 		ArchiveVolumes: p.Transfer.ArchiveVolumes,

@@ -19,6 +19,7 @@
 		footer,
 		class: className,
 		contentClass,
+		overlayClass,
 		showCloseButton = true,
 		dismissible = true,
 		variant = 'dialog'
@@ -89,6 +90,7 @@
 					'max-h-screen-inset-2 grid-rows-[auto_minmax(0,1fr)_auto]! overflow-hidden p-0!',
 					contentClass ?? 'sm:max-w-106.25'
 				)}
+				{overlayClass}
 				showCloseButton={showCloseButton && dismissible}
 				interactOutsideBehavior={dismissible ? 'close' : 'ignore'}
 				escapeKeydownBehavior={dismissible ? 'close' : 'ignore'}

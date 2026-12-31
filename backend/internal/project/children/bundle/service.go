@@ -39,6 +39,7 @@ type (
 		HoldBackups(ctx context.Context, projectID string) (func(context.Context), error)
 		Manifest(ctx context.Context, projectID, backupID string) (types.ProjectManifest, error)
 		RestoreTo(ctx context.Context, opts types.ProjectBackupRestore) error
+		BringVersions(ctx context.Context, projectID string, former []types.ProjectImage, user types.Actor, report func(context.Context, string))
 	}
 
 	Dependencies struct {
@@ -295,6 +296,7 @@ func (s *Service) manifest(project types.Project, request types.ExportProjectArc
 		},
 		Volumes:       manifestVolumes,
 		Folders:       nil,
+		Images:        nil,
 		FormatVersion: types.ProjectManifestFormatVersion,
 		Consistent:    consistent,
 		ExternalEnv:   false,
@@ -592,15 +594,16 @@ func (s *Service) RestoreAsNew(ctx context.Context, opts RestoreAsNewOptions) (s
 		return "", err
 	}
 	defer unlock()
+	report := func(ctx context.Context, message string) {
+		activity.AppendOrWarn(ctx, s.deps.Activities, activity.IDFromContext(ctx), activity.AppendMessageRequest{
+			Level: types.ActivityMessageLevelWarning, Message: message,
+		})
+	}
 	projectID, err := s.deps.CreateProject(ctx, NewProject{
 		User: opts.User,
 		Fill: func(ctx context.Context, projectPath string) error {
 			return s.deps.Backups.RestoreTo(ctx, types.ProjectBackupRestore{
-				Report: func(ctx context.Context, message string) {
-					activity.AppendOrWarn(ctx, s.deps.Activities, activity.IDFromContext(ctx), activity.AppendMessageRequest{
-						Level: types.ActivityMessageLevelWarning, Message: message,
-					})
-				},
+				Report:          report,
 				ProjectID:       opts.ProjectID,
 				BackupID:        opts.BackupID,
 				ProjectPath:     projectPath,
@@ -649,6 +652,7 @@ func (s *Service) RestoreAsNew(ctx context.Context, opts RestoreAsNewOptions) (s
 	if err != nil {
 		return "", err
 	}
+	s.deps.Backups.BringVersions(ctx, projectID, manifest.Images, opts.User, report)
 	if !request.Start {
 		return projectID, nil
 	}

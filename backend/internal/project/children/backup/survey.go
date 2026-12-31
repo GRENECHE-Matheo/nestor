@@ -725,20 +725,24 @@ func keepers(good []ProjectBackup, now time.Time) []string {
 		return nil
 	}
 	kept := []string{good[0].ID}
-	// One made for a few volumes leaves out, without a reason, others that a backup can hold.
-	whole := slices.IndexFunc(good, func(entry ProjectBackup) bool {
-		return entry.Unread == "" && !slices.ContainsFunc(entry.Volumes, func(volume types.ProjectBackupVolume) bool {
-			return !volume.Included && volume.Skipped == "" &&
-				slices.ContainsFunc(good, func(other ProjectBackup) bool { return keptVolume(&other, volume.Key).included })
-		})
-	})
-	if whole > 0 {
+	if whole := newestWhole(good); whole > 0 {
 		kept = append(kept, good[whole].ID)
 	}
 	if fuller := beforeLoss(good, now); fuller > 0 {
 		kept = append(kept, good[fuller].ID, good[fuller-1].ID)
 	}
 	return kept
+}
+
+// newestWhole returns where the newest backup is that misses nothing, or -1.
+func newestWhole(good []ProjectBackup) int {
+	return slices.IndexFunc(good, func(entry ProjectBackup) bool {
+		// One made for a few volumes leaves out, without a reason, others that a backup can hold.
+		return entry.Unread == "" && !slices.ContainsFunc(entry.Volumes, func(volume types.ProjectBackupVolume) bool {
+			return !volume.Included && volume.Skipped == "" &&
+				slices.ContainsFunc(good, func(other ProjectBackup) bool { return keptVolume(&other, volume.Key).included })
+		})
+	})
 }
 
 // beforeLoss returns where the last backup is that held more than twice what the newest one does of the same data, for a

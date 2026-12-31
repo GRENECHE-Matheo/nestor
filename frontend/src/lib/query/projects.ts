@@ -4,7 +4,7 @@ import { queryKeys } from '#lib/query/query-keys.js';
 import { projectService } from '#lib/services/project-service.js';
 import { projectWorkspaceService } from '#lib/services/project-workspace-service.js';
 import { environmentStore, type EnvironmentRef } from '#lib/stores/environment.store.svelte.js';
-import type { ProjectStatusCounts, ProjectTagOption } from '#lib/types/project.js';
+import type { ProjectBackupStatus, ProjectStatusCounts, ProjectTagOption } from '#lib/types/project.js';
 import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 import { hasPermission } from '#lib/utils/auth.js';
 import {
@@ -85,6 +85,21 @@ export function projectBackupsOverviewQuery(environmentId: string) {
 		queryKey: queryKeys.projects.backupsOverview(environmentId),
 		queryFn: () => projectService.getBackupsOverview(environmentId),
 		enabled: hasPermission('projects:read', environmentId)
+	});
+}
+
+/** The copies one can go back to. They follow the overview, which knows first that a copy is done. */
+export function projectBackupCopiesQuery(environmentId: string, app: ProjectBackupStatus) {
+	return queryOptions({
+		queryKey: [
+			...queryKeys.projects.backupListPrefix(environmentId, app.projectId),
+			{ latest: app.lastGood?.id, undo: app.undo?.id, count: app.count }
+		],
+		queryFn: async () => {
+			const options = { pagination: { page: 1, limit: 60 }, filters: { quick: true } };
+			const listed = await projectService.listBackups(app.projectId, options, environmentId);
+			return listed.data.filter((copy) => copy.status === 'succeeded');
+		}
 	});
 }
 

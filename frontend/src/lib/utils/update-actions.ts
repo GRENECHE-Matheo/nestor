@@ -1,4 +1,4 @@
-import { toast } from 'svelte-sonner';
+import { toast, type ExternalToast } from 'svelte-sonner';
 
 import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
 import { m } from '#lib/paraglide/messages.js';
@@ -6,6 +6,7 @@ import BaseAPIService from '#lib/services/api-service.js';
 import { imageService } from '#lib/services/image-service.js';
 import { userService } from '#lib/services/user-service.js';
 import { activityStore } from '#lib/stores/activity.store.svelte.js';
+import settingsStore from '#lib/stores/config-store.svelte.js';
 import type { AutoUpdateResourceType, UpdaterResult } from '#lib/types/updater.js';
 import { activityToastOptions } from '#lib/utils/activity-toast.js';
 import { acrossEnvironmentsNote, actAcrossEnvironments, actionEnvironments } from '#lib/utils/environments.js';
@@ -17,6 +18,16 @@ export function applyScopedUpdate(
 	environmentId: string
 ) {
 	return imageService.runAutoUpdate({ type, resourceIds: [id] }, environmentId);
+}
+
+/** Why an app was not updated, in plain words when the copy that comes first is the reason. */
+function updateErrorText(error: string | undefined): string | undefined {
+	return error?.includes('the backup that comes first failed') ? m.update_backup_failed() : error;
+}
+
+/** Tells that a copy comes before the update, unless that was turned off. */
+export function updateBackupNote(): string {
+	return settingsStore.current?.backupBeforeUpdate ? m.update_backup_first() : '';
 }
 
 type ThrowOnUpdateFailureOptions = {
@@ -33,7 +44,7 @@ export function throwOnUpdateFailure<T extends Pick<UpdaterResult, 'failed' | 'i
 		throw new Error(blocked.error || m.update_blocked_by_vulnerability_limits());
 	}
 	if ((result?.failed ?? 0) > 0) {
-		throw new Error(failedItem?.error || m.updates_bulk_update_failed());
+		throw new Error(updateErrorText(failedItem?.error) || m.updates_bulk_update_failed());
 	}
 	if (rejectSkipped) {
 		const skipped = result?.items?.find((item) => item.status === 'skipped');
@@ -47,7 +58,7 @@ export function throwOnUpdateFailure<T extends Pick<UpdaterResult, 'failed' | 'i
 export function summarizeUpdateResults(results: UpdaterResult[]) {
 	if (results.length === 0) return;
 	const activityOptions = results.flatMap((result) => activityToastOptions(result.activityId) ?? []);
-	let options = activityOptions[0];
+	let options: ExternalToast | undefined = activityOptions[0];
 	if (activityOptions.length > 1) {
 		options = { action: { label: m.activity_view_activity(), onClick: () => activityStore.openCenter() } };
 	}
@@ -59,6 +70,8 @@ export function summarizeUpdateResults(results: UpdaterResult[]) {
 		results.reduce((total, result) => total + (result.failed ?? 0), 0) - items.filter((item) => item.status === 'blocked').length
 	);
 
+	const reason = updateErrorText(items.find((item) => item.status === 'failed')?.error);
+	if (failed > 0 && reason) options = { ...options, description: reason };
 	const blockedOptions = { ...options, description: blocked?.error || m.update_blocked_by_vulnerability_limits() };
 
 	if (failed > 0 && updated > 0) {
@@ -99,7 +112,9 @@ export function confirmAndApplyAllUpdates({ setLoading, onRefresh }: ConfirmAndA
 	const environments = actionEnvironments('image-updates:apply');
 	openConfirmDialog({
 		title: m.update_all(),
-		message: `${m.updates_update_all_confirm_message()} ${acrossEnvironmentsNote(environments)}`.trim(),
+		message: [m.updates_update_all_confirm_message(), acrossEnvironmentsNote(environments), updateBackupNote()]
+			.filter(Boolean)
+			.join(' '),
 		confirm: {
 			label: m.update_all(),
 			destructive: false,

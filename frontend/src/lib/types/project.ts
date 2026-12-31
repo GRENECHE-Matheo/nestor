@@ -315,6 +315,8 @@ export interface RestoreProjectBackupRequest {
 	/** Keys of the folders kept apart to restore; omitted means every one the project uses, or none when volumes are listed. */
 	folders?: string[];
 	redeploy?: boolean;
+	/** Bring back the images it ran when it was backed up; omitted does it with the files. */
+	versions?: boolean;
 }
 
 /** What someone decided about a project's data; the backup decides for the rest. */
@@ -325,6 +327,14 @@ export interface ProjectBackupChoices {
 	volumes?: Record<string, boolean>;
 	/** Copy the project's own folder however big it is. */
 	files?: boolean;
+}
+
+/** An image that a service of a project runs. */
+export interface ProjectImage {
+	service: string;
+	ref: string;
+	/** The version it says it is, or that its name tells. */
+	version?: string;
 }
 
 /** How the latest return of a project to one of its backups went. */
@@ -340,6 +350,9 @@ export interface ProjectRestoreStatus {
 	/** What was in the way, when it is one of the known reasons, and its name. */
 	obstacle?: string;
 	obstacleBy?: string;
+	/** Images it brought back in place of others, and the names of those it left alone as another app runs them too. */
+	images?: ProjectImage[];
+	shared?: string[];
 	/** It went back to how the project was before the previous restore. */
 	undo: boolean;
 	/** The project is still not as it was, because of this return or a failed one before it. */
@@ -407,6 +420,8 @@ export type ProjectBackup = BackupRun & {
 	unread?: string;
 	volumes: ProjectBackupVolume[];
 	folders: ProjectBackupFolder[];
+	/** What its services ran; missing from a copy made before Nestor noted it. */
+	images?: ProjectImage[];
 	stoppedContainers: boolean;
 	files: boolean;
 };
@@ -419,7 +434,8 @@ export type ProjectBackupErrorCode =
 	| 'interrupted'
 	| 'restart'
 	| 'saving'
-	| 'unread';
+	| 'unread'
+	| 'version';
 
 export interface ProjectBackupPolicy {
 	lastRun?: ProjectBackup;

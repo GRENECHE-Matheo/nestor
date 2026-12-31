@@ -2184,3 +2184,22 @@ func TestMigration00136_HostingUsageUpDown(t *testing.T) {
 	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'hosting_usage'`).Scan(&count))
 	assert.Zero(t, count)
 }
+
+func TestMigration00137_ProjectBackupImagesUpDown(t *testing.T) {
+	ctx := t.Context()
+	rawDB, _ := newSQLiteSQLDB(t, t.TempDir(), "nestor-backup-images.db")
+	rawDB.SetMaxOpenConns(1)
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 136))
+	_, err := rawDB.ExecContext(ctx, `INSERT INTO project_backups (id, project_id, project_name, status, created_at) VALUES ('old', 'photos', 'photos', 'succeeded', CURRENT_TIMESTAMP)`)
+	require.NoError(t, err)
+
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 137))
+	var images stdsql.NullString
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT images FROM project_backups WHERE id = 'old'`).Scan(&images))
+	assert.False(t, images.Valid, "a backup made before images were listed says nothing about them")
+
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{AllowDowngrade: true}, 136))
+	var count int
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM project_backups WHERE id = 'old'`).Scan(&count))
+	assert.Equal(t, 1, count, "the backup itself stays")
+}

@@ -3,7 +3,15 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import { ArrowDownIcon, ArrowUpIcon, EditIcon, EllipsisIcon, MemoryStickIcon, TrashIcon } from '#lib/icons/index.js';
+	import {
+		ArrowDownIcon,
+		ArrowUpIcon,
+		BackupIcon,
+		EditIcon,
+		EllipsisIcon,
+		MemoryStickIcon,
+		TrashIcon
+	} from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { DEFAULT_SECTION_ID, type HomeGroup } from '#lib/utils/home-board.svelte.js';
 
@@ -13,6 +21,7 @@
 		last,
 		busy,
 		editable,
+		backupsHref,
 		onToggle,
 		onEdit,
 		onMove,
@@ -25,6 +34,8 @@
 		busy: boolean;
 		/** The user can rename the group, choose its apps and delete it. */
 		editable: boolean;
+		/** Where its apps are backed up together, for a group with several of them. */
+		backupsHref?: string;
 		onToggle: () => void;
 		onEdit: () => void;
 		onMove: (step: -1 | 1) => void;
@@ -68,7 +79,7 @@
 		<Spinner tone="primary" class="shrink-0" />
 	{/if}
 
-	{#if editable || !first || !last}
+	{#if editable || backupsHref || !first || !last}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
@@ -87,6 +98,13 @@
 			<DropdownMenu.Content align="start">
 				{#if editable}
 					<DropdownMenu.Item onclick={onEdit}><EditIcon class="size-4" />{m.edit_group()}</DropdownMenu.Item>
+				{/if}
+				{#if backupsHref}
+					<DropdownMenu.Item>
+						{#snippet child({ props })}
+							<a {...props} href={backupsHref}><BackupIcon class="size-4" />{m.backups()}</a>
+						{/snippet}
+					</DropdownMenu.Item>
 				{/if}
 				<DropdownMenu.Item disabled={first} onclick={() => onMove(-1)}>
 					<ArrowUpIcon class="size-4" />{m.home_move_group_up()}

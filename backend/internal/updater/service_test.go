@@ -19,6 +19,7 @@ import (
 	"time"
 
 	composeTypes "github.com/compose-spec/compose-go/v2/types"
+	"github.com/docker/compose/v5/pkg/api"
 	"github.com/italypaleale/francis/builtin/workflow"
 	"github.com/libtnb/sqlite"
 	mobyAuthConfig "github.com/moby/moby/api/pkg/authconfig"
@@ -2085,6 +2086,9 @@ func TestUpdaterService_AutoUpdateDeferral(t *testing.T) {
 		EventService:    event.NewEventService(db, &config.Config{}, nil),
 		ActivityService: activity.NewActivityService(db, settingsService),
 		SettingsService: settingsService,
+		ProjectService: &project.ProjectService{LeftVersions: func(context.Context) (map[string][]types.ProjectImage, error) {
+			return map[string][]types.ProjectImage{"media": {{Digest: "sha256:left"}}}, nil
+		}},
 	})
 	require.NoError(t, err)
 
@@ -2100,6 +2104,7 @@ func TestUpdaterService_AutoUpdateDeferral(t *testing.T) {
 		labels  map[string]string
 		name    string
 		id      string
+		digest  string
 		names   []string
 		include bool
 		want    bool
@@ -2116,6 +2121,8 @@ func TestUpdaterService_AutoUpdateDeferral(t *testing.T) {
 		{name: "unlisted container in exclude mode is planned", id: "old", names: []string{"/other"}},
 		{name: "unlisted container in include mode is never planned", id: "old", names: []string{"/other"}, include: true, want: true},
 		{name: "container listed in include mode is planned", id: "old", names: []string{"/listed"}, include: true},
+		{name: "version the project went back from is never planned", id: "old", digest: "sha256:left", labels: map[string]string{api.ProjectLabel: "media"}, want: true},
+		{name: "same version is planned for another project", id: "old", digest: "sha256:left"},
 		{name: "container labelled in include mode is planned", id: "old", labels: map[string]string{labels.LabelUpdater: "true"}, include: true},
 	}
 	for _, tt := range tests {
@@ -2124,7 +2131,7 @@ func TestUpdaterService_AutoUpdateDeferral(t *testing.T) {
 			if tt.include {
 				skip = deferredInclude
 			}
-			require.Equal(t, tt.want, skip(updater.ImageUpdateRecord{ID: tt.id}, mobyContainer.Summary{Labels: tt.labels, Names: tt.names}))
+			require.Equal(t, tt.want, skip(updater.ImageUpdateRecord{ID: tt.id, LatestDigest: &tt.digest}, mobyContainer.Summary{Labels: tt.labels, Names: tt.names}))
 		})
 	}
 }
@@ -2176,6 +2183,9 @@ func TestUpdaterService_AutoUpdateDeferral_VulnerabilityGateBlock(t *testing.T) 
 		EventService:    event.NewEventService(db, &config.Config{}, nil),
 		ActivityService: activity.NewActivityService(db, settingsService),
 		SettingsService: settingsService,
+		ProjectService: &project.ProjectService{
+			LeftVersions: func(context.Context) (map[string][]types.ProjectImage, error) { return nil, nil },
+		},
 	})
 	require.NoError(t, err)
 
@@ -2590,6 +2600,9 @@ func TestUpdaterService_ApplyAutoUpdateBusyWithPendingSource(t *testing.T) {
 			SettingsService: settingsService,
 		}),
 		BuildService: newTestBuildService(t, db, dockerSvc, settingsService),
+		ProjectService: &project.ProjectService{
+			LeftVersions: func(context.Context) (map[string][]types.ProjectImage, error) { return nil, nil },
+		},
 	})
 	require.NoError(t, err)
 

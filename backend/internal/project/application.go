@@ -285,7 +285,7 @@ func (s *ProjectService) ChangeInstalledApp(ctx context.Context, id string, inpu
 		if len(plan.Containers) > 0 {
 			err = s.startProject(run, id, plan.Services, actor)
 		} else {
-			err = s.deployProject(run, id, actor, &types.ProjectDeployOptions{PullPolicy: "missing"})
+			err = s.deployProject(run, id, actor, &types.ProjectDeployOptions{PullPolicy: "missing"}, nil)
 		}
 		if err != nil {
 			recoverCtx, done := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)

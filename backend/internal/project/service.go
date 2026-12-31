@@ -107,6 +107,10 @@ type (
 		config                   *config.Config
 		FilesChanged             *concurrency.Signal[string]
 		Deleted                  *concurrency.Signal[string]
+		// BeforeUpdate returns once a project whose images are about to change can go back to those it runs.
+		BeforeUpdate func(ctx context.Context, update types.ProjectUpdateStart) error
+		// LeftVersions returns the images that projects went back from, by Compose name.
+		LeftVersions func(ctx context.Context) (map[string][]types.ProjectImage, error)
 
 		opLock concurrency.KeyedMutex
 
@@ -344,6 +348,9 @@ func NewProjectService(p ProjectServiceParams) *ProjectService {
 		composeNames:             composeNameCache{byName: make(map[string]string)},
 		FilesChanged:             concurrency.NewSignal[string](),
 		Deleted:                  concurrency.NewSignal[string](),
+		// The module sets both once the backups, which need this service, are there.
+		BeforeUpdate: func(context.Context, types.ProjectUpdateStart) error { return nil },
+		LeftVersions: func(context.Context) (map[string][]types.ProjectImage, error) { return nil, nil },
 	}
 	return s
 }
@@ -1188,7 +1195,25 @@ func ParseExtraMountsText(raw *string) ([]types.LifecycleExtraMount, error) {
 	return mounts, nil
 }
 
+// beforeUpdate comes before the project is locked, as a backup locks it too. The returned context gives the update the time
+// it had, whatever the backup took.
+func (s *ProjectService) beforeUpdate(ctx context.Context, begins types.ProjectUpdateStart) (context.Context, context.CancelFunc, error) {
+	start := time.Now()
+	if err := s.BeforeUpdate(ctx, begins); err != nil {
+		return ctx, nil, err
+	}
+	ctx, done := timeouts.Extend(ctx, time.Since(start))
+	return ctx, done, nil
+}
+
 func (s *ProjectService) UpdateProjectServices(ctx context.Context, projectID string, options ServiceUpdateOptions) error {
+	ctx, done, err := s.beforeUpdate(ctx, types.ProjectUpdateStart{
+		User: options.User, ProjectID: projectID, Certain: options.ExpectedContainerID == "", Downloads: true,
+	})
+	if err != nil {
+		return err
+	}
+	defer done()
 	unlock, err := s.LockProject(ctx, "update project services", projectID)
 	if err != nil {
 		return err
@@ -1435,15 +1460,27 @@ func (s *ProjectService) unarchiveProject(ctx context.Context, projectID string,
 }
 
 func (s *ProjectService) DeployProject(ctx context.Context, projectID string, user types.Actor, options *types.ProjectDeployOptions) error {
+	pullPolicy := s.settingsService.GetStringSetting(ctx, "defaultDeployPullPolicy")
+	if options != nil {
+		pullPolicy = cmp.Or(options.PullPolicy, pullPolicy)
+	}
+	ctx, done, err := s.beforeUpdate(ctx, types.ProjectUpdateStart{
+		User: user, ProjectID: projectID, Certain: false, Downloads: projects.NormalizeDeployPullPolicy(pullPolicy) == composeTypes.PullPolicyAlways,
+	})
+	if err != nil {
+		return err
+	}
+	defer done()
 	unlock, err := s.LockProject(ctx, "deploy project", projectID)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	return s.deployProject(ctx, projectID, user, options)
+	return s.deployProject(ctx, projectID, user, options, nil)
 }
 
-func (s *ProjectService) deployProject(ctx context.Context, projectID string, user types.Actor, options *types.ProjectDeployOptions) error {
+// deployProject downloads the images pinned by name instead of the ones that these names lead to now.
+func (s *ProjectService) deployProject(ctx context.Context, projectID string, user types.Actor, options *types.ProjectDeployOptions, pinnedImages map[string]string) error {
 	dockerHost, err := s.dockerService.DockerHost()
 	if err != nil {
 		return err
@@ -1497,7 +1534,7 @@ func (s *ProjectService) deployProject(ctx context.Context, projectID string, us
 				Exists:     operations.Exists,
 				LastTagged: operations.LastTagged,
 				// Deployment pulls are recorded as system actions; builds retain the requesting actor.
-				Pull:          s.deployment.ImageOperations(nil, nil, nil).Pull,
+				Pull:          s.deployment.ImageOperations(nil, nil, pinnedImages).Pull,
 				Build:         operations.Build,
 				BuildProvider: operations.BuildProvider,
 			}, nil
@@ -2112,6 +2149,14 @@ func (s *ProjectService) soleDirectory(ctx context.Context, project types.Projec
 }
 
 func (s *ProjectService) RedeployProject(ctx context.Context, projectID string, user types.Actor, options *types.ProjectDeployOptions) error {
+	if err := s.pullForRedeploy(ctx, projectID, user, options); err != nil {
+		return err
+	}
+	return s.DeployProject(ctx, projectID, user, options)
+}
+
+// pullForRedeploy leaves the project unlocked and running as it is, which tells what deploying it changes.
+func (s *ProjectService) pullForRedeploy(ctx context.Context, projectID string, user types.Actor, options *types.ProjectDeployOptions) error {
 	unlock, err := s.LockProject(ctx, "redeploy project", projectID)
 	if err != nil {
 		return err
@@ -2146,8 +2191,31 @@ func (s *ProjectService) RedeployProject(ctx context.Context, projectID string, 
 		_, _ = io.WriteString(logWriter, "WARNING: failed to pull project images; deploying with local images:\n"+pullProjectImagesErr.Error()+"\n")
 		_ = logWriter.Close()
 	}
+	return nil
+}
 
-	return s.deployProject(ctx, projectID, user, options)
+// recreateProject gives a stopped project new containers, made from the images its files name now, without starting it.
+func (s *ProjectService) recreateProject(ctx context.Context, projectID string) error {
+	dockerHost, err := s.dockerService.DockerHost()
+	if err != nil {
+		return err
+	}
+	proj, err := s.getMutableProject(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	model, err := s.loadComposeProjectForProject(ctx, proj, deployment.PrepareProjectBindDirectories(proj.Path))
+	if err != nil {
+		return fmt.Errorf("failed to load compose project: %w", err)
+	}
+	authConfigs, err := s.containerRegistryService.GetAllRegistryAuthConfigs(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "failed to load registry auth for compose pulls", "error", err)
+	}
+	defer s.eventService.BeginComposeSuppressionWindow(model.Name)()
+	return projects.ComposeCreate(ctx, types.ComposeCreateOptions{
+		Project: model, DockerHost: dockerHost, Services: model.ServiceNames(), AuthConfigs: authConfigs,
+	})
 }
 
 func (s *ProjectService) PullProjectImages(ctx context.Context, projectID string, progressWriter io.Writer, user types.Actor, credentials []types.ContainerRegistryCredential) error {
@@ -4255,6 +4323,11 @@ func (s *ProjectService) prepareProjectRenameVolumeMigration(
 }
 
 func (s *ProjectService) UpdateProjectServiceImages(ctx context.Context, projectID string, changes map[string]updatertypes.ServiceImageChange, options ServiceUpdateOptions) error {
+	ctx, done, err := s.beforeUpdate(ctx, types.ProjectUpdateStart{User: options.User, ProjectID: projectID, Certain: true, Downloads: true})
+	if err != nil {
+		return err
+	}
+	defer done()
 	unlock, err := s.LockProject(ctx, "update project service images", projectID)
 	if err != nil {
 		return err

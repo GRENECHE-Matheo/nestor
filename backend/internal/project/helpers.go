@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -190,10 +191,12 @@ func (c *composeNameCache) invalidate(normalizedName string) {
 	delete(c.byName, normalizedName)
 }
 
+// replace keeps a copy, as the caller goes on reading its own map while others write to the cache.
 func (c *composeNameCache) replace(byName map[string]string) {
 	c.mu.Lock()
-	c.byName = byName
-	c.mu.Unlock()
+	defer c.mu.Unlock()
+
+	c.byName = maps.Clone(byName)
 }
 
 // knownServices drops services the Compose files no longer name: Compose rejects the whole command for one, and an empty list would mean every service.
