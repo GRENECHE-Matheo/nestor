@@ -77,7 +77,7 @@ function film(f, t, duree) {
 <h2>${html(v.titre.replace('%', duree))}</h2>
 <div class="ecran"><video src="${f(`${n}.mp4`)}" poster="${f(`${n}.webp`)}" width="1920" height="1080" preload="none" playsinline controls></video>
 <button class="lire" type="button" hidden><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.200v13.600c0 .8.9 1.300 1.600.9l10.700-6.800a1 1 0 0 0 0-1.800L9.600 4.300C8.900 3.900 8 4.400 8 5.200Z" fill="currentColor"/></svg>${html(v.lire)}</span></button></div>
-<p class="son">${html(v.son)}</p>
+<p class="son">${html(v.son)} ${html(v.musique)} <a href="https://freemusicarchive.org/music/Ketsa/cc-by-free-to-use-for-anything/rockets/">${html(v.morceau)}</a>, Ketsa (<a href="${v.licence}">CC BY 4.0</a>), ${html(v.modifiee)}</p>
 </div></section>`;
 }
 

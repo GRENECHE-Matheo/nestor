@@ -15,7 +15,7 @@ node site/build.mjs https://exemple.com      # pour une autre adresse
 | `loutre.mjs`                         | La loutre, dessinée d'après le composant de l'appli                  |
 | `images/`                            | Captures d'un Nestor d'essai rempli d'exemples, et icônes des applis |
 | `nginx.conf`                         | Le serveur du site : sans droits, en lecture seule, sur le port 8080 |
-| `film/`                              | Le film : le mouvement, les textes et le mixage                      |
+| `film/`                              | Le film : le mouvement, les captures, les textes et le mixage        |
 
 ## Le film
 
@@ -34,8 +34,10 @@ seul. Les vidéos et les sons ne sont pas dans le dépôt.
 
 ## Ce qui vient d'ailleurs
 
-- Musique « Motivating Mornings » d'Ahjay Stelino et bruitages : [Mixkit](https://mixkit.co/license/), utilisables dans une
-  vidéo mais pas redistribuables seuls.
+- Musique du film : [« Rockets »](https://freemusicarchive.org/music/Ketsa/cc-by-free-to-use-for-anything/rockets/),
+  Ketsa, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr), coupée, ralentie et étouffée par endroits.
+  Ce crédit suit le film partout où il est montré. Le fichier se télécharge depuis sa page, dans `film/sons/rockets.mp3`.
+- Bruitages : [Mixkit](https://mixkit.co/license/), utilisables dans une vidéo mais pas redistribuables seuls.
 - Icônes des applis : [Dashboard Icons](https://dashboardicons.com). Les noms et les logos appartiennent
   à leurs auteurs.
 - Polices : voir `police/OFL.txt`.

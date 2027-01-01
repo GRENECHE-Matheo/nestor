@@ -1,15 +1,17 @@
 // Le film de Nestor : tout le mouvement est calé sur la musique (121 battements par minute).
 // Dans un navigateur il se joue ; rendre.mjs l'avance image par image avec window.aller(ms).
-import { ACTEURS, TEXTES } from './scenario.js';
+import { animer } from './marionnette.js';
+import { NESTOR, TEXTES } from './scenario.js';
 
 const LANGUE = new URLSearchParams(location.search).get('l') ?? 'fr';
 const T = TEXTES[LANGUE];
 const LIGNE = 760; // la surface de l'eau
+const DESSOUS = 1000; // sous la surface, là où l'on attend les applis
 const FOND = 2200; // où commence le décor du fond
 const TEMPS = 60000 / 121;
 /** L'instant d'une mesure et d'un temps, en millisecondes. */
 const m = (mesure, temps = 0) => (mesure * 4 + temps) * TEMPS;
-export const DUREE = m(22, 1);
+export const DUREE = m(24, 2.5);
 
 // Les textes se mesurent : il faut la vraie police avant de les poser.
 await Promise.all([
@@ -48,13 +50,35 @@ function poser(classe, style = {}, contenu = '', parent = monde) {
 }
 const jouer = (e, etapes, debut, duree, easing = 'linear') =>
 	e.animate(etapes, { delay: debut, duration: duree, easing, fill: 'forwards' });
+/** N'existe à l'écran qu'entre deux instants : hors de là, la caméra peut passer. */
 const montrer = (e, debut, fin) => {
+	e.style.visibility = 'hidden';
 	jouer(e, { visibility: ['visible', 'visible'] }, debut, 1);
 	if (fin !== undefined) jouer(e, { visibility: ['hidden', 'hidden'] }, fin, 1);
 };
 
 const vague = (couleur, creux) =>
 	`<svg width="2880" height="60"><defs><pattern id="v${couleur.slice(1)}" width="480" height="60" patternUnits="userSpaceOnUse"><path fill="${couleur}" d="M0 30C80 ${30 - creux} 160 ${30 - creux} 240 30C320 ${30 + creux} 400 ${30 + creux} 480 30V60H0Z"/></pattern></defs><rect width="2880" height="60" fill="url(#v${couleur.slice(1)})"/></svg>`;
+
+// ——— L'humeur de Nestor, d'un bout à l'autre du film ———
+const PARTITION = [
+	[0, 'calme'],
+	[m(1), 'coucou'],
+	[m(3), 'calme', { vers: 1 }],
+	[m(4), 'content'],
+	[m(7), 'cherche'],
+	[m(8), 'content'],
+	[m(9), 'calme', { vers: 1 }],
+	[m(9, 2), 'inquiet', { vers: 1 }],
+	[m(11), 'calme', { vers: 1 }],
+	[m(11, 2), 'content'],
+	[m(14), 'calme', { vers: 1 }],
+	[m(15), 'content'],
+	[m(16), 'coucou'],
+	[m(17), 'calme', { vers: 1 }],
+	[m(20, 3), 'content'],
+	[m(22), 'coucou']
+];
 
 // ——— Le décor, de l'arrière vers l'avant ———
 poser('ciel');
@@ -77,14 +101,21 @@ poser('', {
 const derriere = poser('', { inset: 0 });
 const scene = poser('', { inset: 0 });
 const gouttes = poser('', { inset: 0 });
-poser('eau', { top: `${LIGNE + 29}px` });
+poser('eau', { top: `${LIGNE + 19}px` });
 poser(
 	'vague lente',
 	{ top: `${LIGNE - 30}px`, animationDuration: '5s' },
 	vague('#00beac', 20)
 ).style.opacity = 0.94;
 const devant = poser('', { inset: 0 });
-const fond = poser('', { inset: 0 });
+// Ce qui est sous l'eau se voit de mieux en mieux, une fois la surface passée.
+const fond = poser('', {
+	left: 0,
+	top: 0,
+	width: '1920px',
+	height: `${FOND + 2000}px`,
+	maskImage: `linear-gradient(transparent ${LIGNE + 12}px, #000 ${LIGNE + 120}px)`
+});
 const textes = poser('', { inset: 0 });
 
 // ——— Les gestes ———
@@ -92,7 +123,7 @@ const textes = poser('', { inset: 0 });
 function plouf(x, quand, n = 16, force = 1, ou = gouttes) {
 	const bosse = poser(
 		'bosse',
-		{ left: `${x}px`, top: `${LIGNE - 78}px` },
+		{ left: `${x}px`, top: `${LIGNE - 70}px` },
 		'<svg viewBox="0 0 360 90" width="360" height="90"><path d="M0 90C90 90 120 6 180 6C240 6 270 90 360 90Z"/></svg>',
 		gouttes
 	);
@@ -182,8 +213,7 @@ function dire(
 		max = 655,
 		couleur = 'inherit',
 		large = 108,
-		cadence = 75,
-		centre = false,
+		cadence = TEMPS / 4,
 		doux = false,
 		parent = textes
 	}
@@ -194,8 +224,7 @@ function dire(
 			left: `${x}px`,
 			top: `${y}px`,
 			fontSize: `${taille}px`,
-			color: couleur,
-			textAlign: centre ? 'center' : 'left'
+			color: couleur
 		},
 		'',
 		parent
@@ -213,10 +242,9 @@ function dire(
 	for (const mot of mots) mot.style.fontStretch = `${large}%`;
 	const vraie = bloc.scrollWidth;
 	if (vraie > max) bloc.style.fontSize = `${(taille * max) / vraie}px`;
-	if (centre) bloc.style.translate = '-50% 0';
 	for (const mot of mots) mot.style.fontStretch = '';
 	mots.forEach((mot, i) => {
-		const t = debut + i * cadence;
+		const t = debut - 90 + i * cadence; // le mot est en place sur le temps
 		jouer(mot, [{ opacity: 0 }, { opacity: 1 }], t, 90);
 		jouer(mot, { translate: ['0 .75em', '0 0'] }, t, 760, BOUCHON);
 		jouer(
@@ -239,60 +267,85 @@ function fenetre(
 	const f = poser(
 		`fenetre ${classe}`,
 		{ left: `${x}px`, top: `${haut}px`, width: `${w}px`, height: `${h}px` },
-		`<div class="tangue"><div class="verre"><div class="image"><img src="../images/vues/${image}-${LANGUE}.avif"></div></div></div>`,
+		`<div class="tangue"><div class="verre"><div class="image"><img src="vues/${image}-${LANGUE}.avif"></div></div></div>`,
 		parent
 	);
-	jouer(f, { translate: ['0 900px', '0 0'] }, debut, 1100, SOUPLE);
-	jouer(f, { rotate: ['5deg', '0deg'] }, debut, 1300, BOUCHON);
-	if (debut > 0)
-		for (const part of [0.2, 0.5, 0.82]) plouf(x + w * part, debut + 150 + part * 60, 9, 0.75);
+	// Elle part un peu avant, pour jaillir sur le temps.
+	montrer(f, debut - 240, fin === undefined ? undefined : fin + 500);
+	jouer(f, { translate: ['0 900px', '0 0'] }, debut - 230, 1100, SOUPLE);
+	jouer(f, { rotate: ['5deg', '0deg'] }, debut - 230, 1300, BOUCHON);
+	if (parent === scene)
+		for (const part of [0.2, 0.5, 0.82]) plouf(x + w * part, debut - 90 + part * 60, 9, 0.75);
 	if (fin !== undefined) {
 		jouer(f, { translate: ['0 0', '0 950px'], rotate: ['0deg', '-4deg'] }, fin, 480, SORTIE);
-		plouf(x + w * 0.35, fin + 330, 8, 0.6);
-		plouf(x + w * 0.7, fin + 360, 8, 0.6);
+		if (parent === scene) {
+			plouf(x + w * 0.35, fin + 330, 8, 0.6);
+			plouf(x + w * 0.7, fin + 360, 8, 0.6);
+		}
 	}
 	return f;
 }
 
-function galet(icone, { x, y = LIGNE - 34, parent = scene, taille = 1 }) {
+/** Un téléphone qui sort de l'eau. `vues` : les écrans, empilés ; le premier est visible. */
+function telephone(vues, { x, haut, w = 420, debut, fin, penche = 0, parent = scene }) {
+	const h = (w * 844) / 390;
+	const t = poser(
+		'telephone',
+		{
+			left: `${x - w / 2}px`,
+			top: `${haut}px`,
+			width: `${w}px`,
+			height: `${h}px`,
+			rotate: `${penche}deg`
+		},
+		`<div class="tangue"><div class="ecran">${vues.map((v) => `<div class="image"><img src="vues/${v}-${LANGUE}.avif"></div>`).join('')}</div></div>`,
+		parent
+	);
+	montrer(t, debut - 240, fin === undefined ? undefined : fin + 500);
+	jouer(t, { translate: ['0 900px', '0 0'] }, debut - 230, 1100, SOUPLE);
+	jouer(t, { rotate: [`${penche + 9}deg`, `${penche}deg`] }, debut - 230, 1300, BOUCHON);
+	plouf(x - 90, debut - 90, 12, 0.9);
+	plouf(x + 90, debut - 60, 12, 0.9);
+	if (fin !== undefined) {
+		jouer(
+			t,
+			{ translate: ['0 0', '0 950px'], rotate: [`${penche}deg`, `${penche - 5}deg`] },
+			fin,
+			480,
+			SORTIE
+		);
+		plouf(x, fin + 330, 12, 0.8);
+	}
+	return t;
+}
+
+function galet(icone, { x, y = LIGNE - 34, parent = scene, taille = 1, dessin }) {
 	const porte = poser('porte', { left: `${x}px`, top: `${y}px`, position: 'absolute' }, '', parent);
 	const fin = icone === 'minecraft' ? 'webp' : 'svg';
 	const g = poser(
 		'tangue',
-		{ width: 0, height: 0, animationDelay: `${-hasard(0, 3)}s` },
-		`<div class="galet" style="scale:${taille}"><img src="../images/applis/${icone}.${fin}"></div>`,
+		{ width: 0, height: 0 },
+		`<div class="galet" style="scale:${taille}">${dessin ?? `<img src="../images/applis/${icone}.${fin}">`}</div>`,
 		porte
 	);
 	return { porte, galet: g.firstElementChild };
 }
 
-/** La loutre passe d'une pose à l'autre ; chaque pose repart de son début. */
-function loutre({ x, large, poses, parent = scene, y = LIGNE + 46 }) {
+/** Nestor. Il apparaît à plusieurs endroits, mais c'est toujours le même : ses expressions suivent une seule partition. */
+const nestors = [];
+function loutre({ x, large, parent = scene, y = LIGNE + 46 }) {
 	const haut = (large * 122) / 128;
 	const l = poser(
 		'loutre',
 		{ left: `${x - large / 2}px`, top: `${y - haut}px`, width: `${large}px`, height: `${haut}px` },
-		'<div class="tangue"></div>',
+		`<div class="tangue">${NESTOR.svg}</div>`,
 		parent
 	);
-	for (const [pose, debut, fin] of poses) {
-		l.firstElementChild.insertAdjacentHTML('beforeend', ACTEURS[pose]);
-		const svg = l.firstElementChild.lastElementChild;
-		// Le corps continue sous l'eau : on le voit quand elle saute.
-		svg
-			.querySelector('.n-torso')
-			.insertAdjacentHTML(
-				'afterbegin',
-				'<path class="f-p" d="M5 99L95 99C98 104 99 112 99 122Q99 160 50 160Q1 160 1 122C1 112 2 104 5 99Z"/>'
-			);
-		montrer(svg, debut, fin);
-		for (const a of svg.getAnimations({ subtree: true }))
-			if (a instanceof CSSAnimation)
-				a.effect.updateTiming({ delay: a.effect.getTiming().delay + debut });
-	}
+	nestors.push(animer(l.querySelector('svg'), PARTITION, NESTOR.bouches, TEMPS));
 	return l;
 }
 const sortir = (e, quand, de = 620) => {
+	quand -= 140; // il jaillit sur le temps
 	jouer(e, { translate: [`0 ${de}px`, '0 0'] }, quand, 950, BOUCHON);
 	jouer(
 		e,
@@ -343,12 +396,117 @@ function cliquer(f, [x, y], quand, parent = f.querySelector('.image')) {
 	jouer(s, { opacity: [1, 0], translate: ['-4px -2px', '40px 60px'] }, quand + 420, 260, 'ease-in');
 }
 
+/** Une appli vole d'un point à un autre ; `haut` est la hauteur de la courbe. */
+const voler = (e, [x0, y0], [x1, y1], haut, debut, duree, tailles = [1, 1]) =>
+	jouer(
+		e,
+		Array.from({ length: 25 }, (_, k) => {
+			const t = k / 24;
+			return {
+				translate: `${x0 + (x1 - x0) * t}px ${y0 + (y1 - y0) * t - haut * 4 * t * (1 - t)}px`,
+				scale: `${tailles[0] + (tailles[1] - tailles[0]) * Math.min(1, t * 2)}`
+			};
+		}),
+		debut,
+		duree
+	);
+/** Une appli tombée à l'eau s'enfonce, remonte, et flotte. */
+const flotter = (e, [x, y], quand, creux = 80) =>
+	jouer(
+		e,
+		[0, creux, -creux * 0.33, creux * 0.1, 0].map((d, i) => ({
+			translate: `${x}px ${y + d}px`,
+			offset: [0, 0.2, 0.5, 0.76, 1][i],
+			easing: 'ease-in-out'
+		})),
+		quand,
+		1100,
+		'ease-out'
+	);
+const secouer = (quand, force = 14) => {
+	for (const plan of [scene, devant, textes])
+		jouer(
+			plan,
+			[0, 1, -0.85, 0.6, -0.4, 0.2, 0].map((d) => ({
+				transform: `translate(${d * force}px,${(d * force) / 2}px)`
+			})),
+			quand,
+			380
+		);
+};
+/** La caméra descend ou remonte dans l'eau. */
+const camera = (de, vers, debut, fin, courbe) =>
+	jouer(
+		monde,
+		{ translate: [`0 ${-de}px`, `0 ${-vers}px`] },
+		debut,
+		fin - debut,
+		`cubic-bezier(${courbe})`
+	);
+/** La même courbe que le navigateur, pour suivre la caméra à l'image près. */
+const bezier =
+	([x1, y1, x2, y2]) =>
+	(x) => {
+		const a = (t, p, q) => 3 * (1 - t) ** 2 * t * p + 3 * (1 - t) * t * t * q + t ** 3;
+		let [bas, haut] = [0, 1];
+		for (let i = 0; i < 24; i++) {
+			const t = (bas + haut) / 2;
+			if (a(t, x1, x2) < x) bas = t;
+			else haut = t;
+		}
+		return a(bas, y1, y2);
+	};
+/**
+ * Nestor plonge avec la caméra : il prend son élan, passe sous l'eau, et reste devant nous jusqu'en bas.
+ * `dehors` est la loutre vue au-dessus de l'eau, `dedans` celle vue dessous : un seul et même chemin.
+ */
+function suivre(dehors, dedans, quand, { debut, fin, fond: profondeur, courbe, pied }) {
+	const suite = bezier(courbe);
+	const doux = (v) => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, v)))) / 2;
+	const total = fin - quand;
+	const arrivee = pied - LIGNE - 46;
+	const chemin = Array.from({ length: 81 }, (_, k) => {
+		const t = (k / 80) * total;
+		const ecran =
+			-34 * doux(t / 160) +
+			320 * doux((t - 150) / 300) +
+			(arrivee - 286) * doux((t - 430) / (total - 430));
+		return (
+			ecran + profondeur * suite(Math.min(1, Math.max(0, (quand + t - debut) / (fin - debut))))
+		);
+	});
+	jouer(dehors, { translate: chemin.map((y) => `0 ${y}px`) }, quand, total);
+	jouer(dedans, { translate: chemin.map((y) => `0 ${y - profondeur - arrivee}px`) }, quand, total);
+	montrer(dedans, quand);
+	paraitre(dedans, quand + 220);
+}
+/** Ce qui coule se devine à travers l'eau, puis se voit tout à fait. */
+const paraitre = (e, quand) => {
+	e.style.opacity = 0;
+	jouer(e, { opacity: [0, 1] }, quand, 320, 'ease-in-out');
+};
+const tourner = (x, y, degres) => {
+	const a = (degres * Math.PI) / 180;
+	return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+};
+
+/** Un doigt touche l'écran. */
+function toucher(t, [x, y], quand) {
+	const place = { position: 'absolute', left: `${x * 100}%`, top: `${y * 100}%` };
+	const parent = t.querySelector('.ecran');
+	const o = poser('onde', place, '', parent);
+	const d = poser('doigt', place, '', parent);
+	jouer(d, { opacity: [0, 1], scale: [1.9, 1] }, quand - 260, 260, 'ease-in');
+	jouer(d, { opacity: [1, 0], scale: [1, 1.5] }, quand + 120, 260, 'ease-out');
+	jouer(o, { scale: [0.3, 2.2], opacity: [1, 0] }, quand, 560, 'cubic-bezier(.1,.7,.3,1)');
+}
+
 // ——— 1. Voici Nestor ———
 {
 	const quand = m(0, 2);
-	const l = loutre({ x: 1330, large: 640, poses: [['idle', 0]] });
+	const l = loutre({ x: 1330, large: 640 });
 	sortir(l, quand, 760);
-	plouf(1330, quand + 130, 34, 1.5, derriere);
+	plouf(1330, quand - 20, 34, 1.5, derriere);
 	dire(T.voici, {
 		x: 150,
 		y: 210,
@@ -356,34 +514,20 @@ function cliquer(f, [x, y], quand, parent = f.querySelector('.image')) {
 		debut: m(0, 3),
 		fin: m(1, 3),
 		max: 800,
-		large: 116
+		large: 116,
+		cadence: TEMPS
 	});
 	plonger(l, m(1, 3), 760);
 	plouf(1330, m(1, 3) + 330, 16, 1, derriere);
 }
-// ——— La loutre reste ensuite à gauche, et réagit ———
-const nestor = loutre({
-	x: 350,
-	large: 400,
-	poses: [
-		['wave', m(2) - 200, m(3, 2)],
-		['idle', m(3, 2), m(4)],
-		['happy', m(4), m(7)],
-		['search', m(7), m(8, 2)],
-		['happy', m(8, 2), m(9, 3)],
-		['oops', m(9, 3), m(12)],
-		['idle', m(12), m(13)],
-		['happy', m(13), m(14)],
-		['idle', m(14), m(15, 2)],
-		['happy', m(15, 2), m(17)]
-	]
-});
-sortir(nestor, m(2) - 80);
-plouf(350, m(2) + 40, 18, 1, derriere);
+// ——— Il reste ensuite à gauche, et réagit ———
+const nestor = loutre({ x: 350, large: 400 });
+sortir(nestor, m(2));
+plouf(350, m(2) - 20, 18, 1, derriere);
 
 // ——— 2. Il gère votre serveur, à la maison ———
-fenetre('hero-simple', { debut: m(2) - 60, fin: m(3, 3), h: 656, haut: 224 });
-dire(T.gere, { x: 120, y: 92, taille: 104, debut: m(2, 0.5), fin: m(3, 3) });
+fenetre('accueil', { debut: m(2), fin: m(3, 3), h: 656, haut: 224 });
+dire(T.gere, { x: 120, y: 92, taille: 104, debut: m(2, 1), fin: m(3, 3), cadence: TEMPS / 2 });
 
 // ——— 3. Vos applis tombent à l'eau, une par temps ———
 {
@@ -408,19 +552,7 @@ dire(T.gere, { x: 120, y: 92, taille: 104, debut: m(2, 0.5), fin: m(3, 3) });
 			330,
 			'cubic-bezier(.45,0,.9,.55)'
 		);
-		jouer(
-			porte,
-			[
-				{ translate: '0 0' },
-				{ translate: '0 88px', offset: 0.2, easing: 'ease-in-out' },
-				{ translate: '0 -30px', offset: 0.5, easing: 'ease-in-out' },
-				{ translate: '0 10px', offset: 0.76, easing: 'ease-in-out' },
-				{ translate: '0 0' }
-			],
-			arrivee,
-			1150,
-			'ease-out'
-		);
+		flotter(porte, [0, 0], arrivee, 88);
 		jouer(g, { rotate: [`${hasard(-60, 60)}deg`, '0deg'] }, arrivee - 330, 1100, SOUPLE);
 		plouf(x, arrivee, 12, 0.85);
 		jouer(porte, { translate: ['0 0', '0 520px'] }, m(6, 3) + i * 30, 420, SORTIE);
@@ -430,8 +562,8 @@ dire(T.gere, { x: 120, y: 92, taille: 104, debut: m(2, 0.5), fin: m(3, 3) });
 			x: 120,
 			y: 150,
 			taille: 176,
-			debut: m(4, i * 2) - 40,
-			fin: m(4, i * 2 + 2) - 150,
+			debut: m(4, i * 2),
+			fin: m(4, i * 2 + 2) - 200,
 			max: 1500,
 			large: 116
 		})
@@ -440,273 +572,512 @@ dire(T.gere, { x: 120, y: 92, taille: 104, debut: m(2, 0.5), fin: m(3, 3) });
 		x: 120,
 		y: 92,
 		taille: 164,
-		debut: m(6) - 40,
+		debut: m(6),
 		fin: m(6, 3),
 		max: 1300,
-		large: 116
+		large: 116,
+		cadence: TEMPS / 2
 	});
 }
 
 // ——— 4. Une appli ? Un clic. ———
-const clic = m(8, 2);
-const appli = galet('immich', { x: 1500, taille: 1.05, parent: devant });
+const RADEAU = 1370; // le disque flottera là
+const immich = galet('immich', { x: 0, y: 0, taille: 0.82, parent: devant });
 {
-	const f = fenetre('lundi', { debut: m(7) - 60, fin: m(9, 2) });
-	dire([T.appli], { x: 120, y: 150, taille: 124, debut: m(7, 0.5), fin: clic - 170 });
-	dire([T.clic], { x: 120, y: 150, taille: 150, debut: clic, fin: m(9, 2), large: 116 });
+	const clic = m(8);
+	const f = fenetre('catalogue', { debut: m(7), fin: m(8, 1.6) });
+	dire([T.appli], { x: 120, y: 150, taille: 124, debut: m(7, 1), fin: clic - 230 });
+	dire([T.clic], { x: 120, y: 150, taille: 150, debut: clic, fin: m(8, 3), large: 116 });
 	const vue = f.querySelector('.image');
-	vue.style.transformOrigin = '88% 46%';
-	jouer(vue, { scale: [1, 1.42] }, m(7, 2.5), 900, GLISSE);
-	cliquer(f, [0.915, 0.515], clic);
-	// L'appli saute de la fenêtre jusque devant la loutre.
-	const depart = [250, -330];
-	const arrivee = [-890, 0];
-	appli.porte.style.opacity = 0;
-	jouer(appli.porte, { opacity: [1, 1] }, clic + 60, 1);
-	jouer(
-		appli.porte,
-		Array.from({ length: 21 }, (_, k) => {
-			const t = k / 20;
-			return {
-				translate: `${depart[0] + (arrivee[0] - depart[0]) * t}px ${depart[1] + (arrivee[1] - depart[1]) * t - 430 * 4 * t * (1 - t)}px`,
-				scale: `${Math.min(1, 0.2 + t * 2.4)}`
-			};
-		}),
-		clic + 60,
-		m(9) - clic - 60
+	vue.style.transformOrigin = '96% 50%';
+	jouer(vue, { scale: [1, 1.5] }, m(7, 1.4), 900, GLISSE);
+	cliquer(f, [0.9, 0.51], clic);
+	// L'appli saute de la fenêtre jusque devant Nestor.
+	immich.porte.style.opacity = 0;
+	jouer(immich.porte, { opacity: [1, 1] }, clic + 40, 1);
+	voler(
+		immich.porte,
+		[1700, 560],
+		[690, LIGNE - 34],
+		330,
+		clic + 40,
+		m(8, 2) - clic - 40,
+		[0.3, 1.2]
 	);
-	jouer(appli.galet, { rotate: ['0deg', '-360deg'] }, clic + 60, m(9) - clic - 60);
-	plouf(1500 + arrivee[0], m(9), 16, 0.9);
+	jouer(immich.galet, { rotate: ['0deg', '-360deg'] }, clic + 40, m(8, 2) - clic - 40);
+	plouf(690, m(8, 2), 16, 0.9);
+	jouer(immich.porte, { scale: [1.2, 1.2] }, m(8, 2), 1);
+	flotter(immich.porte, [690, LIGNE - 34], m(8, 2), 80);
+}
+
+// ——— 5. Le disque meurt ? Une copie ailleurs, et tout revient. ———
+const DISQUE = `<svg viewBox="0 0 640 240" width="640" height="240">
+	<rect width="640" height="240" rx="46" fill="#0c1716"/>
+	<circle cx="196" cy="116" r="90" fill="#dff5f1"/><circle cx="196" cy="116" r="90" fill="none" stroke="#9fd8d0" stroke-width="6"/><circle cx="196" cy="116" r="56" fill="none" stroke="#b9e6e0" stroke-width="4"/><circle cx="196" cy="116" r="22" fill="#0c1716"/>
+	<path d="M352 196L236 108" stroke="#00beac" stroke-width="17" stroke-linecap="round"/><circle cx="352" cy="196" r="21" fill="#00beac"/>
+	<path d="M446 60H520M446 96H586M446 132H586" stroke="#29433f" stroke-width="13" stroke-linecap="round"/>
+	<circle class="voyant" cx="572" cy="60" r="13"/>
+	<path class="felure" d="M428 -6L398 58L440 92L392 150L424 186L396 246" fill="none" stroke="#f2fbf9" stroke-width="11" stroke-linejoin="round" stroke-dasharray="330" stroke-dashoffset="330"/>
+</svg>`;
+// Où chaque appli est posée sur le disque, où elle dérive sous l'eau, et où elle flotte à la fin.
+const CARGAISON = [
+	['jellyfin', -225, -62, [905, 420], [800, 540]],
+	['nextcloud', -75, -62, [1130, 640], [965, 500]],
+	['vaultwarden', 75, -62, [1480, 380], [1365, 590]],
+	['home-assistant', 225, -62, [1720, 590], [1765, 470]],
+	['navidrome', -78, -186, [1330, 880], [1165, 640]],
+	['immich', 78, -186, [1690, 250], [1565, 560]]
+];
+{
+	const pont = LIGNE - 168; // le dessus du disque
+	const radeau = poser('porte', { left: `${RADEAU}px`, top: `${pont}px` }, '', scene);
+	const penche = poser('tangue', { width: 0, height: 0 }, '', radeau);
+	const coque = poser('disque', {}, DISQUE, penche);
+	radeau.style.translate = '0 900px';
+	jouer(radeau, { translate: ['0 900px', '0 0'] }, m(8, 3) - 230, 1100, SOUPLE);
+	plouf(RADEAU - 180, m(8, 3) - 90, 12, 0.9);
+	plouf(RADEAU + 180, m(8, 3) - 50, 12, 0.9);
+	const posees = CARGAISON.slice(0, 5).map(([icone, x, y]) =>
+		galet(icone, { x, y, taille: 0.78, parent: penche })
+	);
+	// Immich rejoint les autres : le disque s'enfonce un peu sous le choc.
+	voler(
+		immich.porte,
+		[690, LIGNE - 34],
+		[RADEAU + 78, pont - 186],
+		260,
+		m(8, 3),
+		TEMPS,
+		[1.2, 0.95]
+	);
+	jouer(immich.porte, { opacity: [0, 0] }, m(9), 1);
+	const derniere = galet('immich', { x: 78, y: -186, taille: 0.78, parent: penche });
+	derniere.porte.style.opacity = 0;
+	jouer(derniere.porte, { opacity: [1, 1] }, m(9), 1);
 	jouer(
-		appli.porte,
-		[
-			{ translate: '-890px 0' },
-			{ translate: '-890px 80px', offset: 0.22, easing: 'ease-in-out' },
-			{ translate: '-890px -22px', offset: 0.6, easing: 'ease-in-out' },
-			{ translate: '-890px 0' }
-		],
+		penche,
+		[0, 26, -9, 4, 0].map((d) => ({ translate: `0 ${d}px` })),
 		m(9),
-		850,
+		700,
 		'ease-out'
 	);
-}
+	dire(T.disque, {
+		x: 120,
+		y: 92,
+		taille: 150,
+		debut: m(9),
+		fin: m(10) - 60,
+		max: 760,
+		cadence: TEMPS
+	});
 
-// ——— 5. Elle casse ? Revenez à hier. ———
-{
-	// Elle s'approche, vacille, perd ses couleurs et coule.
+	// Il lâche.
+	const mort = m(9, 2);
+	secouer(mort, 18);
+	jouer(coque.querySelector('.voyant'), { fill: ['#00beac', '#ff5a4a'] }, mort, 60);
+	jouer(coque.querySelector('.felure'), { strokeDashoffset: ['330', '0'] }, mort, 170, 'ease-out');
 	jouer(
-		appli.porte,
-		{ translate: ['-890px 0', '-130px -70px'], scale: [1, 2.5] },
-		m(9, 2) + 60,
-		900,
-		GLISSE
+		penche,
+		[0, 7, -6, 5, -4, 3, 5].map((r) => ({ rotate: `${r}deg` })),
+		mort,
+		720
 	);
-	dire([T.casse], { x: 120, y: 150, taille: 132, debut: m(10), fin: m(11, 3) });
+	for (const { galet: g } of [...posees, derniere])
+		jouer(g, { filter: ['grayscale(0)', 'grayscale(1) brightness(.86)'] }, mort, 220);
+
+	// Tout coule, et la caméra suit.
+	const chute = m(10);
 	jouer(
-		appli.galet,
-		{ filter: ['grayscale(0) brightness(1)', 'grayscale(1) brightness(.82)'] },
-		m(10),
-		260
+		radeau,
+		{ translate: ['0 0', '20px 560px'], rotate: ['0deg', '13deg'] },
+		chute - 150,
+		750,
+		'cubic-bezier(.5,0,.8,.6)'
 	);
+	jouer(radeau, { visibility: ['hidden', 'hidden'] }, chute + 600, 1);
+	plouf(RADEAU - 130, chute, 30, 1.5);
+	plouf(RADEAU + 170, chute + 40, 24, 1.3);
+	const descente = {
+		debut: chute,
+		fin: m(10, 3),
+		fond: DESSOUS,
+		courbe: [0.55, 0, 0.25, 1],
+		pied: 960
+	};
+	plouf(350, chute + 270, 14, 1, derriere);
+	camera(0, DESSOUS, chute, m(10, 3), descente.courbe);
+	bulles(1000, LIGNE + 700, chute + 120, 44, { large: 900, haut: 800, duree: 1900, ou: fond });
+
+	// Les mêmes, vus sous l'eau : ils suivent le même chemin, puis ralentissent.
+	const sousLEau = [chute - 150, m(12)];
+	const noye = poser('porte', { left: `${RADEAU}px`, top: `${pont}px` }, '', fond);
+	poser('disque', {}, DISQUE, noye).querySelector('.voyant').style.fill = '#ff5a4a';
+	noye.querySelector('.felure').style.strokeDashoffset = 0;
+	montrer(noye, ...sousLEau);
 	jouer(
-		appli.galet,
-		[0, 9, -10, 8, -7, 5, -3, 24].map((r) => ({ rotate: `${r}deg` })),
-		m(10),
-		900,
-		'linear'
+		noye,
+		[
+			{ translate: '0 0', rotate: '5deg', easing: 'cubic-bezier(.5,0,.8,.6)' },
+			{
+				translate: '20px 560px',
+				rotate: '18deg',
+				offset: 0.24,
+				easing: 'cubic-bezier(.2,.5,.5,.9)'
+			},
+			{ translate: '-40px 1560px', rotate: '33deg' }
+		],
+		chute - 150,
+		750 / 0.24
 	);
-	for (const plan of [scene, devant, textes])
+	paraitre(noye, chute - 40);
+	const noyees = CARGAISON.map(([icone, x, y, [dx, dy]], i) => {
+		const a = galet(icone, { x: RADEAU, y: pont, taille: 0.78, parent: fond });
+		const [fx, fy] = [dx - RADEAU, dy + DESSOUS - pont];
+		const [x0, y0] = tourner(x, y, 5); // posée sur le disque penché…
+		const [x1, y1] = tourner(x, y, 18); // …puis elle s'en détache
+		const duree = 1750 + i * 40;
+		a.galet.style.filter = 'grayscale(1) brightness(.84)';
+		montrer(a.porte, ...sousLEau);
 		jouer(
-			plan,
-			[0, 14, -12, 9, -6, 3, 0].map((d) => ({ transform: `translate(${d}px,${d / 2}px)` })),
-			m(10),
-			380
+			a.porte,
+			[
+				{
+					translate: `${x0}px ${y0}px`,
+					rotate: '5deg',
+					easing: 'cubic-bezier(.5,0,.8,.6)'
+				},
+				{
+					translate: `${x1 + 20}px ${y1 + 560}px`,
+					rotate: '18deg',
+					offset: 750 / duree,
+					easing: 'cubic-bezier(.2,.5,.4,1)'
+				},
+				{ translate: `${fx}px ${fy}px`, rotate: `${hasard(-38, 38)}deg` }
+			],
+			chute - 150,
+			duree
 		);
-	jouer(appli.galet, { rotate: ['24deg', '58deg'] }, m(10, 3), m(11, 3) - m(10, 3), 'ease-in');
-	jouer(
-		appli.porte,
-		{ translate: ['-130px -70px', '-130px 620px'] },
-		m(10, 3),
-		m(11, 3) - m(10, 3),
-		'cubic-bezier(.4,0,.8,.7)'
-	);
-	bulles(1370, LIGNE + 190, m(10, 3), 22, { large: 190, haut: 330, duree: 1500 });
+		paraitre(a.porte, chute - 40);
+		return [a, fx, fy, dx, dy];
+	});
+	const nageur = loutre({ x: 350, large: 400, y: DESSOUS + 960, parent: fond });
+	suivre(nestor, nageur, chute - 60, descente);
+	jouer(nageur, { visibility: ['hidden', 'hidden'] }, m(11, 3.4), 1);
+	bulles(400, DESSOUS + 700, m(10, 3), 14, { large: 90, haut: 620, duree: 2600, ou: fond });
+	dire(T.copie, {
+		x: 120,
+		y: DESSOUS + 92,
+		taille: 128,
+		debut: m(10, 3),
+		fin: m(11, 2.6),
+		max: 660,
+		couleur: '#f2fbf9',
+		large: 104,
+		cadence: TEMPS / 2
+	});
 
-	const f = fenetre('vendredi', { debut: m(12) - 60, fin: m(13, 3) });
-	dire(T.hier, { x: 120, y: 92, taille: 132, debut: m(12), fin: m(13, 3), large: 112 });
+	// « Tout ramener »
+	const clic = m(11, 2);
+	const f = fenetre('ramener', { haut: DESSOUS + 210, debut: m(11), parent: fond });
 	const vue = f.querySelector('.image');
-	vue.style.transformOrigin = '88% 36%';
-	jouer(vue, { scale: [1, 1.3] }, m(12, 1.5), 620, GLISSE);
-	cliquer(f, [0.85, 0.457], m(12, 3));
-	// Elle ressort de l'eau, comme avant.
-	const retour = m(13);
-	jouer(appli.galet, { filter: ['none', 'none'], rotate: ['0deg', '0deg'] }, m(12), 1);
-	jouer(appli.porte, { scale: [1.15, 1.15] }, m(12), 1);
+	vue.style.transformOrigin = '92% 20%';
+	jouer(vue, { scale: [1, 1.34] }, m(11, 0.6), 560, GLISSE);
+	cliquer(f, [0.88, 0.262], clic);
+	noyees.forEach(([a, fx, fy, dx, dy], i) => {
+		const quand = clic + 60 + i * 26;
+		jouer(
+			a.galet,
+			{ filter: ['grayscale(1) brightness(.84)', 'grayscale(0) brightness(1)'] },
+			clic,
+			180
+		);
+		jouer(
+			a.porte,
+			{
+				translate: [
+					`${fx}px ${fy}px`,
+					`${fx}px ${fy + 46}px`,
+					`${fx + (960 - dx) * 0.1}px ${fy - dy - 1300}px`
+				]
+			},
+			quand,
+			820,
+			'cubic-bezier(.5,0,.75,.5)'
+		);
+		bulles(dx, DESSOUS + dy, quand + 200, 7, { large: 50, haut: 700, duree: 700, ou: fond });
+	});
+	jouer(f, { translate: ['0 0', '0 1000px'], rotate: ['0deg', '-4deg'] }, clic + 330, 620, SORTIE);
+	jouer(f, { visibility: ['hidden', 'hidden'] }, m(12), 1);
 	jouer(
-		appli.porte,
-		[
-			{ translate: '-780px 520px' },
-			{ translate: '-780px -330px', offset: 0.42, easing: 'cubic-bezier(.5,0,.9,.6)' },
-			{ translate: '-780px 0' }
-		],
-		retour - 160,
-		760,
-		'cubic-bezier(.1,.6,.4,1)'
+		nageur,
+		{ translate: ['0 0', '0 60px', '0 -1500px'] },
+		clic + 220,
+		800,
+		'cubic-bezier(.5,0,.8,.5)'
 	);
-	jouer(appli.galet, { rotate: ['-200deg', '0deg'] }, retour - 160, 900, SOUPLE);
-	plouf(720, retour - 60, 18, 1.1);
-	plouf(720, retour + 590, 12, 0.8);
-	jouer(
-		appli.porte,
-		[
-			{ translate: '-780px 0' },
-			{ translate: '-780px 70px', offset: 0.3 },
-			{ translate: '-780px 0' }
-		],
-		retour + 600,
-		420,
-		'ease-in-out'
-	);
-	jouer(appli.porte, { translate: ['-780px 0', '-780px 520px'] }, m(13, 3) + 60, 420, SORTIE);
-	jouer(appli.porte, { opacity: [0, 0] }, m(14), 1);
+
+	// La surface : tout rejaillit sur le temps fort.
+	const retour = m(12);
+	camera(DESSOUS, 0, m(11, 2.7), retour, [0.6, 0, 0.55, 1]);
+	sortir(nestor, retour, 760);
+	plouf(350, retour - 20, 26, 1.3, derriere);
+	CARGAISON.forEach(([icone, , , , [x, hauteur]], i) => {
+		const a = galet(icone, { x: 0, y: LIGNE - 34, taille: 0.92 });
+		const depart = retour - 70 + (i * TEMPS) / 8;
+		const arrivee = m(12, 2) + (i * TEMPS) / 2;
+		a.porte.style.translate = '0 900px';
+		voler(a.porte, [960 + (x - 960) * 0.55, 420], [x, 0], hauteur + 60, depart, arrivee - depart);
+		jouer(a.galet, { rotate: [`${hasard(-280, 280)}deg`, '0deg'] }, depart, arrivee - depart);
+		flotter(a.porte, [x, 0], arrivee, 74);
+		plouf(960 + (x - 960) * 0.6, retour - 20, 12, 1.35);
+		plouf(x, arrivee, 10, 0.8);
+		jouer(a.porte, { translate: [`${x}px 0`, `${x}px 560px`] }, m(13, 3) + i * 28, 420, SORTIE);
+	});
+	dire(T.revient, {
+		x: 120,
+		y: 92,
+		taille: 150,
+		debut: m(12),
+		fin: m(13, 3),
+		max: 980,
+		large: 116,
+		cadence: TEMPS / 2
+	});
 }
 
-// ——— 6. Le PC est éteint ? Allumez-le de partout. ———
+// ——— 6. De partout : le téléphone au loin, le PC à la maison ———
 {
-	const f = fenetre('samedi', { debut: m(14) - 60, fin: m(16, 1) });
-	dire(T.eteint, { x: 120, y: 92, taille: 128, debut: m(14, 0.5), fin: m(15, 1.6) });
-	dire(T.allumez, { x: 120, y: 92, taille: 128, debut: m(15, 2), fin: m(16, 1), large: 112 });
-	const vue = f.querySelector('.image');
-	vue.style.transformOrigin = '42% 70%';
-	jouer(vue, { scale: [1, 1.55] }, m(14, 1.5), 900, GLISSE);
-	const [serveur, box, pc] = [
-		[53.8, 46.9],
-		[53.8, 64.2],
-		[34.1, 64.2]
-	];
-	const p = poser('point', {}, '', vue);
-	jouer(p, { opacity: [0, 1] }, m(14, 3.4), 80);
-	jouer(
-		p,
-		[
-			{ left: `${serveur[0]}%`, top: `${serveur[1]}%`, easing: 'ease-in-out' },
-			{ left: `${box[0]}%`, top: `${box[1]}%`, offset: 0.45, easing: 'ease-in-out' },
-			{ left: `${pc[0]}%`, top: `${pc[1]}%` }
-		],
-		m(14, 3.4),
-		m(15, 2) - m(14, 3.4)
+	const debut = m(14);
+	const allume = m(15);
+	const fin = m(15, 3);
+	const ile = poser(
+		'decor',
+		{ left: '1010px', top: `${LIGNE - 470}px` },
+		`<svg viewBox="0 0 900 640" width="900" height="640"><path d="M0 560C120 470 250 436 430 430C650 424 800 470 900 560V640H0Z" fill="#f6e3b4"/><path d="M0 560C120 470 250 436 430 430C560 426 660 440 740 468C600 470 300 480 90 600L0 600Z" fill="#fdf0cd"/>
+		<g class="palmier"><path d="M716 470C742 360 744 270 700 176" fill="none" stroke="#9a6b43" stroke-width="27" stroke-linecap="round"/><path d="M728 400L748 404M736 340L756 342M735 280L755 277M724 226L743 218" stroke="#7f5433" stroke-width="7" stroke-linecap="round"/>
+		<g fill="#0c9f8f"><path d="M700 176C640 110 560 110 506 168C566 150 640 158 700 176Z"/><path d="M700 176C770 110 840 118 890 184C830 160 770 162 700 176Z"/><path d="M700 176C620 180 566 226 552 300C596 244 644 206 700 176Z"/><path d="M700 176C780 186 826 232 836 306C798 250 756 208 700 176Z"/></g><g fill="#00beac"><path d="M700 176C676 92 612 48 540 52C606 78 662 124 700 176Z"/><path d="M700 176C716 88 776 40 848 42C786 72 734 122 700 176Z"/></g><circle cx="690" cy="188" r="17" fill="#7f5433"/><circle cx="716" cy="192" r="15" fill="#8f603c"/></g></svg>`,
+		scene
 	);
-	jouer(p, { opacity: [1, 0] }, m(15, 2), 90);
-	const o = poser('onde', { position: 'absolute', left: `${pc[0]}%`, top: `${pc[1]}%` }, '', vue);
-	jouer(o, { scale: [0.3, 1.5], opacity: [1, 0] }, m(15, 2), 700, 'cubic-bezier(.1,.7,.3,1)');
-	const o2 = poser('onde', { position: 'absolute', left: `${pc[0]}%`, top: `${pc[1]}%` }, '', vue);
-	jouer(o2, { scale: [0.3, 1.5], opacity: [0.8, 0] }, m(15, 3), 700, 'cubic-bezier(.1,.7,.3,1)');
-	const apres = poser('apres', {}, `<img src="allume-${LANGUE}.avif">`, vue);
+	const soleil = poser('soleil', { left: '1650px', top: '70px' }, '', derriere);
+	jouer(soleil, { translate: ['0 700px', '0 0'] }, debut - 230, 1400, SOUPLE);
+	ile.style.translate = '0 900px';
+	jouer(ile, { translate: ['0 900px', '0 0'] }, debut - 260, 1100, SOUPLE);
+	jouer(ile.querySelector('.palmier'), { rotate: ['14deg', '0deg'] }, debut - 200, 1700, BOUCHON);
+	const t = telephone(['pc-eteint', 'pc-allume'], {
+		x: 1395,
+		haut: 108,
+		w: 448,
+		debut,
+		fin,
+		penche: 3
+	});
+	dire([T.partout], {
+		x: 120,
+		y: 120,
+		taille: 168,
+		debut,
+		fin: allume - 220,
+		max: 900,
+		large: 112,
+		cadence: TEMPS / 2
+	});
+
+	const pc = poser(
+		'decor',
+		{ left: '640px', top: `${LIGNE - 236}px` },
+		`<div class="tangue"><svg viewBox="0 0 360 330" width="360" height="330"><path d="M150 230H210L222 300H138Z" fill="#123"/><rect width="360" height="236" rx="26" fill="#0c1716"/><rect x="15" y="15" width="330" height="206" rx="14" fill="#1b302d"/>
+		<g class="allume"><rect x="15" y="15" width="330" height="206" rx="14" fill="#cdf1ec"/><path d="M15 150C70 122 120 122 180 150C240 178 290 178 345 150V207Q345 221 331 221H29Q15 221 15 207Z" fill="#00beac"/><circle cx="262" cy="70" r="24" fill="#fff"/></g></svg></div>`,
+		scene
+	);
+	pc.style.translate = '0 900px';
+	for (const e of [pc, ile, soleil]) montrer(e, debut - 270, fin + 640);
+	jouer(pc, { translate: ['0 900px', '0 0'] }, m(14, 1) - 230, 1100, SOUPLE);
+	jouer(pc, { rotate: ['-7deg', '0deg'] }, m(14, 1) - 230, 1300, BOUCHON);
+	plouf(820, m(14, 1) - 80, 16, 0.9);
+
+	// On touche « Allumer » ; le signal traverse la mer, et le PC s'allume sur le temps fort.
+	const touche = m(14, 3);
+	const vues = [...t.querySelectorAll('.image')];
+	toucher(t, [0.5, 0.4135], touche);
+	for (let k = 0; k < 5; k++) {
+		const p = poser('point', { scale: `${1 - k * 0.14}` }, '', devant);
+		jouer(p, { opacity: [1 - k * 0.18, 1 - k * 0.18] }, touche + 30 + k * 26, 1);
+		jouer(
+			p,
+			Array.from({ length: 17 }, (_, i) => {
+				const u = i / 16;
+				return { translate: `${1395 - 575 * u}px ${455 + 185 * u - 190 * 4 * u * (1 - u)}px` };
+			}),
+			touche + 30 + k * 26,
+			allume - touche - 30,
+			'cubic-bezier(.4,.1,.7,.9)'
+		);
+		jouer(p, { opacity: [0, 0] }, allume + k * 26, 1);
+	}
+	vues[1].style.clipPath = 'circle(0% at 50% 38%)';
 	jouer(
-		apres,
-		{ clipPath: [`circle(0% at ${pc[0]}% ${pc[1]}%)`, `circle(16% at ${pc[0]}% ${pc[1]}%)`] },
-		m(15, 2),
-		420,
+		vues[1],
+		{ clipPath: ['circle(0% at 50% 38%)', 'circle(75% at 50% 38%)'] },
+		allume,
+		380,
 		'cubic-bezier(.1,.7,.3,1)'
 	);
-	vue.append(p, o, o2);
+	const ecran = pc.querySelector('.allume');
+	ecran.style.clipPath = 'circle(0% at 50% 50%)';
+	jouer(
+		ecran,
+		{ clipPath: ['circle(0% at 50% 50%)', 'circle(75% at 50% 50%)'] },
+		allume - 30,
+		300,
+		'cubic-bezier(.1,.7,.3,1)'
+	);
+	jouer(
+		pc,
+		[{ scale: 1 }, { scale: 1.1, offset: 0.25 }, { scale: 1 }],
+		allume - 40,
+		520,
+		'ease-out'
+	);
+	const halo = poser('onde', { left: '820px', top: `${LIGNE - 118}px` }, '', scene);
+	jouer(halo, { scale: [1.2, 4.4], opacity: [0.9, 0] }, allume, 700, 'cubic-bezier(.1,.7,.3,1)');
+	dire(T.allume, { x: 120, y: 92, taille: 128, debut: allume, fin, max: 820, cadence: TEMPS / 4 });
+	for (const e of [pc, ile]) {
+		jouer(e, { translate: ['0 0', '0 950px'] }, fin + 40, 480, SORTIE);
+	}
+	jouer(soleil, { translate: ['0 0', '0 800px'] }, fin, 620, SORTIE);
+	plouf(820, fin + 300, 12, 0.8);
 }
 
-// ——— 7. Tout au fond, Docker ———
-const descente = m(16, 2);
+// ——— 7. Un compte chacun ———
 {
-	plonger(nestor, m(16, 1), 760);
-	plouf(350, m(16, 1) + 330, 20, 1.1, derriere);
-	jouer(
-		monde,
-		{ translate: ['0 0', `0 ${-FOND}px`] },
-		descente,
-		m(17, 1) - descente,
-		'cubic-bezier(.65,0,.2,1)'
-	);
-	bulles(960, LIGNE + 700, descente, 40, { large: 900, haut: 900, duree: 1900, ou: fond });
-	bulles(960, FOND + 1000, m(17), 16, { large: 860, haut: 900, duree: 3200, ou: fond });
-	const f = fenetre('docker', {
-		x: 800,
-		haut: FOND + 168,
-		w: 1040,
-		h: 624,
-		debut: -2000,
-		classe: 'nuit',
-		parent: fond
+	const fin = m(17, 3);
+	telephone(['lina'], { x: 1040, haut: 150, w: 432, debut: m(16), fin, penche: -4 });
+	telephone(['sam'], { x: 1560, haut: 190, w: 432, debut: m(17), fin: fin + 50, penche: 5 });
+	dire(T.compte, {
+		x: 120,
+		y: 92,
+		taille: 138,
+		debut: m(16),
+		fin: m(17) - 220,
+		cadence: TEMPS / 2
 	});
-	f.firstElementChild.style.animation = 'none';
-	const plongeuse = loutre({
-		x: 350,
-		large: 380,
-		y: FOND + 942,
-		poses: [['idle', 0]],
-		parent: fond
-	});
-	plongeuse.style.translate = '0 0';
-	jouer(plongeuse, { translate: ['0 -900px', '0 0'] }, m(16, 3), 900, 'cubic-bezier(.3,.4,.3,1)');
-	jouer(plongeuse, { scale: ['1.1 .88', '1 1'] }, m(16, 3) + 880, 700, BOUCHON);
+	dire(T.siennes, { x: 120, y: 92, taille: 138, debut: m(17), fin, cadence: TEMPS / 2 });
+}
+
+// ——— 8. Tout au fond, Docker ———
+{
+	const plongeon = m(18);
+	const descente = {
+		debut: plongeon,
+		fin: m(18, 3),
+		fond: FOND,
+		courbe: [0.6, 0, 0.2, 1],
+		pied: 942
+	};
+	plouf(350, plongeon, 30, 1.5);
+	camera(0, FOND, plongeon, m(18, 3), descente.courbe);
+	bulles(960, LIGNE + 700, plongeon, 44, { large: 900, haut: 900, duree: 1900, ou: fond });
+	bulles(960, FOND + 1000, m(18, 3), 22, { large: 860, haut: 900, duree: 4600, ou: fond });
+	const cadre = { x: 800, haut: FOND + 168, w: 1040, h: 624, classe: 'nuit', parent: fond };
+	const compose = fenetre('compose', { ...cadre, debut: m(18) });
+	montrer(compose, plongeon, m(20, 1));
+	compose.firstElementChild.style.animation = 'none';
+	const plongeur = loutre({ x: 350, large: 400, y: FOND + 942, parent: fond });
+	suivre(nestor, plongeur, plongeon - 350, descente);
+	jouer(plongeur, { visibility: ['hidden', 'hidden'] }, m(22), 1);
+	jouer(plongeur, { scale: ['1.1 .88', '1 1'] }, m(18, 3) - 20, 700, BOUCHON);
 	poser(
 		'sable',
 		{ top: `${FOND + 860}px` },
 		'<svg width="1920" height="420"><path d="M0 80C260 10 520 10 860 60C1240 116 1560 30 1920 64V420H0Z"/></svg>',
 		fond
 	);
+	const texte = { x: 120, max: 640, couleur: '#f2fbf9' };
+	const petit = { ...texte, x: 124, y: FOND + 400, taille: 42, couleur: '#bfe6e1', doux: true };
 	dire(T.fond, {
-		x: 120,
+		...texte,
 		y: FOND + 130,
 		taille: 112,
-		debut: m(17),
-		max: 640,
-		couleur: '#f2fbf9',
-		large: 84
+		debut: m(18, 2),
+		fin: m(19, 3),
+		large: 84,
+		cadence: TEMPS / 2
 	});
-	dire([T.aiment], {
-		x: 124,
-		y: FOND + 400,
-		taille: 42,
-		debut: m(17, 2),
-		couleur: '#bfe6e1',
-		max: 640,
-		cadence: 60,
-		doux: true
+	dire([T.aiment], { ...petit, debut: m(19), fin: m(19, 3), cadence: TEMPS / 8 });
+
+	// Une adresse collée devient une appli.
+	jouer(
+		compose,
+		{ translate: ['0 0', '0 820px'], rotate: ['0deg', '-5deg'] },
+		m(19, 3) - 40,
+		440,
+		SORTIE
+	);
+	const github = fenetre('github', { ...cadre, debut: m(20) });
+	jouer(github, { visibility: ['hidden', 'hidden'] }, m(22), 1);
+	github.firstElementChild.style.animation = 'none';
+	const vue = github.querySelector('.image');
+	vue.style.scale = 1.62;
+	const clic = m(20, 3);
+	cliquer(github, [0.687, 0.663], clic);
+	dire(T.github, {
+		...texte,
+		y: FOND + 130,
+		taille: 112,
+		debut: m(20),
+		large: 92,
+		cadence: TEMPS / 4
 	});
+	dire([T.devient], { ...petit, debut: clic, cadence: TEMPS / 8 });
+	const site = galet('', {
+		x: 0,
+		y: 0,
+		taille: 1.05,
+		parent: fond,
+		dessin:
+			'<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3.500" fill="#00beac"/><path d="M2 9H22" stroke="#fff" stroke-width="1.600"/><path d="M8.500 12.500L6.500 14.500L8.500 16.500M15.500 12.500L17.500 14.500L15.500 16.500M13 12L11 17" stroke="#fff" stroke-width="1.600" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+	});
+	site.porte.style.opacity = 0;
+	jouer(site.porte, { opacity: [1, 1] }, clic + 30, 1);
+	voler(site.porte, [1610, FOND + 620], [690, FOND + 780], 330, clic + 30, TEMPS - 30, [0.3, 1]);
+	jouer(site.galet, { rotate: ['0deg', '-360deg'] }, clic + 30, TEMPS - 30);
+	jouer(
+		site.galet,
+		[{ scale: '1.05' }, { scale: '1.2 .88', offset: 0.3 }, { scale: '1.05' }],
+		m(21),
+		360
+	);
 }
 
-// ——— 8. Retour à la surface ———
+// ——— 9. Retour à la surface ———
 {
-	const surface = m(19);
-	jouer(
-		monde,
-		{ translate: [`0 ${-FOND}px`, '0 0'] },
-		m(18, 1.6),
-		surface - m(18, 1.6),
-		'cubic-bezier(.7,0,.5,1)'
-	);
-	bulles(960, LIGNE + 1300, m(18, 1.8), 36, { large: 900, haut: 1300, duree: 900, ou: fond });
-	const l = loutre({ x: 430, large: 620, poses: [['wave', surface - 120]] });
-	sortir(l, surface - 90, 760);
-	plouf(430, surface + 40, 44, 1.7, derriere);
-	dire(['Nestor'], { x: 800, y: 66, taille: 268, debut: surface + 40, max: 1040, large: 122 });
+	const surface = m(22);
+	camera(FOND, 0, m(21, 2.4), surface, [0.7, 0, 0.5, 1]);
+	bulles(960, LIGNE + 1300, m(21, 2.4), 40, { large: 900, haut: 1300, duree: 900, ou: fond });
+	const l = loutre({ x: 430, large: 620 });
+	sortir(l, surface, 760);
+	plouf(430, surface - 20, 46, 1.8, derriere);
+	plouf(1300, surface + 10, 18, 1);
+	dire(['Nestor'], { x: 800, y: 66, taille: 268, debut: surface, max: 1040, large: 122 });
 	dire(T.promesse, {
 		x: 812,
 		y: 362,
 		taille: 70,
-		debut: m(19, 2),
+		debut: m(22, 2),
 		max: 1010,
 		large: 104,
-		cadence: 55
+		cadence: TEMPS / 8
 	});
 	const a = poser('adresse', { left: '812px', top: '556px' }, 'nestor.fanixstudio.com', textes);
-	jouer(a, { opacity: [0, 1] }, m(20), 90);
-	jouer(a, { translate: ['0 60px', '0 0'] }, m(20), 800, BOUCHON);
+	jouer(a, { opacity: [0, 1] }, m(23) - 90, 90);
+	jouer(a, { translate: ['0 60px', '0 0'] }, m(23) - 90, 800, BOUCHON);
 	dire([T.libre], {
 		x: 1500,
 		y: 580,
 		taille: 42,
-		debut: m(20, 2),
+		debut: m(23, 2),
 		max: 380,
-		cadence: 60,
+		cadence: TEMPS / 8,
 		doux: true
 	});
 }
@@ -718,6 +1089,7 @@ const animations = document.getAnimations();
 for (const a of animations) a.pause();
 window.aller = (ms) => {
 	for (const a of animations) a.currentTime = ms;
+	for (const bouger of nestors) bouger(ms);
 };
 window.duree = DUREE;
 window.aller(0);
