@@ -31,7 +31,7 @@ class Notifications(private val context: Context) {
     /** One notification per app or per subject: what comes next about it replaces what was said. */
     @SuppressLint("MissingPermission")
     fun tell(events: List<Event>) {
-        if (!allowed()) return
+        if (!allowed() || events.isEmpty()) return
         val texts = context.inChosenLanguage()
         for (event in events.sortedBy { it.at }) {
             val channel = if (event.kind == EventKind.UPDATES) UPDATES else PROBLEMS
@@ -48,9 +48,23 @@ class Notifications(private val context: Context) {
                     .setSilent(event.kind == EventKind.BACK)
                     .setAutoCancel(true)
                     .setContentIntent(openAlerts())
+                    .setGroup(GROUP)
+                    .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
                     .build()
             manager.notify(event.appId.ifEmpty { event.kind.name + event.app }, 1, notification)
         }
+        // Without one of ours, Android groups them itself and a tap opens the home instead of the alerts.
+        val group =
+            NotificationCompat.Builder(context, PROBLEMS)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(context.getColor(R.color.turquoise))
+                .setAutoCancel(true)
+                .setContentIntent(openAlerts())
+                .setGroup(GROUP)
+                .setGroupSummary(true)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                .build()
+        manager.notify(GROUP, 0, group)
     }
 
     fun clear() = manager.cancelAll()
@@ -65,5 +79,6 @@ class Notifications(private val context: Context) {
     private companion object {
         const val PROBLEMS = "problems"
         const val UPDATES = "updates"
+        const val GROUP = "alerts"
     }
 }
