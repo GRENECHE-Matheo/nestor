@@ -38,7 +38,9 @@ class NestorApp :
         super.onCreate()
         notifications.createChannels()
         scope.launch {
-            nestor.state.map { Triple(it.link?.id, it.snapshot?.computers, it.waiting) }.distinctUntilChanged().collect {
+            nestor.state.map {
+                listOf(it.link?.id, it.snapshot?.computers, it.waiting, it.trouble == null)
+            }.distinctUntilChanged().collect {
                 ComputerWidget().updateAll(this@NestorApp)
                 publishShortcuts(inChosenLanguage(), nestor.state.value)
             }

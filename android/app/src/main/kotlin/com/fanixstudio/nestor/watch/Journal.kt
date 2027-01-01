@@ -58,7 +58,8 @@ data class Journal(
     val events: List<Event> = emptyList(),
     /** Apps just seen with a problem, and since when: an update also stops an app for a few seconds. */
     val doubts: Map<String, Long> = emptyMap(),
-    val usage: Set<String> = emptySet(),
+    /** When each alert about the server was last told. */
+    val told: Map<String, Long> = emptyMap(),
     val updates: Set<String> = emptySet(),
     val readUntil: Long = 0
 ) {
@@ -81,9 +82,16 @@ data class Journal(
                     fresh += Event(now.at, EventKind.BACK, app.id, app.name, away = now.at - last.at)
             }
         }
+        // An alert that comes and goes is told once a day, as Nestor itself does.
+        val told = this.told.filterValues { now.at - it < ONE_DAY }.toMutableMap()
         for (alert in now.usage) {
             val kind = USAGE_KINDS[alert.code] ?: continue
-            if (alert.key !in usage) fresh += Event(now.at, kind, app = alert.name, used = alert.used, limit = alert.limit)
+            val ofAnApp = kind == EventKind.APP_MEMORY || kind == EventKind.APP_CPU
+            // The app that uses the most of the server may change: the alert stays the same.
+            val key = if (ofAnApp) "${alert.code}/${alert.projectId}" else alert.code
+            if (key in told) continue
+            told[key] = now.at
+            fresh += Event(now.at, kind, app = if (ofAnApp) alert.name else "", used = alert.used, limit = alert.limit)
         }
         val lastUpdates = events.find { it.kind == EventKind.UPDATES }?.at ?: 0
         val tellUpdates = now.updates.any { it !in updates } && now.at - lastUpdates > ONE_DAY
@@ -91,7 +99,7 @@ data class Journal(
         return copy(
             events = (fresh.sortedByDescending { it.at } + events).take(KEPT),
             doubts = doubts,
-            usage = now.usage.mapTo(mutableSetOf()) { it.key },
+            told = told,
             updates = if (tellUpdates) now.updates.toSet() else updates.intersect(now.updates.toSet())
         )
     }
@@ -117,6 +125,5 @@ data class Journal(
                 "trial-ending" to EventKind.TRIAL_ENDING,
                 "trial-ended" to EventKind.TRIAL_ENDED
             )
-        private val UsageAlert.key get() = "$code/$projectId"
     }
 }

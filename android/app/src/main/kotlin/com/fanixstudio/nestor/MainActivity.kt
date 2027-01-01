@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) {
                     Crossfade(nestor.link == null || link.step != null, label = "screen") { toLink ->
                         if (toLink) {
-                            LinkFlow(linking, link, nestor, onRemovalSeen = app.nestor::acceptRemoval, onDone = { linking.show(null) })
+                            LinkFlow(linking, link, nestor, onFarewellSeen = app.nestor::acceptFarewell, onDone = { linking.show(null) })
                         } else {
                             MainScreen(main, nestor, choices)
                         }
@@ -67,6 +67,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun follow(intent: Intent) {
+        // Opened again from the recent apps: what led here the first time is old.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         invitation(intent.data)?.let(linking::invited)
         Tab.entries.find { it.name == intent.getStringExtra(TAB) }?.let(main::show)
     }

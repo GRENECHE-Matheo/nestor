@@ -14,7 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
@@ -81,7 +81,9 @@ private val WIDGET_COLORS = ColorProviders(light = LightColors, dark = DarkColor
 
 /** The PC a widget is for; without one, the first of the list. */
 val CHOSEN = stringPreferencesKey("computer")
-private val FAILED = booleanPreferencesKey("failed")
+
+/** When Nestor did not answer the button of a widget. */
+private val FAILED = longPreferencesKey("failedAt")
 
 /** One PC on the home screen of the phone, with a button that turns it on. Nothing here turns a PC off. */
 class ComputerWidget : GlanceAppWidget() {
@@ -92,7 +94,7 @@ class ComputerWidget : GlanceAppWidget() {
         provideContent {
             val state by nestor.state.collectAsState()
             CompositionLocalProvider(LocalContext provides context.inChosenLanguage()) {
-                GlanceTheme(WIDGET_COLORS) { Content(state, currentState(CHOSEN), currentState(FAILED) == true) }
+                GlanceTheme(WIDGET_COLORS) { Content(state, currentState(CHOSEN), currentState(FAILED) ?: 0) }
             }
         }
     }
@@ -123,20 +125,20 @@ class WakeFromWidget : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val nestor = (context.applicationContext as NestorApp).nestor
         val computer = nestor.state.value.snapshot?.computers?.find { it.id == parameters[COMPUTER] } ?: return
-        val reached =
+        val failed =
             try {
                 nestor.wake(computer)
-                true
+                0
             } catch (_: NestorError) {
-                false
+                System.currentTimeMillis()
             }
-        updateAppWidgetState(context, glanceId) { it[FAILED] = !reached }
+        updateAppWidgetState(context, glanceId) { it[FAILED] = failed }
         ComputerWidget().update(context, glanceId)
     }
 }
 
 @Composable
-private fun Content(state: NestorState, chosen: String?, failed: Boolean) {
+private fun Content(state: NestorState, chosen: String?, failedAt: Long) {
     val context = LocalContext.current
     val computers = state.snapshot?.computers.orEmpty()
     val computer = if (chosen == null) computers.firstOrNull() else computers.find { it.id == chosen }
@@ -158,6 +160,8 @@ private fun Content(state: NestorState, chosen: String?, failed: Boolean) {
     }
     val status = statusOf(computer, state.waiting[computer.id])
     val may = state.may(Permission.CONTROL_COMPUTERS)
+    // Until Nestor answers again. Without it, nobody knows whether the PC started.
+    val failed = failedAt > (state.snapshot?.at ?: 0) || (state.trouble != null && status == ComputerStatus.NO_ANSWER)
     val said = if (failed && status.canWake()) context.getString(R.string.widget_no_answer) else context.getString(status.label())
     val wake = actionRunCallback<WakeFromWidget>(actionParametersOf(COMPUTER to computer.id)).takeIf { may && status.canWake() }
     if (LocalSize.current.height < LARGE.height) Small(computer, status, said, wake ?: open) else Large(computer, status, said, open, wake)

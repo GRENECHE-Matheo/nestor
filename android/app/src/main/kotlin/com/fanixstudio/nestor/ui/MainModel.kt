@@ -5,7 +5,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fanixstudio.nestor.Choices
 import com.fanixstudio.nestor.NestorApp
-import com.fanixstudio.nestor.R
 import com.fanixstudio.nestor.Tab
 import com.fanixstudio.nestor.inChosenLanguage
 import com.fanixstudio.nestor.server.Computer
@@ -27,6 +26,9 @@ class MainModel(application: Application) : AndroidViewModel(application) {
     private val currentTab = MutableStateFlow(Tab.HOME)
     val tab = currentTab.asStateFlow()
 
+    private val inSettings = MutableStateFlow(false)
+    val settings = inSettings.asStateFlow()
+
     private val pulled = MutableStateFlow(false)
     val refreshing = pulled.asStateFlow()
 
@@ -41,8 +43,14 @@ class MainModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { app.icons.load() }
     }
 
+    /** A notification or a shortcut leads to its page, even from the settings. */
     fun show(tab: Tab) {
+        inSettings.value = false
         currentTab.value = tab
+    }
+
+    fun showSettings(shown: Boolean) {
+        inSettings.value = shown
     }
 
     /** Keeps what is on the screen true, for as long as it is on the screen. */
@@ -91,8 +99,10 @@ class MainModel(application: Application) : AndroidViewModel(application) {
 
     fun notificationsAllowed() = app.notifications.allowed()
 
+    /** Goes on even if the app is closed meanwhile. */
     fun unlink() {
-        viewModelScope.launch { if (!nestor.unlink()) say(app.inChosenLanguage().getString(R.string.unlink_untold)) }
+        inSettings.value = false
+        app.scope.launch { nestor.unlink() }
     }
 
     fun say(message: String) {

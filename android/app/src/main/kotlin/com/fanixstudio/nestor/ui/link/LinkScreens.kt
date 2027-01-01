@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.fanixstudio.nestor.Farewell
 import com.fanixstudio.nestor.NestorState
 import com.fanixstudio.nestor.R
 import com.fanixstudio.nestor.server.Permission
@@ -69,7 +70,7 @@ import com.fanixstudio.nestor.ui.sentence
 import com.fanixstudio.nestor.ui.starred
 
 @Composable
-fun LinkFlow(model: LinkModel, link: LinkState, nestor: NestorState, onRemovalSeen: () -> Unit, onDone: () -> Unit) {
+fun LinkFlow(model: LinkModel, link: LinkState, nestor: NestorState, onFarewellSeen: () -> Unit, onDone: () -> Unit) {
     val step = link.step ?: LinkStep.WELCOME
     val leave = {
         model.show(if (nestor.link == null) LinkStep.WELCOME else null)
@@ -77,9 +78,9 @@ fun LinkFlow(model: LinkModel, link: LinkState, nestor: NestorState, onRemovalSe
     BackHandler(step != LinkStep.WELCOME && step != LinkStep.DONE && !link.busy) { leave() }
     AnimatedContent(step, label = "link") {
         when (it) {
-            LinkStep.WELCOME -> WelcomeScreen(link, nestor.removed, model::search, onScan = {
+            LinkStep.WELCOME -> WelcomeScreen(link, nestor.farewell, model::search, onScan = {
                 model.show(LinkStep.SCAN)
-            }, onType = { model.show(LinkStep.TYPE) }, onRemovalSeen)
+            }, onType = { model.show(LinkStep.TYPE) }, onFarewellSeen)
 
             LinkStep.SCAN -> ScanScreen(link, onBack = leave, onFound = model::link, onType = { model.show(LinkStep.TYPE) })
 
@@ -133,21 +134,27 @@ private fun Title(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun WelcomeScreen(
     link: LinkState,
-    removed: Boolean,
+    farewell: Farewell?,
     onSearch: () -> Unit,
     onScan: () -> Unit,
     onType: () -> Unit,
-    onRemovalSeen: () -> Unit
+    onFarewellSeen: () -> Unit
 ) {
     LaunchedEffect(Unit) { onSearch() }
+    val text =
+        when (farewell) {
+            Farewell.REMOVED -> R.string.removed_text
+            Farewell.UNTOLD -> R.string.unlink_untold
+            null -> R.string.welcome_text
+        }
     Page {
-        Portrait(if (removed) Pose.OOPS else Pose.WAVE, Modifier.align(Alignment.CenterHorizontally).padding(top = 28.dp))
+        Portrait(if (farewell == null) Pose.WAVE else Pose.OOPS, Modifier.align(Alignment.CenterHorizontally).padding(top = 28.dp))
         Title(
-            stringResource(if (removed) R.string.removed_title else R.string.welcome),
+            stringResource(if (farewell == null) R.string.welcome else R.string.removed_title),
             Modifier.align(Alignment.CenterHorizontally).padding(top = 28.dp)
         )
         Text(
-            starred(stringResource(if (removed) R.string.removed_text else R.string.welcome_text)),
+            starred(stringResource(text)),
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyLarge,
@@ -203,7 +210,7 @@ private fun WelcomeScreen(
         BigButton(
             stringResource(R.string.scan_qr),
             {
-                onRemovalSeen()
+                onFarewellSeen()
                 onScan()
             },
             Modifier.padding(top = 20.dp),
@@ -211,7 +218,7 @@ private fun WelcomeScreen(
         )
         TextButton(
             {
-                onRemovalSeen()
+                onFarewellSeen()
                 onType()
             },
             Modifier.fillMaxWidth().heightIn(min = 52.dp)

@@ -73,6 +73,9 @@ data class UpdateInfo(val hasUpdate: Boolean = false)
 data class UsageAlert(val code: String, val projectId: String = "", val name: String = "", val used: Long = 0, val limit: Long = 0)
 
 @Serializable
+data class SetupStatus(val required: Boolean)
+
+@Serializable
 data class ComputerList(val computers: List<Computer> = emptyList())
 
 @Serializable

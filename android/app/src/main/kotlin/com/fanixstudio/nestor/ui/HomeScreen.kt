@@ -192,7 +192,7 @@ private fun moodOf(state: NestorState): Mood? {
     val snapshot = state.snapshot
     if (state.trouble != null) {
         val where = stringResource(if (state.link?.address?.isHttps == true) R.string.offline_away else R.string.offline_home)
-        val since = snapshot?.let {
+        val since = snapshot?.takeIf { System.currentTimeMillis() - it.at >= DateUtils.MINUTE_IN_MILLIS }?.let {
             DateUtils.getRelativeTimeSpanString(
                 it.at,
                 System.currentTimeMillis(),

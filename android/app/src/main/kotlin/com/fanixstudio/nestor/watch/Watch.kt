@@ -44,14 +44,19 @@ suspend fun planWatch(app: NestorApp) {
 class WatchWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val app = applicationContext as NestorApp
-        var news = app.nestor.refresh()
+        check(app)
         if (app.nestor.state.value.journal.doubts.isNotEmpty()) {
             delay(Journal.SURE.milliseconds + 2.seconds)
-            news = app.nestor.refresh() + news
+            check(app)
         }
-        if (app.preferences.choices.value.alerts) app.notifications.tell(news)
         ComputerWidget().updateAll(app)
         return Result.success()
+    }
+
+    /** What is new is told at once: Android may stop this work at any moment, and news is only given once. */
+    private suspend fun check(app: NestorApp) {
+        val news = app.nestor.refresh()
+        if (app.preferences.choices.value.alerts) app.notifications.tell(news)
     }
 }
 

@@ -25,5 +25,5 @@ sealed class NestorError(message: String? = null, cause: Throwable? = null) : IO
     class Refused(val status: Int, val reason: String) : NestorError(reason)
 
     /** What answers is not a Nestor that knows phones. */
-    class NotNestor : NestorError("not nestor")
+    class NotNestor(cause: Throwable? = null) : NestorError("not nestor", cause)
 }

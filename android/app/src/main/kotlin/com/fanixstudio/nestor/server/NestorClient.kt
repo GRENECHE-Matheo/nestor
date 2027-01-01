@@ -8,6 +8,7 @@ import com.fanixstudio.nestor.server.NestorError.Refused
 import com.fanixstudio.nestor.server.NestorError.Unreachable
 import java.io.IOException
 import java.net.InetAddress
+import java.net.Proxy
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -53,7 +54,11 @@ class NestorClient(private val network: ConnectivityManager) {
             .followRedirects(false)
             .followSslRedirects(false)
             .build()
-    private val homeHttp = http.newBuilder().dns(PrivateDns).build()
+    private val homeHttp =
+        http.newBuilder()
+            .dns { name -> PrivateDns.lookup(name).filter(::leadsHome).ifEmpty { throw Unreachable() } }
+            .proxy(Proxy.NO_PROXY)
+            .build()
 
     /** Nestor says when it is reached through its private address, where the apps have other addresses. */
     @Volatile
@@ -77,6 +82,14 @@ class NestorClient(private val network: ConnectivityManager) {
                 }
             }
         return Link(address, given.id, given.key)
+    }
+
+    /** Whether a Nestor in good health answers at [address], asked without the key. */
+    suspend fun isNestor(address: HttpUrl): Boolean = try {
+        call(address, null, "GET", "auth/setup", SetupStatus.serializer())
+        true
+    } catch (_: NestorError) {
+        false
     }
 
     suspend fun access(link: Link) = get(link, "phones/current", PhoneAccess.serializer())
@@ -169,17 +182,29 @@ class NestorClient(private val network: ConnectivityManager) {
     /** Without HTTPS, the phone only speaks to a private address, and never through the mobile network. */
     private fun route(address: HttpUrl): OkHttpClient {
         if (address.isHttps) return http
-        val literal = address.host.takeIf { it.contains(':') || Regex("[\\d.]+").matches(it) }
-        if (literal != null && !InetAddress.getByName(literal).isPrivate()) throw NotProtected()
-        val through = network.getNetworkCapabilities(network.activeNetwork)
-        if (through == null || LOCAL_TRANSPORTS.none(through::hasTransport)) throw Unreachable()
+        val place = address.host.takeIf { it.contains(':') || Regex("[\\d.]+").matches(it) }?.let(InetAddress::getByName)
+        if (place?.isPrivate() == false) throw NotProtected()
+        if (!leadsHome(place)) throw Unreachable()
         return homeHttp
+    }
+
+    /** Whether the phone goes to [place] by the Wi-Fi, a cable or a VPN. A VPN may only carry some addresses and leave the others out. */
+    private fun leadsHome(place: InetAddress?): Boolean {
+        val active = network.activeNetwork
+        val through = network.getNetworkCapabilities(active) ?: return false
+        if (through.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            through.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        ) {
+            return true
+        }
+        if (!through.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return false
+        return place == null || network.getLinkProperties(active)?.routes.orEmpty().any { it.matches(place) }
     }
 
     private fun <T> read(type: DeserializationStrategy<T>, text: String): T = try {
         json.decodeFromString(type, text)
     } catch (error: SerializationException) {
-        throw NotNestor().apply { initCause(error) }
+        throw NotNestor(error)
     }
 
     private fun reason(text: String): String? = runCatching { json.decodeFromString(JsonObject.serializer(), text) }
@@ -189,8 +214,6 @@ class NestorClient(private val network: ConnectivityManager) {
 
     private companion object {
         val JSON_TYPE = "application/json".toMediaType()
-        val LOCAL_TRANSPORTS =
-            listOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_ETHERNET, NetworkCapabilities.TRANSPORT_VPN)
     }
 }
 

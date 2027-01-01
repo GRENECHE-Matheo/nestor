@@ -3,6 +3,7 @@ package com.fanixstudio.nestor
 import android.content.Context
 import android.net.ConnectivityManager
 import android.util.Log
+import com.fanixstudio.nestor.apps.AppSection
 import com.fanixstudio.nestor.apps.Place
 import com.fanixstudio.nestor.apps.arrange
 import com.fanixstudio.nestor.computers.Waiting
@@ -14,6 +15,7 @@ import com.fanixstudio.nestor.server.Link
 import com.fanixstudio.nestor.server.NestorClient
 import com.fanixstudio.nestor.server.NestorError
 import com.fanixstudio.nestor.server.Permission
+import com.fanixstudio.nestor.server.PhoneAccess
 import com.fanixstudio.nestor.server.Vault
 import com.fanixstudio.nestor.watch.Event
 import com.fanixstudio.nestor.watch.Journal
@@ -21,9 +23,12 @@ import com.fanixstudio.nestor.watch.Snapshot
 import com.fanixstudio.nestor.watch.followComputers
 import java.io.File
 import java.io.IOException
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +43,15 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
 
+/** Why the phone is not linked any more, for the next screen to say. */
+enum class Farewell {
+    /** Nestor removed it. */
+    REMOVED,
+
+    /** It was unlinked here while Nestor did not answer: Nestor still knows it. */
+    UNTOLD
+}
+
 data class NestorState(
     /** Null until the phone is linked. */
     val link: Link? = null,
@@ -47,8 +61,7 @@ data class NestorState(
     val waiting: Map<String, Waiting> = emptyMap(),
     /** Why the last exchange failed; null when Nestor answers. */
     val trouble: NestorError? = null,
-    /** Nestor removed this phone: the next screen says so. */
-    val removed: Boolean = false
+    val farewell: Farewell? = null
 ) {
     fun may(permission: String) = snapshot?.permissions?.contains(permission) == true
 }
@@ -59,6 +72,7 @@ class Nestor(private val context: Context) {
     private val vault = Vault(context)
     private val asking = Mutex()
     private val saving = Mutex()
+    private val farewellFile = File(context.filesDir, FAREWELL)
     private val json = Json {
         ignoreUnknownKeys = true
         coerceInputValues = true
@@ -68,7 +82,7 @@ class Nestor(private val context: Context) {
         MutableStateFlow(
             vault.open().let { link ->
                 if (link == null) {
-                    NestorState()
+                    NestorState(farewell = lastFarewell())
                 } else {
                     NestorState(
                         link = link,
@@ -83,22 +97,35 @@ class Nestor(private val context: Context) {
 
     suspend fun link(address: HttpUrl, code: String, phoneName: String) {
         val link = client.link(address, code, phoneName)
-        withContext(Dispatchers.IO) { vault.keep(link) }
-        current.value = NestorState(link = link)
+        withContext(NonCancellable) {
+            saving.withLock {
+                withContext(Dispatchers.IO) {
+                    erase()
+                    vault.keep(link)
+                }
+                current.value = NestorState(link = link)
+            }
+        }
         refresh()
     }
 
-    /** Asks Nestor to forget this phone, then forgets Nestor, even if it does not answer. */
-    suspend fun unlink(): Boolean {
+    /** Forgets Nestor at once, then asks it to forget this phone. */
+    suspend fun unlink() {
+        val link = current.value.link ?: return
+        // Written first: if the app is closed meanwhile, its next opening says that Nestor still knows the phone.
+        forget(link, shown = null, kept = Farewell.UNTOLD)
         val told =
             try {
-                current.value.link?.let { client.unlink(it) }
+                client.unlink(link)
                 true
             } catch (error: NestorError) {
                 error is NestorError.Unlinked
             }
-        forget(removed = false)
-        return told
+        if (told) {
+            farewellFile.delete()
+        } else {
+            current.update { if (it.link == null) it.copy(farewell = Farewell.UNTOLD) else it }
+        }
     }
 
     /** Reads everything again. Returns what is new, for the notifications. */
@@ -106,18 +133,21 @@ class Nestor(private val context: Context) {
         val link = current.value.link ?: return emptyList()
         var fresh = emptyList<Event>()
         reaching(link) {
-            val snapshot = look(link)
-            change(link) { before ->
-                val journal = before.journal.news(snapshot)
-                fresh = journal.events.takeWhile { it !== before.journal.events.firstOrNull() }
-                before.copy(
-                    snapshot = snapshot,
-                    journal = journal,
-                    waiting = settle(before.waiting, snapshot.computers.orEmpty(), snapshot.at),
-                    trouble = null
-                )
+            val snapshot = look(link, current.value.snapshot)
+            // What is new is only given once: not to be cut between here and the notification.
+            withContext(NonCancellable) {
+                change(link) { before ->
+                    val journal = before.journal.news(snapshot)
+                    fresh = journal.events.takeWhile { it !== before.journal.events.firstOrNull() }
+                    before.copy(
+                        snapshot = snapshot,
+                        journal = journal,
+                        waiting = settle(before.waiting, snapshot.computers.orEmpty(), snapshot.at),
+                        trouble = null
+                    )
+                }
+                save()
             }
-            save()
         }
         return fresh
     }
@@ -148,16 +178,20 @@ class Nestor(private val context: Context) {
         save()
     }
 
-    /** Once the phone was told that it was removed. */
-    fun acceptRemoval() = current.update { it.copy(removed = false) }
+    /** Once the person read why the phone is not linked any more. */
+    fun acceptFarewell() {
+        farewellFile.delete()
+        current.update { it.copy(farewell = null) }
+    }
 
     private suspend fun ask(computer: Computer, kind: Waiting.Kind, order: suspend (Link) -> Unit) {
         val link = current.value.link ?: throw NestorError.Unlinked()
         try {
             order(link)
-        } catch (error: NestorError.Unlinked) {
-            forget(removed = true)
-            throw error
+        } catch (error: NestorError) {
+            val why = understood(link, error)
+            if (why is NestorError.Unreachable) change(link) { it.copy(trouble = why) }
+            throw why
         }
         change(link) { it.copy(waiting = it.waiting + (computer.id to Waiting(kind, System.currentTimeMillis())), trouble = null) }
         save()
@@ -168,79 +202,120 @@ class Nestor(private val context: Context) {
     /** An answer that comes back after the phone was unlinked is dropped. */
     private fun change(link: Link, next: (NestorState) -> NestorState) = current.update { if (it.link == link) next(it) else it }
 
-    private suspend fun look(link: Link): Snapshot = coroutineScope {
+    private suspend fun look(link: Link, before: Snapshot?): Snapshot = coroutineScope {
         val access = client.access(link)
-        val containers = async { ifAllowed(access.may(Permission.SEE_APPS)) { client.containers(link) } }
-        val projects = async { ifAllowed(access.may(Permission.SEE_PROJECTS)) { client.projects(link) } }
-        val groups = async { ifAllowed(access.may(Permission.SEE_PROJECTS)) { client.groups(link) } }
-        val usage = async { ifAllowed(true) { client.usageAlerts(link) } }
-        val computers = async { ifAllowed(access.may(Permission.SEE_COMPUTERS)) { client.computers(link) } }
-        val archived = projects.await().orEmpty().filter {
-            it.isArchived
-        }.mapTo(mutableSetOf()) { it.composeProjectName.ifEmpty { it.name } }
-        val sections =
-            containers.await()?.let {
-                arrange(
-                    it,
-                    archived,
-                    groups.await().orEmpty(),
-                    access.home ?: HomeBoard(),
-                    Place(link.address, client.throughPrivateAddress)
-                )
-            }
-        val images = sections.orEmpty().flatMap { it.apps }.filter { it.image.isNotEmpty() }
-        val outdated = ifAllowed(access.may(Permission.SEE_UPDATES)) {
-            client.imagesToUpdate(link, images.mapTo(sortedSetOf()) { it.image })
-        }.orEmpty()
+        val sections = async { part(access.may(Permission.SEE_APPS), before?.sections) { sections(link, access) } }
+        val usage = async { part(true, before?.usage) { client.usageAlerts(link) } }
+        val computers = async { part(access.may(Permission.SEE_COMPUTERS), before?.computers) { client.computers(link) } }
+        val images = sections.await().orEmpty().flatMap { it.apps }.filter { it.image.isNotEmpty() }
+        val updates = part(access.may(Permission.SEE_UPDATES), before?.updates) {
+            val outdated = client.imagesToUpdate(link, images.mapTo(sortedSetOf()) { it.image })
+            images.filter { it.image in outdated }.map { it.name }
+        }
         Snapshot(
             at = System.currentTimeMillis(),
             owner = access.owner,
             permissions = access.permissions,
-            sections = sections,
+            sections = sections.await(),
             computers = computers.await(),
             usage = usage.await().orEmpty(),
-            updates = images.filter { it.image in outdated }.map { it.name }
+            updates = updates.orEmpty()
         )
     }
 
-    /** One part that Nestor cannot give must not hide the others. */
-    private suspend fun <T> ifAllowed(allowed: Boolean, ask: suspend () -> T): T? {
+    private suspend fun sections(link: Link, access: PhoneAccess): List<AppSection> = coroutineScope {
+        val organized = access.may(Permission.SEE_PROJECTS)
+        val containers = async { client.containers(link) }
+        val projects = async { if (organized) client.projects(link) else emptyList() }
+        val groups = async { part(organized, null) { client.groups(link) }.orEmpty() }
+        val archived = projects.await().filter { it.isArchived }.mapTo(mutableSetOf()) { it.composeProjectName.ifEmpty { it.name } }
+        arrange(
+            containers.await(),
+            archived,
+            groups.await(),
+            access.home ?: HomeBoard(),
+            Place(link.address, client.throughPrivateAddress)
+        )
+    }
+
+    /** One part that Nestor cannot give does not hide the others: [before] stays, unless this phone may no longer see it. */
+    private suspend fun <T> part(allowed: Boolean, before: T?, ask: suspend () -> T): T? {
         if (!allowed) return null
         return try {
             ask()
         } catch (error: NestorError.Refused) {
             Log.w(TAG, "Nestor refused a part of what was asked: ${error.status}")
-            null
+            before.takeIf { error.status != FORBIDDEN }
         }
     }
 
     private suspend fun reaching(link: Link, ask: suspend () -> Unit) {
         try {
             ask()
-        } catch (error: NestorError.Unlinked) {
-            if (current.value.link == link) forget(removed = true)
         } catch (error: NestorError) {
-            change(link) { it.copy(trouble = error) }
+            val why = understood(link, error)
+            // Without news, a PC does not start for ever.
+            change(link) {
+                it.copy(trouble = why, waiting = settle(it.waiting, it.snapshot?.computers.orEmpty(), System.currentTimeMillis()))
+            }
+            save()
         }
     }
 
-    private suspend fun forget(removed: Boolean) {
-        current.value = NestorState(removed = removed)
-        saving.withLock {
-            withContext(Dispatchers.IO) {
-                vault.empty()
-                listOf(SNAPSHOT, JOURNAL, WAITING).forEach { File(context.filesDir, it).delete() }
+    /** What [error] means. A phone that Nestor no longer knows forgets it. */
+    private suspend fun understood(link: Link, error: NestorError): NestorError {
+        if (error !is NestorError.Unlinked) return error
+        if (!isGone(link)) return NestorError.Unreachable(error)
+        forget(link, shown = Farewell.REMOVED, kept = Farewell.REMOVED)
+        return error
+    }
+
+    /** A server in trouble, or something else at its address, may refuse the key too: only believed when Nestor insists. */
+    private suspend fun isGone(link: Link): Boolean {
+        repeat(2) {
+            delay(3.seconds)
+            if (!client.isNestor(link.address)) return false
+            try {
+                client.access(link)
+                return false
+            } catch (_: NestorError.Unlinked) {
+                // Asked again, then.
+            } catch (_: NestorError) {
+                return false
             }
         }
+        return true
+    }
+
+    /** Erases [link], unless the phone was linked again meanwhile. Never halfway: the background check stops with the link. */
+    private suspend fun forget(link: Link, shown: Farewell?, kept: Farewell) = withContext(NonCancellable) {
+        saving.withLock {
+            if (current.value.link != link) return@withLock
+            current.value = NestorState(farewell = shown)
+            withContext(Dispatchers.IO) {
+                vault.empty()
+                erase()
+                write(farewellFile, kept.name)
+            }
+        }
+    }
+
+    private fun erase() = listOf(SNAPSHOT, JOURNAL, WAITING, FAREWELL).forEach { File(context.filesDir, it).delete() }
+
+    private fun lastFarewell(): Farewell? = try {
+        farewellFile.takeIf { it.exists() }?.readText()?.let { name -> Farewell.entries.find { it.name == name } }
+    } catch (error: IOException) {
+        Log.w(TAG, "$FAREWELL cannot be read", error)
+        null
     }
 
     private suspend fun save() = saving.withLock {
         val state = current.value
         if (state.link == null) return@withLock
         withContext(Dispatchers.IO) {
-            state.snapshot?.let { write(SNAPSHOT, Snapshot.serializer(), it) }
-            write(JOURNAL, Journal.serializer(), state.journal)
-            write(WAITING, WAITING_TYPE, state.waiting)
+            state.snapshot?.let { write(File(context.filesDir, SNAPSHOT), json.encodeToString(Snapshot.serializer(), it)) }
+            write(File(context.filesDir, JOURNAL), json.encodeToString(Journal.serializer(), state.journal))
+            write(File(context.filesDir, WAITING), json.encodeToString(WAITING_TYPE, state.waiting))
         }
     }
 
@@ -254,13 +329,13 @@ class Nestor(private val context: Context) {
         null
     }
 
-    private fun <T> write(name: String, type: KSerializer<T>, value: T) {
-        val draft = File(context.filesDir, "$name.new")
+    private fun write(file: File, text: String) {
+        val draft = File(file.path + ".new")
         try {
-            draft.writeText(json.encodeToString(type, value))
-            draft.renameTo(File(context.filesDir, name))
+            draft.writeText(text)
+            draft.renameTo(file)
         } catch (error: IOException) {
-            Log.w(TAG, "$name cannot be written", error)
+            Log.w(TAG, "${file.name} cannot be written", error)
         }
     }
 
@@ -269,6 +344,8 @@ class Nestor(private val context: Context) {
         const val SNAPSHOT = "snapshot.json"
         const val JOURNAL = "journal.json"
         const val WAITING = "waiting.json"
+        const val FAREWELL = "farewell"
+        const val FORBIDDEN = 403
         val WAITING_TYPE = MapSerializer(String.serializer(), Waiting.serializer())
     }
 }

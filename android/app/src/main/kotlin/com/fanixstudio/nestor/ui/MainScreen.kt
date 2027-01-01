@@ -29,10 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -61,14 +58,12 @@ private val PLACES =
 @Composable
 fun MainScreen(model: MainModel, state: NestorState, choices: Choices) {
     val tab by model.tab.collectAsStateWithLifecycle()
-    var settings by rememberSaveable { mutableStateOf(false) }
+    val settings by model.settings.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.keepFresh() } }
     LaunchedEffect(Unit) { model.messages.collect { snackbar.showSnackbar(it) } }
-    // A notification or a shortcut leads to its page, even from the settings.
-    LaunchedEffect(tab) { settings = false }
-    BackHandler(settings || tab != Tab.HOME) { if (settings) settings = false else model.show(Tab.HOME) }
+    BackHandler(settings || tab != Tab.HOME) { if (settings) model.showSettings(false) else model.show(Tab.HOME) }
 
     val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= 600.dp
     Scaffold(
@@ -101,10 +96,10 @@ fun MainScreen(model: MainModel, state: NestorState, choices: Choices) {
             AnimatedContent(if (settings) null else tab, Modifier.weight(1f), label = "tab") {
                 Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
                     when (it) {
-                        Tab.HOME -> HomeScreen(model, state) { settings = true }
+                        Tab.HOME -> HomeScreen(model, state) { model.showSettings(true) }
                         Tab.COMPUTERS -> ComputersScreen(model, state, choices.fingerprint)
                         Tab.ALERTS -> AlertsScreen(model, state)
-                        null -> SettingsScreen(model, state, choices) { settings = false }
+                        null -> SettingsScreen(model, state, choices) { model.showSettings(false) }
                     }
                 }
             }
