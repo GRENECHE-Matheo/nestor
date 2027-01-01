@@ -47,6 +47,7 @@
 	import AppDialog, { type AppDialogResult } from './components/app-dialog.svelte';
 	import AppManageSheet from './components/app-manage-sheet.svelte';
 	import AppTile, { type TileStatus } from './components/app-tile.svelte';
+	import BackupNotice from './components/backup-notice.svelte';
 	import ClockWidget from './components/clock-widget.svelte';
 	import ContainersWidget from './components/containers-widget.svelte';
 	import GroupDialog from './components/group-dialog.svelte';
@@ -598,6 +599,7 @@
 		</div>
 	{/if}
 	<InstallNews />
+	<BackupNotice />
 	<RemoteNotice />
 	<UsageNotice {appName} />
 	{#if interfaceMode.simple && !query && (interfaceMode.adjustable || editing || attention)}
