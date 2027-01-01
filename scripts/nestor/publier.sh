@@ -22,13 +22,18 @@ id=$(gh api "repos/$repo/releases?per_page=30" --jq ".[] | select(.tag_name == \
 	exit 1
 }
 
+apk=""
+if [ -d "$ANDROID" ]; then apk=$(find "$ANDROID" -name '*.apk' | head -n 1); fi
+phone=""
+if [ -n "$apk" ]; then phone=' Appli Android : `Nestor-Android.apk`.'; fi
+
 body=$(mktemp)
 {
 	echo "**Nestor est en cours d'amélioration (bêta)** : ça marche déjà, mais ça change vite. Un souci, une idée ? Cliquez sur « Envoyer des commentaires », en bas à droite de Nestor."
 	echo
 	cat "$NOTES"
 	echo
-	sed "s/__VERSION__/$VERSION/g" <<'MARKDOWN'
+	sed -e "s/__VERSION__/$VERSION/g" -e "s/__ANDROID__/$phone/" <<'MARKDOWN'
 ## Installer le serveur
 
 Chez vous, sur un PC, un mini-PC ou un Raspberry Pi sous Linux (64 bits), sans nom de domaine :
@@ -43,7 +48,7 @@ Avec un nom de domaine et HTTPS automatique (serveur loué ou chez vous, ports 8
 curl -fsSL https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install/install.sh | sudo sh -s -- nestor.mondomaine.fr
 ```
 
-Image Docker : `ghcr.io/greneche-matheo/nestor:__VERSION__`. Appli de bureau : `Nestor___VERSION___x64-setup.exe` (Windows), `.AppImage`, `.deb` ou `.rpm` (Linux). Appli Android : `Nestor-Android.apk`. Commande `nestor`, pour les scripts et le terminal : `nestor-cli-…`, voir [son mode d'emploi](https://github.com/GRENECHE-Matheo/nestor/blob/main/cli/README.md).
+Image Docker : `ghcr.io/greneche-matheo/nestor:__VERSION__`. Appli de bureau : `Nestor___VERSION___x64-setup.exe` (Windows), `.AppImage`, `.deb` ou `.rpm` (Linux).__ANDROID__ Commande `nestor`, pour les scripts et le terminal : `nestor-cli-…`, voir [son mode d'emploi](https://github.com/GRENECHE-Matheo/nestor/blob/main/cli/README.md).
 MARKDOWN
 } >"$body"
 
@@ -53,7 +58,7 @@ gh release download "$tag" --repo "$repo" --dir "$files" \
 	--pattern '*-setup.exe' --pattern '*.AppImage' --pattern '*.deb' --pattern '*.rpm'
 mv "$files"/*-setup.exe "$files/Nestor-Windows.exe"
 for kind in AppImage deb rpm; do mv "$files"/*."$kind" "$files/Nestor-Linux.$kind"; done
-if [ -d "$ANDROID" ]; then find "$ANDROID" -name '*.apk' -exec cp {} "$files/Nestor-Android.apk" \;; fi
+if [ -n "$apk" ]; then cp "$apk" "$files/Nestor-Android.apk"; fi
 gh release upload "$tag" --repo "$repo" --clobber "$files"/Nestor-*
 
 # Publishing creates the tag on the commit the release was built from.
