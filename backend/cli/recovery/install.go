@@ -16,10 +16,12 @@ import (
 )
 
 var (
-	// ownReach are the variables that tell how people reach this server. A backup made on another one knows nothing of it.
+	// ownReach are the variables that tell how people reach this server, and how it reaches Docker. A backup made on
+	// another one knows nothing of it.
 	ownReach = []string{
 		"ARCANE_APP_URL", "ARCANE_PORT", "ARCANE_LISTEN", "ARCANE_TRUSTED_PROXIES", "ARCANE_HSTS_ENABLED",
 		"ARCANE_TLS_ENABLED", "ARCANE_TLS_CERT_FILE", "ARCANE_TLS_KEY_FILE",
+		"DOCKER_HOST",
 	}
 
 	plainEnvValue = regexp.MustCompile(`^[A-Za-z0-9:_+/=.,@%-]+$`)
