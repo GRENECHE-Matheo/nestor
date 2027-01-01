@@ -8597,5 +8597,6 @@
   "share_error_rights": "This user may not write in this shared folder.",
   "share_error_full": "There is no room left in the shared folder that keeps your copies.",
   "share_password_again": "Type the password again to change the address, the share or the user.",
-  "share_changed": "Its address or its password has changed"
+  "share_changed": "Its address or its password has changed",
+  "backups_off_notice": "Your apps have no automatic backup yet: let Nestor take care of it"
 }
