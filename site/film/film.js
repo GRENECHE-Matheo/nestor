@@ -210,7 +210,7 @@ function dire(
 		taille,
 		debut,
 		fin,
-		max = 655,
+		max = 635,
 		couleur = 'inherit',
 		large = 108,
 		cadence = TEMPS / 4,
@@ -951,8 +951,8 @@ const CARGAISON = [
 // ——— 7. Un compte chacun ———
 {
 	const fin = m(17, 3);
-	telephone(['lina'], { x: 1040, haut: 150, w: 432, debut: m(16), fin, penche: -4 });
-	telephone(['sam'], { x: 1560, haut: 190, w: 432, debut: m(17), fin: fin + 50, penche: 5 });
+	telephone(['lina'], { x: 1086, haut: 150, w: 432, debut: m(16), fin, penche: -4 });
+	telephone(['sam'], { x: 1604, haut: 190, w: 432, debut: m(17), fin: fin + 50, penche: 5 });
 	dire(T.compte, {
 		x: 120,
 		y: 92,
