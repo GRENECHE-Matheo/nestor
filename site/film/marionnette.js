@@ -71,6 +71,11 @@ const SOUPLES = new Set([
 
 /** Ce que fait chaque expression. `b` compte les temps de la musique depuis le début du film. */
 const HUMEURS = {
+	guette(b) {
+		// Seuls ses yeux dépassent de l'eau : il regarde d'un côté, puis de l'autre.
+		const cote = -1 + 2 * lisse((b - 0.62) / 0.35);
+		return { visageX: cote * 2.6, regardX: cote * 2, regardY: -0.6, tete: cote * 1.4, cadence: 0 };
+	},
 	calme(b, { vers = 0 }) {
 		const cote = vers * 0.7 + Math.tanh(2.2 * vague(b / 16)) * (vers ? 0.35 : 1);
 		return {
@@ -110,11 +115,12 @@ const HUMEURS = {
 			calme: 0,
 			sourire: 1,
 			bras: 1,
-			brasTourne: 13 * signe - 2,
+			brasTourne: 11 * signe + 15, // la main reste à côté de la tête
 			main: 10 * Math.cos((b - 0.14) * Math.PI)
 		};
 	},
 	cherche(b) {
+		// La loupe reste devant un œil, et le suit.
 		const cote = Math.cos((b / 8) * Math.PI * 2);
 		const entre = 1 - cote * cote;
 		return {
@@ -124,9 +130,9 @@ const HUMEURS = {
 			regardY: -entre,
 			museau: cote * 1.1,
 			loupe: 1,
-			loupeX: -15 + 15 * cote,
-			loupeY: -5.5 * entre,
-			loupeTourne: -7 * vague(b / 8),
+			loupeX: cote * 4,
+			loupeY: -entre,
+			loupeTourne: -5 * vague(b / 8),
 			cadence: 0.4
 		};
 	},
@@ -228,11 +234,14 @@ export function animer(svg, partition, bouches, temps) {
 		const joie = borne(v.joie);
 		const plat = borne(joie * 2);
 		const courbe = borne(joie * 2 - 1);
-		const demi = mele(v.oeilR, 1.4, plat) * mele(1, 0.12, paupiere * (1 - plat));
+		const ouvert = mele(1, 0.12, paupiere * (1 - plat));
 		const centre = mele(v.oeilY, 44, plat);
-		const large = mele(v.oeilR, 4.6, plat);
+		// Derrière la loupe, l'œil paraît plus gros.
+		const gros = [1, 1 + 0.42 * borne(v.loupe) * (1 - plat)];
 		parties.oeil.forEach((e, i) => {
 			const x = i ? 65 : 35;
+			const demi = mele(v.oeilR, 1.4, plat) * ouvert * gros[i];
+			const large = mele(v.oeilR, 4.6, plat) * gros[i];
 			const a = {
 				x: x - large,
 				y: centre - demi,
@@ -244,13 +253,13 @@ export function animer(svg, partition, bouches, temps) {
 			e.style.display = courbe > 0 ? 'none' : '';
 		});
 		parties.reflet.forEach((e, i) => {
-			const ouvert = demi / v.oeilR;
+			const haut = mele(1, 1.4 / v.oeilR, plat) * ouvert;
 			const a = {
-				cx: i ? 66.6 : 36.6,
-				cy: centre - 1.7 * ouvert,
-				rx: 1.3,
-				ry: 1.3 * ouvert,
-				opacity: 0.9 * borne(ouvert * 1.6 - 0.6)
+				cx: (i ? 65 : 35) + 1.6 * gros[i],
+				cy: centre - 1.7 * haut * gros[i],
+				rx: 1.3 * gros[i],
+				ry: 1.3 * haut * gros[i],
+				opacity: 0.9 * borne(haut * 1.6 - 0.6)
 			};
 			for (const [k, val] of Object.entries(a)) e.setAttribute(k, n(val));
 			e.style.display = courbe > 0 ? 'none' : '';

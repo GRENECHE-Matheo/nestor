@@ -62,8 +62,8 @@ const vague = (couleur, creux) =>
 
 // ——— L'humeur de Nestor, d'un bout à l'autre du film ———
 const PARTITION = [
-	[0, 'calme'],
-	[m(1), 'coucou'],
+	[0, 'guette'],
+	[m(0, 2), 'coucou'],
 	[m(3), 'calme', { vers: 1 }],
 	[m(4), 'content'],
 	[m(7), 'cherche'],
@@ -214,6 +214,7 @@ function dire(
 		couleur = 'inherit',
 		large = 108,
 		cadence = TEMPS / 4,
+		instants,
 		doux = false,
 		parent = textes
 	}
@@ -244,7 +245,7 @@ function dire(
 	if (vraie > max) bloc.style.fontSize = `${(taille * max) / vraie}px`;
 	for (const mot of mots) mot.style.fontStretch = '';
 	mots.forEach((mot, i) => {
-		const t = debut - 90 + i * cadence; // le mot est en place sur le temps
+		const t = (instants?.[i] ?? debut + i * cadence) - 90; // le mot est en place sur le temps
 		jouer(mot, [{ opacity: 0 }, { opacity: 1 }], t, 90);
 		jouer(mot, { translate: ['0 .75em', '0 0'] }, t, 760, BOUCHON);
 		jouer(
@@ -258,6 +259,45 @@ function dire(
 			jouer(mot, { translate: ['0 0', '0 .45em'], opacity: [1, 0] }, fin + i * 22, 190, SORTIE);
 	});
 	return bloc;
+}
+
+/** Des phrases qui se suivent comme sur un compteur : seuls les mots qui changent tournent, sur le temps. */
+function defiler(phrases, instants, fin, { x, y, taille, large }) {
+	const bloc = poser(
+		'texte defile',
+		{ left: `${x}px`, top: `${y}px`, fontSize: `${taille}px`, fontStretch: `${large}%` },
+		'',
+		textes
+	);
+	const TOUR = 340;
+	const tour = (mot, de, vers, quand) =>
+		jouer(
+			mot,
+			{ translate: [`0 ${de}em`, `0 ${vers}em`], visibility: ['visible', 'visible'] },
+			quand,
+			TOUR,
+			'cubic-bezier(.5,0,.1,1)'
+		);
+	let avant = [];
+	phrases.forEach((phrase, i) => {
+		const mesure = poser('', { position: 'static' }, '', bloc);
+		mesure.innerHTML = phrase
+			.split(' ')
+			.map((mot) => `<span>${mot}</span>`)
+			.join(' ');
+		const places = [...mesure.children].map((e) => [e.textContent, e.offsetLeft]);
+		mesure.remove();
+		const quand = instants[i] - TOUR * 0.85; // en place sur le temps
+		avant = places.map(([mot, gauche], k) => {
+			if (avant[k]?.mot === mot) return avant[k];
+			if (avant[k]) tour(avant[k].e, 0, -1.7, quand);
+			const cran = poser('cran', { left: `${gauche}px` }, `<span>${mot}</span>`, bloc);
+			const e = cran.firstElementChild;
+			tour(e, 1.7, 0, quand);
+			return { mot, e };
+		});
+	});
+	for (const { e } of avant) tour(e, 0, -1.7, fin);
 }
 
 function fenetre(
@@ -505,7 +545,19 @@ function toucher(t, [x, y], quand) {
 {
 	const quand = m(0, 2);
 	const l = loutre({ x: 1330, large: 640 });
-	sortir(l, quand, 760);
+	// Ses yeux dépassent déjà ; il regarde à gauche, à droite, puis prend son élan sous l'eau.
+	jouer(
+		l,
+		[
+			{ translate: '0 246px', easing: 'ease-in-out' },
+			{ translate: '0 226px', offset: 0.45, easing: 'ease-in-out' },
+			{ translate: '0 232px', offset: 0.72, easing: 'cubic-bezier(.6,0,.9,.6)' },
+			{ translate: '0 440px' }
+		],
+		0,
+		quand - 145
+	);
+	sortir(l, quand, 440);
 	plouf(1330, quand - 20, 34, 1.5, derriere);
 	dire(T.voici, {
 		x: 150,
@@ -557,16 +609,11 @@ dire(T.gere, { x: 120, y: 92, taille: 104, debut: m(2, 1), fin: m(3, 3), cadence
 		plouf(x, arrivee, 12, 0.85);
 		jouer(porte, { translate: ['0 0', '0 520px'] }, m(6, 3) + i * 30, 420, SORTIE);
 	});
-	T.vos.forEach((mot, i) =>
-		dire([mot], {
-			x: 120,
-			y: 150,
-			taille: 176,
-			debut: m(4, i * 2),
-			fin: m(4, i * 2 + 2) - 200,
-			max: 1500,
-			large: 116
-		})
+	defiler(
+		T.vos,
+		T.vos.map((_, i) => m(4, i * 2)),
+		m(6) - 420,
+		{ x: 120, y: 150, taille: 176, large: 116 }
 	);
 	dire(T.reste, {
 		x: 120,
@@ -586,7 +633,7 @@ const immich = galet('immich', { x: 0, y: 0, taille: 0.82, parent: devant });
 {
 	const clic = m(8);
 	const f = fenetre('catalogue', { debut: m(7), fin: m(8, 1.6) });
-	dire([T.appli], { x: 120, y: 150, taille: 124, debut: m(7, 1), fin: clic - 230 });
+	dire([T.appli], { x: 120, y: 150, taille: 124, debut: m(7, 1), fin: clic - 330 });
 	dire([T.clic], { x: 120, y: 150, taille: 150, debut: clic, fin: m(8, 3), large: 116 });
 	const vue = f.querySelector('.image');
 	vue.style.transformOrigin = '96% 50%';
@@ -619,14 +666,15 @@ const DISQUE = `<svg viewBox="0 0 640 240" width="640" height="240">
 	<circle class="voyant" cx="572" cy="60" r="13"/>
 	<path class="felure" d="M428 -6L398 58L440 92L392 150L424 186L396 246" fill="none" stroke="#f2fbf9" stroke-width="11" stroke-linejoin="round" stroke-dasharray="330" stroke-dashoffset="330"/>
 </svg>`;
-// Où chaque appli est posée sur le disque, où elle dérive sous l'eau, et où elle flotte à la fin.
+// Où chaque appli est posée sur le disque, et à quelle hauteur elle saute quand tout revient.
+// Sous l'eau puis à la surface, elles se rangent côte à côte, dans cet ordre.
 const CARGAISON = [
-	['jellyfin', -225, -62, [905, 420], [800, 540]],
-	['nextcloud', -75, -62, [1130, 640], [965, 500]],
-	['vaultwarden', 75, -62, [1480, 380], [1365, 590]],
-	['home-assistant', 225, -62, [1720, 590], [1765, 470]],
-	['navidrome', -78, -186, [1330, 880], [1165, 640]],
-	['immich', 78, -186, [1690, 250], [1565, 560]]
+	['jellyfin', -225, -62, 540],
+	['navidrome', -78, -186, 640],
+	['nextcloud', -75, -62, 500],
+	['vaultwarden', 75, -62, 590],
+	['immich', 78, -186, 560],
+	['home-assistant', 225, -62, 470]
 ];
 {
 	const pont = LIGNE - 168; // le dessus du disque
@@ -637,7 +685,7 @@ const CARGAISON = [
 	jouer(radeau, { translate: ['0 900px', '0 0'] }, m(8, 3) - 230, 1100, SOUPLE);
 	plouf(RADEAU - 180, m(8, 3) - 90, 12, 0.9);
 	plouf(RADEAU + 180, m(8, 3) - 50, 12, 0.9);
-	const posees = CARGAISON.slice(0, 5).map(([icone, x, y]) =>
+	const posees = CARGAISON.filter(([icone]) => icone !== 'immich').map(([icone, x, y]) =>
 		galet(icone, { x, y, taille: 0.78, parent: penche })
 	);
 	// Immich rejoint les autres : le disque s'enfonce un peu sous le choc.
@@ -665,10 +713,9 @@ const CARGAISON = [
 		x: 120,
 		y: 92,
 		taille: 150,
-		debut: m(9),
+		instants: [m(9), m(9, 0.25), m(9, 2)],
 		fin: m(10) - 60,
-		max: 760,
-		cadence: TEMPS
+		max: 760
 	});
 
 	// Il lâche.
@@ -706,10 +753,13 @@ const CARGAISON = [
 	};
 	plouf(350, chute + 270, 14, 1, derriere);
 	camera(0, DESSOUS, chute, m(10, 3), descente.courbe);
-	bulles(1000, LIGNE + 700, chute + 120, 44, { large: 900, haut: 800, duree: 1900, ou: fond });
+	// À gauche elles se dépêchent : le texte arrive.
+	bulles(430, LIGNE + 700, chute + 120, 16, { large: 330, haut: 800, duree: 760, ou: fond });
+	bulles(1350, LIGNE + 700, chute + 120, 28, { large: 520, haut: 800, duree: 1900, ou: fond });
 
 	// Les mêmes, vus sous l'eau : ils suivent le même chemin, puis ralentissent.
 	const sousLEau = [chute - 150, m(12)];
+	const coule = m(11) - chute + 60; // le disque a disparu quand la fenêtre arrive
 	const noye = poser('porte', { left: `${RADEAU}px`, top: `${pont}px` }, '', fond);
 	poser('disque', {}, DISQUE, noye).querySelector('.voyant').style.fill = '#ff5a4a';
 	noye.querySelector('.felure').style.strokeDashoffset = 0;
@@ -721,21 +771,22 @@ const CARGAISON = [
 			{
 				translate: '20px 560px',
 				rotate: '18deg',
-				offset: 0.24,
-				easing: 'cubic-bezier(.2,.5,.5,.9)'
+				offset: 750 / coule,
+				easing: 'cubic-bezier(.3,.45,.7,.9)'
 			},
-			{ translate: '-40px 1560px', rotate: '33deg' }
+			{ translate: '-60px 1760px', rotate: '38deg' }
 		],
 		chute - 150,
-		750 / 0.24
+		coule
 	);
 	paraitre(noye, chute - 40);
-	const noyees = CARGAISON.map(([icone, x, y, [dx, dy]], i) => {
+	const noyees = CARGAISON.map(([icone, x, y], i) => {
+		const [dx, dy] = [880 + i * 184, 116];
 		const a = galet(icone, { x: RADEAU, y: pont, taille: 0.78, parent: fond });
 		const [fx, fy] = [dx - RADEAU, dy + DESSOUS - pont];
 		const [x0, y0] = tourner(x, y, 5); // posée sur le disque penché…
 		const [x1, y1] = tourner(x, y, 18); // …puis elle s'en détache
-		const duree = 1750 + i * 40;
+		const duree = 1700 + i * 45;
 		a.galet.style.filter = 'grayscale(1) brightness(.84)';
 		montrer(a.porte, ...sousLEau);
 		jouer(
@@ -752,7 +803,7 @@ const CARGAISON = [
 					offset: 750 / duree,
 					easing: 'cubic-bezier(.2,.5,.4,1)'
 				},
-				{ translate: `${fx}px ${fy}px`, rotate: `${hasard(-38, 38)}deg` }
+				{ translate: `${fx}px ${fy}px`, rotate: `${hasard(-12, 12)}deg`, scale: 0.9 }
 			],
 			chute - 150,
 			duree
@@ -763,7 +814,7 @@ const CARGAISON = [
 	const nageur = loutre({ x: 350, large: 400, y: DESSOUS + 960, parent: fond });
 	suivre(nestor, nageur, chute - 60, descente);
 	jouer(nageur, { visibility: ['hidden', 'hidden'] }, m(11, 3.4), 1);
-	bulles(400, DESSOUS + 700, m(10, 3), 14, { large: 90, haut: 620, duree: 2600, ou: fond });
+	bulles(400, DESSOUS + 700, m(10, 3), 12, { large: 110, haut: 270, duree: 1800, ou: fond });
 	dire(T.copie, {
 		x: 120,
 		y: DESSOUS + 92,
@@ -784,24 +835,34 @@ const CARGAISON = [
 	jouer(vue, { scale: [1, 1.34] }, m(11, 0.6), 560, GLISSE);
 	cliquer(f, [0.88, 0.262], clic);
 	noyees.forEach(([a, fx, fy, dx, dy], i) => {
-		const quand = clic + 60 + i * 26;
+		// Elles reprennent leurs couleurs l'une après l'autre, puis filent vers le haut.
+		const eveil = clic + 20 + i * 48;
+		const quand = eveil + 70;
 		jouer(
 			a.galet,
 			{ filter: ['grayscale(1) brightness(.84)', 'grayscale(0) brightness(1)'] },
-			clic,
-			180
+			eveil,
+			110
+		);
+		jouer(
+			a.galet,
+			[{ scale: '.78' }, { scale: '.96', offset: 0.4 }, { scale: '.8' }],
+			eveil,
+			260,
+			'ease-in-out'
 		);
 		jouer(
 			a.porte,
 			{
 				translate: [
 					`${fx}px ${fy}px`,
-					`${fx}px ${fy + 46}px`,
+					`${fx}px ${fy + 34}px`,
 					`${fx + (960 - dx) * 0.1}px ${fy - dy - 1300}px`
-				]
+				],
+				rotate: ['0deg', '0deg']
 			},
 			quand,
-			820,
+			760,
 			'cubic-bezier(.5,0,.75,.5)'
 		);
 		bulles(dx, DESSOUS + dy, quand + 200, 7, { large: 50, haut: 700, duree: 700, ou: fond });
@@ -821,7 +882,8 @@ const CARGAISON = [
 	camera(DESSOUS, 0, m(11, 2.7), retour, [0.6, 0, 0.55, 1]);
 	sortir(nestor, retour, 760);
 	plouf(350, retour - 20, 26, 1.3, derriere);
-	CARGAISON.forEach(([icone, , , , [x, hauteur]], i) => {
+	CARGAISON.forEach(([icone, , , hauteur], i) => {
+		const x = 770 + i * 204;
 		const a = galet(icone, { x: 0, y: LIGNE - 34, taille: 0.92 });
 		const depart = retour - 70 + (i * TEMPS) / 8;
 		const arrivee = m(12, 2) + (i * TEMPS) / 2;
@@ -849,7 +911,7 @@ const CARGAISON = [
 {
 	const debut = m(14);
 	const allume = m(15);
-	const fin = m(15, 3);
+	const fin = m(15, 2.65); // tout a coulé quand le téléphone suivant arrive
 	const ile = poser(
 		'decor',
 		{ left: '1010px', top: `${LIGNE - 470}px` },
@@ -876,10 +938,9 @@ const CARGAISON = [
 		y: 120,
 		taille: 168,
 		debut,
-		fin: allume - 220,
+		fin: allume - 330,
 		max: 900,
-		large: 112,
-		cadence: TEMPS / 2
+		large: 112
 	});
 
 	const pc = poser(
@@ -940,11 +1001,19 @@ const CARGAISON = [
 	);
 	const halo = poser('onde', { left: '820px', top: `${LIGNE - 118}px` }, '', scene);
 	jouer(halo, { scale: [1.2, 4.4], opacity: [0.9, 0] }, allume, 700, 'cubic-bezier(.1,.7,.3,1)');
-	dire(T.allume, { x: 120, y: 92, taille: 128, debut: allume, fin, max: 820, cadence: TEMPS / 4 });
+	dire(T.allume, {
+		x: 120,
+		y: 92,
+		taille: 128,
+		debut: allume,
+		fin: m(15, 3),
+		max: 820,
+		cadence: TEMPS / 4
+	});
 	for (const e of [pc, ile]) {
 		jouer(e, { translate: ['0 0', '0 950px'] }, fin + 40, 480, SORTIE);
 	}
-	jouer(soleil, { translate: ['0 0', '0 800px'] }, fin, 620, SORTIE);
+	jouer(soleil, { translate: ['0 0', '0 800px'] }, fin - 40, 420, SORTIE);
 	plouf(820, fin + 300, 12, 0.8);
 }
 
@@ -958,10 +1027,9 @@ const CARGAISON = [
 		y: 92,
 		taille: 138,
 		debut: m(16),
-		fin: m(17) - 220,
-		cadence: TEMPS / 2
+		fin: m(17) - 350
 	});
-	dire(T.siennes, { x: 120, y: 92, taille: 138, debut: m(17), fin, cadence: TEMPS / 2 });
+	dire(T.siennes, { x: 120, y: 92, taille: 138, debut: m(17), fin });
 }
 
 // ——— 8. Tout au fond, Docker ———
@@ -977,11 +1045,39 @@ const CARGAISON = [
 	plouf(350, plongeon, 30, 1.5);
 	camera(0, FOND, plongeon, m(18, 3), descente.courbe);
 	bulles(960, LIGNE + 700, plongeon, 44, { large: 900, haut: 900, duree: 1900, ou: fond });
-	bulles(960, FOND + 1000, m(18, 3), 22, { large: 860, haut: 900, duree: 4600, ou: fond });
+	// À gauche elles s'arrêtent sous les textes.
+	bulles(430, FOND + 960, m(18, 3), 12, { large: 340, haut: 400, duree: 4600, ou: fond });
+	bulles(1330, FOND + 1000, m(18, 3), 14, { large: 520, haut: 900, duree: 4600, ou: fond });
 	const cadre = { x: 800, haut: FOND + 168, w: 1040, h: 624, classe: 'nuit', parent: fond };
 	const compose = fenetre('compose', { ...cadre, debut: m(18) });
 	montrer(compose, plongeon, m(20, 1));
 	compose.firstElementChild.style.animation = 'none';
+	{
+		// On s'approche du code, qui s'écrit ligne après ligne.
+		const code = compose.querySelector('.image');
+		code.style.transformOrigin = '15% 58%';
+		jouer(
+			code,
+			{ scale: [1.12, 1.5] },
+			m(18, 2),
+			m(19, 3.6) - m(18, 2),
+			'cubic-bezier(.3,.3,.3,1)'
+		);
+		for (let i = 0; i < 9; i++) {
+			const cache = poser(
+				'cache',
+				{
+					left: '16%',
+					top: `${44.9 + i * 3.03}%`,
+					width: '34%',
+					height: i < 8 ? '3.03%' : '2.55%'
+				},
+				'',
+				code
+			);
+			jouer(cache, { scale: ['1 1', '0 1'] }, m(18, 2.75) + (i * TEMPS) / 4, TEMPS / 2, 'ease-out');
+		}
+	}
 	const plongeur = loutre({ x: 350, large: 400, y: FOND + 942, parent: fond });
 	suivre(nestor, plongeur, plongeon - 350, descente);
 	jouer(plongeur, { visibility: ['hidden', 'hidden'] }, m(22), 1);
@@ -1018,6 +1114,20 @@ const CARGAISON = [
 	github.firstElementChild.style.animation = 'none';
 	const vue = github.querySelector('.image');
 	vue.style.scale = 1.62;
+	// Le champ est vide ; l'adresse s'y colle sur le temps, puis on clique.
+	const colle = m(20, 2);
+	const champ = { left: '272.500px', top: '347.500px', width: '252px', height: '31px' };
+	const vide = poser('champ', champ, '<i></i>', vue);
+	jouer(vide, { opacity: [0, 0] }, colle, 1);
+	jouer(
+		vide.firstElementChild,
+		[{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0, offset: 0.5 }, { opacity: 0 }],
+		m(20) - TEMPS,
+		TEMPS
+	);
+	jouer(vide.firstElementChild, { opacity: [1, 1] }, m(20), 1);
+	const eclair = poser('eclair', { ...champ, left: '279px', width: '242px' }, '', vue);
+	jouer(eclair, { opacity: [0.75, 0] }, colle, 420, 'ease-in');
 	const clic = m(20, 3);
 	cliquer(github, [0.687, 0.663], clic);
 	dire(T.github, {
@@ -1032,18 +1142,18 @@ const CARGAISON = [
 	const site = galet('', {
 		x: 0,
 		y: 0,
-		taille: 1.05,
+		taille: 0.86,
 		parent: fond,
 		dessin:
 			'<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3.500" fill="#00beac"/><path d="M2 9H22" stroke="#fff" stroke-width="1.600"/><path d="M8.500 12.500L6.500 14.500L8.500 16.500M15.500 12.500L17.500 14.500L15.500 16.500M13 12L11 17" stroke="#fff" stroke-width="1.600" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 	});
 	site.porte.style.opacity = 0;
 	jouer(site.porte, { opacity: [1, 1] }, clic + 30, 1);
-	voler(site.porte, [1610, FOND + 620], [690, FOND + 780], 330, clic + 30, TEMPS - 30, [0.3, 1]);
+	voler(site.porte, [1610, FOND + 620], [662, FOND + 796], 330, clic + 30, TEMPS - 30, [0.3, 1]);
 	jouer(site.galet, { rotate: ['0deg', '-360deg'] }, clic + 30, TEMPS - 30);
 	jouer(
 		site.galet,
-		[{ scale: '1.05' }, { scale: '1.2 .88', offset: 0.3 }, { scale: '1.05' }],
+		[{ scale: '.86' }, { scale: '.98 .74', offset: 0.3 }, { scale: '.86' }],
 		m(21),
 		360
 	);
@@ -1071,6 +1181,29 @@ const CARGAISON = [
 	const a = poser('adresse', { left: '812px', top: '556px' }, 'nestor.fanixstudio.com', textes);
 	jouer(a, { opacity: [0, 1] }, m(23) - 90, 90);
 	jouer(a, { translate: ['0 60px', '0 0'] }, m(23) - 90, 800, BOUCHON);
+	// Le dernier coup : un petit saut, et l'adresse répond.
+	const final = m(24);
+	jouer(
+		l,
+		[
+			{ translate: '0 0', scale: '1 1', easing: 'ease-out' },
+			{ translate: '0 6px', scale: '1.03 .96', offset: 0.14, easing: 'cubic-bezier(.2,.7,.4,1)' },
+			{ translate: '0 -62px', scale: '.98 1.03', offset: 0.42, easing: 'cubic-bezier(.6,0,.9,.5)' },
+			{ translate: '0 0', scale: '1 1', offset: 0.68, easing: 'ease-out' },
+			{ translate: '0 5px', scale: '1.045 .945', offset: 0.78, easing: 'ease-in-out' },
+			{ translate: '0 0', scale: '1 1' }
+		],
+		final - 476,
+		700
+	);
+	plouf(430, final, 22, 1.1, derriere);
+	jouer(
+		a,
+		[{ scale: '1' }, { scale: '1.07', offset: 0.3 }, { scale: '1' }],
+		final - 40,
+		420,
+		'ease-out'
+	);
 	dire([T.libre], {
 		x: 1500,
 		y: 580,

@@ -1,18 +1,96 @@
 <script lang="ts" module>
 	/** What Nestor is doing: each pose has its own small animation. */
 	export type NestorPose = 'idle' | 'work' | 'search' | 'happy' | 'oops' | 'sleep' | 'wave' | 'take';
+
+	/** The numbers his face is drawn from, so one expression turns into another. */
+	type Face = {
+		/** 0: round eyes; 1: a closed line, bent by `ends` and `curve`. */
+		shut: number;
+		ends: number;
+		curve: number;
+		y: number;
+		r: number;
+		brows: number;
+		/** The eye behind the magnifying glass looks bigger. */
+		lens: number;
+		mouth: number[];
+	};
+	type Prop = 'arm' | 'bubble' | 'lens' | 'spark' | 'drop' | 'dream' | 'tile' | 'paws';
+	type Portrait = { svg: SVGSVGElement; box: DOMRect; parts: string[]; face: Face };
+
+	const HEAD = 'M50 20C72 20 92 31 92 49C93 61 87 69 80 73C70 76 30 76 20 73C13 69 7 61 8 49C8 31 28 20 50 20Z';
+	const TORSO = 'M20 73C17 82 11 91 5 100L95 100C89 91 83 82 80 73L76 62L24 62Z';
+	const NOSE = 'M39 54C39 49.5 61 49.5 61 54C61 58.5 54.5 61.5 50 61.5C45.5 61.5 39 58.5 39 54Z';
+	const COLLAR = 'M27 75C38 83 62 83 73 75';
+	const SPARK = 'M0 -5L1.3 -1.3L5 0L1.3 1.3L0 5L-1.3 1.3L-5 0L-1.3 -1.3Z';
+	// Same commands in the same order, so only the numbers change from one mouth to the other.
+	const MOUTHS = {
+		calm: 'M50 61L50 65.5M50 65.5C48 69.5 43 70.5 40 67.5M50 65.5C52 69.5 57 70.5 60 67.5',
+		smile: 'M50 61L50 64M50 70.5C47 70.5 44 69 41 66M50 70.5C53 70.5 56 69 59 66',
+		wavy: 'M50 61L50 65M50 69C47.333 67 44.667 67 42 69M50 69C52.667 71 55.333 71 58 69'
+	};
+	const DOTS = [
+		[33, 60],
+		[30, 64.5],
+		[35, 65.5],
+		[67, 60],
+		[70, 64.5],
+		[65, 65.5]
+	] as const;
+
+	const numbers = (path: string) => Array.from(path.matchAll(/-?[\d.]+/g), ([n]) => Number(n));
+	const CALM: Face = { shut: 0, ends: 44, curve: 44, y: 43, r: 4.6, brows: 0, lens: 0, mouth: numbers(MOUTHS.calm) };
+	const HAPPY: Face = { ...CALM, shut: 1, ends: 45.5, curve: 38.5, mouth: numbers(MOUTHS.smile) };
+	const FACES: Record<NestorPose, Face> = {
+		idle: CALM,
+		work: CALM,
+		take: CALM,
+		search: { ...CALM, lens: 1 },
+		happy: HAPPY,
+		wave: HAPPY,
+		sleep: { ...CALM, shut: 1, ends: 42.5, curve: 47.5 },
+		oops: { ...CALM, y: 44, r: 4, brows: 1, mouth: numbers(MOUTHS.wavy) }
+	};
+
+	/** How each object comes in and leaves: `away` goes from 1 to 0. */
+	const ENTRANCES: Record<Prop, (away: number) => string> = {
+		arm: (away) => `rotate(${150 * away}deg)`,
+		lens: (away) => `translate(${46 * away}px, ${86 * away}px) rotate(${60 * away}deg)`,
+		paws: (away) => `translateY(${18 * away}px)`,
+		tile: (away) => `scale(${1 - 0.5 * away})`,
+		bubble: (away) => `scale(${1 - away})`,
+		spark: (away) => `scale(${1 - away})`,
+		drop: (away) => `translateY(${4 * away}px)`,
+		dream: (away) => `translateY(${-6 * away}px)`
+	};
+	const FADING = new Set<Prop>(['tile', 'drop', 'dream']);
+
+	const MOVING_PARTS = '.n-all, .n-torso, .n-ride, .n-head, .n-face, .n-gaze, .n-snout, .n-cheeks, .n-ear-l, .n-ear-r';
+	const CHANGE = 340;
+	const GLIDE = { duration: 440, easing: 'cubic-bezier(0.35, 0, 0.2, 1)' };
+	/** Nestor only walks over to his next place when it is close by. */
+	const NEARBY = 360;
+
+	const moving = (svg: SVGSVGElement) => [...svg.querySelectorAll<SVGGElement>(MOVING_PARTS)];
+	const gestures = (svg: SVGSVGElement) => moving(svg).map((part) => getComputedStyle(part).transform);
+	const mix = (from: number, to: number, t: number) => from + (to - from) * t;
+
+	/** The Nestors on screen: when one replaces another, he carries on from where the other stood. */
+	const onScreen = new Set<() => Portrait>();
+	const replaced = new WeakSet<SVGSVGElement>();
 </script>
 
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { prefersReducedMotion } from 'svelte/motion';
+	import { onMount, untrack } from 'svelte';
+	import { cubicInOut, cubicOut } from 'svelte/easing';
+	import { prefersReducedMotion, Tween } from 'svelte/motion';
 
 	import userStore from '#lib/stores/user-store.svelte.js';
 
 	/**
-	 * Nestor, the otter of the logo, drawn as a character. The face is drawn over the head (no holes cut in it), so
-	 * nothing of it is lost while he moves; he stands still when the user prefers less motion, turned animations off,
-	 * or when off-screen / hidden so idle pages use zero GPU.
+	 * Nestor, the otter of the logo, drawn as a character. There is only one of him: a new pose bends his face and blends
+	 * his gestures instead of swapping drawings. He stands still when the user prefers less motion, turned animations
+	 * off, or when off-screen / hidden so idle pages use zero GPU.
 	 */
 	let {
 		pose = 'idle',
@@ -31,73 +109,190 @@
 		class?: string;
 	} = $props();
 
-	const HEAD = 'M50 20C72 20 92 31 92 49C93 61 87 69 80 73C70 76 30 76 20 73C13 69 7 61 8 49C8 31 28 20 50 20Z';
-	const TORSO = 'M20 73C17 82 11 91 5 100L95 100C89 91 83 82 80 73L76 62L24 62Z';
-	const NOSE = 'M39 54C39 49.5 61 49.5 61 54C61 58.5 54.5 61.5 50 61.5C45.5 61.5 39 58.5 39 54Z';
-	const COLLAR = 'M27 75C38 83 62 83 73 75';
-	const SPARK = 'M0 -5L1.3 -1.3L5 0L1.3 1.3L0 5L-1.3 1.3L-5 0L-1.3 -1.3Z';
-	const MOUTHS = {
-		calm: 'M50 61L50 65.5M50 65.5C48 69.5 43 70.5 40 67.5M50 65.5C52 69.5 57 70.5 60 67.5',
-		smile: 'M50 61L50 64M41 66Q50 75 59 66',
-		wavy: 'M50 61L50 65M42 69Q46 66 50 69Q54 72 58 69'
-	};
-	const DOTS = [
-		[33, 60],
-		[30, 64.5],
-		[35, 65.5],
-		[67, 60],
-		[70, 64.5],
-		[65, 65.5]
-	] as const;
-
 	let svgEl = $state<SVGSVGElement | null>(null);
 	let visible = $state(true);
 	let pageHidden = $state(false);
+	let hovered = $state(false);
 
-	onMount(() => {
-		pageHidden = document.hidden;
-		const onVisibility = () => {
-			pageHidden = document.hidden;
-		};
-		document.addEventListener('visibilitychange', onVisibility);
-		let observer: IntersectionObserver | null = null;
-		if (svgEl && typeof IntersectionObserver !== 'undefined') {
-			observer = new IntersectionObserver(
-				(entries) => {
-					visible = entries.some((entry) => entry.isIntersecting);
-				},
-				{ threshold: 0 }
-			);
-			observer.observe(svgEl);
-		}
-		return () => {
-			document.removeEventListener('visibilitychange', onVisibility);
-			observer?.disconnect();
-		};
-	});
-
-	const hoverOnly = $derived(animate === 'hover');
-	const still = $derived(
+	const frozen = $derived(
 		animate === false ||
 			prefersReducedMotion.current ||
 			userStore.current?.preferences?.animationsEnabled === false ||
 			pageHidden ||
 			!visible
 	);
-	const eyes = $derived(
-		pose === 'happy' || pose === 'wave' ? 'happy' : pose === 'sleep' ? 'closed' : pose === 'oops' ? 'worried' : 'round'
-	);
-	const mouth = $derived(pose === 'happy' || pose === 'wave' ? MOUTHS.smile : pose === 'oops' ? MOUTHS.wavy : MOUTHS.calm);
-	// Worried eyes sit a little lower and smaller.
-	const eyeY = $derived(eyes === 'worried' ? 44 : 43);
-	const eyeR = $derived(eyes === 'worried' ? 4 : 4.6);
+	const still = $derived(frozen || (animate === 'hover' && !hovered));
+
+	// svelte-ignore state_referenced_locally
+	const face = new Tween(FACES[pose], { easing: cubicInOut });
+	let blends: Animation[] = [];
+	let before: string[] | undefined;
+
+	const eyes = $derived.by(() => {
+		const { shut, ends, curve, y, r, lens } = face.current;
+		// A round eye flattens into a line, then the line bends.
+		const flat = Math.min(1, shut * 2);
+		const bend = Math.max(0, shut * 2 - 1);
+		const open = mix(1, 1.4 / r, flat);
+		const wide = mix(3.2, 5, bend);
+		return {
+			bend,
+			line: [35, 65]
+				.map((x) => {
+					const end = mix(44, ends, bend);
+					return `M${x - wide} ${end}Q${x} ${mix(44, curve, bend)} ${x + wide} ${end}`;
+				})
+				.join(''),
+			round: [35, 65].map((x, right) => {
+				const big = 1 + 0.42 * lens * right * (1 - flat);
+				return { x, y: mix(y, 44, flat), big, open, rx: mix(r, 4.6, flat) * big, ry: mix(r, 1.4, flat) * big };
+			})
+		};
+	});
+	const brows = $derived.by(() => {
+		const { brows: shown } = face.current;
+		const long = mix(0.25, 1, shown);
+		const y = 39.25 - 4 * shown;
+		const [out, rise] = [5 * long, 1.75 * long];
+		return {
+			width: 2.4 * shown,
+			path: `M${34 - out} ${y + rise}L${34 + out} ${y - rise}M${66 + out} ${y + rise}L${66 - out} ${y - rise}`
+		};
+	});
+	const mouth = $derived.by(() => {
+		const rest = [...face.current.mouth];
+		return MOUTHS.calm.replace(/-?[\d.]+/g, () => String(rest.shift()));
+	});
+
+	/** Blends the gestures of before into the ones that just started. */
+	function glide(from: string[]) {
+		for (const blend of blends) blend.cancel();
+		blends = [];
+		if (frozen || !svgEl) return;
+		moving(svgEl).forEach((part, i) => {
+			const now = new DOMMatrix(getComputedStyle(part).transform);
+			const gap = now.inverse().multiply(new DOMMatrix(from[i]));
+			if (!gap.isIdentity) blends.push(part.animate({ transform: [String(gap), 'none'] }, { ...GLIDE, composite: 'add' }));
+		});
+	}
+
+	/** Turns his face into the one of the pose; he blinks and gathers himself a little on the way. */
+	function change(from: Face) {
+		const to = FACES[pose];
+		void face.set(to, { duration: frozen ? 0 : CHANGE });
+		if (frozen || !svgEl) return;
+		const add = (selector: string, transform: string[], offset: number[], duration: number) => {
+			const part = svgEl?.querySelector(selector);
+			if (part) blends.push(part.animate({ transform, offset }, { duration, easing: 'ease-in-out', composite: 'add' }));
+		};
+		add('.n-all', ['none', 'scale(1.03, 0.95)', 'scale(0.985, 1.022)', 'none'], [0, 0.34, 0.68, 1], 560);
+		if (!from.shut && !to.shut) add('.n-eyes', ['none', 'scaleY(0.24)', 'none'], [0, 0.5, 1], CHANGE);
+	}
+
+	function prop(_node: Element, kind: Prop) {
+		return {
+			duration: frozen ? 0 : CHANGE,
+			easing: cubicOut,
+			css: (here: number, away: number) => `transform: ${ENTRANCES[kind](away)}; opacity: ${FADING.has(kind) ? here : 1};`
+		};
+	}
+
+	/** Another Nestor just left the place next door: this is still him, he only moves over. */
+	function carryOn(svg: SVGSVGElement, last: Portrait) {
+		replaced.add(last.svg);
+		const box = svg.getBoundingClientRect();
+		void face.set(last.face, { duration: 0 });
+		glide(last.parts);
+		change(last.face);
+		svg.animate(
+			{
+				transformOrigin: ['0 0', '0 0'],
+				transform: [`translate(${last.box.x - box.x}px, ${last.box.y - box.y}px) scale(${last.box.width / box.width})`, 'none']
+			},
+			GLIDE
+		);
+		for (const object of svg.querySelectorAll<SVGGElement>('[data-prop]')) {
+			const entrance = ENTRANCES[object.dataset['prop'] as Prop];
+			object.animate({ transform: [entrance(1), entrance(0)], opacity: [0, 1] }, GLIDE);
+		}
+	}
+
+	const middle = (box: DOMRect) => [box.x + box.width / 2, box.y + box.height / 2] as const;
+	function nearby(a: DOMRect, b: DOMRect) {
+		const [[ax, ay], [bx, by]] = [middle(a), middle(b)];
+		return a.width > 0 && b.width > 0 && Math.hypot(ax - bx, ay - by) < NEARBY;
+	}
+
+	// Taken before this one is drawn, while the previous one is still there.
+	let neighbours = Array.from(onScreen, (portrait) => portrait());
+
+	onMount(() => {
+		pageHidden = document.hidden;
+		const svg = svgEl;
+		if (!svg) return;
+		const portrait = () => ({
+			svg,
+			box: svg.getBoundingClientRect(),
+			parts: gestures(svg),
+			face: face.current
+		});
+		const last = neighbours.find(
+			(other) => !other.svg.isConnected && !replaced.has(other.svg) && nearby(other.box, svg.getBoundingClientRect())
+		);
+		neighbours = [];
+		if (last && !frozen) carryOn(svg, last);
+		onScreen.add(portrait);
+
+		const onVisibility = () => {
+			pageHidden = document.hidden;
+		};
+		document.addEventListener('visibilitychange', onVisibility);
+		const observer = new IntersectionObserver((entries) => {
+			visible = entries.some((entry) => entry.isIntersecting);
+		});
+		observer.observe(svg);
+		return () => {
+			onScreen.delete(portrait);
+			document.removeEventListener('visibilitychange', onVisibility);
+			observer.disconnect();
+		};
+	});
+
+	$effect(() => {
+		if (animate !== 'hover' || !svgEl) return;
+		// The whole button or link wakes him up, not only his own drawing.
+		const trigger = svgEl.closest('button, a, [role="button"]') ?? svgEl;
+		const controller = new AbortController();
+		const listen = (event: string, awake: () => boolean) =>
+			trigger.addEventListener(event, () => (hovered = awake()), { signal: controller.signal });
+		listen('pointerenter', () => true);
+		listen('pointerleave', () => trigger.matches(':focus-visible'));
+		listen('focusin', () => trigger.matches(':focus-visible'));
+		listen('focusout', () => trigger.matches(':hover'));
+		return () => controller.abort();
+	});
+
+	let drawn: NestorPose | undefined;
+	$effect.pre(() => {
+		void pose;
+		void still;
+		before = untrack(() => (svgEl && !frozen ? gestures(svgEl) : undefined));
+	});
+	$effect(() => {
+		const now = pose;
+		void still;
+		untrack(() => {
+			if (before) glide(before);
+			if (drawn && drawn !== now) change(face.current);
+			drawn = now;
+		});
+	});
 </script>
 
 <svg
 	bind:this={svgEl}
 	class="nestor p-{pose} {className}"
 	class:still
-	class:hover-only={hoverOnly}
 	viewBox="-14 -18 128 122"
 	width={size}
 	height={Math.round((size * 122) / 128)}
@@ -107,9 +302,11 @@
 >
 	<g class="n-all">
 		{#if pose === 'wave'}
-			<g class="n-arm">
-				<path class="s-p" d="M83 88Q95 78 99 60" fill="none" stroke-width="9" stroke-linecap="round" />
-				<g class="n-hand"><circle class="f-p" cx="100" cy="55" r="7.5" /></g>
+			<g data-prop="arm" transition:prop={'arm'}>
+				<g class="n-arm">
+					<path class="s-p" d="M83 88Q95 78 99 60" fill="none" stroke-width="9" stroke-linecap="round" />
+					<g class="n-hand"><circle class="f-p" cx="100" cy="55" r="7.5" /></g>
+				</g>
 			</g>
 		{/if}
 		<g class="n-torso">
@@ -134,32 +331,32 @@
 				<g class="n-face">
 					<g class="n-gaze">
 						<g class="n-eyes">
-							{#if eyes === 'happy'}
-								<path
-									class="s-ink"
-									d="M30 45.5Q35 38.5 40 45.5M60 45.5Q65 38.5 70 45.5"
-									fill="none"
-									stroke-width="2.8"
-									stroke-linecap="round"
-								/>
-							{:else if eyes === 'closed'}
-								<path
-									class="s-ink"
-									d="M30 42.5Q35 47.5 40 42.5M60 42.5Q65 47.5 70 42.5"
-									fill="none"
-									stroke-width="2.6"
-									stroke-linecap="round"
-								/>
+							{#if eyes.bend > 0}
+								<path class="s-ink" d={eyes.line} fill="none" stroke-width="2.8" stroke-linecap="round" />
 							{:else}
-								<circle class="f-ink" cx="35" cy={eyeY} r={eyeR} />
-								<circle class="f-ink" cx="65" cy={eyeY} r={eyeR} />
-								<circle class="f-white" cx="36.6" cy={eyeY - 1.7} r="1.3" opacity=".9" />
-								<circle class="f-white" cx="66.6" cy={eyeY - 1.7} r="1.3" opacity=".9" />
-								{#if eyes === 'worried'}
-									<path class="s-ink" d="M29 37L39 33.5M71 37L61 33.5" fill="none" stroke-width="2.4" stroke-linecap="round" />
-								{/if}
+								{#each eyes.round as eye (eye.x)}
+									<rect
+										class="f-ink"
+										x={eye.x - eye.rx}
+										y={eye.y - eye.ry}
+										width={eye.rx * 2}
+										height={eye.ry * 2}
+										rx={Math.min(eye.rx, eye.ry)}
+									/>
+									<ellipse
+										class="f-white"
+										cx={eye.x + 1.6 * eye.big}
+										cy={eye.y - 1.7 * eye.open * eye.big}
+										rx={1.3 * eye.big}
+										ry={1.3 * eye.open * eye.big}
+										opacity={Math.max(0, 1.44 * eye.open - 0.54)}
+									/>
+								{/each}
 							{/if}
 						</g>
+						{#if brows.width > 0}
+							<path class="s-ink" d={brows.path} fill="none" stroke-width={brows.width} stroke-linecap="round" />
+						{/if}
 					</g>
 					<g class="n-snout">
 						{#each DOTS as [cx, cy] (`${cx}-${cy}`)}
@@ -175,59 +372,78 @@
 	</g>
 
 	{#if pose === 'work'}
-		<g class="n-bubble">
-			<rect class="f-card s-p" x="68" y="-15" width="40" height="19" rx="9.5" stroke-width="2.2" />
-			<circle class="f-p" cx="70" cy="9" r="2.2" />
-			<circle class="n-dot f-p" cx="79" cy="-5.5" r="2.7" />
-			<circle class="n-dot d1 f-p" cx="88" cy="-5.5" r="2.7" />
-			<circle class="n-dot d2 f-p" cx="97" cy="-5.5" r="2.7" />
+		<g data-prop="bubble" transition:prop={'bubble'}>
+			<g class="n-bubble">
+				<rect class="f-card s-p" x="68" y="-15" width="40" height="19" rx="9.5" stroke-width="2.2" />
+				<circle class="f-p" cx="70" cy="9" r="2.2" />
+				<circle class="n-dot f-p" cx="79" cy="-5.5" r="2.7" />
+				<circle class="n-dot d1 f-p" cx="88" cy="-5.5" r="2.7" />
+				<circle class="n-dot d2 f-p" cx="97" cy="-5.5" r="2.7" />
+			</g>
 		</g>
 	{:else if pose === 'search'}
-		<g class="n-lens">
-			<path class="s-ink" d="M72.5 50.5L87 65" stroke-width="9" stroke-linecap="round" />
-			<path class="s-p" d="M72.5 50.5L87 65" stroke-width="5.5" stroke-linecap="round" />
-			<circle class="f-glass s-ink" cx="65" cy="43" r="10.5" stroke-width="5.5" />
-			<circle class="s-p" cx="65" cy="43" r="10.5" fill="none" stroke-width="2.4" />
+		<g data-prop="lens" transition:prop={'lens'}>
+			<g class="n-lens">
+				<path class="s-ink" d="M72.5 50.5L87 65" stroke-width="9" stroke-linecap="round" />
+				<path class="s-p" d="M72.5 50.5L87 65" stroke-width="5.5" stroke-linecap="round" />
+				<circle class="f-glass s-ink" cx="65" cy="43" r="10.5" stroke-width="5.5" />
+				<circle class="s-p" cx="65" cy="43" r="10.5" fill="none" stroke-width="2.4" />
+			</g>
 		</g>
 	{:else if pose === 'happy'}
-		<g transform="translate(2 22)"><path class="n-spark d0 f-p" d={SPARK} /></g>
-		<g transform="translate(96 12) scale(1.2)"><path class="n-spark d1 f-p" d={SPARK} /></g>
-		<g transform="translate(107 38) scale(.8)"><path class="n-spark d2 f-p" d={SPARK} /></g>
+		<g data-prop="spark" transition:prop={'spark'}>
+			<g transform="translate(2 22)"><path class="n-spark d0 f-p" d={SPARK} /></g>
+			<g transform="translate(96 12) scale(1.2)"><path class="n-spark d1 f-p" d={SPARK} /></g>
+			<g transform="translate(107 38) scale(.8)"><path class="n-spark d2 f-p" d={SPARK} /></g>
+		</g>
 	{:else if pose === 'oops'}
-		<path class="n-drop f-drop s-ink" d="M90 18C93 23 94 26 90 28C86 26 87 23 90 18Z" stroke-width="1.4" />
+		<g data-prop="drop" transition:prop={'drop'}>
+			<path class="n-drop f-drop s-ink" d="M90 18C93 23 94 26 90 28C86 26 87 23 90 18Z" stroke-width="1.4" />
+		</g>
 	{:else if pose === 'sleep'}
-		<text class="n-z f-p" x="80" y="14" font-size="10" font-weight="700">z</text>
-		<text class="n-z d1 f-p" x="88" y="4" font-size="12" font-weight="700">z</text>
-		<text class="n-z d2 f-p" x="97" y="-6" font-size="14" font-weight="700">z</text>
+		<g data-prop="dream" transition:prop={'dream'}>
+			<text class="n-z f-p" x="80" y="14" font-size="10" font-weight="700">z</text>
+			<text class="n-z d1 f-p" x="88" y="4" font-size="12" font-weight="700">z</text>
+			<text class="n-z d2 f-p" x="97" y="-6" font-size="14" font-weight="700">z</text>
+		</g>
 	{:else if pose === 'take'}
-		<g class="n-tile">
-			<rect class="f-card s-p" x="38" y="71" width="24" height="22" rx="5" stroke-width="2.4" />
-			<g class="f-p">
-				<rect x="43" y="76" width="5.5" height="5" rx="1.2" />
-				<rect x="51.5" y="76" width="5.5" height="5" rx="1.2" />
-				<rect x="43" y="83.5" width="5.5" height="5" rx="1.2" />
-				<rect x="51.5" y="83.5" width="5.5" height="5" rx="1.2" />
-			</g>
-			<g class="n-badge">
-				<circle class="f-p s-ink" cx="62" cy="71" r="6" stroke-width="1.6" />
-				<path
-					class="s-ink"
-					d="M59.2 71.2L61.1 73.1L64.7 69.1"
-					fill="none"
-					stroke-width="1.8"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				/>
+		<g data-prop="tile" transition:prop={'tile'}>
+			<g class="n-tile">
+				<rect class="f-card s-p" x="38" y="71" width="24" height="22" rx="5" stroke-width="2.4" />
+				<g class="f-p">
+					<rect x="43" y="76" width="5.5" height="5" rx="1.2" />
+					<rect x="51.5" y="76" width="5.5" height="5" rx="1.2" />
+					<rect x="43" y="83.5" width="5.5" height="5" rx="1.2" />
+					<rect x="51.5" y="83.5" width="5.5" height="5" rx="1.2" />
+				</g>
+				<g class="n-badge">
+					<circle class="f-p s-ink" cx="62" cy="71" r="6" stroke-width="1.6" />
+					<path
+						class="s-ink"
+						d="M59.2 71.2L61.1 73.1L64.7 69.1"
+						fill="none"
+						stroke-width="1.8"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+				</g>
 			</g>
 		</g>
-		<g class="n-paws">
-			<ellipse class="f-p s-ink" cx="37" cy="93" rx="7" ry="5" stroke-width="1.8" />
-			<ellipse class="f-p s-ink" cx="63" cy="93" rx="7" ry="5" stroke-width="1.8" />
+		<g data-prop="paws" transition:prop={'paws'}>
+			<g class="n-paws">
+				<ellipse class="f-p s-ink" cx="37" cy="93" rx="7" ry="5" stroke-width="1.8" />
+				<ellipse class="f-p s-ink" cx="63" cy="93" rx="7" ry="5" stroke-width="1.8" />
+			</g>
 		</g>
 	{/if}
 </svg>
 
 <style>
+	/* His hand may wave past the drawing; what comes up from below stays hidden until then. */
+	.nestor {
+		overflow: visible;
+		clip-path: inset(-30% -30% 3.3%);
+	}
 	.nestor * {
 		transform-box: view-box;
 	}
@@ -256,14 +472,28 @@
 	.n-whisk-r {
 		transform-origin: 86px 60px;
 	}
-	.n-arm {
+	.n-arm,
+	[data-prop='arm'] {
 		transform-origin: 83px 88px;
+	}
+	.n-arm {
+		transform: rotate(8deg);
 	}
 	.n-hand {
 		transform-origin: 99px 60px;
 	}
-	.n-lens {
+	.n-lens,
+	[data-prop='lens'] {
 		transform-origin: 65px 43px;
+	}
+	[data-prop='bubble'] {
+		transform-origin: 70px 9px;
+	}
+	[data-prop='spark'] {
+		transform-origin: 50px 30px;
+	}
+	[data-prop='tile'] {
+		transform-origin: 50px 82px;
 	}
 	.n-face {
 		transform-origin: 50px 52px;
@@ -499,7 +729,7 @@
 	}
 	.p-idle .n-eyes,
 	.p-search .n-eyes {
-		animation: blink 5.5s linear infinite;
+		animation: blink 5.5s linear 1s infinite;
 	}
 	@keyframes read {
 		0% {
@@ -556,28 +786,27 @@
 		animation: blink 6.2s linear -2s infinite;
 	}
 	.n-dot {
-		animation: dot 1.3s ease-in-out infinite;
+		animation: dot 1.3s ease-in-out infinite backwards;
 	}
 	.n-bubble {
 		animation: ride 2.4s ease-in-out infinite;
 	}
+	/* The glass stays over one eye and follows it. */
 	@keyframes lens {
 		0%,
-		8% {
-			transform: translate(0, 0) rotate(0);
+		8%,
+		100% {
+			transform: translate(4px, 0) rotate(0);
 		}
 		30% {
-			transform: translate(-15px, -6px) rotate(-8deg);
+			transform: translate(-0.8px, -1px) rotate(-5deg);
 		}
 		50%,
 		58% {
-			transform: translate(-30px, 0) rotate(0);
+			transform: translate(-4px, 0) rotate(0);
 		}
 		80% {
-			transform: translate(-15px, -5px) rotate(6deg);
-		}
-		100% {
-			transform: translate(0, 0) rotate(0);
+			transform: translate(0.8px, -1px) rotate(4deg);
 		}
 	}
 	@keyframes seek {
@@ -630,20 +859,20 @@
 			transform: translateX(-1.1px);
 		}
 	}
-	.p-search .n-lens {
-		animation: lens 3.4s ease-in-out infinite;
+	.n-lens {
+		animation: lens 3.4s ease-in-out 0.2s infinite backwards;
 	}
 	.p-search .n-gaze {
-		animation: seek 3.4s ease-in-out 0.15s infinite;
+		animation: seek 3.4s ease-in-out 0.15s infinite backwards;
 	}
 	.p-search .n-head {
-		animation: lean 3.4s ease-in-out 0.3s infinite;
+		animation: lean 3.4s ease-in-out 0.3s infinite backwards;
 	}
 	.p-search .n-face {
-		animation: seekface 3.4s ease-in-out 0.25s infinite;
+		animation: seekface 3.4s ease-in-out 0.25s infinite backwards;
 	}
 	.p-search .n-snout {
-		animation: seeksnout 3.4s ease-in-out 0.25s infinite;
+		animation: seeksnout 3.4s ease-in-out 0.25s infinite backwards;
 	}
 	@keyframes jump {
 		0%,
@@ -758,7 +987,7 @@
 		animation: flopr 1.9s ease-out infinite;
 	}
 	.n-spark {
-		animation: twinkle 1.9s ease-in-out infinite;
+		animation: twinkle 1.9s ease-in-out infinite backwards;
 	}
 	@keyframes flinch {
 		0% {
@@ -1010,28 +1239,29 @@
 		animation: nodface 6s ease-in-out infinite;
 	}
 	.n-z {
-		animation: zz 3.6s ease-out infinite;
+		animation: zz 3.6s ease-out infinite backwards;
 	}
+	/* The hand stays beside the head, never behind it. */
 	@keyframes wave {
 		0%,
 		8% {
-			transform: rotate(0);
+			transform: rotate(8deg);
 		}
 		18% {
-			transform: rotate(-16deg);
+			transform: rotate(0);
 		}
 		28% {
-			transform: rotate(12deg);
+			transform: rotate(22deg);
 		}
 		38% {
-			transform: rotate(-14deg);
+			transform: rotate(1deg);
 		}
 		48% {
-			transform: rotate(9deg);
+			transform: rotate(19deg);
 		}
 		58%,
 		100% {
-			transform: rotate(0);
+			transform: rotate(8deg);
 		}
 	}
 	@keyframes hand {
@@ -1079,10 +1309,10 @@
 			transform: translateX(1.6px);
 		}
 	}
-	.p-wave .n-arm {
+	.n-arm {
 		animation: wave 2.6s ease-in-out infinite;
 	}
-	.p-wave .n-hand {
+	.n-hand {
 		animation: hand 2.6s ease-in-out 0.08s infinite;
 	}
 	.p-wave .n-head {
@@ -1224,10 +1454,10 @@
 			transform: scaleY(0.15);
 		}
 	}
-	.p-take .n-tile {
+	.n-tile {
 		animation: fall 3.8s infinite;
 	}
-	.p-take .n-paws {
+	.n-paws {
 		animation: catchp 3.8s ease-in-out infinite;
 	}
 	.p-take .n-all {
@@ -1250,12 +1480,6 @@
 	}
 	.still * {
 		animation: none !important;
-	}
-	.hover-only:not(:hover):not(:focus-within) * {
-		animation: none !important;
-	}
-	:global(:is(button, a, [role='button']):is(:hover, :focus-visible)) .hover-only:not(.still) * {
-		animation: revert !important;
 	}
 	.n-dot.d1 {
 		animation-delay: 0.18s;
