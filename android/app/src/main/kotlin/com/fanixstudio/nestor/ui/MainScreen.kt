@@ -8,13 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.only
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -55,7 +55,7 @@ private val PLACES =
     mapOf(
         Tab.HOME to Place(R.string.tab_home, R.drawable.ic_home, R.drawable.ic_home_filled),
         Tab.COMPUTERS to Place(R.string.tab_computers, R.drawable.ic_computer, R.drawable.ic_computer_filled),
-        Tab.ALERTS to Place(R.string.tab_alerts, R.drawable.ic_bell, R.drawable.ic_bell_filled),
+        Tab.ALERTS to Place(R.string.tab_alerts, R.drawable.ic_bell, R.drawable.ic_bell_filled)
     )
 
 @Composable
@@ -76,20 +76,24 @@ fun MainScreen(model: MainModel, state: NestorState, choices: Choices) {
             if (!settings && !wide) {
                 NavigationBar {
                     for ((to, place) in PLACES) {
-                        NavigationBarItem(tab == to, { model.show(to) }, { PlaceIcon(place, tab == to, to, state.journal.unread) }, label = { Text(stringResource(place.name)) })
+                        NavigationBarItem(tab == to, {
+                            model.show(to)
+                        }, { PlaceIcon(place, tab == to, to, state.journal.unread) }, label = { Text(stringResource(place.name)) })
                     }
                 }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
-        contentWindowInsets = WindowInsets.safeDrawing,
+        contentWindowInsets = WindowInsets.safeDrawing
     ) { around ->
         Row(Modifier.fillMaxSize().padding(around).consumeWindowInsets(around)) {
             if (!settings && wide) {
                 NavigationRail(windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)) {
                     Spacer(Modifier.weight(1f))
                     for ((to, place) in PLACES) {
-                        NavigationRailItem(tab == to, { model.show(to) }, { PlaceIcon(place, tab == to, to, state.journal.unread) }, label = { Text(stringResource(place.name)) })
+                        NavigationRailItem(tab == to, {
+                            model.show(to)
+                        }, { PlaceIcon(place, tab == to, to, state.journal.unread) }, label = { Text(stringResource(place.name)) })
                     }
                     Spacer(Modifier.weight(1f))
                 }

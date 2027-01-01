@@ -32,13 +32,19 @@ private fun next(asked: Waiting, computer: Computer, now: Long): Waiting? {
         Waiting.Kind.WAKING ->
             when {
                 computer.online == true -> null
+
                 age < WAKE_WINDOW -> asked
+
                 // Without an address, nobody can tell whether it started.
                 computer.online == null -> null
+
                 else -> asked.copy(kind = Waiting.Kind.NO_ANSWER)
             }
+
         Waiting.Kind.NO_ANSWER -> asked.takeIf { computer.online != true }
+
         Waiting.Kind.STOPPING -> asked.takeIf { computer.online == true && age < STOP_WINDOW }
+
         Waiting.Kind.RESTARTING ->
             when {
                 age > RESTART_WINDOW -> null
@@ -52,16 +58,19 @@ private fun next(asked: Waiting, computer: Computer, now: Long): Waiting? {
 /** What a PC can be asked right now. */
 fun ComputerStatus.canWake() = this == ComputerStatus.OFF || this == ComputerStatus.UNKNOWN || this == ComputerStatus.NO_ANSWER
 
-fun statusOf(computer: Computer, asked: Waiting?): ComputerStatus =
-    when (asked?.kind) {
-        Waiting.Kind.WAKING -> ComputerStatus.WAKING
-        Waiting.Kind.STOPPING -> ComputerStatus.STOPPING
-        Waiting.Kind.RESTARTING -> ComputerStatus.RESTARTING
-        Waiting.Kind.NO_ANSWER -> ComputerStatus.NO_ANSWER
-        null ->
-            when (computer.online) {
-                true -> ComputerStatus.ON
-                false -> ComputerStatus.OFF
-                null -> ComputerStatus.UNKNOWN
-            }
-    }
+fun statusOf(computer: Computer, asked: Waiting?): ComputerStatus = when (asked?.kind) {
+    Waiting.Kind.WAKING -> ComputerStatus.WAKING
+
+    Waiting.Kind.STOPPING -> ComputerStatus.STOPPING
+
+    Waiting.Kind.RESTARTING -> ComputerStatus.RESTARTING
+
+    Waiting.Kind.NO_ANSWER -> ComputerStatus.NO_ANSWER
+
+    null ->
+        when (computer.online) {
+            true -> ComputerStatus.ON
+            false -> ComputerStatus.OFF
+            null -> ComputerStatus.UNKNOWN
+        }
+}

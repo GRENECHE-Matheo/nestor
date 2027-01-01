@@ -52,8 +52,12 @@ class Notifications(private val context: Context) {
 
     fun clear() = manager.cancelAll()
 
-    private fun openAlerts() =
-        PendingIntent.getActivity(context, 0, MainActivity.open(context, Tab.ALERTS), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    private fun openAlerts() = PendingIntent.getActivity(
+        context,
+        0,
+        MainActivity.open(context, Tab.ALERTS),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
 
     private companion object {
         const val PROBLEMS = "problems"

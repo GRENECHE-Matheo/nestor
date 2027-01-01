@@ -64,10 +64,18 @@ fun SettingsScreen(model: MainModel, state: NestorState, choices: Choices, onBac
     var leaving by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val resources = LocalResources.current
-    Column(Modifier.widthIn(max = ColumnWidth).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Column(
+        Modifier.widthIn(max = ColumnWidth).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
         Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
-            Text(stringResource(R.string.settings), Modifier.padding(start = 8.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            Text(
+                stringResource(R.string.settings),
+                Modifier.padding(start = 8.dp).semantics {
+                    heading()
+                },
+                style = MaterialTheme.typography.headlineSmall
+            )
         }
         state.link?.address?.let { address ->
             GroupLine(
@@ -80,8 +88,15 @@ fun SettingsScreen(model: MainModel, state: NestorState, choices: Choices, onBac
                         model.say(resources.getString(R.string.nothing_opens))
                     }
                 },
-                leading = { Plate(R.drawable.ic_server) },
-            ) { Icon(painterResource(R.drawable.ic_open), stringResource(R.string.open_nestor), Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant) }
+                leading = { Plate(R.drawable.ic_server) }
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_open),
+                    stringResource(R.string.open_nestor),
+                    Modifier.size(20.dp),
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         SectionTitle(stringResource(R.string.tab_alerts))
         Alerts(model, choices, state.link?.address?.isHttps != true)
@@ -96,7 +111,7 @@ fun SettingsScreen(model: MainModel, state: NestorState, choices: Choices, onBac
                     choices.appearance == appearance,
                     { model.change(choices.copy(appearance = appearance)) },
                     SegmentedButtonDefaults.itemShape(i, Appearance.entries.size),
-                    Modifier.heightIn(min = 48.dp),
+                    Modifier.heightIn(min = 48.dp)
                 ) {
                     val name =
                         when (appearance) {
@@ -113,7 +128,7 @@ fun SettingsScreen(model: MainModel, state: NestorState, choices: Choices, onBac
             { leaving = true },
             Modifier.fillMaxWidth().padding(top = 36.dp).heightIn(min = 56.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
-            border = BorderStroke(1.dp, colors.outlineVariant),
+            border = BorderStroke(1.dp, colors.outlineVariant)
         ) {
             Icon(painterResource(R.drawable.ic_unlink), null, Modifier.size(22.dp))
             Text(stringResource(R.string.unlink), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
@@ -123,7 +138,7 @@ fun SettingsScreen(model: MainModel, state: NestorState, choices: Choices, onBac
             Modifier.fillMaxWidth().padding(24.dp),
             colors.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
-            textAlign = TextAlign.Center,
+            textAlign = TextAlign.Center
         )
     }
     if (leaving) {
@@ -132,7 +147,7 @@ fun SettingsScreen(model: MainModel, state: NestorState, choices: Choices, onBac
             stringResource(R.string.unlink_text),
             stringResource(R.string.unlink_action),
             grave = true,
-            onDismiss = { leaving = false },
+            onDismiss = { leaving = false }
         ) {
             leaving = false
             model.unlink()
@@ -143,7 +158,19 @@ fun SettingsScreen(model: MainModel, state: NestorState, choices: Choices, onBac
 @Composable
 private fun SwitchLine(title: String, text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     GroupLine(title, Modifier.clip(MaterialTheme.shapes.medium).toggleable(checked, role = Role.Switch, onValueChange = onChange), text) {
-        Switch(checked, null, thumbContent = if (checked) ({ Icon(painterResource(R.drawable.ic_check), null, Modifier.size(16.dp)) }) else null)
+        Switch(
+            checked,
+            null,
+            thumbContent = if (checked) {
+                (
+                    {
+                        Icon(painterResource(R.drawable.ic_check), null, Modifier.size(16.dp))
+                    }
+                    )
+            } else {
+                null
+            }
+        )
     }
 }
 
@@ -159,13 +186,17 @@ private fun Alerts(model: MainModel, choices: Choices, homeOnly: Boolean) {
         SwitchLine(
             stringResource(R.string.warn_me),
             stringResource(if (homeOnly) R.string.warn_me_home else R.string.warn_me_text),
-            choices.alerts,
+            choices.alerts
         ) { model.change(choices.copy(alerts = it)) }
         if (choices.alerts && !allowed) {
             GroupLine(
                 stringResource(R.string.warn_me_blocked),
-                onClick = { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) },
-                leading = { Icon(painterResource(R.drawable.ic_error), null, tint = MaterialTheme.colorScheme.error) },
+                onClick = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    )
+                },
+                leading = { Icon(painterResource(R.drawable.ic_error), null, tint = MaterialTheme.colorScheme.error) }
             )
         }
     }

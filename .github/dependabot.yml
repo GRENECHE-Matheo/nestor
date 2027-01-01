@@ -191,3 +191,30 @@ updates:
         applies-to: security-updates
         patterns:
           - '*'
+
+  - package-ecosystem: 'gradle'
+    directory: '/android'
+    cooldown:
+      default-days: 2
+    schedule:
+      interval: 'weekly'
+      day: 'wednesday'
+      time: '17:00'
+      timezone: 'America/Chicago'
+    labels:
+      - 'dependencies'
+    open-pull-requests-limit: 1
+    pull-request-branch-name:
+      separator: '-'
+    commit-message:
+      prefix: 'chore'
+      include: 'scope'
+    groups:
+      android:
+        applies-to: version-updates
+        patterns:
+          - '*'
+      android-security:
+        applies-to: security-updates
+        patterns:
+          - '*'

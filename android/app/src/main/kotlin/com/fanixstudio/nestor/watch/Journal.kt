@@ -18,13 +18,25 @@ data class Snapshot(
     val computers: List<Computer>? = null,
     val usage: List<UsageAlert> = emptyList(),
     /** Names of the apps that have a newer version. */
-    val updates: List<String> = emptyList(),
+    val updates: List<String> = emptyList()
 ) {
     val apps: List<App> get() = sections.orEmpty().flatMap { it.apps }.filter { it.state != AppState.LINK }
 }
 
 @Serializable
-enum class EventKind { STOPPED, UNHEALTHY, BACK, DISK_FULL, SERVER_MEMORY, SERVER_CPU, APP_MEMORY, APP_CPU, TRIAL_ENDING, TRIAL_ENDED, UPDATES }
+enum class EventKind {
+    STOPPED,
+    UNHEALTHY,
+    BACK,
+    DISK_FULL,
+    SERVER_MEMORY,
+    SERVER_CPU,
+    APP_MEMORY,
+    APP_CPU,
+    TRIAL_ENDING,
+    TRIAL_ENDED,
+    UPDATES
+}
 
 @Serializable
 data class Event(
@@ -37,7 +49,7 @@ data class Event(
     val limit: Long = 0,
     /** How long the app was away, when it comes back. */
     val away: Long = 0,
-    val names: List<String> = emptyList(),
+    val names: List<String> = emptyList()
 )
 
 /** What happened, the latest first, and what was already told. */
@@ -48,7 +60,7 @@ data class Journal(
     val doubts: Map<String, Long> = emptyMap(),
     val usage: Set<String> = emptySet(),
     val updates: Set<String> = emptySet(),
-    val readUntil: Long = 0,
+    val readUntil: Long = 0
 ) {
     val unread: Int get() = events.count { it.at > readUntil && it.kind != EventKind.BACK }
 
@@ -64,6 +76,7 @@ data class Journal(
                     val since = this.doubts[app.id] ?: now.at
                     if (now.at - since >= SURE) fresh += Event(since, problem, app.id, app.name) else doubts[app.id] = since
                 }
+
                 app.state == AppState.UP && last != null && last.kind != EventKind.BACK ->
                     fresh += Event(now.at, EventKind.BACK, app.id, app.name, away = now.at - last.at)
             }
@@ -79,16 +92,15 @@ data class Journal(
             events = (fresh.sortedByDescending { it.at } + events).take(KEPT),
             doubts = doubts,
             usage = now.usage.mapTo(mutableSetOf()) { it.key },
-            updates = if (tellUpdates) now.updates.toSet() else updates.intersect(now.updates.toSet()),
+            updates = if (tellUpdates) now.updates.toSet() else updates.intersect(now.updates.toSet())
         )
     }
 
-    private fun problemOf(app: App): EventKind? =
-        when {
-            app.state == AppState.STOPPED && app.justStopped -> EventKind.STOPPED
-            app.state == AppState.UNHEALTHY -> EventKind.UNHEALTHY
-            else -> null
-        }
+    private fun problemOf(app: App): EventKind? = when {
+        !app.broken -> null
+        app.state == AppState.UNHEALTHY -> EventKind.UNHEALTHY
+        else -> EventKind.STOPPED
+    }
 
     companion object {
         /** How long a problem must last before it is told. */
@@ -103,7 +115,7 @@ data class Journal(
                 "app-memory" to EventKind.APP_MEMORY,
                 "app-cpu" to EventKind.APP_CPU,
                 "trial-ending" to EventKind.TRIAL_ENDING,
-                "trial-ended" to EventKind.TRIAL_ENDED,
+                "trial-ended" to EventKind.TRIAL_ENDED
             )
         private val UsageAlert.key get() = "$code/$projectId"
     }

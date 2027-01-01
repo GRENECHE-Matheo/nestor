@@ -15,6 +15,7 @@
 	import * as ResponsiveDialog from '#lib/components/ui/responsive-dialog/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import { ANDROID_APP_DOWNLOAD, DESKTOP_APP_DOWNLOAD } from '#lib/config/downloads.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import { AddIcon, ComputerIcon, EditIcon, InfoIcon, MoonIcon, PowerIcon, RestartIcon, TrashIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -23,9 +24,6 @@
 	import type { ComputerInput, ComputerOrder, ComputerState, NetworkDevice } from '#lib/types/computer.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { desktopApp } from '#lib/utils/desktop-app.svelte.js';
-
-	// The Nestor desktop app: installed and linked on a PC, it lets Nestor turn the PC off.
-	const APP_DOWNLOAD = 'https://github.com/GRENECHE-Matheo/nestor/releases/latest';
 
 	// A PC just woken shows « Démarrage… » for up to two minutes, until it answers on the network.
 	const WAKE_WINDOW_MS = 120_000;
@@ -538,8 +536,11 @@
 			<li>{m.computers_tip_cable()}</li>
 			<li>
 				{m.computers_tip_app()}
-				<a class="text-primary underline-offset-4 hover:underline" href={APP_DOWNLOAD} target="_blank" rel="noopener noreferrer"
-					>{m.computers_tip_app_link()}</a
+				<a
+					class="text-primary underline-offset-4 hover:underline"
+					href={DESKTOP_APP_DOWNLOAD}
+					target="_blank"
+					rel="noopener noreferrer">{m.computers_tip_app_link()}</a
 				>
 			</li>
 		</ul>
@@ -605,7 +606,12 @@
 		<Alert.Root variant="info">
 			<InfoIcon class="size-4" />
 			<Alert.Title>{m.computers_install_title()}</Alert.Title>
-			<Alert.Description>{m.computers_install_text()}</Alert.Description>
+			<Alert.Description>
+				<p>
+					{m.computers_install_text()}
+					<a class="text-primary underline-offset-4 hover:underline" href={ANDROID_APP_DOWNLOAD}>{m.phone_app_download()}</a>
+				</p>
+			</Alert.Description>
 		</Alert.Root>
 	{/if}
 

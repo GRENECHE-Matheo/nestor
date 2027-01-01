@@ -18,6 +18,8 @@ import com.fanixstudio.nestor.server.Vault
 import com.fanixstudio.nestor.watch.Event
 import com.fanixstudio.nestor.watch.Journal
 import com.fanixstudio.nestor.watch.Snapshot
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -34,8 +36,6 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
-import java.io.File
-import java.io.IOException
 
 data class NestorState(
     /** Null until the phone is linked. */
@@ -47,7 +47,7 @@ data class NestorState(
     /** Why the last exchange failed; null when Nestor answers. */
     val trouble: NestorError? = null,
     /** Nestor removed this phone: the next screen says so. */
-    val removed: Boolean = false,
+    val removed: Boolean = false
 ) {
     fun may(permission: String) = snapshot?.permissions?.contains(permission) == true
 }
@@ -72,10 +72,10 @@ class Nestor(private val context: Context) {
                         link = link,
                         snapshot = read(SNAPSHOT, Snapshot.serializer()),
                         journal = read(JOURNAL, Journal.serializer()) ?: Journal(),
-                        waiting = read(WAITING, WAITING_TYPE).orEmpty(),
+                        waiting = read(WAITING, WAITING_TYPE).orEmpty()
                     )
                 }
-            },
+            }
         )
     val state: StateFlow<NestorState> = current.asStateFlow()
 
@@ -108,7 +108,12 @@ class Nestor(private val context: Context) {
             current.update { before ->
                 val journal = before.journal.news(snapshot)
                 fresh = journal.events.takeWhile { it !== before.journal.events.firstOrNull() }
-                before.copy(snapshot = snapshot, journal = journal, waiting = settle(before.waiting, snapshot.computers.orEmpty(), snapshot.at), trouble = null)
+                before.copy(
+                    snapshot = snapshot,
+                    journal = journal,
+                    waiting = settle(before.waiting, snapshot.computers.orEmpty(), snapshot.at),
+                    trouble = null
+                )
             }
             save()
         }
@@ -121,7 +126,9 @@ class Nestor(private val context: Context) {
         reaching {
             val computers = client.computers(link)
             val now = System.currentTimeMillis()
-            current.update { it.copy(snapshot = it.snapshot?.copy(computers = computers), waiting = settle(it.waiting, computers, now), trouble = null) }
+            current.update {
+                it.copy(snapshot = it.snapshot?.copy(computers = computers), waiting = settle(it.waiting, computers, now), trouble = null)
+            }
             save()
         }
     }
@@ -161,13 +168,23 @@ class Nestor(private val context: Context) {
         val groups = async { ifAllowed(access.may(Permission.SEE_PROJECTS)) { client.groups(link) } }
         val usage = async { ifAllowed(true) { client.usageAlerts(link) } }
         val computers = async { ifAllowed(access.may(Permission.SEE_COMPUTERS)) { client.computers(link) } }
-        val archived = projects.await().orEmpty().filter { it.isArchived }.mapTo(mutableSetOf()) { it.composeProjectName.ifEmpty { it.name } }
+        val archived = projects.await().orEmpty().filter {
+            it.isArchived
+        }.mapTo(mutableSetOf()) { it.composeProjectName.ifEmpty { it.name } }
         val sections =
             containers.await()?.let {
-                arrange(it, archived, groups.await().orEmpty(), access.home ?: HomeBoard(), Place(link.address, client.throughPrivateAddress))
+                arrange(
+                    it,
+                    archived,
+                    groups.await().orEmpty(),
+                    access.home ?: HomeBoard(),
+                    Place(link.address, client.throughPrivateAddress)
+                )
             }
         val images = sections.orEmpty().flatMap { it.apps }.filter { it.image.isNotEmpty() }
-        val outdated = ifAllowed(access.may(Permission.SEE_UPDATES)) { client.imagesToUpdate(link, images.mapTo(sortedSetOf()) { it.image }) }.orEmpty()
+        val outdated = ifAllowed(access.may(Permission.SEE_UPDATES)) {
+            client.imagesToUpdate(link, images.mapTo(sortedSetOf()) { it.image })
+        }.orEmpty()
         Snapshot(
             at = System.currentTimeMillis(),
             owner = access.owner,
@@ -175,7 +192,7 @@ class Nestor(private val context: Context) {
             sections = sections,
             computers = computers.await(),
             usage = usage.await().orEmpty(),
-            updates = images.filter { it.image in outdated }.map { it.name },
+            updates = images.filter { it.image in outdated }.map { it.name }
         )
     }
 
@@ -215,16 +232,15 @@ class Nestor(private val context: Context) {
         write(WAITING, WAITING_TYPE, state.waiting)
     }
 
-    private fun <T> read(name: String, type: KSerializer<T>): T? =
-        try {
-            File(context.filesDir, name).takeIf { it.exists() }?.let { json.decodeFromString(type, it.readText()) }
-        } catch (error: SerializationException) {
-            Log.w(TAG, "$name is not readable any more", error)
-            null
-        } catch (error: IOException) {
-            Log.w(TAG, "$name cannot be read", error)
-            null
-        }
+    private fun <T> read(name: String, type: KSerializer<T>): T? = try {
+        File(context.filesDir, name).takeIf { it.exists() }?.let { json.decodeFromString(type, it.readText()) }
+    } catch (error: SerializationException) {
+        Log.w(TAG, "$name is not readable any more", error)
+        null
+    } catch (error: IOException) {
+        Log.w(TAG, "$name cannot be read", error)
+        null
+    }
 
     private fun <T> write(name: String, type: KSerializer<T>, value: T) {
         val draft = File(context.filesDir, "$name.new")

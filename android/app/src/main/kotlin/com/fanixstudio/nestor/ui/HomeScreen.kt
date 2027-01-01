@@ -84,8 +84,8 @@ import com.fanixstudio.nestor.server.Permission
 import com.fanixstudio.nestor.ui.nestor.Nestor
 import com.fanixstudio.nestor.ui.nestor.Pose
 import com.fanixstudio.nestor.ui.theme.LocalDark
-import kotlinx.coroutines.launch
 import java.time.LocalTime
+import kotlinx.coroutines.launch
 
 private const val COMPUTERS_ON_HOME = 3
 
@@ -115,13 +115,13 @@ fun HomeScreen(model: MainModel, state: NestorState, onSettings: () -> Unit) {
         refreshing,
         model::refresh,
         state = pull,
-        indicator = { PullToRefreshDefaults.LoadingIndicator(pull, refreshing, Modifier.align(Alignment.TopCenter)) },
+        indicator = { PullToRefreshDefaults.LoadingIndicator(pull, refreshing, Modifier.align(Alignment.TopCenter)) }
     ) {
         LazyVerticalGrid(
             GridCells.Adaptive(80.dp),
             Modifier.widthIn(max = 720.dp).fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             whole("greeting") { Greeting(snapshot?.owner.orEmpty(), onSettings) }
             whole("state") { StateCard(state, model::refresh) }
@@ -155,7 +155,12 @@ private fun LazyGridScope.whole(key: String, content: @Composable () -> Unit) = 
 
 @Composable
 private fun Quiet(text: String) {
-    Text(text, Modifier.padding(horizontal = 6.dp, vertical = 24.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+    Text(
+        text,
+        Modifier.padding(horizontal = 6.dp, vertical = 24.dp),
+        MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyLarge
+    )
 }
 
 @Composable
@@ -173,7 +178,7 @@ private fun Greeting(owner: String, onSettings: () -> Unit) {
             Modifier.weight(1f).semantics { heading() },
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.headlineLarge,
+            style = MaterialTheme.typography.headlineLarge
         )
         IconButton(onSettings) { Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings)) }
     }
@@ -187,13 +192,19 @@ private fun moodOf(state: NestorState): Mood? {
     val snapshot = state.snapshot
     if (state.trouble != null) {
         val where = stringResource(if (state.link?.address?.isHttps == true) R.string.offline_away else R.string.offline_home)
-        val since = snapshot?.let { DateUtils.getRelativeTimeSpanString(it.at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString().replaceFirstChar(Char::lowercase) }
+        val since = snapshot?.let {
+            DateUtils.getRelativeTimeSpanString(
+                it.at,
+                System.currentTimeMillis(),
+                DateUtils.MINUTE_IN_MILLIS
+            ).toString().replaceFirstChar(Char::lowercase)
+        }
         val seen = since?.let { " " + stringResource(R.string.last_seen_state, it) }.orEmpty()
         return Mood(Pose.SEARCH, stringResource(R.string.offline_title), where + seen)
     }
     if (snapshot == null) return null
     val apps = snapshot.apps
-    val broken = apps.filter { it.state == AppState.UNHEALTHY || it.state == AppState.STOPPED && it.justStopped }
+    val broken = apps.filter { it.broken }
     val stopped = apps.count { it.state == AppState.STOPPED }
     val running = apps.size - stopped
     val text =
@@ -224,7 +235,7 @@ private fun StateCard(state: NestorState, onRetry: () -> Unit) {
             mood.alarming -> colors.errorContainer
             else -> colors.secondaryContainer
         },
-        label = "mood",
+        label = "mood"
     )
     Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(back).heightIn(min = 132.dp)) {
         Nestor(mood?.pose ?: Pose.SEARCH, 116.dp, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp))
@@ -249,10 +260,12 @@ private fun ComputerLine(state: NestorState, computer: Computer, busy: Boolean, 
         stringResource(status.label()),
         MaterialTheme.shapes.large,
         onClick = { model.show(Tab.COMPUTERS) },
-        leading = { ComputerPlate(status) },
+        leading = { ComputerPlate(status) }
     ) {
         if (status.canWake() && state.may(Permission.CONTROL_COMPUTERS)) {
-            Button({ model.wake(computer) }, Modifier.heightIn(min = 48.dp), enabled = !busy, contentPadding = PaddingValues(horizontal = 20.dp)) {
+            Button({
+                model.wake(computer)
+            }, Modifier.heightIn(min = 48.dp), enabled = !busy, contentPadding = PaddingValues(horizontal = 20.dp)) {
                 Icon(painterResource(R.drawable.ic_power), null, Modifier.size(20.dp))
                 Text(stringResource(R.string.turn_on), Modifier.padding(start = 8.dp))
             }
@@ -287,14 +300,14 @@ private fun AppTile(app: App, icons: IconNames, onDetails: () -> Unit, onClick: 
                     feel.performHapticFeedback(HapticFeedbackType.LongPress)
                     onDetails()
                 },
-                onClick = onClick,
+                onClick = onClick
             ).semantics { stateDescription = said }
             .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box {
             Box(Modifier.alpha(if (app.state == AppState.STOPPED) .5f else 1f)) { AppIcon(app, icons) }
-            if (app.state == AppState.UNHEALTHY || app.state == AppState.STOPPED && app.justStopped) ProblemBadge(Modifier.align(Alignment.TopEnd))
+            if (app.broken) ProblemBadge(Modifier.align(Alignment.TopEnd))
         }
         Text(
             app.name,
@@ -302,7 +315,7 @@ private fun AppTile(app: App, icons: IconNames, onDetails: () -> Unit, onClick: 
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelMedium,
-            textAlign = TextAlign.Center,
+            textAlign = TextAlign.Center
         )
     }
 }
@@ -322,7 +335,10 @@ private fun AppSheet(app: App, icons: IconNames, onOpen: (String) -> Unit, onDis
     val clipboard = LocalClipboard.current
     var copied by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp).navigationBarsPadding(), Arrangement.spacedBy(16.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp).navigationBarsPadding(),
+            Arrangement.spacedBy(16.dp)
+        ) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(app, icons)
                 Column {
@@ -331,7 +347,7 @@ private fun AppSheet(app: App, icons: IconNames, onOpen: (String) -> Unit, onDis
                     Text(
                         stringResource(app.state.label()),
                         color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyLarge
                     )
                 }
             }
@@ -343,7 +359,15 @@ private fun AppSheet(app: App, icons: IconNames, onOpen: (String) -> Unit, onDis
                     app.url == null && address == null -> R.string.no_page
                     else -> null
                 }
-            if (hint != null) Text(stringResource(hint), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+            if (hint !=
+                null
+            ) {
+                Text(
+                    stringResource(hint),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
             if (address != null) {
                 GroupLine(stringResource(R.string.game_address), text = address, leading = { Plate(R.drawable.ic_game) })
                 BigButton(
@@ -354,10 +378,16 @@ private fun AppSheet(app: App, icons: IconNames, onOpen: (String) -> Unit, onDis
                             copied = true
                         }
                     },
-                    icon = if (copied) R.drawable.ic_check else R.drawable.ic_copy,
+                    icon = if (copied) R.drawable.ic_check else R.drawable.ic_copy
                 )
             }
-            app.url?.let { link -> if (app.state != AppState.STOPPED) BigButton(stringResource(R.string.open), { onOpen(link) }, icon = R.drawable.ic_open) }
+            app.url?.let { link ->
+                if (app.state !=
+                    AppState.STOPPED
+                ) {
+                    BigButton(stringResource(R.string.open), { onOpen(link) }, icon = R.drawable.ic_open)
+                }
+            }
         }
     }
 }

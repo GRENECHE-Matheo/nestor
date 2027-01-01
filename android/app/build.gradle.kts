@@ -9,7 +9,11 @@ plugins {
 
 /** One version for everything: the one of `.arcane.json`, checked on every pull request. */
 val nestorVersion =
-    (JsonSlurper().parseText(providers.fileContents(rootProject.layout.projectDirectory.file("../.arcane.json")).asText.get()) as Map<*, *>)["version"] as String
+    (
+        JsonSlurper().parseText(
+            providers.fileContents(rootProject.layout.projectDirectory.file("../.arcane.json")).asText.get()
+        ) as Map<*, *>
+        )["version"] as String
 
 /** 0.4.50 gives 4050: always higher than the version before, as Android requires. */
 val nestorVersionCode = nestorVersion.split(".").fold(0) { code, part -> code * 1_000 + part.toInt() }
@@ -83,7 +87,24 @@ kotlin {
     }
 }
 
+/** `./gradlew ktlintFormat` tidies the Kotlin files, `ktlintCheck` says whether they are. */
+val ktlint = configurations.create("ktlint")
+
+for ((name, options) in mapOf("ktlintCheck" to emptyList(), "ktlintFormat" to listOf("--format"))) {
+    tasks.register<JavaExec>(name) {
+        group = "verification"
+        classpath = ktlint
+        mainClass = "com.pinterest.ktlint.Main"
+        workingDir = rootDir
+        jvmArgs("--add-opens=java.base/java.lang=ALL-UNNAMED")
+        args(options + listOf("app/src/**/*.kt", "**/*.kts", "!**/build/**"))
+    }
+}
+
 dependencies {
+    "ktlint"(libs.ktlint) {
+        attributes { attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL)) }
+    }
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
     implementation(libs.camera.camera2)

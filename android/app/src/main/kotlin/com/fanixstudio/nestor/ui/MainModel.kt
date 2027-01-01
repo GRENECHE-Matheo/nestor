@@ -11,13 +11,13 @@ import com.fanixstudio.nestor.server.Computer
 import com.fanixstudio.nestor.server.ComputerOrder
 import com.fanixstudio.nestor.server.NestorError
 import com.fanixstudio.nestor.watch.followComputers
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.seconds
 
 class MainModel(application: Application) : AndroidViewModel(application) {
     private val app = application as NestorApp
@@ -64,12 +64,11 @@ class MainModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun wake(computer: Computer) =
-        ask(computer) {
-            nestor.wake(computer)
-            // If the person leaves the app meanwhile, the widget still shows what happens.
-            followComputers(app)
-        }
+    fun wake(computer: Computer) = ask(computer) {
+        nestor.wake(computer)
+        // If the person leaves the app meanwhile, the widget still shows what happens.
+        followComputers(app)
+    }
 
     fun order(computer: Computer, order: ComputerOrder) = ask(computer) { nestor.order(computer, order) }
 

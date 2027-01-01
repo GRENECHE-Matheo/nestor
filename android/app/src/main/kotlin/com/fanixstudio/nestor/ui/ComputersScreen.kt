@@ -59,16 +59,20 @@ import com.fanixstudio.nestor.server.Computer
 import com.fanixstudio.nestor.server.ComputerOrder
 import com.fanixstudio.nestor.server.Permission
 import com.fanixstudio.nestor.ui.nestor.Pose
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.exp
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun ComputerPlate(status: ComputerStatus) {
     val colors = MaterialTheme.colorScheme
     val on = status == ComputerStatus.ON
-    Plate(R.drawable.ic_computer_filled, if (on) colors.primary else colors.secondaryContainer, if (on) colors.onPrimary else colors.primary)
+    Plate(
+        R.drawable.ic_computer_filled,
+        if (on) colors.primary else colors.secondaryContainer,
+        if (on) colors.onPrimary else colors.primary
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -85,16 +89,30 @@ fun ComputersScreen(model: MainModel, state: NestorState, askFingerprint: Boolea
         refreshing,
         model::refresh,
         state = pull,
-        indicator = { PullToRefreshDefaults.LoadingIndicator(pull, refreshing, Modifier.align(Alignment.TopCenter)) },
+        indicator = { PullToRefreshDefaults.LoadingIndicator(pull, refreshing, Modifier.align(Alignment.TopCenter)) }
     ) {
-        LazyColumn(Modifier.widthIn(max = ColumnWidth).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 24.dp)) {
+        LazyColumn(
+            Modifier.widthIn(max = ColumnWidth).fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 24.dp)
+        ) {
             item("title") { PageTitle(R.string.tab_computers) }
             if (state.trouble != null) item("trouble") { TroubleLine(model::refresh) }
-            if (state.snapshot != null && computers == null) item("hidden") { Notice(Pose.IDLE, stringResource(R.string.tab_computers), stringResource(R.string.not_allowed_pc)) }
-            if (computers != null && computers.isEmpty()) item("none") { Notice(Pose.SLEEP, stringResource(R.string.no_pc_title), stringResource(R.string.no_pc_text)) }
+            if (state.snapshot != null &&
+                computers == null
+            ) {
+                item("hidden") { Notice(Pose.IDLE, stringResource(R.string.tab_computers), stringResource(R.string.not_allowed_pc)) }
+            }
+            if (computers != null &&
+                computers.isEmpty()
+            ) {
+                item("none") { Notice(Pose.SLEEP, stringResource(R.string.no_pc_title), stringResource(R.string.no_pc_text)) }
+            }
             val may = state.may(Permission.CONTROL_COMPUTERS)
             items(computers.orEmpty(), { it.id }) { computer ->
-                ComputerCard(computer, state.waiting[computer.id], may, computer.id in busy, onWake = { model.wake(computer) }) { asked = computer to it }
+                ComputerCard(computer, state.waiting[computer.id], may, computer.id in busy, onWake = { model.wake(computer) }) {
+                    asked =
+                        computer to it
+                }
             }
             if (!may && !computers.isNullOrEmpty()) {
                 item("see only") {
@@ -102,7 +120,7 @@ fun ComputersScreen(model: MainModel, state: NestorState, askFingerprint: Boolea
                         stringResource(R.string.see_only_pc),
                         Modifier.padding(6.dp),
                         MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium
                     )
                 }
             }
@@ -111,14 +129,20 @@ fun ComputersScreen(model: MainModel, state: NestorState, askFingerprint: Boolea
     asked?.let { (computer, order) ->
         OrderSheet(computer, order, onDismiss = { asked = null }) {
             asked = null
-            scope.launch { if (!askFingerprint || activity != null && confirmItsYou(activity)) model.order(computer, order) }
+            scope.launch { if (!askFingerprint || (activity != null && confirmItsYou(activity))) model.order(computer, order) }
         }
     }
 }
 
 @Composable
 fun PageTitle(@StringRes title: Int) {
-    Text(stringResource(title), Modifier.padding(start = 6.dp, top = 6.dp, bottom = 22.dp).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+    Text(
+        stringResource(title),
+        Modifier.padding(start = 6.dp, top = 6.dp, bottom = 22.dp).semantics {
+            heading()
+        },
+        style = MaterialTheme.typography.headlineLarge
+    )
 }
 
 /** What is shown may no longer be true: the phone cannot reach Nestor. */
@@ -128,25 +152,38 @@ fun TroubleLine(onRetry: () -> Unit) {
         stringResource(R.string.offline_title),
         Modifier.padding(bottom = 12.dp),
         shape = MaterialTheme.shapes.large,
-        leading = { Icon(painterResource(R.drawable.ic_offline), null, tint = MaterialTheme.colorScheme.error) },
+        leading = { Icon(painterResource(R.drawable.ic_offline), null, tint = MaterialTheme.colorScheme.error) }
     ) { TextButton(onRetry) { Text(stringResource(R.string.try_again)) } }
 }
 
 @Composable
-private fun ComputerCard(computer: Computer, asked: Waiting?, may: Boolean, busy: Boolean, onWake: () -> Unit, onOrder: (ComputerOrder) -> Unit) {
+private fun ComputerCard(
+    computer: Computer,
+    asked: Waiting?,
+    may: Boolean,
+    busy: Boolean,
+    onWake: () -> Unit,
+    onOrder: (ComputerOrder) -> Unit
+) {
     val status = statusOf(computer, asked)
     val on = status == ComputerStatus.ON
     val colors = MaterialTheme.colorScheme
     val back by animateColorAsState(if (on) colors.secondaryContainer else colors.surfaceContainer, label = "on")
     Column(
-        Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(MaterialTheme.shapes.large).background(back).animateContentSize().padding(16.dp),
-        Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxWidth().padding(
+            bottom = 12.dp
+        ).clip(MaterialTheme.shapes.large).background(back).animateContentSize().padding(16.dp),
+        Arrangement.spacedBy(16.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             ComputerPlate(status)
             Column(Modifier.weight(1f)) {
                 Text(computer.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(status.label()), color = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(status.label()),
+                    color = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyLarge
+                )
             }
             if (on && may && computer.agent?.connected == true) MoreMenu(computer) { onOrder(ComputerOrder.SLEEP) }
         }
@@ -156,8 +193,14 @@ private fun ComputerCard(computer: Computer, asked: Waiting?, may: Boolean, busy
         if (may && on && computer.agent?.connected == true) {
             val light = ButtonDefaults.buttonColors(containerColor = colors.surfaceContainerLowest, contentColor = colors.primary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BigButton(stringResource(R.string.turn_off), { onOrder(ComputerOrder.SHUTDOWN) }, Modifier.weight(1f), R.drawable.ic_power, !busy, light)
-                if (computer.agent.restart) BigButton(stringResource(R.string.restart), { onOrder(ComputerOrder.RESTART) }, Modifier.weight(1f), R.drawable.ic_restart, !busy, light)
+                BigButton(stringResource(R.string.turn_off), {
+                    onOrder(ComputerOrder.SHUTDOWN)
+                }, Modifier.weight(1f), R.drawable.ic_power, !busy, light)
+                if (computer.agent.restart) {
+                    BigButton(stringResource(R.string.restart), {
+                        onOrder(ComputerOrder.RESTART)
+                    }, Modifier.weight(1f), R.drawable.ic_restart, !busy, light)
+                }
             }
         }
     }
@@ -189,7 +232,7 @@ private fun MoreMenu(computer: Computer, onSleep: () -> Unit) {
                     open = false
                     onSleep()
                 },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_sleep), null) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_sleep), null) }
             )
         }
     }
@@ -217,7 +260,14 @@ private fun OrderSheet(computer: Computer, order: ComputerOrder, onDismiss: () -
             ComputerOrder.RESTART -> Triple(R.string.restart_title, R.string.restart_text, R.string.restart)
             ComputerOrder.SLEEP -> Triple(R.string.sleep_title, R.string.sleep_text, R.string.sleep)
         }
-    ConfirmSheet(stringResource(title, computer.name), stringResource(text), stringResource(action), order != ComputerOrder.SLEEP, onDismiss, onConfirm)
+    ConfirmSheet(
+        stringResource(title, computer.name),
+        stringResource(text),
+        stringResource(action),
+        order != ComputerOrder.SLEEP,
+        onDismiss,
+        onConfirm
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -230,7 +280,9 @@ fun ConfirmSheet(title: String, text: String, action: String, grave: Boolean, on
             Text(text, Modifier.padding(top = 10.dp, bottom = 24.dp), colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
             val red = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError)
             BigButton(action, onConfirm, colors = if (grave) red else ButtonDefaults.buttonColors())
-            TextButton(onDismiss, Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 52.dp)) { Text(stringResource(R.string.cancel)) }
+            TextButton(onDismiss, Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 52.dp)) {
+                Text(stringResource(R.string.cancel))
+            }
         }
     }
 }

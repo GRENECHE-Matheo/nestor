@@ -7,6 +7,7 @@
 	import QrCode from '#lib/components/qr-code.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import { ANDROID_APP_DOWNLOAD } from '#lib/config/downloads.js';
 	import { isTouchDevice } from '#lib/hooks/is-touch-device.svelte.js';
 	import { AddIcon, SmartphoneIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -22,6 +23,8 @@
 
 	/** The code on screen, and the phones that were already linked when it was made. */
 	let linking = $state<{ code: string; expiresAt: number; before: Set<string> } | null>(null);
+	/** The QR code on screen brings the app to the phone instead of linking it. */
+	let installing = $state(false);
 	let now = $state(Date.now());
 	const secondsLeft = $derived(linking ? Math.max(0, Math.round((linking.expiresAt - now) / 1000)) : 0);
 	const expired = $derived(linking !== null && secondsLeft === 0);
@@ -46,6 +49,7 @@
 	const codeMutation = createMutation(() => ({
 		mutationFn: () => phoneService.linkCode(),
 		onSuccess: ({ code, expiresAt }) => {
+			installing = false;
 			now = Date.now();
 			linking = { code, expiresAt: new Date(expiresAt).getTime(), before: new Set(phones.map((phone) => phone.id)) };
 		},
@@ -108,7 +112,21 @@
 					<p class="text-sm text-muted-foreground">{m.phone_code_expired()}</p>
 				{:else}
 					<ol class="list-decimal space-y-1.5 pl-5 text-sm">
-						<li>{m.phone_step_install()}</li>
+						<li>
+							{m.phone_step_install()}
+							{#if isTouchDevice.current}
+								<a class="text-primary-text underline-offset-4 hover:underline" href={ANDROID_APP_DOWNLOAD}
+									>{m.phone_app_download()}</a
+								>
+							{:else}
+								<button
+									type="button"
+									class="cursor-pointer text-primary-text underline-offset-4 hover:underline"
+									onclick={() => (installing = !installing)}
+									>{installing ? m.phone_app_installed() : m.phone_app_download()}</button
+								>
+							{/if}
+						</li>
 						<li>{m.phone_step_scan()}</li>
 						<li>{m.phone_step_aim()}</li>
 					</ol>
@@ -139,7 +157,16 @@
 				</div>
 			</div>
 			{#if !expired}
-				<QrCode value={link(linking.code)} label={m.phone_qr_label()} size={208} />
+				<figure class="grid w-52 gap-3">
+					{#if installing}
+						<QrCode value={ANDROID_APP_DOWNLOAD} label={m.phone_app_qr_label()} size={208} />
+					{:else}
+						<QrCode value={link(linking.code)} label={m.phone_qr_label()} size={208} />
+					{/if}
+					<figcaption class="text-center text-xs text-muted-foreground">
+						{installing ? m.phone_app_qr_hint() : m.phone_qr_hint()}
+					</figcaption>
+				</figure>
 			{/if}
 		</div>
 	{/if}

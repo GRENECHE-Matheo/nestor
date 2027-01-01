@@ -14,10 +14,10 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.fanixstudio.nestor.NestorApp
 import com.fanixstudio.nestor.widget.ComputerWidget
-import kotlinx.coroutines.delay
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
 
 private const val WATCH = "watch"
 private const val FOLLOW = "follow"
@@ -57,7 +57,9 @@ class WatchWorker(context: Context, parameters: WorkerParameters) : CoroutineWor
 
 /** Follows a PC that was just turned on from the widget or a shortcut, until it answers. */
 fun followComputers(context: Context) {
-    WorkManager.getInstance(context).enqueueUniqueWork(FOLLOW, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<FollowWorker>().build())
+    WorkManager.getInstance(
+        context
+    ).enqueueUniqueWork(FOLLOW, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<FollowWorker>().build())
 }
 
 class FollowWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {

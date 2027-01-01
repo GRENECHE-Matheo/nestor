@@ -18,8 +18,8 @@ class Preferences(context: Context) {
             Choices(
                 alerts = file.getBoolean("alerts", true),
                 fingerprint = file.getBoolean("fingerprint", false),
-                appearance = Appearance.entries.find { it.name == file.getString("appearance", null) } ?: Appearance.AUTO,
-            ),
+                appearance = Appearance.entries.find { it.name == file.getString("appearance", null) } ?: Appearance.AUTO
+            )
         )
     val choices: StateFlow<Choices> = current.asStateFlow()
 

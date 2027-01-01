@@ -138,7 +138,10 @@ private fun Content(state: NestorState, chosen: String?, failed: Boolean) {
                 chosen == null -> R.string.no_pc_title
                 else -> R.string.widget_gone
             }
-        Box(GlanceModifier.fillMaxSize().cornerRadius(28.dp).background(GlanceTheme.colors.surface).clickable(open).padding(16.dp), Alignment.Center) {
+        Box(
+            GlanceModifier.fillMaxSize().cornerRadius(28.dp).background(GlanceTheme.colors.surface).clickable(open).padding(16.dp),
+            Alignment.Center
+        ) {
             Text(context.getString(why), style = TextStyle(GlanceTheme.colors.onSurface, 14.sp, FontWeight.Medium))
         }
         return
@@ -156,7 +159,7 @@ private fun Small(computer: Computer, status: ComputerStatus, said: String, acti
     val back = if (on) GlanceTheme.colors.secondaryContainer else GlanceTheme.colors.surface
     Row(
         GlanceModifier.fillMaxSize().cornerRadius(28.dp).background(back).clickable(action).padding(start = 18.dp, end = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Column(GlanceModifier.defaultWeight()) { Names(computer, said, 15) }
         Spacer(GlanceModifier.width(8.dp))
@@ -164,7 +167,7 @@ private fun Small(computer: Computer, status: ComputerStatus, said: String, acti
             if (on) R.drawable.ic_check else R.drawable.ic_power,
             36,
             if (status.canWake()) GlanceTheme.colors.primary else GlanceTheme.colors.secondaryContainer,
-            if (status.canWake()) GlanceTheme.colors.onPrimary else GlanceTheme.colors.primary,
+            if (status.canWake()) GlanceTheme.colors.onPrimary else GlanceTheme.colors.primary
         )
     }
 }
@@ -179,7 +182,7 @@ private fun Large(computer: Computer, status: ComputerStatus, said: String, open
                 R.drawable.ic_computer_filled,
                 44,
                 if (on) GlanceTheme.colors.primary else GlanceTheme.colors.secondaryContainer,
-                if (on) GlanceTheme.colors.onPrimary else GlanceTheme.colors.primary,
+                if (on) GlanceTheme.colors.onPrimary else GlanceTheme.colors.primary
             )
             Spacer(GlanceModifier.width(12.dp))
             Column(GlanceModifier.defaultWeight()) { Names(computer, said, 17) }
@@ -190,11 +193,36 @@ private fun Large(computer: Computer, status: ComputerStatus, said: String, open
         Row(
             GlanceModifier.fillMaxWidth().height(52.dp).cornerRadius(26.dp).background(back).clickable(wake ?: open),
             Alignment.CenterHorizontally,
-            Alignment.CenterVertically,
+            Alignment.CenterVertically
         ) {
-            Image(ImageProvider(if (wake != null) R.drawable.ic_power else R.drawable.ic_computer), null, GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(ink))
+            Image(
+                ImageProvider(
+                    if (wake !=
+                        null
+                    ) {
+                        R.drawable.ic_power
+                    } else {
+                        R.drawable.ic_computer
+                    }
+                ),
+                null,
+                GlanceModifier.size(20.dp),
+                colorFilter = ColorFilter.tint(ink)
+            )
             Spacer(GlanceModifier.width(8.dp))
-            Text(context.getString(if (wake != null) R.string.turn_on else R.string.tab_computers), style = TextStyle(ink, 16.sp, FontWeight.Medium), maxLines = 1)
+            Text(
+                context.getString(
+                    if (wake !=
+                        null
+                    ) {
+                        R.string.turn_on
+                    } else {
+                        R.string.tab_computers
+                    }
+                ),
+                style = TextStyle(ink, 16.sp, FontWeight.Medium),
+                maxLines = 1
+            )
         }
     }
 }

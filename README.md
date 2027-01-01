@@ -30,6 +30,7 @@ Nestor gère ton serveur maison depuis une interface web simple, en français et
 - **Partage de fichiers** : les dossiers de ton serveur s'ouvrent sur Windows, Mac, Linux, iPhone et Android, avec un nom et
   un mot de passe par personne.
 - **Appli de bureau** pour Windows et Linux : elle trouve ton serveur toute seule et se met à jour.
+- **Appli Android** : tes applis et leur état, tes PC à allumer depuis l'écran d'accueil, et une alerte en cas de souci.
 - Le reste d'un gestionnaire Docker complet (piles Compose, images, volumes, réseaux, journaux, mises à jour),
   rangé dans « Avancé ».
 
@@ -56,7 +57,8 @@ Pour le retrouver plus tard : `cd /opt/nestor && docker compose logs nestor | gr
 Tu préfères tout faire à la main ? Les fichiers [`install/compose.maison.yaml`](install/compose.maison.yaml) (chez toi) et
 [`install/compose.yaml`](install/compose.yaml) (avec un nom de domaine) expliquent chaque étape.
 
-**L'appli de bureau** (Windows, Linux) se télécharge dans les [versions](https://github.com/GRENECHE-Matheo/nestor/releases).
+**L'appli de bureau** (Windows, Linux) se télécharge dans les [versions](https://github.com/GRENECHE-Matheo/nestor/releases),
+comme **l'appli Android** (`Nestor-Android.apk`). Dans Nestor, ton compte → « Téléphones reliés » montre le code à scanner.
 
 ### La commande nestor
 
@@ -91,7 +93,8 @@ Options, codes de retour, sortie JSON et exemple pour GitHub Actions : [le mode 
 Nestor manages your home server from a simple web interface: a home page with a tile for each app found in Docker,
 widgets and quick search; game servers shown with the address players join; one place per app to start, stop and
 set its memory and CPU limits without a restart; a desktop app for Windows and Linux that finds your server by itself
-and updates itself; and a full Docker manager (Compose stacks, images, volumes, networks, logs, updates) under "Advanced".
+and updates itself; an Android app that shows your apps, turns your PCs on and warns you when something is wrong; and a full
+Docker manager (Compose stacks, images, volumes, networks, logs, updates) under "Advanced".
 
 **Install at home**, on a PC, a mini PC or a Raspberry Pi running 64-bit Linux. Nestor opens from the devices of your home
 network, with no domain name:
@@ -108,7 +111,7 @@ curl -fsSL https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install
 ```
 
 The script prints the address and a **setup code**, asked for when the first account is created, so only
-whoever runs the server can create it. The desktop app is in the [releases](https://github.com/GRENECHE-Matheo/nestor/releases).
+whoever runs the server can create it. The desktop app and the Android app are in the [releases](https://github.com/GRENECHE-Matheo/nestor/releases).
 
 **The nestor command** installs apps from their repository, updates them and manages the server from a terminal, a script or
 your CI: see [its manual](cli/README.md).

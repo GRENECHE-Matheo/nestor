@@ -2,6 +2,8 @@ package com.fanixstudio.nestor.apps
 
 import android.util.Log
 import com.fanixstudio.nestor.server.await
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,8 +14,6 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.File
-import java.io.IOException
 
 /** The icons of the dashboard-icons catalogue, the same as on the home page of Nestor. */
 class IconNames(private val webp: Set<String>) {
@@ -52,21 +52,22 @@ class IconCatalog(private val http: OkHttpClient, private val cache: File) {
         if (cache.exists()) use(cache.readText())
         if (cache.exists() && System.currentTimeMillis() - cache.lastModified() < ONE_WEEK) return@withContext
         try {
-            val tree = http.newCall(Request.Builder().url("$CDN/tree.json").build()).await().use { if (it.isSuccessful) it.body.string() else null }
+            val tree = http.newCall(Request.Builder().url("$CDN/tree.json").build()).await().use {
+                if (it.isSuccessful) it.body.string() else null
+            }
             if (tree != null && use(tree)) cache.writeText(tree)
         } catch (error: IOException) {
             Log.i("Nestor", "The icon catalogue does not answer", error)
         }
     }
 
-    private fun use(tree: String): Boolean =
-        try {
-            current.value = IconNames(json.decodeFromString(Tree.serializer(), tree).webp.mapTo(HashSet()) { it.removeSuffix(".webp") })
-            true
-        } catch (error: SerializationException) {
-            Log.w("Nestor", "The icon catalogue is not readable", error)
-            false
-        }
+    private fun use(tree: String): Boolean = try {
+        current.value = IconNames(json.decodeFromString(Tree.serializer(), tree).webp.mapTo(HashSet()) { it.removeSuffix(".webp") })
+        true
+    } catch (error: SerializationException) {
+        Log.w("Nestor", "The icon catalogue is not readable", error)
+        false
+    }
 
     private companion object {
         const val ONE_WEEK = 7 * 24 * 60 * 60 * 1_000L

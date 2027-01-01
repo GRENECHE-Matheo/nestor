@@ -6,13 +6,13 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
 import androidx.core.content.edit
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /**
  * Keeps the link of this phone. The key Nestor gave is encrypted with a key that never leaves the secure hardware of the

@@ -39,11 +39,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.util.lerp
-import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlinx.coroutines.launch
 
 // Nestor, the otter of the logo: same drawing and same gestures as frontend/src/lib/components/nestor/nestor.svelte.
 
@@ -79,19 +79,18 @@ private class Face(
     val eye: Float,
     val brows: Float,
     val lens: Float,
-    val mouth: FloatArray,
+    val mouth: FloatArray
 ) {
-    fun towards(next: Face, step: Float) =
-        Face(
-            lerp(shut, next.shut, step),
-            lerp(ends, next.ends, step),
-            lerp(curve, next.curve, step),
-            lerp(eyeY, next.eyeY, step),
-            lerp(eye, next.eye, step),
-            lerp(brows, next.brows, step),
-            lerp(lens, next.lens, step),
-            FloatArray(mouth.size) { lerp(mouth[it], next.mouth[it], step) },
-        )
+    fun towards(next: Face, step: Float) = Face(
+        lerp(shut, next.shut, step),
+        lerp(ends, next.ends, step),
+        lerp(curve, next.curve, step),
+        lerp(eyeY, next.eyeY, step),
+        lerp(eye, next.eye, step),
+        lerp(brows, next.brows, step),
+        lerp(lens, next.lens, step),
+        FloatArray(mouth.size) { lerp(mouth[it], next.mouth[it], step) }
+    )
 }
 
 private val CALM_MOUTH = floatArrayOf(61f, 65.5f, 65.5f, 48f, 69.5f, 43f, 70.5f, 40f, 67.5f, 52f, 69.5f, 57f, 70.5f, 60f, 67.5f)
@@ -100,14 +99,13 @@ private val WAVY = floatArrayOf(61f, 65f, 69f, 47.333f, 67f, 44.667f, 67f, 42f, 
 private val CALM = Face(0f, 44f, 44f, 43f, 4.6f, 0f, 0f, CALM_MOUTH)
 private val JOY = Face(1f, 45.5f, 38.5f, 43f, 4.6f, 0f, 0f, SMILE)
 
-private fun faceOf(pose: Pose): Face =
-    when (pose) {
-        Pose.IDLE -> CALM
-        Pose.WAVE, Pose.HAPPY -> JOY
-        Pose.SLEEP -> Face(1f, 42.5f, 47.5f, 43f, 4.6f, 0f, 0f, CALM_MOUTH)
-        Pose.SEARCH -> Face(0f, 44f, 44f, 43f, 4.6f, 0f, 1f, CALM_MOUTH)
-        Pose.OOPS -> Face(0f, 44f, 44f, 44f, 4f, 1f, 0f, WAVY)
-    }
+private fun faceOf(pose: Pose): Face = when (pose) {
+    Pose.IDLE -> CALM
+    Pose.WAVE, Pose.HAPPY -> JOY
+    Pose.SLEEP -> Face(1f, 42.5f, 47.5f, 43f, 4.6f, 0f, 0f, CALM_MOUTH)
+    Pose.SEARCH -> Face(0f, 44f, 44f, 43f, 4.6f, 0f, 1f, CALM_MOUTH)
+    Pose.OOPS -> Face(0f, 44f, 44f, 44f, 4f, 1f, 0f, WAVY)
+}
 
 private class Look(val pose: Pose, val face: Face, val moves: Moves)
 
@@ -167,7 +165,7 @@ fun Nestor(pose: Pose, width: Dp, modifier: Modifier = Modifier, color: Color = 
             .clickable(touch, indication = null) {
                 touches++
                 cheering = !still
-            }.clearAndSetSemantics {},
+            }.clearAndSetSemantics {}
     ) {
         val look = look(latest)
         val arrival = if (before.pose == latest) change.value else 1f
@@ -253,7 +251,15 @@ private fun DrawScope.eyes(face: Face) {
         val y = lerp(face.eyeY, 44f, flat)
         drawOval(INK, Offset(x - wide, y - tall), Size(wide * 2, tall * 2))
         val glint = Size(2.6f * big, 2.6f * open * big)
-        drawOval(Color.White, Offset(x + 1.6f * big - glint.width / 2, y - 1.7f * open * big - glint.height / 2), glint, alpha = max(0f, 1.44f * open - .54f))
+        drawOval(
+            Color.White,
+            Offset(x + 1.6f * big - glint.width / 2, y - 1.7f * open * big - glint.height / 2),
+            glint,
+            alpha = max(
+                0f,
+                1.44f * open - .54f
+            )
+        )
     }
 }
 

@@ -26,7 +26,7 @@ data class LinkState(
     val invitation: Invitation? = null,
     val busy: Boolean = false,
     val error: NestorError? = null,
-    val badAddress: Boolean = false,
+    val badAddress: Boolean = false
 )
 
 class LinkModel(application: Application) : AndroidViewModel(application) {

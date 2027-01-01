@@ -65,7 +65,7 @@ class ChooseComputerActivity : ComponentActivity() {
                             Notice(
                                 Pose.IDLE,
                                 stringResource(if (linked) R.string.no_pc_title else R.string.widget_link_first),
-                                stringResource(if (linked) R.string.no_pc_text else R.string.welcome_text).replace("**", ""),
+                                stringResource(if (linked) R.string.no_pc_text else R.string.welcome_text).replace("**", "")
                             ) {
                                 BigButton(stringResource(R.string.open_nestor), {
                                     startActivity(MainActivity.open(this@ChooseComputerActivity, Tab.COMPUTERS))
@@ -74,7 +74,13 @@ class ChooseComputerActivity : ComponentActivity() {
                             }
                             return@Column
                         }
-                        Text(stringResource(R.string.widget_choose), Modifier.padding(vertical = 16.dp).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+                        Text(
+                            stringResource(R.string.widget_choose),
+                            Modifier.padding(vertical = 16.dp).semantics {
+                                heading()
+                            },
+                            style = MaterialTheme.typography.headlineLarge
+                        )
                         LazyColumn {
                             itemsIndexed(computers) { i, computer ->
                                 GroupLine(
@@ -83,7 +89,7 @@ class ChooseComputerActivity : ComponentActivity() {
                                     stringResource(statusOf(computer, state.waiting[computer.id]).label()),
                                     groupShape(i, computers.size),
                                     onClick = { choose(computer.id) },
-                                    leading = { Plate(R.drawable.ic_computer_filled) },
+                                    leading = { Plate(R.drawable.ic_computer_filled) }
                                 )
                             }
                         }

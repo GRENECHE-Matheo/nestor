@@ -15,7 +15,7 @@ data class PhoneAccess(
     val name: String = "",
     val owner: String = "",
     val permissions: List<String> = emptyList(),
-    val home: HomeBoard? = null,
+    val home: HomeBoard? = null
 ) {
     fun may(permission: String) = permission in permissions
 }
@@ -32,7 +32,7 @@ data class HomeApp(
     val order: Int? = null,
     val hidden: Boolean? = null,
     val section: String = "",
-    val manual: Boolean = false,
+    val manual: Boolean = false
 )
 
 @Serializable
@@ -48,7 +48,7 @@ data class Container(
     val ports: List<Port> = emptyList(),
     val stoppedPorts: List<Port> = emptyList(),
     val labels: Map<String, String> = emptyMap(),
-    val hostConfig: HostConfig = HostConfig(),
+    val hostConfig: HostConfig = HostConfig()
 )
 
 @Serializable

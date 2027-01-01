@@ -74,7 +74,11 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val TAB = "tab"
 
-        fun open(context: Context, tab: Tab): Intent =
-            Intent(Intent.ACTION_MAIN, null, context, MainActivity::class.java).putExtra(TAB, tab.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        fun open(context: Context, tab: Tab): Intent = Intent(
+            Intent.ACTION_MAIN,
+            null,
+            context,
+            MainActivity::class.java
+        ).putExtra(TAB, tab.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }

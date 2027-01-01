@@ -1,11 +1,11 @@
 package com.fanixstudio.nestor.server
 
-import okhttp3.Dns
-import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import okhttp3.Dns
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Ports tried when looking for Nestor: its default one, then the next. */
 val NESTOR_PORTS = listOf(3552, 3553)

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Publishes the draft release that the desktop build filled, with the version's notes and how to install it.
-# Needs GH_TOKEN, VERSION, NOTES and COMMAND, the folder of the nestor command built for each system.
+# Needs GH_TOKEN, VERSION, NOTES, COMMAND, the folder of the nestor command built for each system, and ANDROID, the folder
+# of the signed Android app, which may be missing.
 # Without a notes file the release stays a draft, to be published by hand.
 set -euo pipefail
 
@@ -42,7 +43,7 @@ Avec un nom de domaine et HTTPS automatique (serveur loué ou chez vous, ports 8
 curl -fsSL https://raw.githubusercontent.com/GRENECHE-Matheo/nestor/main/install/install.sh | sudo sh -s -- nestor.mondomaine.fr
 ```
 
-Image Docker : `ghcr.io/greneche-matheo/nestor:__VERSION__`. Appli de bureau : `Nestor___VERSION___x64-setup.exe` (Windows), `.AppImage`, `.deb` ou `.rpm` (Linux). Commande `nestor`, pour les scripts et le terminal : `nestor-cli-…`, voir [son mode d'emploi](https://github.com/GRENECHE-Matheo/nestor/blob/main/cli/README.md).
+Image Docker : `ghcr.io/greneche-matheo/nestor:__VERSION__`. Appli de bureau : `Nestor___VERSION___x64-setup.exe` (Windows), `.AppImage`, `.deb` ou `.rpm` (Linux). Appli Android : `Nestor-Android.apk`. Commande `nestor`, pour les scripts et le terminal : `nestor-cli-…`, voir [son mode d'emploi](https://github.com/GRENECHE-Matheo/nestor/blob/main/cli/README.md).
 MARKDOWN
 } >"$body"
 
@@ -52,6 +53,7 @@ gh release download "$tag" --repo "$repo" --dir "$files" \
 	--pattern '*-setup.exe' --pattern '*.AppImage' --pattern '*.deb' --pattern '*.rpm'
 mv "$files"/*-setup.exe "$files/Nestor-Windows.exe"
 for kind in AppImage deb rpm; do mv "$files"/*."$kind" "$files/Nestor-Linux.$kind"; done
+if [ -d "$ANDROID" ]; then find "$ANDROID" -name '*.apk' -exec cp {} "$files/Nestor-Android.apk" \;; fi
 gh release upload "$tag" --repo "$repo" --clobber "$files"/Nestor-*
 
 # Publishing creates the tag on the commit the release was built from.

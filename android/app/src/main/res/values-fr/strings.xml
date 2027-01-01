@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="tab_home">Accueil</string>
     <string name="tab_computers">Mes PC</string>
     <string name="tab_alerts">Alertes</string>
     <string name="settings">Réglages</string>
     <string name="back">Retour</string>
     <string name="cancel">Annuler</string>
-    <string name="close">Fermer</string>
     <string name="copy">Copier</string>
     <string name="copied">Copié</string>
     <string name="try_again">Réessayer</string>
@@ -60,7 +59,6 @@
     <string name="no_apps_yet">Aucune appli pour l\'instant. Ajoutez-en depuis Nestor, sur votre ordinateur.</string>
     <string name="app_stopped">%1$s s\'est arrêté</string>
     <string name="app_unhealthy">%1$s a un problème</string>
-    <string name="others_fine">Vos autres applis vont bien.</string>
     <string name="apps_running_some">%1$d en marche, %2$d à l\'arrêt</string>
     <string name="offline_title">Nestor ne répond pas</string>
     <string name="offline_home">Le téléphone est-il sur le Wi-Fi de la maison ?</string>
@@ -160,13 +158,16 @@
     <string name="widget_gone">Ce PC n\'existe plus. Choisissez-en un autre.</string>
     <string name="widget_no_answer">Nestor ne répond pas</string>
     <string name="shortcut_wake">Allumer %1$s</string>
-    <string name="nestor_says_hello">Nestor vous salue</string>
-    <plurals name="apps_running">
+    <plurals
+        name="apps_running"
+        tools:ignore="ImpliedQuantity">
         <item quantity="one">Votre appli est en marche.</item>
         <item quantity="many">Vos %1$d applis sont en marche.</item>
         <item quantity="other">Vos %1$d applis sont en marche.</item>
     </plurals>
-    <plurals name="others_running">
+    <plurals
+        name="others_running"
+        tools:ignore="ImpliedQuantity">
         <item quantity="one">L\'autre appli est en marche.</item>
         <item quantity="many">Les %1$d autres applis sont en marche.</item>
         <item quantity="other">Les %1$d autres applis sont en marche.</item>

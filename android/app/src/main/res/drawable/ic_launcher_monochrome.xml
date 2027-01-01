@@ -1,5 +1,6 @@
 <!-- Écrit par nestor/logo.py -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp"
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools" tools:ignore="VectorPath" android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
     <group android:scaleX="0.58" android:scaleY="0.58" android:translateX="25" android:translateY="34.5">
         <path android:pathData="M12 58L1 55M13 63L1 64.5M88 58L99 55M87 63L99 64.5" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round" />

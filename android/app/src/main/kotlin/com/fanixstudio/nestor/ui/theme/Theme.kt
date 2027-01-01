@@ -27,7 +27,7 @@ private val MonaSans =
     FontFamily(
         listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map {
             Font(R.font.mona_sans, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight)))
-        },
+        }
     )
 
 private val NestorTypography = Typography().run {
@@ -44,7 +44,7 @@ private val NestorTypography = Typography().run {
         bodySmall = bodySmall.mona().copy(letterSpacing = 0.sp),
         labelLarge = labelLarge.mona(FontWeight.SemiBold).copy(fontSize = 15.sp, letterSpacing = 0.sp),
         labelMedium = labelMedium.mona(FontWeight.Medium).copy(letterSpacing = 0.sp),
-        labelSmall = labelSmall.mona(FontWeight.Medium).copy(letterSpacing = 0.sp),
+        labelSmall = labelSmall.mona(FontWeight.Medium).copy(letterSpacing = 0.sp)
     )
 }
 
@@ -53,19 +53,18 @@ private val NestorShapes =
         small = RoundedCornerShape(14.dp),
         medium = RoundedCornerShape(22.dp),
         large = RoundedCornerShape(28.dp),
-        extraLarge = RoundedCornerShape(30.dp),
+        extraLarge = RoundedCornerShape(30.dp)
     )
 
 /** Whether the app is drawn for a dark background, for the images that come in two versions. */
 val LocalDark = staticCompositionLocalOf { false }
 
 @Composable
-fun isDark(appearance: Appearance): Boolean =
-    when (appearance) {
-        Appearance.AUTO -> isSystemInDarkTheme()
-        Appearance.LIGHT -> false
-        Appearance.DARK -> true
-    }
+fun isDark(appearance: Appearance): Boolean = when (appearance) {
+    Appearance.AUTO -> isSystemInDarkTheme()
+    Appearance.LIGHT -> false
+    Appearance.DARK -> true
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -76,7 +75,7 @@ fun NestorTheme(dark: Boolean, content: @Composable () -> Unit) {
             motionScheme = MotionScheme.expressive(),
             shapes = NestorShapes,
             typography = NestorTypography,
-            content = content,
+            content = content
         )
     }
 }

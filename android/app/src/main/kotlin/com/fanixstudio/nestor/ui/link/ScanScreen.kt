@@ -104,11 +104,13 @@ fun ScanScreen(link: LinkState, onBack: () -> Unit, onFound: (Invitation) -> Uni
                 {
                     // Refused twice, Android no longer asks: only its settings can change that.
                     if (asked && activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == false) {
-                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                        )
                     } else {
                         ask.launch(Manifest.permission.CAMERA)
                     }
-                },
+                }
             )
             TextButton(onType) { Text(stringResource(R.string.type_code)) }
         }
@@ -142,7 +144,7 @@ private fun Viewfinder(link: LinkState, onBack: () -> Unit, onFound: (Invitation
                         found(invitation)
                     }
                 }
-            },
+            }
         )
         controller.bindToLifecycle(owner)
         onDispose {
@@ -162,7 +164,7 @@ private fun Viewfinder(link: LinkState, onBack: () -> Unit, onFound: (Invitation
                     Icon(
                         painterResource(if (torch) R.drawable.ic_torch_off else R.drawable.ic_torch_on),
                         stringResource(if (torch) R.string.torch_off else R.string.torch_on),
-                        tint = Color.White,
+                        tint = Color.White
                     )
                 }
             }
@@ -175,7 +177,7 @@ private fun Viewfinder(link: LinkState, onBack: () -> Unit, onFound: (Invitation
                 .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .navigationBarsPadding()
-                .padding(24.dp),
+                .padding(24.dp)
         ) {
             Text(stringResource(R.string.aim_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
             val error = link.error?.sentence(resources) ?: if (stranger) stringResource(R.string.not_nestor_qr) else null
@@ -183,7 +185,7 @@ private fun Viewfinder(link: LinkState, onBack: () -> Unit, onFound: (Invitation
                 if (link.busy) stringResource(R.string.linking) else error ?: stringResource(R.string.aim_text),
                 Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 color = if (error != null && !link.busy) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge
             )
             TextButton(onType, Modifier.padding(top = 4.dp)) { Text(stringResource(R.string.type_code)) }
         }
@@ -203,7 +205,18 @@ private fun Corners(modifier: Modifier) {
             val inX = if (right) -1 else 1
             val inY = if (bottom) -1 else 1
             val start = if (bottom) (if (right) 0f else 90f) else (if (right) 270f else 180f)
-            drawArc(color, start, 90f, false, Offset(if (right) x - 2 * round else x, if (bottom) y - 2 * round else y), Size(2 * round, 2 * round), style = stroke)
+            drawArc(
+                color,
+                start,
+                90f,
+                false,
+                Offset(if (right) x - 2 * round else x, if (bottom) y - 2 * round else y),
+                Size(
+                    2 * round,
+                    2 * round
+                ),
+                style = stroke
+            )
             drawLine(color, Offset(x + inX * round, y), Offset(x + inX * (round + straight), y), stroke.width, StrokeCap.Round)
             drawLine(color, Offset(x, y + inY * round), Offset(x, y + inY * (round + straight)), stroke.width, StrokeCap.Round)
         }
@@ -212,7 +225,14 @@ private fun Corners(modifier: Modifier) {
 
 /** Reads QR codes on the phone itself: no image leaves it. */
 private class QrReader(private val onText: (String) -> Unit) : ImageAnalysis.Analyzer {
-    private val reader = MultiFormatReader().apply { setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE), DecodeHintType.TRY_HARDER to true)) }
+    private val reader = MultiFormatReader().apply {
+        setHints(
+            mapOf(
+                DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+                DecodeHintType.TRY_HARDER to true
+            )
+        )
+    }
     private var pixels = ByteArray(0)
 
     override fun analyze(image: ImageProxy) = image.use {

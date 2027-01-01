@@ -12,7 +12,7 @@ private val NOT_WEB_PORTS =
     setOf(
         21, 22, 23, 25, 53, 67, 68, 110, 123, 137, 138, 139, 143, 161, 389, 445, 465, 514, 587, 636, 993, 995, 1194, 1433, 1521,
         1883, 853, 2049, 3306, 3389, 5432, 5672, 5900, 6379, 7777, 8883, 9042, 9092, 11211, 19132, 19133, 24454, 25565, 25575,
-        27015, 27017, 51820,
+        27015, 27017, 51820
     )
 private val HTTPS_PORTS = setOf(443, 8443, 9443)
 
@@ -21,7 +21,7 @@ private val GAME_PORTS = setOf(2456, 7777, 8211, 9987, 15636, 19132, 25565, 2690
 private val GAME_IMAGES =
     Regex(
         "minecraft|valheim|terraria|factorio|satisfactory|palworld|7daystodie|enshrouded|vintagestory|teamspeak|mumble|steamcmd|ark-?server|rust-?server",
-        RegexOption.IGNORE_CASE,
+        RegexOption.IGNORE_CASE
     )
 private val PREFERRED_PORTS = listOf(80, 443, 8080, 8000, 3000, 5000, 8096, 8443, 9000, 9443, 8081, 8888)
 private val PREFERRED_BY_IMAGE =
@@ -33,7 +33,7 @@ private val PREFERRED_BY_IMAGE =
         "sftpgo" to 8080,
         "syncthing" to 8384,
         "mailpit" to 8025,
-        "tdarr" to 8265,
+        "tdarr" to 8265
     )
 private val HOME_ASSISTANT = Regex("(?:^|/)home-assistant(?:[:@]|$)", RegexOption.IGNORE_CASE)
 private val PLEX = Regex("(?:^|/)(?:plex|pms-docker)(?:[:@]|$)", RegexOption.IGNORE_CASE)
@@ -47,7 +47,7 @@ private fun portRank(port: Int) = PREFERRED_PORTS.indexOf(port).let { if (it == 
 private val HOME_HOST =
     Regex(
         "^(?:[^.:]+|.+\\.(?:local|lan|home|internal|home\\.arpa)|(?:10|127|192\\.168|172\\.(?:1[6-9]|2\\d|3[01]))\\.[\\d.]+)$",
-        RegexOption.IGNORE_CASE,
+        RegexOption.IGNORE_CASE
     )
 
 /** A web app that forwards a game port, a proxy for instance, is not a game server. */
@@ -59,7 +59,8 @@ fun safeLink(saved: String?): String? {
     val text = saved?.trim().orEmpty()
     if (text.isEmpty() || Regex("[\\t\\r\\n]").containsMatchIn(text)) return null
     if (Regex("^[\\w.-]+:\\d+(?:[/?#]|$)").containsMatchIn(text)) return "http://$text"
-    val scheme = Regex("^([a-z][a-z0-9+.-]*):", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.lowercase() ?: return "http://$text"
+    val scheme =
+        Regex("^([a-z][a-z0-9+.-]*):", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.lowercase() ?: return "http://$text"
     return text.takeIf { scheme == "http" || scheme == "https" }
 }
 

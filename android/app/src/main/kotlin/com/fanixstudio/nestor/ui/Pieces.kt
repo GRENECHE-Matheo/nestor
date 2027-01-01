@@ -51,7 +51,15 @@ val ColumnWidth = 560.dp
 
 /** « Open **My account** »: what is between stars is bold. */
 fun starred(text: String): AnnotatedString = buildAnnotatedString {
-    text.split("**").forEachIndexed { i, part -> if (i % 2 == 0) append(part) else withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(part) } }
+    text.split("**").forEachIndexed { i, part ->
+        if (i % 2 ==
+            0
+        ) {
+            append(part)
+        } else {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(part) }
+        }
+    }
 }
 
 @Composable
@@ -60,12 +68,16 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
         text,
         modifier.padding(start = 6.dp, top = 22.dp, bottom = 10.dp).semantics { heading() },
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.titleSmall
     )
 }
 
 @Composable
-fun Plate(@DrawableRes icon: Int, background: Color = MaterialTheme.colorScheme.secondaryContainer, tint: Color = MaterialTheme.colorScheme.primary) {
+fun Plate(
+    @DrawableRes icon: Int,
+    background: Color = MaterialTheme.colorScheme.secondaryContainer,
+    tint: Color = MaterialTheme.colorScheme.primary
+) {
     Box(Modifier.size(44.dp).clip(MaterialTheme.shapes.small).background(background), Alignment.Center) {
         Icon(painterResource(icon), null, Modifier.size(24.dp), tint)
     }
@@ -86,7 +98,7 @@ fun GroupLine(
     shape: Shape = groupShape(0, 1),
     onClick: (() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
-    trailing: (@Composable RowScope.() -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null
 ) {
     Row(
         modifier
@@ -97,7 +109,7 @@ fun GroupLine(
             .heightIn(min = 64.dp)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         Arrangement.spacedBy(14.dp),
-        Alignment.CenterVertically,
+        Alignment.CenterVertically
     ) {
         leading?.invoke()
         Column(Modifier.weight(1f)) {
@@ -115,9 +127,15 @@ fun BigButton(
     modifier: Modifier = Modifier,
     @DrawableRes icon: Int? = null,
     enabled: Boolean = true,
-    colors: ButtonColors = ButtonDefaults.buttonColors(),
+    colors: ButtonColors = ButtonDefaults.buttonColors()
 ) {
-    Button(onClick, modifier.fillMaxWidth().heightIn(min = 56.dp), enabled, colors = colors, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+    Button(
+        onClick,
+        modifier.fillMaxWidth().heightIn(min = 56.dp),
+        enabled,
+        colors = colors,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+    ) {
         if (icon != null) {
             Icon(painterResource(icon), null, Modifier.size(22.dp))
             Spacer(Modifier.width(8.dp))
@@ -131,13 +149,20 @@ fun BigButton(
 fun Notice(pose: Pose, title: String, text: String, modifier: Modifier = Modifier, action: @Composable ColumnScope.() -> Unit = {}) {
     Column(modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 40.dp), Arrangement.Center, Alignment.CenterHorizontally) {
         Nestor(pose, 148.dp)
-        Text(title, Modifier.padding(top = 20.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+        Text(
+            title,
+            Modifier.padding(top = 20.dp).semantics {
+                heading()
+            },
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center
+        )
         Text(
             text,
             Modifier.widthIn(max = 420.dp).padding(top = 8.dp, bottom = 20.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center,
+            textAlign = TextAlign.Center
         )
         action()
     }

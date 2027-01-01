@@ -77,10 +77,18 @@ fun LinkFlow(model: LinkModel, link: LinkState, nestor: NestorState, onRemovalSe
     BackHandler(step != LinkStep.WELCOME && step != LinkStep.DONE && !link.busy) { leave() }
     AnimatedContent(step, label = "link") {
         when (it) {
-            LinkStep.WELCOME -> WelcomeScreen(link, nestor.removed, model::search, onScan = { model.show(LinkStep.SCAN) }, onType = { model.show(LinkStep.TYPE) }, onRemovalSeen)
+            LinkStep.WELCOME -> WelcomeScreen(link, nestor.removed, model::search, onScan = {
+                model.show(LinkStep.SCAN)
+            }, onType = { model.show(LinkStep.TYPE) }, onRemovalSeen)
+
             LinkStep.SCAN -> ScanScreen(link, onBack = leave, onFound = model::link, onType = { model.show(LinkStep.TYPE) })
+
             LinkStep.TYPE -> TypeScreen(link, onBack = leave, onLink = model::linkTyped)
-            LinkStep.CONFIRM -> link.invitation?.let { invitation -> ConfirmScreen(link, invitation, nestor.link != null, onAccept = { model.link(invitation) }, onRefuse = leave) }
+
+            LinkStep.CONFIRM -> link.invitation?.let { invitation ->
+                ConfirmScreen(link, invitation, nestor.link != null, onAccept = { model.link(invitation) }, onRefuse = leave)
+            }
+
             LinkStep.DONE -> DoneScreen(nestor, onDone)
         }
     }
@@ -89,7 +97,12 @@ fun LinkFlow(model: LinkModel, link: LinkState, nestor: NestorState, onRemovalSe
 @Composable
 private fun Page(content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().safeDrawingPadding(), Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = ColumnWidth).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp), content = content)
+        Column(
+            Modifier.widthIn(
+                max = ColumnWidth
+            ).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+            content = content
+        )
     }
 }
 
@@ -107,7 +120,7 @@ private fun ErrorText(text: String) {
         text,
         Modifier.fillMaxWidth().padding(vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
         color = MaterialTheme.colorScheme.error,
-        style = MaterialTheme.typography.bodyLarge,
+        style = MaterialTheme.typography.bodyLarge
     )
 }
 
@@ -118,17 +131,27 @@ private fun Title(text: String, modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun WelcomeScreen(link: LinkState, removed: Boolean, onSearch: () -> Unit, onScan: () -> Unit, onType: () -> Unit, onRemovalSeen: () -> Unit) {
+private fun WelcomeScreen(
+    link: LinkState,
+    removed: Boolean,
+    onSearch: () -> Unit,
+    onScan: () -> Unit,
+    onType: () -> Unit,
+    onRemovalSeen: () -> Unit
+) {
     LaunchedEffect(Unit) { onSearch() }
     Page {
         Portrait(if (removed) Pose.OOPS else Pose.WAVE, Modifier.align(Alignment.CenterHorizontally).padding(top = 28.dp))
-        Title(stringResource(if (removed) R.string.removed_title else R.string.welcome), Modifier.align(Alignment.CenterHorizontally).padding(top = 28.dp))
+        Title(
+            stringResource(if (removed) R.string.removed_title else R.string.welcome),
+            Modifier.align(Alignment.CenterHorizontally).padding(top = 28.dp)
+        )
         Text(
             starred(stringResource(if (removed) R.string.removed_text else R.string.welcome_text)),
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center,
+            textAlign = TextAlign.Center
         )
         Spacer(Modifier.weight(1f).heightIn(min = 20.dp))
         Column(Modifier.fillMaxWidth().animateContentSize()) {
@@ -143,18 +166,36 @@ private fun WelcomeScreen(link: LinkState, removed: Boolean, onSearch: () -> Uni
                             server.shown(),
                             groupShape(i, found.take(3).size),
                             leading = { Plate(R.drawable.ic_server) },
-                            trailing = { Icon(painterResource(R.drawable.ic_check_circle), null, Modifier.size(26.dp), MaterialTheme.colorScheme.primary) },
+                            trailing = {
+                                Icon(
+                                    painterResource(R.drawable.ic_check_circle),
+                                    null,
+                                    Modifier.size(26.dp),
+                                    MaterialTheme.colorScheme.primary
+                                )
+                            }
                         )
                     }
                 }
+
                 link.searching ->
                     Row(Modifier.padding(6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         LoadingIndicator(Modifier.size(32.dp))
-                        Text(stringResource(R.string.searching_wifi), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            stringResource(R.string.searching_wifi),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
                     }
+
                 else ->
                     Row(Modifier.padding(6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                        Text(stringResource(R.string.not_found), Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            stringResource(R.string.not_found),
+                            Modifier.weight(1f),
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
                         TextButton(onSearch) { Text(stringResource(R.string.try_again)) }
                     }
             }
@@ -166,14 +207,14 @@ private fun WelcomeScreen(link: LinkState, removed: Boolean, onSearch: () -> Uni
                 onScan()
             },
             Modifier.padding(top = 20.dp),
-            R.drawable.ic_scan,
+            R.drawable.ic_scan
         )
         TextButton(
             {
                 onRemovalSeen()
                 onType()
             },
-            Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            Modifier.fillMaxWidth().heightIn(min = 52.dp)
         ) { Text(stringResource(R.string.type_code)) }
     }
 }
@@ -196,13 +237,21 @@ private fun TypeScreen(link: LinkState, onBack: () -> Unit, onLink: (String, Str
     val ready = address.text.isNotBlank() && code.text.length == CODE_LENGTH && !link.busy
     fun send() = onLink(address.text.toString(), code.text.toString())
     Page {
-        IconButton(onBack, Modifier.offset(x = (-12).dp), enabled = !link.busy) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
-        Text(stringResource(R.string.code_title), Modifier.padding(top = 12.dp).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+        IconButton(onBack, Modifier.offset(x = (-12).dp), enabled = !link.busy) {
+            Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
+        }
+        Text(
+            stringResource(R.string.code_title),
+            Modifier.padding(top = 12.dp).semantics {
+                heading()
+            },
+            style = MaterialTheme.typography.headlineLarge
+        )
         Text(
             starred(stringResource(R.string.code_text)),
             Modifier.padding(top = 8.dp, bottom = 20.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLarge
         )
         OutlinedTextField(
             address,
@@ -214,7 +263,7 @@ private fun TypeScreen(link: LinkState, onBack: () -> Unit, onLink: (String, Str
             isError = link.badAddress,
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Uri, ImeAction.Next),
             lineLimits = TextFieldLineLimits.SingleLine,
-            shape = MaterialTheme.shapes.small,
+            shape = MaterialTheme.shapes.small
         )
         OutlinedTextField(
             code,
@@ -224,14 +273,24 @@ private fun TypeScreen(link: LinkState, onBack: () -> Unit, onLink: (String, Str
             label = { Text(stringResource(R.string.code_label)) },
             inputTransformation = CodeOnly,
             outputTransformation = DashInTheMiddle,
-            keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false, KeyboardType.Password, ImeAction.Done),
+            keyboardOptions = KeyboardOptions(
+                KeyboardCapitalization.Characters,
+                autoCorrectEnabled = false,
+                KeyboardType.Password,
+                ImeAction.Done
+            ),
             onKeyboardAction = { if (ready) send() },
             lineLimits = TextFieldLineLimits.SingleLine,
-            shape = MaterialTheme.shapes.small,
+            shape = MaterialTheme.shapes.small
         )
         link.error?.let { ErrorText(it.sentence(LocalResources.current)) }
         Spacer(Modifier.weight(1f).heightIn(min = 20.dp))
-        BigButton(stringResource(if (link.busy) R.string.linking else R.string.link_action), ::send, Modifier.padding(bottom = 12.dp), enabled = ready)
+        BigButton(
+            stringResource(if (link.busy) R.string.linking else R.string.link_action),
+            ::send,
+            Modifier.padding(bottom = 12.dp),
+            enabled = ready
+        )
     }
 }
 
@@ -245,7 +304,7 @@ private fun ConfirmScreen(link: LinkState, invitation: Invitation, replaces: Boo
             Modifier.fillMaxWidth().padding(bottom = 20.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center,
+            textAlign = TextAlign.Center
         )
         GroupLine(stringResource(R.string.app_name), text = invitation.address.shown(), leading = { Plate(R.drawable.ic_server) })
         if (replaces) ErrorText(stringResource(R.string.confirm_replace))
@@ -267,7 +326,7 @@ private fun DoneScreen(nestor: NestorState, onDone: () -> Unit) {
                 nestor.may(Permission.SEE_COMPUTERS) -> R.string.can_see_computers
                 else -> null
             },
-            R.string.can_alerts.takeIf { nestor.may(Permission.SEE_APPS) },
+            R.string.can_alerts.takeIf { nestor.may(Permission.SEE_APPS) }
         )
     Page {
         Portrait(Pose.HAPPY, Modifier.align(Alignment.CenterHorizontally).padding(top = 20.dp))
@@ -278,7 +337,7 @@ private fun DoneScreen(nestor: NestorState, onDone: () -> Unit) {
                 Modifier.fillMaxWidth().padding(top = 4.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center,
+                textAlign = TextAlign.Center
             )
         }
         if (able.isNotEmpty()) SectionTitle(stringResource(R.string.this_phone_can))
@@ -287,17 +346,21 @@ private fun DoneScreen(nestor: NestorState, onDone: () -> Unit) {
                 stringResource(what),
                 Modifier.padding(bottom = 3.dp),
                 shape = groupShape(i, able.size),
-                leading = { Icon(painterResource(R.drawable.ic_check), null, tint = MaterialTheme.colorScheme.primary) },
+                leading = { Icon(painterResource(R.drawable.ic_check), null, tint = MaterialTheme.colorScheme.primary) }
             )
         }
         Text(
             stringResource(R.string.linked_note),
             Modifier.padding(horizontal = 6.dp, vertical = 14.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.weight(1f).heightIn(min = 12.dp))
         val askThenLeave = rememberNotificationRequest(onDone)
-        BigButton(stringResource(R.string.start), if (nestor.may(Permission.SEE_APPS)) askThenLeave else onDone, Modifier.padding(bottom = 12.dp))
+        BigButton(
+            stringResource(R.string.start),
+            if (nestor.may(Permission.SEE_APPS)) askThenLeave else onDone,
+            Modifier.padding(bottom = 12.dp)
+        )
     }
 }

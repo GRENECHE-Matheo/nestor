@@ -42,7 +42,7 @@ internal val LightColors = lightColorScheme(
     surfaceContainerHigh = Color(0xFFE3EAE7),
     surfaceContainerHighest = Color(0xFFDDE4E1),
     surfaceContainerLow = Color(0xFFEEF5F2),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLowest = Color(0xFFFFFFFF)
 )
 
 internal val DarkColors = darkColorScheme(
@@ -81,5 +81,5 @@ internal val DarkColors = darkColorScheme(
     surfaceContainerHigh = Color(0xFF242B2A),
     surfaceContainerHighest = Color(0xFF2F3635),
     surfaceContainerLow = Color(0xFF161D1C),
-    surfaceContainerLowest = Color(0xFF090F0E),
+    surfaceContainerLowest = Color(0xFF090F0E)
 )

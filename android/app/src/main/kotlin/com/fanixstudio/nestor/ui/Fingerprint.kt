@@ -9,8 +9,8 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
 import com.fanixstudio.nestor.R
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** Older phones have no screen of their own for this: the option is not offered there. */
 fun canAskFingerprint() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
@@ -35,7 +35,7 @@ suspend fun confirmItsYou(activity: Activity): Boolean {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = continuation.resume(true)
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = continuation.resume(false)
-            },
+            }
         )
     }
 }

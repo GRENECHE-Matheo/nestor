@@ -29,7 +29,10 @@ import java.time.ZoneId
 fun AlertsScreen(model: MainModel, state: NestorState) {
     val events = state.journal.events
     LaunchedEffect(events.firstOrNull()) { model.readAlerts() }
-    LazyColumn(Modifier.widthIn(max = ColumnWidth).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 24.dp)) {
+    LazyColumn(
+        Modifier.widthIn(max = ColumnWidth).fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 24.dp)
+    ) {
         item { PageTitle(R.string.tab_alerts) }
         if (state.trouble != null) item { TroubleLine(model::refresh) }
         if (events.isEmpty()) item { Notice(Pose.SLEEP, stringResource(R.string.no_alert_title), stringResource(R.string.no_alert_text)) }
@@ -41,12 +44,17 @@ fun AlertsScreen(model: MainModel, state: NestorState) {
 }
 
 @Composable
-private fun dayName(day: LocalDate, at: Long): String =
-    when (day) {
-        LocalDate.now() -> stringResource(R.string.today)
-        LocalDate.now().minusDays(1) -> stringResource(R.string.yesterday)
-        else -> DateUtils.formatDateTime(LocalContext.current, at, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY).replaceFirstChar(Char::uppercase)
-    }
+private fun dayName(day: LocalDate, at: Long): String = when (day) {
+    LocalDate.now() -> stringResource(R.string.today)
+
+    LocalDate.now().minusDays(1) -> stringResource(R.string.yesterday)
+
+    else -> DateUtils.formatDateTime(
+        LocalContext.current,
+        at,
+        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY
+    ).replaceFirstChar(Char::uppercase)
+}
 
 @Composable
 private fun EventLine(event: Event, index: Int, count: Int) {
@@ -63,8 +71,12 @@ private fun EventLine(event: Event, index: Int, count: Int) {
         Modifier.padding(bottom = 3.dp),
         event.detail(context),
         groupShape(index, count),
-        leading = { Plate(event.kind.icon(), back, tint) },
+        leading = { Plate(event.kind.icon(), back, tint) }
     ) {
-        Text(DateUtils.formatDateTime(context, event.at, DateUtils.FORMAT_SHOW_TIME), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+        Text(
+            DateUtils.formatDateTime(context, event.at, DateUtils.FORMAT_SHOW_TIME),
+            color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium
+        )
     }
 }

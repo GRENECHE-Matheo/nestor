@@ -200,7 +200,8 @@ def vecteur_android(nom, cote, echelle, decalage, chemins):
     (RES_ANDROID / "drawable").mkdir(parents=True, exist_ok=True)
     (RES_ANDROID / "drawable" / f"{nom}.xml").write_text(
         "<!-- Écrit par nestor/logo.py -->\n"
-        '<vector xmlns:android="http://schemas.android.com/apk/res/android"'
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+        '    xmlns:tools="http://schemas.android.com/tools" tools:ignore="VectorPath"'
         f' android:width="{cote}dp" android:height="{cote}dp"\n'
         f'    android:viewportWidth="{cote}" android:viewportHeight="{cote}">\n'
         f'    <group android:scaleX="{echelle:g}" android:scaleY="{echelle:g}"'

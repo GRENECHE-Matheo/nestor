@@ -12,6 +12,7 @@ import com.fanixstudio.nestor.computers.publishShortcuts
 import com.fanixstudio.nestor.watch.Notifications
 import com.fanixstudio.nestor.watch.planWatch
 import com.fanixstudio.nestor.widget.ComputerWidget
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,9 +21,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
-import java.io.File
 
-class NestorApp : Application(), SingletonImageLoader.Factory {
+class NestorApp :
+    Application(),
+    SingletonImageLoader.Factory {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val preferences by lazy { Preferences(this) }
     val nestor by lazy { Nestor(this) }
@@ -42,7 +44,13 @@ class NestorApp : Application(), SingletonImageLoader.Factory {
             }
         }
         scope.launch {
-            combine(nestor.state.map { it.link?.id }, preferences.choices.map { it.alerts }, ::Pair).distinctUntilChanged().collect { planWatch(this@NestorApp) }
+            combine(
+                nestor.state.map {
+                    it.link?.id
+                },
+                preferences.choices.map { it.alerts },
+                ::Pair
+            ).distinctUntilChanged().collect { planWatch(this@NestorApp) }
         }
     }
 
