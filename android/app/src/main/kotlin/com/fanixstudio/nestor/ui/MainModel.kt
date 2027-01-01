@@ -7,10 +7,10 @@ import com.fanixstudio.nestor.Choices
 import com.fanixstudio.nestor.NestorApp
 import com.fanixstudio.nestor.R
 import com.fanixstudio.nestor.Tab
+import com.fanixstudio.nestor.inChosenLanguage
 import com.fanixstudio.nestor.server.Computer
 import com.fanixstudio.nestor.server.ComputerOrder
 import com.fanixstudio.nestor.server.NestorError
-import com.fanixstudio.nestor.watch.followComputers
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -64,11 +64,7 @@ class MainModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun wake(computer: Computer) = ask(computer) {
-        nestor.wake(computer)
-        // If the person leaves the app meanwhile, the widget still shows what happens.
-        followComputers(app)
-    }
+    fun wake(computer: Computer) = ask(computer) { nestor.wake(computer) }
 
     fun order(computer: Computer, order: ComputerOrder) = ask(computer) { nestor.order(computer, order) }
 
@@ -79,7 +75,7 @@ class MainModel(application: Application) : AndroidViewModel(application) {
             try {
                 order()
             } catch (error: NestorError) {
-                say(error.sentence(app.resources))
+                say(error.sentence(app.inChosenLanguage().resources))
             } finally {
                 pressed.value -= computer.id
             }
@@ -96,7 +92,7 @@ class MainModel(application: Application) : AndroidViewModel(application) {
     fun notificationsAllowed() = app.notifications.allowed()
 
     fun unlink() {
-        viewModelScope.launch { if (!nestor.unlink()) say(app.getString(R.string.unlink_untold)) }
+        viewModelScope.launch { if (!nestor.unlink()) say(app.inChosenLanguage().getString(R.string.unlink_untold)) }
     }
 
     fun say(message: String) {

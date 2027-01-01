@@ -18,6 +18,7 @@ import com.fanixstudio.nestor.server.Vault
 import com.fanixstudio.nestor.watch.Event
 import com.fanixstudio.nestor.watch.Journal
 import com.fanixstudio.nestor.watch.Snapshot
+import com.fanixstudio.nestor.watch.followComputers
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +58,7 @@ class Nestor(private val context: Context) {
     private val client = NestorClient(context.getSystemService(ConnectivityManager::class.java))
     private val vault = Vault(context)
     private val asking = Mutex()
+    private val saving = Mutex()
     private val json = Json {
         ignoreUnknownKeys = true
         coerceInputValues = true
@@ -103,9 +105,9 @@ class Nestor(private val context: Context) {
     suspend fun refresh(): List<Event> = asking.withLock {
         val link = current.value.link ?: return emptyList()
         var fresh = emptyList<Event>()
-        reaching {
+        reaching(link) {
             val snapshot = look(link)
-            current.update { before ->
+            change(link) { before ->
                 val journal = before.journal.news(snapshot)
                 fresh = journal.events.takeWhile { it !== before.journal.events.firstOrNull() }
                 before.copy(
@@ -123,10 +125,10 @@ class Nestor(private val context: Context) {
     /** Only the PCs: quick enough to follow one that starts. */
     suspend fun refreshComputers() = asking.withLock {
         val link = current.value.link ?: return@withLock
-        reaching {
+        reaching(link) {
             val computers = client.computers(link)
             val now = System.currentTimeMillis()
-            current.update {
+            change(link) {
                 it.copy(snapshot = it.snapshot?.copy(computers = computers), waiting = settle(it.waiting, computers, now), trouble = null)
             }
             save()
@@ -157,9 +159,14 @@ class Nestor(private val context: Context) {
             forget(removed = true)
             throw error
         }
-        current.update { it.copy(waiting = it.waiting + (computer.id to Waiting(kind, System.currentTimeMillis())), trouble = null) }
+        change(link) { it.copy(waiting = it.waiting + (computer.id to Waiting(kind, System.currentTimeMillis())), trouble = null) }
         save()
+        // Even if the person leaves the app, the widget shows what happens.
+        followComputers(context)
     }
+
+    /** An answer that comes back after the phone was unlinked is dropped. */
+    private fun change(link: Link, next: (NestorState) -> NestorState) = current.update { if (it.link == link) next(it) else it }
 
     private suspend fun look(link: Link): Snapshot = coroutineScope {
         val access = client.access(link)
@@ -207,29 +214,34 @@ class Nestor(private val context: Context) {
         }
     }
 
-    private suspend fun reaching(ask: suspend () -> Unit) {
+    private suspend fun reaching(link: Link, ask: suspend () -> Unit) {
         try {
             ask()
         } catch (error: NestorError.Unlinked) {
-            forget(removed = true)
+            if (current.value.link == link) forget(removed = true)
         } catch (error: NestorError) {
-            current.update { it.copy(trouble = error) }
+            change(link) { it.copy(trouble = error) }
         }
     }
 
     private suspend fun forget(removed: Boolean) {
-        withContext(Dispatchers.IO) {
-            vault.empty()
-            listOf(SNAPSHOT, JOURNAL, WAITING).forEach { File(context.filesDir, it).delete() }
-        }
         current.value = NestorState(removed = removed)
+        saving.withLock {
+            withContext(Dispatchers.IO) {
+                vault.empty()
+                listOf(SNAPSHOT, JOURNAL, WAITING).forEach { File(context.filesDir, it).delete() }
+            }
+        }
     }
 
-    private suspend fun save() = withContext(Dispatchers.IO) {
+    private suspend fun save() = saving.withLock {
         val state = current.value
-        state.snapshot?.let { write(SNAPSHOT, Snapshot.serializer(), it) }
-        write(JOURNAL, Journal.serializer(), state.journal)
-        write(WAITING, WAITING_TYPE, state.waiting)
+        if (state.link == null) return@withLock
+        withContext(Dispatchers.IO) {
+            state.snapshot?.let { write(SNAPSHOT, Snapshot.serializer(), it) }
+            write(JOURNAL, Journal.serializer(), state.journal)
+            write(WAITING, WAITING_TYPE, state.waiting)
+        }
     }
 
     private fun <T> read(name: String, type: KSerializer<T>): T? = try {

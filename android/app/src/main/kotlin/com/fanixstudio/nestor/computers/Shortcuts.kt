@@ -14,11 +14,11 @@ import com.fanixstudio.nestor.NestorApp
 import com.fanixstudio.nestor.NestorState
 import com.fanixstudio.nestor.R
 import com.fanixstudio.nestor.Tab
+import com.fanixstudio.nestor.inChosenLanguage
 import com.fanixstudio.nestor.server.Computer
 import com.fanixstudio.nestor.server.NestorError
 import com.fanixstudio.nestor.server.Permission
 import com.fanixstudio.nestor.ui.sentence
-import com.fanixstudio.nestor.watch.followComputers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -80,22 +80,22 @@ class WakeActivity : Activity() {
         val id = intent.getStringExtra(COMPUTER)
         ShortcutManagerCompat.reportShortcutUsed(this, wakeId(id))
         app.scope.launch {
+            val texts = app.inChosenLanguage()
             val computer = app.nestor.state.value.snapshot?.computers?.find { it.id == id }
             val said =
                 try {
                     when {
-                        app.nestor.state.value.link == null -> app.getString(R.string.widget_link_first)
+                        app.nestor.state.value.link == null -> texts.getString(R.string.widget_link_first)
 
-                        computer == null -> app.getString(R.string.widget_gone)
+                        computer == null -> texts.getString(R.string.widget_gone)
 
                         else -> {
                             app.nestor.wake(computer)
-                            followComputers(app)
-                            app.getString(R.string.pc_wake_sent, computer.name)
+                            texts.getString(R.string.pc_wake_sent, computer.name)
                         }
                     }
                 } catch (error: NestorError) {
-                    error.sentence(app.resources)
+                    error.sentence(texts.resources)
                 }
             withContext(Dispatchers.Main) { Toast.makeText(app, said, Toast.LENGTH_LONG).show() }
         }

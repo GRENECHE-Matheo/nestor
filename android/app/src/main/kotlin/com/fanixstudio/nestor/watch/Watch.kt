@@ -55,7 +55,7 @@ class WatchWorker(context: Context, parameters: WorkerParameters) : CoroutineWor
     }
 }
 
-/** Follows a PC that was just turned on from the widget or a shortcut, until it answers. */
+/** Follows a PC that was just asked something, until it is done. */
 fun followComputers(context: Context) {
     WorkManager.getInstance(
         context

@@ -1,7 +1,14 @@
 package com.fanixstudio.nestor.widget
 
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.DpSize
@@ -22,6 +29,7 @@ import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
@@ -56,18 +64,19 @@ import com.fanixstudio.nestor.Tab
 import com.fanixstudio.nestor.computers.ComputerStatus
 import com.fanixstudio.nestor.computers.canWake
 import com.fanixstudio.nestor.computers.statusOf
+import com.fanixstudio.nestor.inChosenLanguage
 import com.fanixstudio.nestor.server.Computer
 import com.fanixstudio.nestor.server.NestorError
 import com.fanixstudio.nestor.server.Permission
 import com.fanixstudio.nestor.ui.label
 import com.fanixstudio.nestor.ui.theme.DarkColors
 import com.fanixstudio.nestor.ui.theme.LightColors
-import com.fanixstudio.nestor.watch.followComputers
 import com.fanixstudio.nestor.watch.planWatch
 import kotlinx.coroutines.launch
 
 private val SMALL = DpSize(120.dp, 48.dp)
 private val LARGE = DpSize(200.dp, 112.dp)
+private val TALL = DpSize(200.dp, 172.dp)
 private val WIDGET_COLORS = ColorProviders(light = LightColors, dark = DarkColors)
 
 /** The PC a widget is for; without one, the first of the list. */
@@ -76,13 +85,15 @@ private val FAILED = booleanPreferencesKey("failed")
 
 /** One PC on the home screen of the phone, with a button that turns it on. Nothing here turns a PC off. */
 class ComputerWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(setOf(SMALL, LARGE))
+    override val sizeMode = SizeMode.Responsive(setOf(SMALL, LARGE, TALL))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val nestor = (context.applicationContext as NestorApp).nestor
         provideContent {
             val state by nestor.state.collectAsState()
-            GlanceTheme(WIDGET_COLORS) { Content(state, currentState(CHOSEN), currentState(FAILED) == true) }
+            CompositionLocalProvider(LocalContext provides context.inChosenLanguage()) {
+                GlanceTheme(WIDGET_COLORS) { Content(state, currentState(CHOSEN), currentState(FAILED) == true) }
+            }
         }
     }
 }
@@ -115,7 +126,6 @@ class WakeFromWidget : ActionCallback {
         val reached =
             try {
                 nestor.wake(computer)
-                followComputers(context)
                 true
             } catch (_: NestorError) {
                 false
@@ -175,51 +185,39 @@ private fun Small(computer: Computer, status: ComputerStatus, said: String, acti
 @Composable
 private fun Large(computer: Computer, status: ComputerStatus, said: String, open: Action, wake: Action?) {
     val context = LocalContext.current
-    Column(GlanceModifier.fillMaxSize().cornerRadius(28.dp).background(GlanceTheme.colors.surface).clickable(open).padding(14.dp)) {
+    val tall = LocalSize.current.height >= TALL.height
+    val edge = if (tall) 20.dp else 14.dp
+    Column(GlanceModifier.fillMaxSize().cornerRadius(28.dp).background(GlanceTheme.colors.surface).clickable(open).padding(edge)) {
         Row(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
             val on = status == ComputerStatus.ON
             Plate(
                 R.drawable.ic_computer_filled,
-                44,
+                if (tall) 60 else 44,
                 if (on) GlanceTheme.colors.primary else GlanceTheme.colors.secondaryContainer,
                 if (on) GlanceTheme.colors.onPrimary else GlanceTheme.colors.primary
             )
-            Spacer(GlanceModifier.width(12.dp))
-            Column(GlanceModifier.defaultWeight()) { Names(computer, said, 17) }
+            Spacer(GlanceModifier.width(if (tall) 16.dp else 12.dp))
+            Column(GlanceModifier.defaultWeight()) { Names(computer, said, if (tall) 22 else 17) }
         }
         Spacer(GlanceModifier.height(10.dp))
         val back = if (wake != null) GlanceTheme.colors.primary else GlanceTheme.colors.secondaryContainer
         val ink = if (wake != null) GlanceTheme.colors.onPrimary else GlanceTheme.colors.onSecondaryContainer
+        val icon = if (wake != null) R.drawable.ic_power else R.drawable.ic_computer
+        val label = if (wake != null) R.string.turn_on else R.string.tab_computers
         Row(
-            GlanceModifier.fillMaxWidth().height(52.dp).cornerRadius(26.dp).background(back).clickable(wake ?: open),
+            GlanceModifier.fillMaxWidth().height(if (tall) 60.dp else 52.dp).cornerRadius(30.dp).background(back).clickable(wake ?: open),
             Alignment.CenterHorizontally,
             Alignment.CenterVertically
         ) {
             Image(
-                ImageProvider(
-                    if (wake !=
-                        null
-                    ) {
-                        R.drawable.ic_power
-                    } else {
-                        R.drawable.ic_computer
-                    }
-                ),
+                ImageProvider(icon),
                 null,
                 GlanceModifier.size(20.dp),
                 colorFilter = ColorFilter.tint(ink)
             )
             Spacer(GlanceModifier.width(8.dp))
             Text(
-                context.getString(
-                    if (wake !=
-                        null
-                    ) {
-                        R.string.turn_on
-                    } else {
-                        R.string.tab_computers
-                    }
-                ),
+                context.getString(label),
                 style = TextStyle(ink, 16.sp, FontWeight.Medium),
                 maxLines = 1
             )
@@ -230,13 +228,48 @@ private fun Large(computer: Computer, status: ComputerStatus, said: String, open
 @Composable
 private fun Names(computer: Computer, said: String, size: Int) {
     Text(computer.name, style = TextStyle(GlanceTheme.colors.onSurface, size.sp, FontWeight.Medium), maxLines = 1)
-    Text(said, style = TextStyle(GlanceTheme.colors.onSurfaceVariant, 13.sp), maxLines = 1)
+    Text(said, style = TextStyle(GlanceTheme.colors.onSurfaceVariant, if (size > 20) 16.sp else 13.sp), maxLines = 1)
 }
 
 @Composable
 private fun Plate(icon: Int, size: Int, background: ColorProvider, tint: ColorProvider) {
-    Box(GlanceModifier.size(size.dp).cornerRadius(if (size < 40) 18.dp else 14.dp).background(background), Alignment.Center) {
+    Box(GlanceModifier.size(size.dp).cornerRadius(if (size < 40) 18.dp else (size * .32).dp).background(background), Alignment.Center) {
         Image(ImageProvider(icon), null, GlanceModifier.size((size * 0.55).dp), colorFilter = ColorFilter.tint(tint))
+    }
+}
+
+/** Whether the home screen of this phone takes a widget from an app. */
+fun canPlaceWidget(context: Context) = AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported
+
+/** Asks the phone to put [computer] on its home screen: the phone shows the widget and waits for a yes. */
+fun placeWidget(context: Context, computer: Computer) {
+    val placed = Intent(context, WidgetPlacedReceiver::class.java).putExtra(WidgetPlacedReceiver.COMPUTER, computer.id)
+    // The phone adds the number of the new widget to this intent, so it cannot be immutable.
+    val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+    val answer = PendingIntent.getBroadcast(context, 0, placed, PendingIntent.FLAG_UPDATE_CURRENT or mutable)
+    AppWidgetManager.getInstance(context)
+        .requestPinAppWidget(ComponentName(context, ComputerWidgetReceiver::class.java), null, answer)
+}
+
+/** The widget asked for by [placeWidget] is on the home screen: it is for the PC it was asked from. */
+class WidgetPlacedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val computer = intent.getStringExtra(COMPUTER) ?: return
+        val widget = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (widget == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        val app = context.applicationContext as NestorApp
+        val pending = goAsync()
+        app.scope.launch {
+            try {
+                choose(app, GlanceAppWidgetManager(app).getGlanceIdBy(widget), computer)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    companion object {
+        const val COMPUTER = "computer"
     }
 }
 

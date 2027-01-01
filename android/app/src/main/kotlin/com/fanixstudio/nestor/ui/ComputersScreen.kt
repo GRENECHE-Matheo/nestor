@@ -1,6 +1,7 @@
 package com.fanixstudio.nestor.ui
 
 import androidx.activity.compose.LocalActivity
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -43,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -59,6 +61,8 @@ import com.fanixstudio.nestor.server.Computer
 import com.fanixstudio.nestor.server.ComputerOrder
 import com.fanixstudio.nestor.server.Permission
 import com.fanixstudio.nestor.ui.nestor.Pose
+import com.fanixstudio.nestor.widget.canPlaceWidget
+import com.fanixstudio.nestor.widget.placeWidget
 import kotlin.math.exp
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
@@ -97,21 +101,16 @@ fun ComputersScreen(model: MainModel, state: NestorState, askFingerprint: Boolea
         ) {
             item("title") { PageTitle(R.string.tab_computers) }
             if (state.trouble != null) item("trouble") { TroubleLine(model::refresh) }
-            if (state.snapshot != null &&
-                computers == null
-            ) {
+            if (state.snapshot != null && computers == null) {
                 item("hidden") { Notice(Pose.IDLE, stringResource(R.string.tab_computers), stringResource(R.string.not_allowed_pc)) }
             }
-            if (computers != null &&
-                computers.isEmpty()
-            ) {
+            if (computers?.isEmpty() == true) {
                 item("none") { Notice(Pose.SLEEP, stringResource(R.string.no_pc_title), stringResource(R.string.no_pc_text)) }
             }
             val may = state.may(Permission.CONTROL_COMPUTERS)
             items(computers.orEmpty(), { it.id }) { computer ->
-                ComputerCard(computer, state.waiting[computer.id], may, computer.id in busy, onWake = { model.wake(computer) }) {
-                    asked =
-                        computer to it
+                ComputerCard(computer, state.waiting[computer.id], may, computer.id in busy, onWake = { model.wake(computer) }) { order ->
+                    asked = computer to order
                 }
             }
             if (!may && !computers.isNullOrEmpty()) {
@@ -185,7 +184,8 @@ private fun ComputerCard(
                     style = MaterialTheme.typography.bodyLarge
                 )
             }
-            if (on && may && computer.agent?.connected == true) MoreMenu(computer) { onOrder(ComputerOrder.SLEEP) }
+            val sleep = { onOrder(ComputerOrder.SLEEP) }.takeIf { on && computer.agent?.connected == true }
+            if (may) MoreMenu(computer, sleep)
         }
         Hint(computer, status, may)
         if (asked != null && asked.moving) Progress(asked)
@@ -221,21 +221,33 @@ private fun Hint(computer: Computer, status: ComputerStatus, may: Boolean) {
 }
 
 @Composable
-private fun MoreMenu(computer: Computer, onSleep: () -> Unit) {
+private fun MoreMenu(computer: Computer, onSleep: (() -> Unit)?) {
+    val context = LocalContext.current
+    val canPlace = remember { canPlaceWidget(context) }
     var open by remember { mutableStateOf(false) }
+    if (onSleep == null && !canPlace) return
     Box {
         IconButton({ open = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more_actions, computer.name)) }
-        DropdownMenu(open, { open = false }) {
-            DropdownMenuItem(
-                { Text(stringResource(R.string.sleep)) },
-                {
+        DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.medium) {
+            if (canPlace) {
+                MenuItem(R.string.add_to_home, R.drawable.ic_add_to_home) {
+                    open = false
+                    placeWidget(context, computer)
+                }
+            }
+            if (onSleep != null) {
+                MenuItem(R.string.sleep, R.drawable.ic_sleep) {
                     open = false
                     onSleep()
-                },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_sleep), null) }
-            )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun MenuItem(@StringRes text: Int, @DrawableRes icon: Int, onClick: () -> Unit) {
+    DropdownMenuItem({ Text(stringResource(text)) }, onClick, leadingIcon = { Icon(painterResource(icon), null) })
 }
 
 /** Nobody knows how long a PC takes: the wave goes fast at first, then slows down without ever reaching the end. */

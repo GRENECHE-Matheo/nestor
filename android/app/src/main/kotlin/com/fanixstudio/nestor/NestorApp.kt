@@ -40,7 +40,7 @@ class NestorApp :
         scope.launch {
             nestor.state.map { Triple(it.link?.id, it.snapshot?.computers, it.waiting) }.distinctUntilChanged().collect {
                 ComputerWidget().updateAll(this@NestorApp)
-                publishShortcuts(this@NestorApp, nestor.state.value)
+                publishShortcuts(inChosenLanguage(), nestor.state.value)
             }
         }
         scope.launch {
