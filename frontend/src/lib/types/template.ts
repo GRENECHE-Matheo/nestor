@@ -59,5 +59,8 @@ export interface Template {
 		documentationUrl?: string;
 		iconUrl?: string;
 		updatedAt?: string;
+		website?: string;
+		/** What the app does in plain words, by language. */
+		about?: Record<string, string>;
 	};
 }

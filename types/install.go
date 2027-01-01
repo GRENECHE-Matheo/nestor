@@ -44,7 +44,7 @@ type (
 	// InstallQuestion is a setting Nestor could not guess.
 	InstallQuestion struct {
 		Key     string `json:"key" doc:"Name of the setting, such as BOOKS_PATH"`
-		Kind    string `json:"kind" enum:"folder,email,url,secret,text,port,keep" doc:"What it is"`
+		Kind    string `json:"kind" enum:"folder,email,url,secret,text,port,keep,terms" doc:"What it is"`
 		Default string `json:"default,omitempty" doc:"Value used when left empty"`
 		// Hint is the template's own example, when it gives one.
 		Hint     string `json:"hint,omitempty" doc:"Example given by the app"`

@@ -329,9 +329,12 @@
 		onSubmit={handleSave}
 	>
 		{#snippet toolbarActions()}
-			<ArcaneButton action="cancel" onclick={handleReset} disabled={!hasChanges || status.saving}>
-				{m.common_reset()}
-			</ArcaneButton>
+			<ArcaneButton
+				action="cancel"
+				customLabel={m.common_reset()}
+				onclick={handleReset}
+				disabled={!hasChanges || status.saving}
+			/>
 			<ArcaneButton
 				action="save"
 				onclick={handleSave}

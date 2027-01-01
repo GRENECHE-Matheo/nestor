@@ -59,7 +59,6 @@
   "error_generic": "Unable to complete this request",
   "error_go_to_dashboard": "Kontrol Paneline Git",
   "error_connection_local_docker": "Yerel Docker arka plan sürecine bağlanılamıyor ",
-  "error_connection_local_docker_desc": "{host} adresindeki yerel Docker arka plan hizmetine bağlanılmıyor. Lütfen Docker çalışıyor ve erişilebilir durumda olduğundan emin olun.",
   "error_connection_remote_environment": "\"{name} \" adlı uzak ajana bağlanılamıyor",
   "error_connection_remote_environment_desc": "{url}adresindeki \"{name}\" adlı uzak ajana bağlanılamıyor. Lütfen Nestor ajanın çalışır durumda olup olmadığını ve URL'nin doğru olup olmadığını kontrol edin.",
   "common_refresh": "Yenile",

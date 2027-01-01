@@ -59,7 +59,6 @@
   "error_generic": "Unable to complete this request",
   "error_go_to_dashboard": "Přejít na nástěnku",
   "error_connection_local_docker": "Nelze se připojit k lokálnímu Docker démonu",
-  "error_connection_local_docker_desc": "Nelze se připojit k lokálnímu Docker démonu na adrese {host}. Ujistěte se, že je Docker spuštěný a přístupný.",
   "error_connection_remote_environment": "Nelze se připojit ke vzdálenému agentovi „{name}“",
   "error_connection_remote_environment_desc": "Nelze se připojit ke vzdálenému agentovi „{name}“ na adrese {url}. Zkontrolujte prosím, zda agent Nestor běží a zda je adresa URL správná.",
   "common_refresh": "Obnovit",

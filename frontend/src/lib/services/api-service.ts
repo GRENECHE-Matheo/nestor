@@ -82,10 +82,15 @@ function nonEmptyString(value: unknown): string | undefined {
 	return typeof value === 'string' && value.trim() ? value : undefined;
 }
 
+/** Docker being stopped is told the same way everywhere, without the chain of technical causes. */
+function plainMessage(message: string): string {
+	return message.toLowerCase().includes('cannot connect to the docker daemon') ? m.error_connection_local_docker() : message;
+}
+
 export function extractServerMessage(data: unknown, includeErrors = false): string | undefined {
 	const innerValue = asRecord(data)?.['data'] ?? data;
 	const stringValue = nonEmptyString(innerValue);
-	if (stringValue) return stringValue;
+	if (stringValue) return plainMessage(stringValue);
 
 	const inner = asRecord(innerValue);
 	if (!inner) return undefined;
@@ -95,7 +100,7 @@ export function extractServerMessage(data: unknown, includeErrors = false): stri
 
 	for (const key of ['error', 'message', 'detail', 'error_description']) {
 		const message = nonEmptyString(inner[key]);
-		if (message) return message;
+		if (message) return plainMessage(message);
 	}
 
 	if (!includeErrors || !Array.isArray(inner['errors'])) return undefined;

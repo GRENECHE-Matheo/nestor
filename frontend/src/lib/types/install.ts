@@ -6,7 +6,7 @@ export interface InstallContext {
 	username?: string;
 }
 
-export type InstallQuestionKind = 'folder' | 'email' | 'url' | 'secret' | 'text' | 'port' | 'keep';
+export type InstallQuestionKind = 'folder' | 'email' | 'url' | 'secret' | 'text' | 'port' | 'keep' | 'terms';
 
 /** A setting Nestor could not guess. */
 export interface InstallQuestion {

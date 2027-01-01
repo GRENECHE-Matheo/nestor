@@ -1,0 +1,978 @@
+{
+  "actual": {
+    "about": {
+      "en": "Keep your budget: your accounts, your spending and what is left at the end of the month.",
+      "fr": "Tenez votre budget : vos comptes, vos dépenses et ce qu’il vous reste à la fin du mois."
+    },
+    "website": "https://actualbudget.org"
+  },
+  "adguard-home": {
+    "about": {
+      "en": "Blocks ads and dangerous sites on every device at home, with nothing to install on them.",
+      "fr": "Bloque les publicités et les sites dangereux sur tous les appareils de la maison, sans rien installer dessus."
+    },
+    "website": "https://adguard.com/en/adguard-home/overview.html"
+  },
+  "affine": {
+    "about": {
+      "en": "One place for your notes, your documents and your drawings.",
+      "fr": "Un espace pour vos notes, vos documents et vos schémas, réunis au même endroit."
+    },
+    "website": "https://affine.pro"
+  },
+  "appsmith": {
+    "about": {
+      "en": "Build small internal tools such as forms and dashboards, with almost no code. Mostly for tinkerers.",
+      "fr": "Fabriquez de petits outils internes, comme des formulaires et des tableaux de bord, presque sans coder. Plutôt pour les bricoleurs."
+    },
+    "website": "https://www.appsmith.com"
+  },
+  "archiveteam-warrior": {
+    "about": {
+      "en": "Lend some of your connection to volunteers who archive websites before they disappear.",
+      "fr": "Prêtez un peu de votre connexion à des bénévoles qui archivent des sites web avant qu’ils ne disparaissent."
+    },
+    "website": "https://wiki.archiveteam.org/index.php/ArchiveTeam_Warrior"
+  },
+  "audiobookshelf": {
+    "about": {
+      "en": "Listen to your audiobooks and podcasts on all your devices, and pick up where you left off.",
+      "fr": "Écoutez vos livres audio et vos podcasts sur tous vos appareils, et reprenez là où vous étiez."
+    },
+    "website": "https://audiobookshelf.org"
+  },
+  "authentik": {
+    "about": {
+      "en": "One account to sign in to all your apps. Takes some technical knowledge.",
+      "fr": "Un seul compte pour se connecter à toutes vos applis. Demande quelques connaissances techniques."
+    },
+    "website": "https://goauthentik.io"
+  },
+  "autobrr": {
+    "about": {
+      "en": "Watches the announcements of sharing sites and starts the downloads that match your rules.",
+      "fr": "Surveille les annonces de sites de partage et lance les téléchargements qui correspondent à vos règles."
+    },
+    "website": "https://autobrr.com"
+  },
+  "backrest": {
+    "about": {
+      "en": "Backs up your folders on a schedule, and lets you get a file back as it used to be.",
+      "fr": "Sauvegarde vos dossiers à heures fixes, et vous permet de retrouver un fichier tel qu’il était avant."
+    },
+    "website": "https://garethgeorge.github.io/backrest/"
+  },
+  "baikal": {
+    "about": {
+      "en": "Keep your calendars and contacts at home, in sync on your phone and your computer.",
+      "fr": "Gardez vos calendriers et vos contacts chez vous, à jour sur votre téléphone et votre ordinateur."
+    },
+    "website": "https://sabre.io/baikal/"
+  },
+  "bazarr": {
+    "about": {
+      "en": "Finds and adds subtitles for your movies and shows. Works with Sonarr and Radarr.",
+      "fr": "Cherche et ajoute les sous-titres de vos films et séries. Fonctionne avec Sonarr et Radarr."
+    },
+    "website": "https://www.bazarr.media"
+  },
+  "bento-pdf": {
+    "about": {
+      "en": "Merge, split or compress your PDFs in your browser, without sending them to anyone.",
+      "fr": "Assemblez, découpez ou compressez vos PDF dans votre navigateur, sans les envoyer à personne."
+    },
+    "website": "https://www.bentopdf.com"
+  },
+  "beszel": {
+    "about": {
+      "en": "Watches your servers: processor, memory, disk and apps, with alerts when something is wrong.",
+      "fr": "Surveille vos serveurs : processeur, mémoire, disque et applis, avec des alertes quand quelque chose cloche."
+    },
+    "website": "https://beszel.dev"
+  },
+  "bookstack": {
+    "about": {
+      "en": "Arrange your guides and notes like books, with chapters and pages.",
+      "fr": "Rangez vos modes d’emploi et vos notes comme des livres, avec des chapitres et des pages."
+    },
+    "website": "https://www.bookstackapp.com"
+  },
+  "browserbox": {
+    "about": {
+      "en": "A browser that runs on your server and shows on your screen. Paid software: it needs a license key.",
+      "fr": "Un navigateur qui tourne sur votre serveur et s’affiche sur votre écran. Logiciel payant : il faut une clé de licence."
+    },
+    "website": "https://browserbox.io"
+  },
+  "bytestash": {
+    "about": {
+      "en": "Keep your small pieces of code and find them again.",
+      "fr": "Gardez et retrouvez vos petits morceaux de code."
+    },
+    "website": "https://github.com/jordan-dalby/ByteStash"
+  },
+  "calibre-web": {
+    "about": {
+      "en": "Browse, read and download your e-books, if you already have a Calibre library.",
+      "fr": "Parcourez, lisez et téléchargez vos livres numériques, si vous avez déjà une bibliothèque Calibre."
+    },
+    "website": "https://github.com/janeczku/calibre-web"
+  },
+  "changedetection": {
+    "about": {
+      "en": "Tells you when a web page changes: a price, a stock, an announcement.",
+      "fr": "Vous prévient quand une page web change : un prix, un stock, une annonce."
+    },
+    "website": "https://changedetection.io"
+  },
+  "cleanuparr": {
+    "about": {
+      "en": "Removes stuck or unwanted downloads by itself. Goes with Sonarr, Radarr and apps of that kind.",
+      "fr": "Retire tout seul les téléchargements bloqués ou indésirables. Complète Sonarr, Radarr et les applis de ce genre."
+    },
+    "website": "https://github.com/Cleanuparr/Cleanuparr"
+  },
+  "cloudflared": {
+    "about": {
+      "en": "Opens your apps to the Internet through Cloudflare, without touching your router. Needs a Cloudflare account.",
+      "fr": "Ouvre vos applis sur Internet en passant par Cloudflare, sans toucher à votre box. Demande un compte Cloudflare."
+    },
+    "website": "https://developers.cloudflare.com/cloudflare-one/"
+  },
+  "code-server": {
+    "about": {
+      "en": "The VS Code editor in your browser, with your projects on the server.",
+      "fr": "L’éditeur de code VS Code dans votre navigateur, avec vos projets sur le serveur."
+    },
+    "website": "https://coder.com/docs/code-server"
+  },
+  "convertx": {
+    "about": {
+      "en": "Converts your files from one format to another: pictures, videos, sounds, documents.",
+      "fr": "Convertit vos fichiers d’un format à l’autre : images, vidéos, sons, documents."
+    },
+    "website": "https://github.com/C4illin/ConvertX"
+  },
+  "copyparty": {
+    "about": {
+      "en": "Share folders with just a browser: send, download, watch and listen.",
+      "fr": "Partagez des dossiers avec un simple navigateur : envoyer, télécharger, regarder et écouter."
+    },
+    "website": "https://github.com/9001/copyparty"
+  },
+  "deluge": {
+    "about": {
+      "en": "Downloads torrents on the server, controlled from your browser.",
+      "fr": "Télécharge des torrents sur le serveur, à piloter depuis votre navigateur."
+    },
+    "website": "https://deluge-torrent.org"
+  },
+  "dockroute": {
+    "about": {
+      "en": "Creates the Internet addresses of your apps from their Docker settings. For experts.",
+      "fr": "Crée les adresses Internet de vos applis à partir de leurs réglages Docker. Pour les experts."
+    },
+    "website": "https://www.dockroute.dev"
+  },
+  "dozzle": {
+    "about": {
+      "en": "Shows live what your apps write in their logs, to understand a fault.",
+      "fr": "Affiche en direct ce que vos applis écrivent dans leurs journaux, pour comprendre une panne."
+    },
+    "website": "https://dozzle.dev"
+  },
+  "duplicati": {
+    "about": {
+      "en": "Backs up your folders, encrypted, to a disk or an online service.",
+      "fr": "Sauvegarde vos dossiers, chiffrés, sur un disque ou chez un service en ligne."
+    },
+    "website": "https://duplicati.com"
+  },
+  "endurain": {
+    "about": {
+      "en": "Follow your workouts, and keep your routes and results at home.",
+      "fr": "Suivez vos séances de sport, et gardez vos parcours et vos résultats chez vous."
+    },
+    "website": "https://github.com/endurain-project/endurain"
+  },
+  "excalidraw": {
+    "about": {
+      "en": "A whiteboard for hand-drawn sketches and diagrams.",
+      "fr": "Un tableau blanc pour dessiner des schémas à main levée."
+    },
+    "website": "https://excalidraw.com"
+  },
+  "fcaptcha": {
+    "about": {
+      "en": "Protects the forms of your site against bots. For those who run a website.",
+      "fr": "Protège les formulaires de votre site contre les robots. Pour ceux qui ont un site web."
+    },
+    "website": "https://github.com/WebDecoy/FCaptcha"
+  },
+  "filebrowser": {
+    "about": {
+      "en": "Your folders in the browser: open, send, rename and share files.",
+      "fr": "Vos dossiers dans le navigateur : ouvrir, envoyer, renommer et partager des fichiers."
+    },
+    "website": "https://github.com/filebrowser/filebrowser"
+  },
+  "flyimg": {
+    "about": {
+      "en": "Resizes and crops the pictures of a site on demand. For those who run a website.",
+      "fr": "Redimensionne et recadre les images d’un site à la demande. Pour ceux qui ont un site web."
+    },
+    "website": "https://flyimg.io"
+  },
+  "forgejo": {
+    "about": {
+      "en": "Keep your code projects at home, with their history, releases and issues.",
+      "fr": "Gardez vos projets de code chez vous, avec leur historique, leurs versions et leurs tickets."
+    },
+    "website": "https://forgejo.org"
+  },
+  "fossflow": {
+    "about": {
+      "en": "Draw good-looking isometric diagrams of your network and servers.",
+      "fr": "Dessinez de jolis schémas en relief de votre réseau et de vos serveurs."
+    }
+  },
+  "freshrss": {
+    "about": {
+      "en": "Gathers the new articles of your favorite sites on a single page.",
+      "fr": "Réunit les nouveaux articles de vos sites préférés sur une seule page."
+    },
+    "website": "https://freshrss.org"
+  },
+  "gatus": {
+    "about": {
+      "en": "Checks that your sites and services answer, and shows it on a clear page.",
+      "fr": "Vérifie que vos sites et vos services répondent, et l’affiche sur une page claire."
+    },
+    "website": "https://gatus.io"
+  },
+  "geometrikks": {
+    "about": {
+      "en": "Shows on a map where the visits to your sites come from. Needs a reverse proxy already in place.",
+      "fr": "Montre sur une carte d’où viennent les visites de vos sites. Demande un proxy déjà en place."
+    },
+    "website": "https://geometrikks.dev"
+  },
+  "gitea": {
+    "about": {
+      "en": "Keep your code projects at home, and work on them together.",
+      "fr": "Gardez vos projets de code chez vous, et travaillez dessus à plusieurs."
+    },
+    "website": "https://about.gitea.com"
+  },
+  "glance": {
+    "about": {
+      "en": "A home page to your taste: news, weather, calendar and the state of your apps.",
+      "fr": "Une page d’accueil à votre goût : actualités, météo, agenda et état de vos applis."
+    },
+    "website": "https://github.com/glanceapp/glance"
+  },
+  "gotify": {
+    "about": {
+      "en": "Sends the messages of your apps and scripts to your Android phone.",
+      "fr": "Envoie à votre téléphone Android les messages de vos applis et de vos scripts."
+    },
+    "website": "https://gotify.net"
+  },
+  "grafana-prometheus": {
+    "about": {
+      "en": "Measures your server all the time and turns it into detailed charts. Mostly for the technically curious.",
+      "fr": "Mesure votre serveur en continu et en fait des graphiques détaillés. Plutôt pour les curieux de technique."
+    },
+    "website": "https://grafana.com"
+  },
+  "grocy": {
+    "about": {
+      "en": "Follow your groceries, your cupboards, your recipes and the chores at home.",
+      "fr": "Suivez vos courses, vos placards, vos recettes et les tâches de la maison."
+    },
+    "website": "https://grocy.info"
+  },
+  "homarr": {
+    "about": {
+      "en": "A home page for all your apps, arranged with the mouse.",
+      "fr": "Une page d’accueil pour toutes vos applis, à arranger à la souris."
+    },
+    "website": "https://homarr.dev"
+  },
+  "home-assistant": {
+    "about": {
+      "en": "Control your home: lights, heating, plugs and sensors, whatever the brand.",
+      "fr": "Pilotez votre maison : lumières, chauffage, prises et capteurs, quelle que soit la marque."
+    },
+    "website": "https://www.home-assistant.io"
+  },
+  "homebox": {
+    "about": {
+      "en": "Keep an inventory of what you own, with photos, receipts and locations.",
+      "fr": "Faites l’inventaire de ce que vous possédez, avec photos, factures et emplacements."
+    },
+    "website": "https://homebox.software"
+  },
+  "homedex": {
+    "about": {
+      "en": "Lists your servers, apps and addresses, and records what changes. For advanced setups.",
+      "fr": "Dresse la liste de vos serveurs, applis et adresses, et note ce qui change. Pour les installations avancées."
+    },
+    "website": "https://github.com/HarshShah0203/homedex"
+  },
+  "homepage": {
+    "about": {
+      "en": "A fast home page for your apps, set up in text files.",
+      "fr": "Une page d’accueil rapide pour vos applis, à régler dans des fichiers texte."
+    },
+    "website": "https://gethomepage.dev"
+  },
+  "immich": {
+    "about": {
+      "en": "Backs up the photos and videos of your phone, then finds them by face, place or date.",
+      "fr": "Sauvegarde les photos et vidéos de votre téléphone, puis les retrouve par visage, lieu ou date."
+    },
+    "website": "https://immich.app"
+  },
+  "invidious": {
+    "about": {
+      "en": "Watch YouTube videos without an account and without ads.",
+      "fr": "Regardez les vidéos de YouTube sans compte et sans publicité."
+    },
+    "website": "https://invidious.io"
+  },
+  "ittools": {
+    "about": {
+      "en": "A toolbox for developers: convert, generate, encode and check.",
+      "fr": "Une boîte à outils pour développeurs : convertir, générer, encoder et vérifier."
+    },
+    "website": "https://it-tools.tech"
+  },
+  "jellyfin-server": {
+    "about": {
+      "en": "Watch your movies and shows, and listen to your music, on the TV, the phone or the computer.",
+      "fr": "Regardez vos films et vos séries, et écoutez votre musique, sur la télé, le téléphone ou l’ordinateur."
+    },
+    "website": "https://jellyfin.org"
+  },
+  "jellystat": {
+    "about": {
+      "en": "Shows what is watched on your Jellyfin, and by whom. Needs Jellyfin.",
+      "fr": "Montre ce qui est regardé sur votre Jellyfin, et par qui. Demande Jellyfin."
+    },
+    "website": "https://github.com/CyferShepard/Jellystat"
+  },
+  "joplin-server": {
+    "about": {
+      "en": "Syncs your Joplin notes between your phone and computers, through your own home.",
+      "fr": "Synchronise vos notes Joplin entre votre téléphone et vos ordinateurs, en passant par chez vous."
+    },
+    "website": "https://joplinapp.org"
+  },
+  "karakeep": {
+    "about": {
+      "en": "Keep links, notes and pictures, and find them again with a search.",
+      "fr": "Gardez des liens, des notes et des images, et retrouvez-les avec une recherche."
+    },
+    "website": "https://karakeep.com"
+  },
+  "kavita": {
+    "about": {
+      "en": "Read your comics, manga and e-books in the browser.",
+      "fr": "Lisez vos BD, vos mangas et vos livres numériques dans le navigateur."
+    },
+    "website": "https://www.kavitareader.com"
+  },
+  "kiwix-serve": {
+    "about": {
+      "en": "Browse Wikipedia and other encyclopedias without the Internet, once their files are downloaded.",
+      "fr": "Consultez Wikipédia et d’autres encyclopédies sans Internet, une fois leurs fichiers téléchargés."
+    },
+    "website": "https://kiwix.org"
+  },
+  "komga": {
+    "about": {
+      "en": "A library for your comics, manga, magazines and e-books.",
+      "fr": "Une bibliothèque pour vos BD, mangas, magazines et livres numériques."
+    },
+    "website": "https://komga.org"
+  },
+  "languagetool": {
+    "about": {
+      "en": "Checks spelling and grammar in more than 25 languages, without sending your texts anywhere.",
+      "fr": "Corrige l’orthographe et la grammaire dans plus de 25 langues, sans envoyer vos textes ailleurs."
+    },
+    "website": "https://languagetool.org"
+  },
+  "lidarr": {
+    "about": {
+      "en": "Sorts your music and completes missing albums. Works with a download app.",
+      "fr": "Range votre musique et complète les albums manquants. Travaille avec une appli de téléchargement."
+    },
+    "website": "https://lidarr.audio"
+  },
+  "linkding": {
+    "about": {
+      "en": "Keep your web bookmarks in one place, sorted by tags.",
+      "fr": "Gardez vos favoris web au même endroit, classés par mots-clés."
+    },
+    "website": "https://linkding.link"
+  },
+  "linkwarden": {
+    "about": {
+      "en": "Keep your links together with others, with a copy of each page in case it disappears.",
+      "fr": "Gardez vos liens à plusieurs, avec une copie de chaque page au cas où elle disparaîtrait."
+    },
+    "website": "https://linkwarden.app"
+  },
+  "localai": {
+    "about": {
+      "en": "Runs an artificial intelligence at home. Needs a powerful server.",
+      "fr": "Fait tourner une intelligence artificielle chez vous. Demande un serveur puissant."
+    },
+    "website": "https://localai.io"
+  },
+  "mailpit": {
+    "about": {
+      "en": "Catches the emails an app under development sends, so you can check them. For developers.",
+      "fr": "Attrape les e-mails envoyés par une appli en développement, pour les vérifier. Pour les développeurs."
+    },
+    "website": "https://mailpit.axllent.org"
+  },
+  "maintainerr": {
+    "about": {
+      "en": "Removes the movies and shows nobody watches from your media library, following your rules.",
+      "fr": "Retire de votre médiathèque les films et séries que personne ne regarde, selon vos règles."
+    },
+    "website": "https://maintainerr.info"
+  },
+  "mariadb": {
+    "about": {
+      "en": "A database, where other apps store their information. Not useful on its own.",
+      "fr": "Une base de données, dont d’autres applis se servent pour ranger leurs informations. Ne s’utilise pas toute seule."
+    },
+    "website": "https://mariadb.org"
+  },
+  "mazanoke": {
+    "about": {
+      "en": "Makes your pictures lighter and changes their format, in the browser.",
+      "fr": "Allège vos images et change leur format dans le navigateur."
+    },
+    "website": "https://github.com/civilblur/mazanoke"
+  },
+  "mealie": {
+    "about": {
+      "en": "Keep your recipes, plan your meals and make the shopping list.",
+      "fr": "Gardez vos recettes, prévoyez vos repas et faites la liste de courses."
+    },
+    "website": "https://mealie.io"
+  },
+  "memento": {
+    "about": {
+      "en": "A notebook with tasks, a journal and a search that understands what you mean.",
+      "fr": "Un carnet de notes avec des tâches, un journal et une recherche qui comprend le sens de vos mots."
+    },
+    "website": "https://github.com/serameza/memento"
+  },
+  "memos": {
+    "about": {
+      "en": "Write an idea down in two seconds, like a small feed of your own.",
+      "fr": "Notez une idée en deux secondes, comme un petit fil de messages rien qu’à vous."
+    },
+    "website": "https://usememos.com"
+  },
+  "metube": {
+    "about": {
+      "en": "Save an online video to your server, from its link.",
+      "fr": "Enregistrez sur votre serveur une vidéo en ligne, à partir de son lien."
+    },
+    "website": "https://github.com/alexta69/metube"
+  },
+  "mijascope": {
+    "about": {
+      "en": "Creates dashboards from your databases. Mostly for tinkerers.",
+      "fr": "Crée des tableaux de bord à partir de vos bases de données. Plutôt pour les bricoleurs."
+    },
+    "website": "https://mijascope.pages.dev"
+  },
+  "minecraft": {
+    "about": {
+      "en": "Your own Minecraft Java world, open to your friends.",
+      "fr": "Votre propre monde Minecraft Java, ouvert à vos amis."
+    },
+    "website": "https://www.minecraft.net"
+  },
+  "miniflux": {
+    "about": {
+      "en": "Read the new articles of your favorite sites, with nothing around them.",
+      "fr": "Lisez les nouveaux articles de vos sites préférés, sans rien autour."
+    },
+    "website": "https://miniflux.app"
+  },
+  "minio": {
+    "about": {
+      "en": "A storage space used by other apps and by backups. For advanced setups.",
+      "fr": "Un espace de stockage dont se servent d’autres applis et les sauvegardes. Pour les installations avancées."
+    },
+    "website": "https://www.min.io"
+  },
+  "mosparo": {
+    "about": {
+      "en": "Stops the spam sent through the forms of your website.",
+      "fr": "Arrête les messages indésirables envoyés par les formulaires de votre site."
+    },
+    "website": "https://mosparo.io"
+  },
+  "n8n": {
+    "about": {
+      "en": "Link your apps together: when something happens here, something else is done there.",
+      "fr": "Reliez vos applis entre elles : quand une chose arrive ici, une autre se fait là-bas."
+    },
+    "website": "https://n8n.io"
+  },
+  "navidrome": {
+    "about": {
+      "en": "Listen to your music anywhere, from the browser or a phone app.",
+      "fr": "Écoutez votre musique partout, depuis le navigateur ou une appli de téléphone."
+    },
+    "website": "https://www.navidrome.org"
+  },
+  "nextcloud": {
+    "about": {
+      "en": "Your files, calendar and contacts at home, shared with whoever you like.",
+      "fr": "Vos fichiers, votre agenda et vos contacts chez vous, partagés avec qui vous voulez."
+    },
+    "website": "https://nextcloud.com"
+  },
+  "nginx-proxy-manager": {
+    "about": {
+      "en": "Gives your apps a real web address, with the security padlock. Needs a domain name.",
+      "fr": "Donne à vos applis une vraie adresse web, avec le cadenas de sécurité. Demande un nom de domaine."
+    },
+    "website": "https://nginxproxymanager.com"
+  },
+  "nocodb": {
+    "about": {
+      "en": "A spreadsheet that stores your information like a database, filled in together.",
+      "fr": "Un tableur qui range vos informations comme une base de données, à remplir à plusieurs."
+    },
+    "website": "https://nocodb.com"
+  },
+  "node-red": {
+    "about": {
+      "en": "Automate your devices and services by linking blocks on the screen.",
+      "fr": "Automatisez vos appareils et vos services en reliant des blocs à l’écran."
+    },
+    "website": "https://nodered.org"
+  },
+  "notifiarr": {
+    "about": {
+      "en": "Sends notifications from your apps, to Discord for example. Needs a Notifiarr account.",
+      "fr": "Envoie des notifications de vos applis, sur Discord par exemple. Demande un compte Notifiarr."
+    },
+    "website": "https://notifiarr.com"
+  },
+  "ntfy": {
+    "about": {
+      "en": "Sends notifications to your phone, from your apps or a simple script.",
+      "fr": "Envoie des notifications sur votre téléphone, depuis vos applis ou un simple script."
+    },
+    "website": "https://ntfy.sh"
+  },
+  "nzbget": {
+    "about": {
+      "en": "Downloads from Usenet, repairs and unpacks by itself. Needs a Usenet subscription.",
+      "fr": "Télécharge depuis Usenet, répare et décompresse tout seul. Demande un abonnement Usenet."
+    },
+    "website": "https://nzbget.com"
+  },
+  "olivares-ai": {
+    "about": {
+      "en": "Opens coding assistants on your server, in the browser. A file has to be added before the first start.",
+      "fr": "Ouvre des assistants de programmation sur votre serveur, dans le navigateur. Un fichier est à ajouter avant le premier démarrage."
+    }
+  },
+  "omnitools": {
+    "about": {
+      "en": "Dozens of small tools for pictures, videos, PDFs and texts, in the browser.",
+      "fr": "Des dizaines de petits outils pour images, vidéos, PDF et textes, dans le navigateur."
+    },
+    "website": "https://omnitools.app"
+  },
+  "one-time-secret": {
+    "about": {
+      "en": "Send a password with a link that opens only once.",
+      "fr": "Envoyez un mot de passe par un lien qui ne s’ouvre qu’une seule fois."
+    },
+    "website": "https://onetimesecret.com"
+  },
+  "pairdrop": {
+    "about": {
+      "en": "Send a file from one device to another, with no cable and no account.",
+      "fr": "Envoyez un fichier d’un appareil à l’autre, sans câble ni compte."
+    },
+    "website": "https://pairdrop.net"
+  },
+  "paperless-ngx": {
+    "about": {
+      "en": "Scan your papers, and find them by searching for a word they contain.",
+      "fr": "Scannez vos papiers, et retrouvez-les en cherchant un mot qu’ils contiennent."
+    },
+    "website": "https://docs.paperless-ngx.com"
+  },
+  "patchmon": {
+    "about": {
+      "en": "Shows which updates are waiting on your Linux computers.",
+      "fr": "Montre quelles mises à jour attendent sur vos ordinateurs Linux."
+    },
+    "website": "https://patchmon.net"
+  },
+  "pgadmin": {
+    "about": {
+      "en": "Opens and edits a PostgreSQL database. For people who already have one.",
+      "fr": "Ouvre et modifie une base de données PostgreSQL. Pour les personnes qui en ont déjà une."
+    },
+    "website": "https://www.pgadmin.org"
+  },
+  "photoprism": {
+    "about": {
+      "en": "Sorts your photos by itself, and finds them by place, by face or by what is in them.",
+      "fr": "Trie vos photos tout seul, et les retrouve par lieu, par visage ou par ce qu’on y voit."
+    },
+    "website": "https://www.photoprism.app"
+  },
+  "pi-hole": {
+    "about": {
+      "en": "Blocks ads on every device at home, with nothing to install on them.",
+      "fr": "Bloque les publicités sur tous les appareils de la maison, sans rien installer dessus."
+    },
+    "website": "https://pi-hole.net"
+  },
+  "pinchflat": {
+    "about": {
+      "en": "Saves the new videos of the YouTube channels you choose.",
+      "fr": "Enregistre les nouvelles vidéos des chaînes YouTube que vous choisissez."
+    },
+    "website": "https://github.com/kieraneglin/pinchflat"
+  },
+  "planka": {
+    "about": {
+      "en": "Organize a project with cards you move from column to column.",
+      "fr": "Organisez un projet avec des cartes à déplacer de colonne en colonne."
+    },
+    "website": "https://planka.app"
+  },
+  "plex": {
+    "about": {
+      "en": "Watch your movies and shows on all your screens. Needs a Plex account.",
+      "fr": "Regardez vos films et vos séries sur tous vos écrans. Demande un compte Plex."
+    },
+    "website": "https://www.plex.tv"
+  },
+  "pocket-id": {
+    "about": {
+      "en": "Sign in to your apps with your fingerprint or your face, instead of a password. Takes some setup.",
+      "fr": "Connectez-vous à vos applis avec votre empreinte ou votre visage, au lieu d’un mot de passe. Demande quelques réglages."
+    },
+    "website": "https://pocket-id.org"
+  },
+  "postgresql16": {
+    "about": {
+      "en": "A database, where other apps store their information. Not useful on its own.",
+      "fr": "Une base de données, dont d’autres applis se servent pour ranger leurs informations. Ne s’utilise pas toute seule."
+    },
+    "website": "https://www.postgresql.org"
+  },
+  "postgresql17": {
+    "about": {
+      "en": "A database, where other apps store their information. Not useful on its own.",
+      "fr": "Une base de données, dont d’autres applis se servent pour ranger leurs informations. Ne s’utilise pas toute seule."
+    },
+    "website": "https://www.postgresql.org"
+  },
+  "postgresql18": {
+    "about": {
+      "en": "A database, where other apps store their information. Not useful on its own.",
+      "fr": "Une base de données, dont d’autres applis se servent pour ranger leurs informations. Ne s’utilise pas toute seule."
+    },
+    "website": "https://www.postgresql.org"
+  },
+  "profilarr": {
+    "about": {
+      "en": "Keeps the same quality settings in Sonarr and Radarr. Needs those apps.",
+      "fr": "Garde les mêmes réglages de qualité dans Sonarr et Radarr. Demande ces applis."
+    },
+    "website": "https://github.com/Dictionarry-Hub/profilarr"
+  },
+  "prowlarr": {
+    "about": {
+      "en": "Gathers the search sites used by Sonarr, Radarr and Lidarr. Goes with those apps.",
+      "fr": "Réunit les sites de recherche utilisés par Sonarr, Radarr et Lidarr. Sert avec ces applis."
+    },
+    "website": "https://prowlarr.com"
+  },
+  "qbittorrent": {
+    "about": {
+      "en": "Downloads torrents on the server, controlled from your browser.",
+      "fr": "Télécharge des torrents sur le serveur, à piloter depuis votre navigateur."
+    },
+    "website": "https://www.qbittorrent.org"
+  },
+  "radarr": {
+    "about": {
+      "en": "Sorts your movie collection and completes it by itself. Works with a download app.",
+      "fr": "Range votre collection de films et la complète toute seule. Travaille avec une appli de téléchargement."
+    },
+    "website": "https://radarr.video"
+  },
+  "recyclarr": {
+    "about": {
+      "en": "Applies recommended quality settings to Sonarr and Radarr. Needs those apps.",
+      "fr": "Applique des réglages de qualité conseillés à Sonarr et Radarr. Demande ces applis."
+    },
+    "website": "https://recyclarr.dev"
+  },
+  "redis": {
+    "about": {
+      "en": "A very fast memory used by other apps. Not useful on its own.",
+      "fr": "Une mémoire très rapide, dont d’autres applis se servent. Ne s’utilise pas toute seule."
+    },
+    "website": "https://redis.io"
+  },
+  "romm": {
+    "about": {
+      "en": "Sort your retro games with their covers, and play them in the browser.",
+      "fr": "Rangez vos jeux rétro avec leurs jaquettes, et jouez-y dans le navigateur."
+    },
+    "website": "https://romm.app"
+  },
+  "rybbit": {
+    "about": {
+      "en": "Counts the visits to your website, without following people with cookies.",
+      "fr": "Compte les visites de votre site, sans suivre les gens avec des cookies."
+    },
+    "website": "https://rybbit.com"
+  },
+  "sabnzbd": {
+    "about": {
+      "en": "Downloads from Usenet, repairs and unpacks by itself. Needs a Usenet subscription.",
+      "fr": "Télécharge depuis Usenet, répare et décompresse tout seul. Demande un abonnement Usenet."
+    },
+    "website": "https://sabnzbd.org"
+  },
+  "satisfactory-server": {
+    "about": {
+      "en": "Your own Satisfactory server, to build together even when you are away.",
+      "fr": "Votre propre serveur Satisfactory, pour construire à plusieurs même quand vous n’êtes pas là."
+    },
+    "website": "https://www.satisfactorygame.com"
+  },
+  "searxng": {
+    "about": {
+      "en": "A search engine that asks the others for you, without tracking you.",
+      "fr": "Un moteur de recherche qui interroge les autres à votre place, sans vous suivre."
+    },
+    "website": "https://docs.searxng.org"
+  },
+  "seerr": {
+    "about": {
+      "en": "Let people ask for a movie or a show for your media library.",
+      "fr": "Laissez vos proches demander un film ou une série pour votre médiathèque."
+    },
+    "website": "https://docs.seerr.dev"
+  },
+  "sftpgo": {
+    "about": {
+      "en": "Share folders with accounts and precise rights, over SFTP or in the browser.",
+      "fr": "Partagez des dossiers avec des comptes et des droits précis, en SFTP ou par le navigateur."
+    },
+    "website": "https://sftpgo.com"
+  },
+  "sitewatcher": {
+    "about": {
+      "en": "Watches your websites, and warns you of an outage or an expiring domain name.",
+      "fr": "Surveille vos sites web, et vous prévient d’une panne ou d’un nom de domaine qui expire."
+    }
+  },
+  "solidping": {
+    "about": {
+      "en": "Checks that your sites answer, and alerts the right person when one is down.",
+      "fr": "Vérifie que vos sites répondent, et prévient la bonne personne en cas de panne."
+    },
+    "website": "https://github.com/fclairamb/solidping"
+  },
+  "sonarr": {
+    "about": {
+      "en": "Follows your shows and adds new episodes by itself. Works with a download app.",
+      "fr": "Suit vos séries et ajoute les nouveaux épisodes tout seul. Travaille avec une appli de téléchargement."
+    },
+    "website": "https://sonarr.tv"
+  },
+  "speedtest-tracker": {
+    "about": {
+      "en": "Measures the speed of your connection regularly, and keeps the history.",
+      "fr": "Mesure la vitesse de votre connexion régulièrement, et en garde l’historique."
+    },
+    "website": "https://docs.speedtest-tracker.dev"
+  },
+  "stirling-pdf": {
+    "about": {
+      "en": "Everything for PDFs: merge, split, convert, sign and make the text searchable.",
+      "fr": "Tout pour les PDF : assembler, découper, convertir, signer et rendre le texte cherchable."
+    },
+    "website": "https://www.stirling.com"
+  },
+  "string-is": {
+    "about": {
+      "en": "Tools for developers that transform and check pieces of text.",
+      "fr": "Des outils pour développeurs qui transforment et vérifient des textes."
+    },
+    "website": "https://string.is"
+  },
+  "swag": {
+    "about": {
+      "en": "Gives your apps a real web address, with the security padlock. Set up in text files.",
+      "fr": "Donne à vos applis une vraie adresse web, avec le cadenas de sécurité. À régler dans des fichiers texte."
+    },
+    "website": "https://docs.linuxserver.io/general/swag/"
+  },
+  "swagger-editor": {
+    "about": {
+      "en": "Write and check the technical description of an API. For developers.",
+      "fr": "Écrivez et vérifiez la description technique d’une API. Pour les développeurs."
+    },
+    "website": "https://swagger.io/tools/swagger-editor/"
+  },
+  "syncthing": {
+    "about": {
+      "en": "Keeps a folder identical on several devices, without going through an online service.",
+      "fr": "Garde un dossier identique sur plusieurs appareils, sans passer par un service en ligne."
+    },
+    "website": "https://syncthing.net"
+  },
+  "tautulli": {
+    "about": {
+      "en": "Shows what is watched on your Plex, and by whom. Needs Plex.",
+      "fr": "Montre ce qui est regardé sur votre Plex, et par qui. Demande Plex."
+    },
+    "website": "https://tautulli.com"
+  },
+  "tdarr": {
+    "about": {
+      "en": "Re-encodes your videos so they take less room. Works the processor hard.",
+      "fr": "Réencode vos vidéos pour qu’elles prennent moins de place. Fait beaucoup travailler le processeur."
+    },
+    "website": "https://tdarr.io"
+  },
+  "termalin-connector": {
+    "about": {
+      "en": "Links this server to Termalin, an app to control servers remotely. Needs a Termalin account.",
+      "fr": "Relie ce serveur à Termalin, une appli pour commander des serveurs à distance. Demande un compte Termalin."
+    },
+    "website": "https://termal.in"
+  },
+  "transmission": {
+    "about": {
+      "en": "Downloads torrents on the server, with a very simple page.",
+      "fr": "Télécharge des torrents sur le serveur, avec une page toute simple."
+    },
+    "website": "https://transmissionbt.com"
+  },
+  "trilium-notes": {
+    "about": {
+      "en": "A large notebook, arranged like a tree, for everything you want to remember.",
+      "fr": "Un grand carnet de notes, rangé en arbre, pour tout ce que vous voulez retenir."
+    },
+    "website": "https://triliumnotes.org"
+  },
+  "umami": {
+    "about": {
+      "en": "Counts the visits to your website, while respecting people’s privacy.",
+      "fr": "Compte les visites de votre site, en respectant la vie privée des gens."
+    },
+    "website": "https://umami.is"
+  },
+  "unpackerr": {
+    "about": {
+      "en": "Unpacks downloads for Sonarr and Radarr. Needs those apps.",
+      "fr": "Décompresse les téléchargements pour Sonarr et Radarr. Demande ces applis."
+    },
+    "website": "https://unpackerr.zip"
+  },
+  "uptime-kuma": {
+    "about": {
+      "en": "Checks that your sites and apps answer, and warns you when one is down.",
+      "fr": "Vérifie que vos sites et vos applis répondent, et vous prévient en cas de panne."
+    },
+    "website": "https://uptime.kuma.pet"
+  },
+  "vaultwarden": {
+    "about": {
+      "en": "Keep all your passwords at home, with the Bitwarden apps for phone and browser.",
+      "fr": "Gardez tous vos mots de passe chez vous, avec les applis Bitwarden du téléphone et du navigateur."
+    },
+    "website": "https://github.com/dani-garcia/vaultwarden"
+  },
+  "verdaccio": {
+    "about": {
+      "en": "Keep your own npm packages. For developers.",
+      "fr": "Gardez vos propres paquets npm. Pour les développeurs."
+    },
+    "website": "https://www.verdaccio.org"
+  },
+  "vikunja": {
+    "about": {
+      "en": "Your to-do lists and projects, alone or together.",
+      "fr": "Vos listes de tâches et vos projets, seul ou à plusieurs."
+    },
+    "website": "https://vikunja.io"
+  },
+  "wallabag": {
+    "about": {
+      "en": "Keep an article for later, and read it without ads, even offline.",
+      "fr": "Gardez un article pour plus tard, et lisez-le sans publicité, même hors ligne."
+    },
+    "website": "https://wallabag.org"
+  },
+  "web-check": {
+    "about": {
+      "en": "Analyzes a website: security, hosting, addresses and the technology it uses.",
+      "fr": "Analyse un site web : sécurité, hébergement, adresses et technologies utilisées."
+    },
+    "website": "https://web-check.xyz"
+  },
+  "wiki-js": {
+    "about": {
+      "en": "Write a wiki together, with pages that are easy to find.",
+      "fr": "Écrivez un wiki à plusieurs, avec des pages faciles à retrouver."
+    },
+    "website": "https://js.wiki"
+  },
+  "windshift": {
+    "about": {
+      "en": "Manage projects and teams: tasks, steps and progress.",
+      "fr": "Gérez des projets et des équipes : tâches, étapes et suivi."
+    },
+    "website": "https://windshift.sh"
+  },
+  "wireguard": {
+    "about": {
+      "en": "A VPN: reach your home network when you are away. Needs a setting on your router.",
+      "fr": "Un VPN : retrouvez votre réseau de la maison quand vous êtes dehors. Demande un réglage de la box."
+    },
+    "website": "https://www.wireguard.com"
+  },
+  "yarnl": {
+    "about": {
+      "en": "Keep your crochet and knitting patterns, and follow your projects in progress.",
+      "fr": "Rangez vos patrons de crochet et de tricot, et suivez vos ouvrages en cours."
+    }
+  },
+  "zoraxy": {
+    "about": {
+      "en": "Gives your apps a real web address, with settings you click. Needs a domain name.",
+      "fr": "Donne à vos applis une vraie adresse web, avec des réglages à la souris. Demande un nom de domaine."
+    },
+    "website": "https://zoraxy.aroz.org"
+  }
+}

@@ -59,7 +59,6 @@
   "error_generic": "Unable to complete this request",
   "error_go_to_dashboard": "Gå til Dashboard",
   "error_connection_local_docker": "Kan ikke oprette forbindelse til den lokale Docker-daemon",
-  "error_connection_local_docker_desc": "Kan ikke oprette forbindelse til den lokale Docker-daemon hos {host}. Sørg for, at Docker kører og er tilgængelig.",
   "error_connection_remote_environment": "Det er ikke muligt at oprette forbindelse til fjernagenten »{name}«",
   "error_connection_remote_environment_desc": "Det er ikke muligt at oprette forbindelse til fjernagenten »{name}« på {url}. Kontroller venligst, at Nestor-agenten kører, og at URL-adressen er korrekt.",
   "common_refresh": "Genindlæs",

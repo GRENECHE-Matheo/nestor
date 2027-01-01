@@ -10,6 +10,7 @@
 	import AppChange from '#lib/components/install/app-change.svelte';
 	import InstallDialog from '#lib/components/install/install-dialog.svelte';
 	import InstallNews from '#lib/components/install/install-news.svelte';
+	import { catalogueSource } from '#lib/components/install/install.js';
 	import RepositoryInstall from '#lib/components/repository/repository-install.svelte';
 	import EmptyState from '#lib/components/states/empty-state.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -19,12 +20,11 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { appReferencesQuery } from '#lib/query/projects.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
-	import { installService } from '#lib/services/install-service.js';
 	import { templateService } from '#lib/services/template-service.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 	import type { Paginated } from '#lib/types/base.js';
-	import type { AppReference, InstallSource } from '#lib/types/install.js';
+	import type { AppReference } from '#lib/types/install.js';
 	import type { Template } from '#lib/types/template.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
@@ -34,6 +34,7 @@
 	import { debounced } from '#lib/utils/ws.js';
 
 	import TemplateCard from './template-card.svelte';
+	import TemplatePreview from './template-preview.svelte';
 
 	let {
 		templates,
@@ -154,17 +155,17 @@
 		changeOpen = true;
 	}
 
-	let installing = $state<Template | null>(null);
+	// The app whose window is open: what it does first, then its installation.
+	let chosen = $state<Template | null>(null);
+	let adding = $state(false);
 	let installOpen = $state(false);
+	function openApp(template: Template, add: boolean) {
+		chosen = template;
+		adding = add;
+		installOpen = true;
+	}
 	let repositoryOpen = $state(false);
 	const canInstall = $derived(hasShownPermission('projects:create'));
-	const catalogueSource = (template: Template): InstallSource => ({
-		key: template.id,
-		name: template.name,
-		templateId: template.id,
-		plan: (context) => installService.plan(template.id, context),
-		install: (context, answers, ports, anotherCopy) => installService.install(template.id, context, answers, ports, anotherCopy)
-	});
 </script>
 
 <div class="space-y-4">
@@ -263,10 +264,8 @@
 					deleting={deletingId === template.id}
 					onDownload={handleDownloadTemplate}
 					onDelete={handleDeleteTemplate}
-					onInstall={(chosen) => {
-						installing = chosen;
-						installOpen = true;
-					}}
+					onPreview={(template) => openApp(template, false)}
+					onInstall={(template) => openApp(template, true)}
 				/>
 			{/each}
 		</div>
@@ -295,8 +294,22 @@
 	{/if}
 </div>
 
-{#if installing && installOpen}
-	<InstallDialog source={catalogueSource(installing)} bind:open={installOpen} onRestore={review} />
+{#if chosen && installOpen}
+	{@const template = chosen}
+	<InstallDialog
+		source={adding ? catalogueSource(template) : undefined}
+		title={template.name}
+		bind:open={installOpen}
+		onRestore={review}
+	>
+		{#snippet choose()}
+			<TemplatePreview
+				{template}
+				onInstall={canInstall ? () => (adding = true) : undefined}
+				onClose={() => (installOpen = false)}
+			/>
+		{/snippet}
+	</InstallDialog>
 {/if}
 {#if repositoryOpen}
 	<RepositoryInstall bind:open={repositoryOpen} onRestore={review} />

@@ -122,6 +122,10 @@ type (
 )
 
 const (
+	// termsKey says that the person accepts the terms of the app's publisher. Only they can, and the app stops at once without it.
+	termsKey       = "EULA"
+	minecraftTerms = "https://www.minecraft.net/eula"
+
 	secretLength = 32
 	alphanumeric = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 )
@@ -589,6 +593,14 @@ func (f *filler) scorePort(variable string, host int, mapping portMapping) {
 
 // decide fills one variable of the env file.
 func (f *filler) decide(key, value string) {
+	if key == termsKey && !strings.EqualFold(value, "true") && !strings.EqualFold(f.answers[key], "true") {
+		terms := ""
+		if strings.Contains(f.source, "minecraft") {
+			terms = minecraftTerms
+		}
+		f.ask(key, "terms", "", terms, true)
+		return
+	}
 	if answer := strings.TrimSpace(f.answers[key]); answer != "" {
 		if secretKey.MatchString(key) {
 			// A person's password can intentionally include leading and trailing spaces.

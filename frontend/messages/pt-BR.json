@@ -59,7 +59,6 @@
   "error_generic": "Unable to complete this request",
   "error_go_to_dashboard": "Ir para o painel",
   "error_connection_local_docker": "Não foi possível conectar ao Docker daemon local",
-  "error_connection_local_docker_desc": "Não foi possível conectar ao daemon local do Docker em {host}. Por favor, certifique-se de que o Docker está sendo executado e acessível.",
   "error_connection_remote_environment": "Não foi possível conectar-se ao agente remoto “{name}”",
   "error_connection_remote_environment_desc": "Não foi possível se conectar ao agente remoto “{name}” em {url}. Verifique se o agente Nestor está em execução e se a URL está correta.",
   "common_refresh": "Atualizar",

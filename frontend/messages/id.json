@@ -59,7 +59,6 @@
   "error_generic": "Unable to complete this request",
   "error_go_to_dashboard": "Pergi ke Dashboard",
   "error_connection_local_docker": "Unable to connect to local Docker daemon",
-  "error_connection_local_docker_desc": "Unable to connect to local Docker daemon at {host}. Please ensure Docker is running and accessible.",
   "error_connection_remote_environment": "Unable to connect to remote agent \"{name}\"",
   "error_connection_remote_environment_desc": "Unable to connect to remote agent \"{name}\" at {url}. Please check that the Nestor agent is running and the URL is correct.",
   "common_refresh": "Segarkan",

@@ -59,7 +59,6 @@
   "error_generic": "Unable to complete this request",
   "error_go_to_dashboard": "Ga naar Dashboard",
   "error_connection_local_docker": "Kan geen verbinding maken met de lokale Docker daemon",
-  "error_connection_local_docker_desc": "Kan geen verbinding maken met de lokale Docker daemon bij {host}. Controleer of de Docker actief en toegankelijk is.",
   "error_connection_remote_environment": "Kan geen verbinding maken met de externe agent \"{name}\"",
   "error_connection_remote_environment_desc": "Er kan geen verbinding worden gemaakt met de externe agent \"{name}\" op {url}. Controleer of de Nestor-agent actief is en of de URL correct is.",
   "common_refresh": "Vernieuwen",

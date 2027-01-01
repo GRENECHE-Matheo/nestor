@@ -59,8 +59,7 @@
   "error_not_found": "Introuvable",
   "error_generic": "Impossible de traiter cette requête",
   "error_go_to_dashboard": "Aller au tableau de bord",
-  "error_connection_local_docker": "Impossible de se connecter au service Docker local",
-  "error_connection_local_docker_desc": "Impossible de se connecter au service Docker local à l'adresse {host}. Vérifiez que Docker est démarré et accessible.",
+  "error_connection_local_docker": "Docker, le moteur de vos applis, ne répond pas. Vérifiez qu'il est démarré, puis réessayez.",
   "error_connection_remote_environment": "Impossible de se connecter à l'agent distant « {name} »",
   "error_connection_remote_environment_desc": "Impossible de se connecter à l'agent distant « {name} » à l'adresse {url}. Vérifiez que l'agent Nestor est en marche et que l'adresse est correcte.",
   "common_refresh": "Actualiser",
@@ -9060,5 +9059,11 @@
   "share_error_full": "Il n'y a plus de place dans le dossier partagé qui garde vos copies.",
   "share_password_again": "Retapez le mot de passe pour changer l'adresse, le partage ou l'utilisateur.",
   "share_changed": "Son adresse ou son mot de passe a changé",
-  "backups_off_notice": "Vos applis n'ont pas encore de sauvegarde automatique : laissez Nestor s'en occuper"
+  "backups_off_notice": "Vos applis n'ont pas encore de sauvegarde automatique : laissez Nestor s'en occuper",
+  "error_go_home": "Revenir à l'accueil",
+  "official_website": "Site officiel",
+  "app_preview_hint": "Je prépare tous les réglages. Vous pourrez les revoir avant que l'installation commence.",
+  "install_question_terms": "J'accepte les conditions de l'éditeur",
+  "install_question_terms_hint": "L'appli ne démarre pas sans votre accord.",
+  "read_terms": "Lire les conditions"
 }

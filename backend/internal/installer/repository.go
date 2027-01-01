@@ -288,7 +288,8 @@ func (s *InstallerService) createFrom(
 func unanswered(questions []types.InstallQuestion, answers map[string]string) error {
 	var missing []string
 	for _, question := range questions {
-		if question.Required && strings.TrimSpace(answers[question.Key]) == "" {
+		answer := strings.TrimSpace(answers[question.Key])
+		if question.Required && answer == "" || question.Kind == "terms" && answer != "true" {
 			missing = append(missing, question.Key)
 		}
 	}

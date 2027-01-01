@@ -1,16 +1,7 @@
 <script lang="ts">
-	import { page } from '$app/state';
-
 	import ErrorView from '#lib/components/error.svelte';
-	import { m } from '#lib/paraglide/messages.js';
-
-	// Props can be missing in some cases (e.g., 404 on client nav)
-	const props: { error?: App.Error | null; status?: number } = $props();
-
-	const status = $derived(props.status ?? page.status ?? 500);
-	const message = $derived(
-		status === 404 ? m.error_page_missing() : (props.error?.message ?? page.error?.message ?? m.error_generic())
-	);
 </script>
 
-<ErrorView {status} {message} title={status === 404 ? m.error_not_found() : undefined} />
+<div class="h-dvh">
+	<ErrorView />
+</div>

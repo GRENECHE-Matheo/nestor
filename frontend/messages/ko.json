@@ -59,7 +59,6 @@
   "error_generic": "요청을 완료할 수 없습니다.",
   "error_go_to_dashboard": "대시보드로 이동",
   "error_connection_local_docker": "로컬 Docker 데몬에 연결할 수 없습니다.",
-  "error_connection_local_docker_desc": "로컬 Docker 데몬({host})에 연결할 수 없습니다. Docker가 실행 중이고 접근 가능한 상태인지 확인해 주세요.",
   "error_connection_remote_environment": "“{name}” 원격 에이전트에 연결할 수 없습니다.",
   "error_connection_remote_environment_desc": "{url}에 있는 원격 에이전트 “{name}”에 연결할 수 없습니다. Nestor 에이전트가 실행 중인지, URL이 올바른지 확인해 주세요.",
   "common_refresh": "새로고침",

@@ -221,13 +221,46 @@
 	const portsText = $derived((job?.ports ?? plannedPorts ?? []).map((port) => port.host).join(', '));
 </script>
 
+{#snippet buttons()}
+	<div class="flex flex-wrap items-center justify-between gap-2">
+		<div>
+			{#if (stage === 'done' || stage === 'failed') && job?.projectId}
+				<Button
+					variant="link"
+					href={resolve(`/(app)/projects/[projectId]?env=${encodeURIComponent(env)}&tab=services`, {
+						projectId: job.projectId
+					})}
+				>
+					{m.app_details()}
+				</Button>
+			{/if}
+		</div>
+		<div class="flex gap-2">
+			{#if stage === 'installed'}
+				<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+				<Button variant="outline" disabled={copyMutation.isPending} onclick={() => (anotherCopy = true)}>
+					{m.install_copy()}
+				</Button>
+			{:else if stage === 'questions'}
+				<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+				<Button type="submit" form="install-form" disabled={busy || missingRequired || startMutation.isPending}>
+					{anotherCopy ? m.install_copy() : m.install_start()}
+				</Button>
+			{:else if canLeave}
+				<Button variant="ghost" onclick={() => (open = false)}>{m.common_close()}</Button>
+			{/if}
+		</div>
+	</div>
+{/snippet}
+
 <ResponsiveDialog.Root
 	bind:open
 	title={stage === 'done' ? m.install_done({ name }) : name}
 	contentClass="sm:max-w-lg"
 	dismissible={canLeave}
+	footer={stage === 'choosing' ? undefined : buttons}
 >
-	<div class="flex flex-col gap-4 py-2">
+	<div class={['flex flex-col gap-4 py-2', stage === 'choosing' && 'pb-6']}>
 		{#if stage === 'choosing'}
 			{@render choose?.()}
 		{:else if stage === 'preparing'}
@@ -403,36 +436,4 @@
 			</div>
 		{/if}
 	</div>
-
-	{#snippet footer()}
-		<div class="flex flex-wrap items-center justify-between gap-2">
-			<div>
-				{#if (stage === 'done' || stage === 'failed') && job?.projectId}
-					<Button
-						variant="link"
-						href={resolve(`/(app)/projects/[projectId]?env=${encodeURIComponent(env)}&tab=services`, {
-							projectId: job.projectId
-						})}
-					>
-						{m.app_details()}
-					</Button>
-				{/if}
-			</div>
-			<div class="flex gap-2">
-				{#if stage === 'installed'}
-					<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-					<Button variant="outline" disabled={copyMutation.isPending} onclick={() => (anotherCopy = true)}>
-						{m.install_copy()}
-					</Button>
-				{:else if stage === 'questions'}
-					<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-					<Button type="submit" form="install-form" disabled={busy || missingRequired || startMutation.isPending}>
-						{anotherCopy ? m.install_copy() : m.install_start()}
-					</Button>
-				{:else if canLeave && stage !== 'choosing'}
-					<Button variant="ghost" onclick={() => (open = false)}>{m.common_close()}</Button>
-				{/if}
-			</div>
-		</div>
-	{/snippet}
 </ResponsiveDialog.Root>

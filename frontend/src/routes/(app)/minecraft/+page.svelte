@@ -1,8 +1,11 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
 
+	import InstallDialog from '#lib/components/install/install-dialog.svelte';
+	import { catalogueSource } from '#lib/components/install/install.js';
 	import {
 		MINECRAFT_STATUS,
 		minecraftAddress,
@@ -19,6 +22,7 @@
 	import { templateListQuery } from '#lib/query/templates.js';
 	import type { MinecraftServer } from '#lib/types/minecraft.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
+	import { hasShownPermission } from '#lib/utils/environments.js';
 
 	const serversQuery = createQuery(() => ({
 		...minecraftServersQuery(),
@@ -26,12 +30,11 @@
 	}));
 	const servers = $derived(serversQuery.data ?? []);
 
-	// The Minecraft server of the app catalogue, to create one in a click; the catalogue itself otherwise.
+	// The Minecraft server of the app catalogue, installed here; the catalogue itself otherwise.
 	const templatesQuery = createQuery(() => templateListQuery({ search: 'minecraft' }));
-	const createHref = $derived.by(() => {
-		const template = templatesQuery.data?.data?.find((entry) => /(^|:)minecraft$/.test(entry.id));
-		return template ? resolve('/(app)/projects/templates/[id]', { id: template.id }) : resolve('/(app)/projects/templates');
-	});
+	const template = $derived(templatesQuery.data?.data?.find((entry) => /(^|:)minecraft$/.test(entry.id)));
+	const canCreate = $derived(hasShownPermission('projects:create'));
+	let creating = $state(false);
 
 	const status = minecraftStatus;
 	const STATUS = MINECRAFT_STATUS;
@@ -39,15 +42,21 @@
 	const address = (server: MinecraftServer) => minecraftAddress(server, page.url.hostname);
 </script>
 
+{#snippet create()}
+	{#if template && canCreate}
+		<Button onclick={() => (creating = true)}><AddIcon class="size-4" />{m.minecraft_create()}</Button>
+	{:else}
+		<Button href={resolve('/(app)/projects/templates')}><AddIcon class="size-4" />{m.minecraft_create()}</Button>
+	{/if}
+{/snippet}
+
 <div class="flex flex-col gap-6">
 	<header class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 		<div class="flex flex-col gap-1">
 			<h1 class="text-2xl font-semibold tracking-tight md:text-3xl">{m.minecraft_title()}</h1>
 			<p class="text-sm text-muted-foreground">{m.minecraft_subtitle()}</p>
 		</div>
-		<Button href={createHref}>
-			<AddIcon class="size-4" />{m.minecraft_create()}
-		</Button>
+		{@render create()}
 	</header>
 
 	{#if serversQuery.isPending}
@@ -62,9 +71,7 @@
 			<Nestor pose="idle" size={96} />
 			<p class="font-medium">{m.minecraft_empty_title()}</p>
 			<p class="max-w-md text-sm text-muted-foreground">{m.minecraft_empty_text()}</p>
-			<Button href={createHref}>
-				<AddIcon class="size-4" />{m.minecraft_create()}
-			</Button>
+			{@render create()}
 		</div>
 	{:else}
 		<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -125,3 +132,11 @@
 		</div>
 	{/if}
 </div>
+
+{#if template && creating}
+	<InstallDialog
+		source={catalogueSource(template)}
+		bind:open={creating}
+		onRestore={() => goto(resolve('/(app)/projects/templates'))}
+	/>
+{/if}
