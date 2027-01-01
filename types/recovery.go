@@ -26,6 +26,7 @@ type (
 	}
 
 	RecoveryRestoreRepository struct {
+		Share       *BackupShare      `json:"share,omitempty"`
 		Environment []string          `json:"environment"`
 		Mounts      []mobyMount.Mount `json:"mounts"`
 	}

@@ -54,12 +54,15 @@ import (
 	"getarcane.dev/arcane/v3/pkg/rustic"
 	s3util "getarcane.dev/arcane/v3/pkg/s3"
 	"getarcane.dev/arcane/v3/pkg/selfcontainer"
+	"getarcane.dev/arcane/v3/pkg/share"
 	"getarcane.dev/arcane/v3/pkg/volumes"
 	"getarcane.dev/types/v3"
 )
 
 type (
 	Repository struct {
+		// Share is set for a repository in a network share, which has no environment of its own.
+		Share       *types.BackupShare
 		ID          string
 		Environment []string
 		Mounts      []mobyMount.Mount
@@ -1063,15 +1066,16 @@ func (e *Engine) runContainer(ctx context.Context, dockerClient *mobyClient.Clie
 	if err != nil {
 		return "", err
 	}
-	return rustic.Run(
-		ctx,
-		dockerClient,
-		password,
-		command,
-		repository.Environment,
-		slices.Concat(repository.Mounts, extraMounts, trust),
-		mobyContainer.NetworkMode(kit.Ternary(kit.FromPtr(arcane).ID == "", "", "container:"+kit.FromPtr(arcane).ID)),
-	)
+	network := mobyContainer.NetworkMode(kit.Ternary(kit.FromPtr(arcane).ID == "", "", "container:"+kit.FromPtr(arcane).ID))
+	run := func(environment []string) (string, error) {
+		return rustic.Run(ctx, dockerClient, password, command, environment, slices.Concat(repository.Mounts, extraMounts, trust), network)
+	}
+	if repository.Share == nil {
+		return run(repository.Environment)
+	}
+	// The share is lent over the loopback address of this process.
+	network = cmp.Or(network, "host")
+	return share.Through(ctx, *repository.Share, run)
 }
 
 func ValidateRecoveryKey(key string) error {
@@ -1534,6 +1538,10 @@ func CheckScheduledRemote(ctx context.Context, db *database.DB, destinations *s3
 	if err != nil || result.Available {
 		return err
 	}
+	if result.Reason == share.ReasonNoCopies {
+		// Emptied by hand, or without one of its disks for now: the next copy starts over there.
+		return nil
+	}
 	if result.Reason == s3util.RepositoryReasonMissingRepository {
 		var retained int64
 		for _, table := range req.Tables {
@@ -1802,6 +1810,7 @@ func (r *VolumeRepository) Remote(ctx context.Context, destinationID, instanceID
 	}
 	return Repository{
 		ID:          "volumes:s3:" + destinationID + ":" + instanceID,
+		Share:       configuration.Share(VolumeRoot, instanceID),
 		Environment: configuration.RusticEnvironment(VolumeRoot, instanceID),
 	}, nil
 }

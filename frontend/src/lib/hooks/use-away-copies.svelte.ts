@@ -5,20 +5,19 @@ import type { BackupPlanControl } from '#lib/hooks/use-backup-plan.svelte.js';
 import { m } from '#lib/paraglide/messages.js';
 import { projectBackupConfigQuery, s3DestinationAllQuery, systemBackupPoliciesQuery } from '#lib/query/backups.js';
 import { queryKeys } from '#lib/query/query-keys.js';
-import { s3DestinationService } from '#lib/services/s3-destination-service.js';
 import { systemBackupService } from '#lib/services/system-backup-service.js';
 import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 import type { ProjectBackupsOverview } from '#lib/types/project.js';
 import { extractApiErrorMessage } from '#lib/utils/api.js';
 import { isGlobalAdmin } from '#lib/utils/auth.js';
-import { sameStorage, toDestination, type StorageForm } from '#lib/utils/away-copies.js';
+import { keepStorage, type StorageForm } from '#lib/utils/away-copies.js';
 import { keepNestorHere, keepPlanHere, sendNestorAway, sendPlanAway } from '#lib/utils/backup-plan.js';
 import { instantEpochMilliseconds } from '#lib/utils/formatting.js';
 
 /** Past this, a copy that was to leave every day has missed twice. */
 const LATE = 50 * 60 * 60 * 1000;
 
-/** The copies of this server that are also kept in an online storage: its apps and Nestor's own settings. */
+/** The copies of this server that are also kept elsewhere: its apps and Nestor's own settings. */
 export function useAwayCopies(overview: () => ProjectBackupsOverview | undefined, control: BackupPlanControl) {
 	const queryClient = useQueryClient();
 	const allowed = $derived(control.allowed && isGlobalAdmin());
@@ -142,16 +141,10 @@ export function useAwayCopies(overview: () => ProjectBackupsOverview | undefined
 		get saving() {
 			return start.isPending || stop.isPending;
 		},
-		/** Keeps a storage once it was really written to and read from, and tells its ID. */
-		async keepStorage(form: StorageForm): Promise<string> {
-			const wanted = toDestination(form);
-			await s3DestinationService.testConfiguration(wanted);
-			const known = sameStorage(await s3DestinationService.listAll(), wanted);
-			const kept = known
-				? await s3DestinationService.update(known.id, { ...wanted, name: known.name })
-				: await s3DestinationService.create(wanted);
+		async keepStorage(form: StorageForm, movedId?: string): Promise<string> {
+			const id = await keepStorage(form, movedId);
 			await queryClient.invalidateQueries({ queryKey: s3DestinationAllQuery().queryKey });
-			return kept.id;
+			return id;
 		},
 		start: start.mutateAsync,
 		stop: stop.mutateAsync,

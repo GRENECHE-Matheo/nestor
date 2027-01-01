@@ -11,6 +11,7 @@
 	import { s3DestinationService } from '#lib/services/s3-destination-service.js';
 	import type { S3Destination } from '#lib/types/backup.js';
 	import type { S3DestinationCreate } from '#lib/types/ui/backup.js';
+	import { storageErrorText } from '#lib/utils/away-copies.js';
 	import { createForm, preventDefault } from '#lib/utils/settings.svelte.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
@@ -23,8 +24,11 @@
 		open: boolean;
 		destination: S3Destination | null;
 		saving: boolean;
-		onSubmit: (input: Required<S3DestinationCreate>) => Promise<void>;
+		onSubmit: (input: Required<Omit<S3DestinationCreate, 'kind'>>) => Promise<void>;
 	} = $props();
+
+	// A share is added from « Backups », and only changed here.
+	const isShare = $derived(destination?.kind === 'share');
 
 	const formSchema = z
 		.object({
@@ -39,12 +43,19 @@
 			forcePathStyle: z.boolean()
 		})
 		.superRefine((data, ctx) => {
-			if (!data.endpoint.trim() && !data.region.trim()) {
+			if (!isShare && !data.endpoint.trim() && !data.region.trim()) {
 				ctx.addIssue({
 					code: z.ZodIssueCode.custom,
 					message: m.backups_s3_region_required(),
 					path: ['region']
 				});
+			}
+			const moved =
+				data.endpoint.trim() !== destination?.endpoint ||
+				data.bucket.trim() !== destination.bucket ||
+				data.accessKeyId.trim() !== destination.accessKeyId;
+			if (isShare && moved && !data.secretAccessKey) {
+				ctx.addIssue({ code: z.ZodIssueCode.custom, message: m.share_password_again(), path: ['secretAccessKey'] });
 			}
 			if (!destination?.secretConfigured && !data.secretAccessKey.trim()) {
 				ctx.addIssue({
@@ -95,6 +106,11 @@
 		return m.s3_destination_add_title();
 	});
 
+	const title = $derived.by(() => {
+		if (isShare) return m.share_edit();
+		return destination ? m.s3_destination_edit_title() : m.s3_destination_add_title();
+	});
+
 	function handleSubmit() {
 		const data = form.validate();
 		if (!data) return;
@@ -119,7 +135,8 @@
 				tested = await tryCatch(s3DestinationService.testConfiguration(data));
 			}
 			if (tested.error !== null) {
-				toast.error(tested.error.message || m.s3_destination_test_failed({ name: data.name }));
+				const reason = isShare ? storageErrorText(tested.error) : tested.error.message;
+				toast.error(reason || m.s3_destination_test_failed({ name: data.name }));
 				return;
 			}
 			testedConfiguration = testedCandidate;
@@ -152,6 +169,21 @@
 	/>
 {/snippet}
 
+{#snippet shareFields()}
+	<FormInput bind:input={inputs.name} label={m.common_name()} />
+	<FormInput bind:input={inputs.endpoint} label={m.share_device()} />
+	<FormInput bind:input={inputs.bucket} label={m.share_name()} />
+	<FormInput bind:input={inputs.prefix} label={m.share_folder()} />
+	<FormInput bind:input={inputs.accessKeyId} label={m.common_username()} autocomplete="off" />
+	<FormInput
+		bind:input={inputs.secretAccessKey}
+		label={m.common_password()}
+		description={m.s3_destination_secret_keep_description()}
+		type="password"
+		autocomplete="new-password"
+	/>
+{/snippet}
+
 {#snippet connectionOptions()}
 	<FormInput bind:input={inputs.prefix} label={m.backups_s3_prefix_label()} description={m.backups_s3_prefix_description()} />
 	<div class="mt-1 grid gap-4 border-t pt-5 sm:grid-cols-2">
@@ -173,14 +205,18 @@
 <ResponsiveDialog
 	bind:open
 	variant="sheet"
-	title={destination ? m.s3_destination_edit_title() : m.s3_destination_add_title()}
-	description={m.s3_destination_dialog_description()}
+	{title}
+	description={isShare ? undefined : m.s3_destination_dialog_description()}
 	contentClass="sm:max-w-160"
 >
 	<form onsubmit={preventDefault(handleSubmit)} class="grid gap-4 py-6">
-		{@render destinationFields()}
-		{@render credentialFields()}
-		{@render connectionOptions()}
+		{#if isShare}
+			{@render shareFields()}
+		{:else}
+			{@render destinationFields()}
+			{@render credentialFields()}
+			{@render connectionOptions()}
+		{/if}
 	</form>
 	{#snippet footer()}
 		<div class="flex w-full flex-col gap-2">

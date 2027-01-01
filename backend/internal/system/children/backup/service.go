@@ -393,11 +393,11 @@ func (s *Service) remoteRepository(ctx context.Context, destinationID string) (b
 	if err != nil {
 		return backup.Repository{}, errors.New("the selected S3 backup destination is not configured")
 	}
+	root := kit.Ternary(s.config.AgentEnabled, path.Join(backup.EnvironmentSystemRoot, s.settingsService.GetSettingsConfig().InstanceID.Value), "arcane-system-recovery")
 	return backup.Repository{
-		ID: "system:s3:" + destinationID,
-		Environment: configuration.RusticEnvironment(
-			kit.Ternary(s.config.AgentEnabled, path.Join(backup.EnvironmentSystemRoot, s.settingsService.GetSettingsConfig().InstanceID.Value), "arcane-system-recovery"),
-		),
+		ID:          "system:s3:" + destinationID,
+		Share:       configuration.Share(root),
+		Environment: configuration.RusticEnvironment(root),
 	}, nil
 }
 

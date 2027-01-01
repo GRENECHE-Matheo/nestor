@@ -11,6 +11,7 @@ type (
 	S3Destination struct {
 		database.BaseModel
 
+		Kind            string `json:"kind,omitempty" gorm:"column:kind;type:text;not null"`
 		Name            string `json:"name" gorm:"column:name;type:text;not null;uniqueIndex" sortable:"true"`
 		Endpoint        string `json:"endpoint,omitempty" gorm:"column:endpoint;type:text" sortable:"true"`
 		Bucket          string `json:"bucket" gorm:"column:bucket;type:text;not null" sortable:"true"`
@@ -30,6 +31,7 @@ func (S3Destination) TableName() string {
 func (d S3Destination) ToDTO() types.S3Destination {
 	return types.S3Destination{
 		ID:               d.ID,
+		Kind:             d.Kind,
 		Name:             d.Name,
 		Endpoint:         d.Endpoint,
 		Bucket:           d.Bucket,
@@ -47,6 +49,7 @@ func (d S3Destination) ToDTO() types.S3Destination {
 func (d S3Destination) ToSync(secretAccessKey string) types.S3Destination {
 	return types.S3Destination{
 		ID:              d.ID,
+		Kind:            d.Kind,
 		Name:            d.Name,
 		Endpoint:        d.Endpoint,
 		Bucket:          d.Bucket,

@@ -9,12 +9,12 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ProjectBackupStatus } from '#lib/types/project.js';
 	import { cn } from '#lib/utils.js';
-	import { knownStorageError } from '#lib/utils/away-copies.js';
+	import { knownStorageError, placeOf } from '#lib/utils/away-copies.js';
 	import { formatRelativeTime } from '#lib/utils/formatting.js';
 
 	import AwayDialog from './away-dialog.svelte';
 
-	// The copies on this server die with its disk: here they also leave for an online storage, and one learns how old they are.
+	// The copies on this server die with its disk: here they also leave for another place, and one learns how old they are.
 	let { away, apps }: { away: AwayCopies; apps: { app: ProjectBackupStatus; face: AppFace }[] } = $props();
 
 	let guiding = $state(false);
@@ -112,7 +112,7 @@
 		<div class="flex items-center gap-3">
 			<div class="min-w-0 flex-1">
 				<p class="font-medium">{m.away_place()}</p>
-				<p class="truncate text-muted-foreground">{away.destination?.name} ({away.destination?.bucket})</p>
+				<p class="truncate text-muted-foreground">{away.destination ? placeOf(away.destination) : ''}</p>
 			</div>
 			<Button variant="outline" size="sm" onclick={() => guide()}>{m.away_change()}</Button>
 		</div>

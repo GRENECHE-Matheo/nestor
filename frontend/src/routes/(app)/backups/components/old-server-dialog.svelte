@@ -6,7 +6,6 @@
 	import * as ResponsiveDialog from '#lib/components/ui/responsive-dialog/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { s3DestinationService } from '#lib/services/s3-destination-service.js';
 	import { systemBackupService } from '#lib/services/system-backup-service.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import type { SystemBackupRun } from '#lib/types/backup.js';
@@ -15,10 +14,9 @@
 		expectOldServer,
 		isOtherKey,
 		isRecoveryKey,
+		keepStorage,
 		readRecoveryKey,
-		sameStorage,
 		storageErrorText,
-		toDestination,
 		type StorageForm
 	} from '#lib/utils/away-copies.js';
 	import { formatDateTimeShort, formatRelativeTime } from '#lib/utils/formatting.js';
@@ -66,10 +64,7 @@
 			return;
 		}
 		void attempt(async () => {
-			const wanted = toDestination(form);
-			await s3DestinationService.testConfiguration(wanted);
-			const known = sameStorage(await s3DestinationService.listAll(), wanted);
-			const { id } = known ? await s3DestinationService.update(known.id, wanted) : await s3DestinationService.create(wanted);
+			const id = await keepStorage(form);
 			await systemBackupService.discover(id, key);
 			const { data } = await systemBackupService.list({
 				sort: { column: 'createdAt', direction: 'desc' },

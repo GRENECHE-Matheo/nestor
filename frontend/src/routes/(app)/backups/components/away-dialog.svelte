@@ -13,10 +13,12 @@
 	import { DownloadIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { systemBackupService } from '#lib/services/system-backup-service.js';
+	import type { S3Destination } from '#lib/types/backup.js';
 	import {
 		emptyStorage,
 		isRecoveryKey,
 		isThisServer,
+		placeOf,
 		readRecoveryKey,
 		storageErrorText,
 		type StorageForm
@@ -35,6 +37,7 @@
 	let step = $state<Step>(untrack(() => (keyOnly ? 'known' : 'place')));
 	let form = $state<StorageForm>({ ...emptyStorage });
 	let chosen = $state(untrack(() => away.destination?.id ?? away.destinations[0]?.id ?? ''));
+	let movedId = $state<string>();
 	let typed = $state('');
 	let key = $state('');
 	let error = $state('');
@@ -82,12 +85,19 @@
 			return;
 		}
 		void attempt(async () => {
-			chosen ||= await away.keepStorage(form);
+			chosen ||= await away.keepStorage(form, movedId);
 			if (!away.recoveryKeyStored) return makeKey();
 			// Copies that the key of this Nestor does not open belong to another one.
 			await systemBackupService.discover(chosen, '');
 			step = 'known';
 		});
+	}
+
+	function changeShare(share: S3Destination) {
+		form = { ...emptyStorage, address: placeOf(share), keyId: share.accessKeyId };
+		movedId = share.id;
+		chosen = '';
+		error = '';
 	}
 
 	async function finish(recoveryKey: string) {
@@ -136,7 +146,8 @@
 			m.away_sheet_title(),
 			'',
 			line(m.system_backups_recovery_key(), key),
-			...(place
+			...(place?.kind === 'share' ? [line(m.share_address(), placeOf(place)), line(m.common_username(), place.accessKeyId)] : []),
+			...(place && !place.kind
 				? [
 						line(m.away_address(), `${place.useSsl ? 'https' : 'http'}://${place.endpoint}`),
 						line(m.away_space(), place.bucket),
@@ -177,7 +188,6 @@
 <ResponsiveDialog.Root bind:open {title} contentClass="sm:max-w-xl" dismissible={!busy}>
 	{#if step === 'place'}
 		<form id="away-step" class="grid gap-4 py-4" onsubmit={keepPlace}>
-			<p class="text-sm text-muted-foreground">{m.away_place_text()}</p>
 			{#if away.destinations.length > 0}
 				<div class="grid gap-1.5">
 					<Label for="away-place">{m.away_place()}</Label>
@@ -188,13 +198,18 @@
 						class="h-11 w-full rounded-md border border-input bg-background/60 px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
 					>
 						{#each away.destinations as known (known.id)}
-							<option value={known.id}>{known.name} ({known.bucket})</option>
+							<option value={known.id}>{placeOf(known)}</option>
 						{/each}
 						<option value="">{m.away_another()}</option>
 					</select>
+					{#if place?.kind === 'share'}
+						<Button variant="link" size="inline" class="justify-self-start" disabled={busy} onclick={() => changeShare(place)}>
+							{m.share_changed()}
+						</Button>
+					{/if}
 				</div>
 			{/if}
-			{#if !chosen}<StorageFields bind:form disabled={busy} />{/if}
+			{#if !chosen}<StorageFields bind:form choosing disabled={busy} />{/if}
 			<p class="text-sm text-muted-foreground">{m.away_private()}</p>
 			{@render problem()}
 		</form>

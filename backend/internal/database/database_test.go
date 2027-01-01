@@ -2222,3 +2222,24 @@ func TestMigration00138_HostingTrialsUpDown(t *testing.T) {
 	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM hosting_spaces WHERE id = 'kept'`).Scan(&count))
 	assert.Equal(t, 1, count, "the space itself stays")
 }
+
+func TestMigration00139_BackupSharesUpDown(t *testing.T) {
+	ctx := t.Context()
+	rawDB, _ := newSQLiteSQLDB(t, t.TempDir(), "nestor-backup-shares.db")
+	rawDB.SetMaxOpenConns(1)
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 138))
+	_, err := rawDB.ExecContext(ctx, `INSERT INTO s3_destinations
+		(id, name, bucket, region, access_key_id, secret_access_key, use_ssl, force_path_style, created_at)
+		VALUES ('kept', 'Online', 'copies', 'us-east-1', 'key', 'secret', 1, 1, CURRENT_TIMESTAMP)`)
+	require.NoError(t, err)
+
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 139))
+	var kind string
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT kind FROM s3_destinations WHERE id = 'kept'`).Scan(&kind))
+	assert.Empty(t, kind, "a storage made before shares is an S3 one")
+
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{AllowDowngrade: true}, 138))
+	var count int
+	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM s3_destinations WHERE id = 'kept'`).Scan(&count))
+	assert.Equal(t, 1, count, "the storage itself stays")
+}

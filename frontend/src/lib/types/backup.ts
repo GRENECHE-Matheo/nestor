@@ -17,6 +17,8 @@ export type S3Destination = {
 	createdAt: string;
 	updatedAt?: string;
 	id: string;
+	/** A share of the home network: its device, name, folder, user and password are in the fields of an S3 storage. */
+	kind?: 'share';
 	name: string;
 	endpoint?: string;
 	bucket: string;
