@@ -41,7 +41,15 @@ export default {
 		suite:
 			'Behind each icon is a real app. The catalogue has more than 130 of them: you click “Add”, and Nestor does the installing.'
 	},
-	film: { titre: 'Nestor in % seconds', lire: 'Play the film', son: 'With sound.' },
+	film: {
+		titre: 'Nestor in % seconds',
+		lire: 'Play the film',
+		son: 'With sound.',
+		musique: 'Music:',
+		morceau: '“Rockets”',
+		licence: 'https://creativecommons.org/licenses/by/4.0/',
+		modifiee: 'cut and muffled for the film.'
+	},
 	semaine: {
 		titre: 'A week with Nestor',
 		texte: 'Once it is installed: seven days, and not one command to type.',

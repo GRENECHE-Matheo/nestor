@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { cpus } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loutre, mouvements } from '../loutre.mjs';
+import { marionnette } from '../loutre.mjs';
 import TEXTES from './textes.mjs';
 
 const SITE = fileURLToPath(new URL('..', import.meta.url));
@@ -23,15 +23,11 @@ const TYPES = {
 	'.webp': 'image/webp',
 	'.woff2': 'font/woff2'
 };
-const poses = Object.fromEntries(
-	['idle', 'search', 'happy', 'oops', 'wave'].map((p) => [p, loutre(p)])
-);
 const fabrique = {
-	'/film/scenario.js': `export const ACTEURS = ${JSON.stringify(poses)};\nexport const TEXTES = ${JSON.stringify(TEXTES)};`,
-	'/film/loutre.css': mouvements()
+	'/film/scenario.js': `export const NESTOR = ${JSON.stringify(marionnette())};\nexport const TEXTES = ${JSON.stringify(TEXTES)};`
 };
 
-/** Sert le dossier du site, avec les poses de la loutre fabriquées à la volée. */
+/** Sert le dossier du site, avec la loutre et les textes fabriqués à la volée. */
 export async function servir(port = 0) {
 	const serveur = createServer(async (demande, reponse) => {
 		const chemin = decodeURIComponent(new URL(demande.url, 'http://x').pathname);

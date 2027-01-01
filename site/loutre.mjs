@@ -56,6 +56,61 @@ export function loutre(pose, classe = '') {
 	return `<svg class="nestor p-${pose} ${classe}" viewBox="-14 -18 128 122" aria-hidden="true"><g class="n-all">${bras}<g class="n-torso"><path class="f-p" d="${CORPS}"/><path class="s-ink" d="${COLLIER}" fill="none" stroke-width="2.6" ${rond}/></g><g class="n-ride"><g class="n-head"><g class="n-cheeks"><g class="n-whisk-l"><path class="s-p" d="M12 58L1 55M13 63L1 64.5" fill="none" stroke-width="2.2" ${rond}/></g><g class="n-whisk-r"><path class="s-p" d="M88 58L99 55M87 63L99 64.5" fill="none" stroke-width="2.2" ${rond}/></g></g>${oreille('l', 11)}${oreille('r', 89)}<path class="f-p" d="${TETE}"/>${creux('l', 11.3)}${creux('r', 88.7)}<g class="n-face"><g class="n-gaze"><g class="n-eyes">${YEUX[pose] ?? yeuxOuverts(43, 4.6)}</g></g><g class="n-snout">${MOUSTACHES.map(([x, y]) => `<circle class="f-ink" cx="${x}" cy="${y}" r="1.6"/>`).join('')}<path class="f-ink" d="${NEZ}"/><ellipse class="f-white" cx="45.5" cy="53.2" rx="2.4" ry="1.2" opacity=".35"/><path class="s-ink" d="${bouche}" fill="none" stroke-width="2.6" ${rond}/></g></g></g></g></g>${OBJETS[pose] ?? ''}</svg>`;
 }
 
+/** Une bouche du composant, ramenée à la même suite de nombres que les autres, pour passer de l'une à l'autre sans saut. */
+function bouchePliable(d) {
+	const points = d
+		.match(/[MLCQ][^MLCQ]*/g)
+		.map((c) => [c[0], c.slice(1).trim().split(/[ ,]+/).map(Number)]);
+	const cubique = (a, c, b) => [
+		[a[0] + ((c[0] - a[0]) * 2) / 3, a[1] + ((c[1] - a[1]) * 2) / 3],
+		[b[0] + ((c[0] - b[0]) * 2) / 3, b[1] + ((c[1] - b[1]) * 2) / 3],
+		b
+	];
+	const milieu = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+	const tige = points[1][1];
+	const [, depart] = points[2];
+	const paires = (n) => Array.from({ length: n.length / 2 }, (_, i) => n.slice(i * 2, i * 2 + 2));
+	const suite = points.slice(3);
+	if (suite[0][0] === 'C') {
+		// Deux moitiés qui partent du centre.
+		const [gauche, droite] = suite.filter(([t]) => t === 'C').map(([, n]) => paires(n));
+		return [tige, depart, ...gauche, ...droite].flat();
+	}
+	if (suite.length === 1) {
+		// Une seule courbe : on la coupe au milieu.
+		const [c, fin] = paires(suite[0][1]);
+		const centre = milieu(milieu(depart, c), milieu(c, fin));
+		return [
+			tige,
+			centre,
+			...cubique(centre, milieu(depart, c), depart),
+			...cubique(centre, milieu(c, fin), fin)
+		].flat();
+	}
+	const [c1, centre, c2, fin] = suite.flatMap(([, n]) => paires(n));
+	return [tige, centre, ...cubique(centre, c1, depart), ...cubique(centre, c2, fin)].flat();
+}
+
+/**
+ * La loutre du film : un seul dessin qui a toutes ses parties, pour qu'elle change d'expression au lieu d'être
+ * remplacée. film/marionnette.js la fait bouger.
+ */
+export function marionnette() {
+	const oreille = (cote, x) =>
+		`<g data-p="oreille-${cote}"><circle class="f-p" cx="${x}" cy="40" r="6.2"/></g>`;
+	const creux = (cote, x) =>
+		`<g data-p="oreille-${cote}"><circle class="f-ink" cx="${x}" cy="40.3" r="2.6"/></g>`;
+	const oeil = '<rect class="f-ink" data-p="oeil"/>'.repeat(2);
+	const reflet = '<ellipse class="f-white" data-p="reflet"/>'.repeat(2);
+	const eclat = ['translate(2 22)', 'translate(96 12) scale(1.2)', 'translate(107 38) scale(.8)']
+		.map((t) => `<g transform="${t}"><path class="f-p" data-p="eclat" d="${ECLAT}"/></g>`)
+		.join('');
+	return {
+		bouches: Object.fromEntries(Object.entries(BOUCHES).map(([nom, d]) => [nom, bouchePliable(d)])),
+		svg: `<svg class="nestor" viewBox="-14 -18 128 122" aria-hidden="true"><g data-p="tout"><g data-p="bras"><path class="s-p" d="M83 88Q95 78 99 60" fill="none" stroke-width="9" ${rond}/><g data-p="main"><circle class="f-p" cx="100" cy="55" r="7.5"/></g></g><g data-p="corps"><path class="f-p" d="M5 100L20 90L80 90L95 100C99 106 100.5 114 100.5 123Q100.5 160 50 160Q-.5 160 -.5 123C-.5 114 1 106 5 100Z"/><path class="f-p" d="${CORPS}"/><path class="s-ink" d="${COLLIER}" fill="none" stroke-width="2.6" ${rond}/></g><g data-p="porte"><g data-p="tete"><g data-p="joues"><g data-p="moustache-g"><path class="s-p" d="M12 58L1 55M13 63L1 64.5" fill="none" stroke-width="2.2" ${rond}/></g><g data-p="moustache-d"><path class="s-p" d="M88 58L99 55M87 63L99 64.5" fill="none" stroke-width="2.2" ${rond}/></g></g>${oreille('g', 11)}${oreille('d', 89)}<path class="f-p" d="${TETE}"/>${creux('g', 11.3)}${creux('d', 88.7)}<g data-p="visage"><g data-p="regard">${oeil}${reflet}<path class="s-ink" data-p="joie" fill="none" stroke-width="2.8" ${rond}/><path class="s-ink" data-p="sourcils" fill="none" ${rond}/></g><g data-p="museau">${MOUSTACHES.map(([x, y]) => `<circle class="f-ink" cx="${x}" cy="${y}" r="1.6"/>`).join('')}<path class="f-ink" d="${NEZ}"/><ellipse class="f-white" cx="45.5" cy="53.2" rx="2.4" ry="1.2" opacity=".35"/><path class="s-ink" data-p="bouche" fill="none" stroke-width="2.6" ${rond}/></g></g></g></g></g>${OBJETS.search.replace('class="n-lens"', 'data-p="loupe"')}${eclat}${OBJETS.oops.replace('class="n-drop f-drop s-ink"', 'class="f-drop s-ink" data-p="goutte"')}</svg>`
+	};
+}
+
 /** Ses animations, reprises du composant sans ce qui ne sert que dans l'appli. */
 export function mouvements() {
 	const style = /<style>([\s\S]*)<\/style>/.exec(source)[1];

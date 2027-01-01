@@ -41,7 +41,15 @@ export default {
 		suite:
 			'Derrière chaque icône, il y a une vraie appli. Le catalogue en compte plus de 130 : vous cliquez sur « Ajouter », Nestor fait l’installation.'
 	},
-	film: { titre: 'Nestor en % secondes', lire: 'Lancer le film', son: 'Avec du son.' },
+	film: {
+		titre: 'Nestor en % secondes',
+		lire: 'Lancer le film',
+		son: 'Avec du son.',
+		musique: 'Musique :',
+		morceau: '« Rockets »',
+		licence: 'https://creativecommons.org/licenses/by/4.0/deed.fr',
+		modifiee: 'coupée et étouffée pour le film.'
+	},
 	semaine: {
 		titre: 'Une semaine avec Nestor',
 		texte: 'Une fois installé : sept jours, et pas une ligne de commande.',
