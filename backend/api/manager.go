@@ -28,6 +28,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/notification"
 	"getarcane.dev/arcane/v3/internal/oidc"
 	"getarcane.dev/arcane/v3/internal/passkey"
+	"getarcane.dev/arcane/v3/internal/phone"
 	"getarcane.dev/arcane/v3/internal/remote"
 	"getarcane.dev/arcane/v3/internal/role"
 	"getarcane.dev/arcane/v3/internal/search"
@@ -57,6 +58,7 @@ type ManagerHandlerDeps struct {
 	Apns         *apns.Module
 	Federated    *federated.FederatedCredentialService
 	Computers    *computer.ComputerService
+	Phones       *phone.PhoneService
 	Minecraft    *minecraft.MinecraftService
 	Takeover     *takeover.TakeoverService
 	Installer    *installer.InstallerService
@@ -96,6 +98,7 @@ func registerManagerRoutes(api huma.API, p SetupParams) {
 	p.ManagerDeps.ApiKey.RegisterRoutes(api)
 	federated.RegisterFederatedCredentials(api, p.ManagerDeps.Federated)
 	computer.RegisterComputers(api, p.ManagerDeps.Computers)
+	phone.RegisterPhones(api, p.ManagerDeps.Phones)
 	minecraft.RegisterMinecraft(api, p.ManagerDeps.Minecraft)
 	assistant.RegisterRoutes(api)
 	takeover.RegisterTakeover(api, p.ManagerDeps.Takeover)

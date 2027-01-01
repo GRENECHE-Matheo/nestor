@@ -328,6 +328,12 @@ func (m *Module) RegisterWorkflows(engine *flow.Engine) error {
 	return m.backups.RegisterWorkflows(engine)
 }
 
+// UsageAlerts returns what needs attention on the server now, the most pressing first.
+func (m *Module) UsageAlerts(ctx context.Context) ([]types.UsageAlert, error) {
+	usage, err := m.placement.Usage(ctx, "now")
+	return usage.Alerts, err
+}
+
 // FollowUsage measures what the server and its apps use, and keeps the apps of the spaces to their parts.
 func (m *Module) FollowUsage(ctx context.Context) error {
 	return m.placement.Follow(ctx)
@@ -568,6 +574,7 @@ func RegisterProjects(api huma.API, h *ProjectHandler) {
 		Description: "Get the ID and name of every project, including archived projects, without runtime state",
 		Tags:        []string{"Projects"},
 		Security:    handlerutil.DefaultOperationSecurity(),
+		Metadata:    map[string]any{authz.MetaPhone: true},
 	}, authz.PermProjectsList, h.ListProjectReferences)
 
 	middleware.RegisterWithPermission(api, huma.Operation{

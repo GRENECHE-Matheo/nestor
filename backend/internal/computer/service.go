@@ -24,6 +24,7 @@ import (
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
 	"getarcane.dev/arcane/v3/internal/kv"
 	"getarcane.dev/arcane/v3/pkg/lanscan"
+	"getarcane.dev/arcane/v3/pkg/linkcode"
 	"getarcane.dev/arcane/v3/pkg/selfcontainer"
 	"getarcane.dev/arcane/v3/pkg/wol"
 	"getarcane.dev/types/v3"
@@ -48,6 +49,7 @@ type (
 		lastSig         string
 		helperCachedAt  time.Time
 		agents          agentState
+		linkCodes       linkcode.Codes[struct{}]
 		writes          sync.Mutex
 		probeMu         sync.Mutex
 		helperMu        sync.Mutex

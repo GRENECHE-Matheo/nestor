@@ -109,17 +109,16 @@ func (h *ComputerHandler) ScanNetwork(ctx context.Context, _ *struct{}) (*handle
 	}, nil
 }
 
-func (h *ComputerHandler) CreateLinkCode(_ context.Context, _ *struct{}) (*handlerutil.Out[types.ComputerLinkCode], error) {
+func (h *ComputerHandler) CreateLinkCode(_ context.Context, _ *struct{}) (*handlerutil.Out[types.LinkCode], error) {
 	code, err := h.service.CreateLinkCode()
 	if err != nil {
 		return nil, handlerutil.APIError(err)
 	}
-	return &handlerutil.Out[types.ComputerLinkCode]{Body: types.ApiResponse[types.ComputerLinkCode]{Success: true, Data: code}}, nil
+	return &handlerutil.Out[types.LinkCode]{Body: types.ApiResponse[types.LinkCode]{Success: true, Data: code}}, nil
 }
 
 func (h *ComputerHandler) LinkAgent(ctx context.Context, input *LinkAgentInput) (*handlerutil.Out[types.ComputerAgentLink], error) {
-	clientIP := handlerutil.SessionMetaFromContext(ctx, "").IPAddress
-	link, err := h.service.LinkAgent(WithLinkClientIP(ctx, clientIP), input.Body)
+	link, err := h.service.LinkAgent(ctx, input.Body)
 	if err != nil {
 		return nil, handlerutil.APIError(err)
 	}

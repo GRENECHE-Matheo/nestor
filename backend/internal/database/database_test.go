@@ -358,6 +358,7 @@ func TestMigration102_CleansUpRBACPermissions(t *testing.T) {
 	for i, permission := range authz.AllPermissions() {
 		if slices.Contains([]string{
 			authz.PermGitOpsBidirectional, authz.PermProjectsJobsRun, authz.PermProjectsExport, authz.PermProjectsBackup, authz.PermProjectsRestore,
+			authz.PermComputersRead, authz.PermComputersControl,
 		}, permission) {
 			continue
 		}
@@ -492,11 +493,12 @@ func TestMigration102_CleansUpRBACPermissions(t *testing.T) {
 		grants("e1", expanded("settings:read", "environment-settings:read")),
 		grants("", expanded("settings:update", "environment-settings:update")),
 	)...), apiKeyPermissions())
-	assert.Equal(t, sorted(authz.AllPermissions()...), rolePermissionsWhere(`id = 'r7'`)["r7"])
-	customAdmin := authz.NewPermissionSet()
-	customAdmin.AddGlobal(rolePermissionsWhere(`id = 'r7'`)["r7"]...)
-	assert.True(t, customAdmin.IsGlobalAdmin())
-	assert.Equal(t, sorted(grants("", authz.AllPermissions())...), apiKeyPermissionsFor("k2"))
+	// « Mes PC » got its own rights later, in migration 140.
+	everything := slices.DeleteFunc(authz.AllPermissions(), func(permission string) bool {
+		return permission == authz.PermComputersRead || permission == authz.PermComputersControl
+	})
+	assert.Equal(t, sorted(everything...), rolePermissionsWhere(`id = 'r7'`)["r7"])
+	assert.Equal(t, sorted(grants("", everything)...), apiKeyPermissionsFor("k2"))
 	assert.Contains(t, rolePermissionsWhere(`id = 'r8'`)["r8"], "build-workspaces:list")
 	assert.Contains(t, apiKeyPermissionsFor("k3"), "build-workspaces:list@e1")
 	var shortIDs int
@@ -2242,4 +2244,64 @@ func TestMigration00139_BackupSharesUpDown(t *testing.T) {
 	var count int
 	require.NoError(t, rawDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM s3_destinations WHERE id = 'kept'`).Scan(&count))
 	assert.Equal(t, 1, count, "the storage itself stays")
+}
+
+func TestMigration140_GrantsComputersAndPhones(t *testing.T) {
+	ctx := t.Context()
+	rawDB, _ := newSQLiteSQLDB(t, t.TempDir(), "nestor-computers-phones.db")
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 139))
+	_, err := rawDB.ExecContext(ctx, `INSERT INTO roles (id, name, permissions) VALUES
+		('c1', 'Settings keeper', '["settings:read","settings:update"]'),
+		('c2', 'Settings reader', '["settings:read"]'),
+		('c3', 'App reader', '["containers:list"]')`)
+	require.NoError(t, err)
+	everything, err := json.Marshal(slices.DeleteFunc(authz.AllPermissions(), func(permission string) bool {
+		return permission == authz.PermComputersRead || permission == authz.PermComputersControl
+	}))
+	require.NoError(t, err)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO roles (id, name, permissions) VALUES ('c4', 'Second admin', ?)`, string(everything))
+	require.NoError(t, err)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO api_keys (id, name, key_hash, key_prefix) VALUES ('ck1', 'PC key', 'hash-ck1', 'ck1')`)
+	require.NoError(t, err)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO api_key_permissions (id, api_key_id, permission) VALUES
+		('cp1', 'ck1', 'settings:read'),
+		('cp2', 'ck1', 'settings:update')`)
+	require.NoError(t, err)
+	read := func(query string) string {
+		var value string
+		require.NoError(t, rawDB.QueryRowContext(ctx, query).Scan(&value))
+		return value
+	}
+	role := func(id string) string { return read(`SELECT permissions FROM roles WHERE id = '` + id + `'`) }
+	grants := func() string {
+		return read(`SELECT group_concat(permission, ',') FROM (
+			SELECT permission FROM api_key_permissions WHERE api_key_id = 'ck1' ORDER BY permission)`)
+	}
+
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{}, 140))
+	assert.JSONEq(t, `["settings:read","settings:update","computers:read","computers:control"]`, role("c1"))
+	assert.JSONEq(t, `["settings:read","computers:read"]`, role("c2"))
+	assert.JSONEq(t, `["containers:list"]`, role("c3"))
+	// Being an admin takes every right: a role that had them all keeps being one.
+	var admin []string
+	require.NoError(t, json.Unmarshal([]byte(role("c4")), &admin))
+	secondAdmin := authz.NewPermissionSet()
+	secondAdmin.AddGlobal(admin...)
+	assert.True(t, secondAdmin.IsGlobalAdmin())
+	assert.Equal(t, "computers:control,computers:read,settings:read,settings:update", grants())
+
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO api_keys (id, name, key_hash, key_prefix, kind) VALUES ('cph', 'A phone', 'hash-cph', 'cph', 'phone')`)
+	require.NoError(t, err)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO api_key_permissions (id, api_key_id, permission, environment_id) VALUES ('cp3', 'cph', 'containers:list', '0')`)
+	require.NoError(t, err)
+
+	require.NoError(t, migrateDatabase(ctx, rawDB, dbProviderSQLite, MigrationOptions{AllowDowngrade: true}, 139))
+	assert.JSONEq(t, `["settings:read","settings:update"]`, role("c1"))
+	assert.JSONEq(t, `["settings:read"]`, role("c2"))
+	assert.JSONEq(t, `["containers:list"]`, role("c3"))
+	assert.JSONEq(t, string(everything), role("c4"))
+	assert.Equal(t, "settings:read,settings:update", grants())
+	// An older Nestor does not know the limits of a phone: its key must be gone.
+	assert.Equal(t, "ck1", read(`SELECT group_concat(id, ',') FROM api_keys`))
+	assert.Equal(t, "0", read(`SELECT COUNT(*) FROM api_key_permissions WHERE api_key_id = 'cph'`))
 }

@@ -216,6 +216,27 @@ var permissionCatalog = []PermissionCatalogResource{
 		},
 	},
 	{
+		Key:         "computers",
+		Label:       "My PCs",
+		Description: "PCs of the manager's home network; adding, changing and linking them takes the right to change settings",
+		Scope:       PermissionScopeGlobal,
+		Actions: []PermissionCatalogAction{
+			{
+				Key:         "read",
+				Permission:  PermComputersRead,
+				Label:       "Read",
+				Description: "View the PCs and whether they are on",
+			},
+			{
+				Key:         "control",
+				Permission:  PermComputersControl,
+				Label:       "Turn on and off",
+				Description: "Turn the PCs on or off, restart them, or put them to sleep",
+				Requires:    []string{PermComputersRead},
+			},
+		},
+	},
+	{
 		Key:         "environments",
 		Label:       "Environments",
 		Description: "Docker environments managed by Arcane",

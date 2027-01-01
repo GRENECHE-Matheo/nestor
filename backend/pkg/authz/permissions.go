@@ -34,6 +34,8 @@ const (
 	PermFederatedDelete          = "federated:delete"
 	PermSettingsRead             = "settings:read"
 	PermSettingsUpdate           = "settings:update"
+	PermComputersRead            = "computers:read"
+	PermComputersControl         = "computers:control"
 	PermEnvironmentsList         = "environments:list"
 	PermEnvironmentsRead         = "environments:read"
 	PermEnvironmentsCreate       = "environments:create"
@@ -357,6 +359,7 @@ func BuiltInEditorPermissions() []string {
 		PermApiKeysList, PermApiKeysRead,
 		PermFederatedList, PermFederatedRead,
 		PermSettingsRead,
+		PermComputersRead,
 		PermEnvironmentsList, PermEnvironmentsRead, PermEnvironmentsSync,
 		PermRegistriesList, PermRegistriesRead, PermRegistriesBrowse,
 		PermTemplatesList, PermTemplatesRead, PermTemplatesCreate, PermTemplatesUpdate, PermTemplatesDelete,
@@ -459,6 +462,7 @@ func BuiltInViewerPermissions() []string {
 		PermApiKeysList, PermApiKeysRead,
 		PermFederatedList, PermFederatedRead,
 		PermSettingsRead,
+		PermComputersRead,
 		PermEnvironmentsList, PermEnvironmentsRead,
 		PermRegistriesList, PermRegistriesRead,
 		PermTemplatesList, PermTemplatesRead,

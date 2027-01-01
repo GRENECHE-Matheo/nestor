@@ -87,7 +87,7 @@ func RegisterUpdater(api huma.API, updaterService *UpdaterService, appCtx handle
 		Description: "Summarize applied container updates: totals, daily trend, most updated containers and projects, and recent updates",
 		Tags:        []string{"Updater"},
 		Security:    handlerutil.DefaultOperationSecurity(),
-		Metadata:    map[string]any{authz.MetaEnvironmentAggregate: true},
+		Metadata:    map[string]any{authz.MetaPhone: true, authz.MetaEnvironmentAggregate: true},
 	}, authz.PermImageUpdatesList, h.GetUpdaterOverview)
 
 	acceptedSchema := huma.SchemaFromType(api.OpenAPI().Components.Schemas, reflect.TypeFor[types.ApiResponse[types.Activity]]())

@@ -26,6 +26,7 @@
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
 	import AccountApiKeysPanel from './components/account-api-keys-panel.svelte';
+	import AccountPhonesPanel from './components/account-phones-panel.svelte';
 	import AccountPreferencesPanel from './components/account-preferences-panel.svelte';
 	import AccountSecurityPanel from './components/account-security-panel.svelte';
 
@@ -366,6 +367,7 @@
 							</div>{/if}
 					</section>
 
+					<AccountPhonesPanel />
 					{#if interfaceMode.adjustable}<AccountApiKeysPanel />{/if}
 					<AccountSecurityPanel />
 				</div>

@@ -28,6 +28,8 @@ type (
 const (
 	ApiKeyKindScoped   = "scoped"
 	ApiKeyKindPersonal = "personal"
+	// ApiKeyKindPhone is the key of a linked phone. Its grants are set by Nestor and only open the routes meant for it.
+	ApiKeyKindPhone = "phone"
 )
 
 func (ApiKey) TableName() string {
