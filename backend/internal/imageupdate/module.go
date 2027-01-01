@@ -103,6 +103,7 @@ func RegisterImageUpdates(
 		Summary:     "Get persisted update info for image references",
 		Tags:        []string{"Image Updates"},
 		Security:    handlerutil.DefaultOperationSecurity(),
+		Metadata:    map[string]any{authz.MetaPhone: true},
 	}, authz.PermImageUpdatesList, h.GetUpdateInfoByRefs)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
