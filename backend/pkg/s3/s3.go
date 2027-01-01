@@ -24,12 +24,15 @@ import (
 
 	kit "kit.getarcane.app"
 
+	"getarcane.dev/arcane/v3/pkg/share"
 	"getarcane.dev/types/v3"
 )
 
 type (
+	// Configuration is a place for backups: an S3 storage, or a network share when its kind says so.
 	Configuration struct {
 		ID              string
+		Kind            string
 		Name            string
 		Endpoint        string
 		Bucket          string
@@ -55,6 +58,7 @@ const (
 func (c Configuration) Normalized() Configuration {
 	return Configuration{
 		ID:              strings.TrimSpace(c.ID),
+		Kind:            c.Kind,
 		Name:            strings.TrimSpace(c.Name),
 		Endpoint:        strings.TrimSpace(c.Endpoint),
 		Bucket:          strings.TrimSpace(c.Bucket),
@@ -64,6 +68,20 @@ func (c Configuration) Normalized() Configuration {
 		Prefix:          strings.Trim(strings.TrimSpace(c.Prefix), "/"),
 		UseSSL:          c.UseSSL,
 		ForcePathStyle:  c.ForcePathStyle,
+	}
+}
+
+// Share returns the folder of the network share that holds these parts of the backups, and nil for an S3 storage.
+func (c Configuration) Share(rootParts ...string) *types.BackupShare {
+	if c.Kind != types.S3DestinationKindShare {
+		return nil
+	}
+	return &types.BackupShare{
+		Host:     c.Endpoint,
+		Name:     c.Bucket,
+		Folder:   path.Join(append([]string{c.Prefix}, rootParts...)...),
+		User:     c.AccessKeyID,
+		Password: c.SecretAccessKey,
 	}
 }
 
@@ -100,6 +118,15 @@ func (c Configuration) Validate(requireSecret bool) error {
 	if c.Name == "" {
 		return errors.New("name is required")
 	}
+	if c.Kind == types.S3DestinationKindShare {
+		if c.Endpoint == "" || c.Bucket == "" || c.AccessKeyID == "" || (requireSecret && c.SecretAccessKey == "") {
+			return errors.New("a network share needs its device, its name, a user and a password")
+		}
+		if strings.ContainsAny(c.Endpoint+c.Bucket, `/\`) || slices.Contains(strings.Split(c.Prefix, "/"), "..") {
+			return errors.New("the address of the network share is not valid")
+		}
+		return nil
+	}
 	if c.Bucket == "" {
 		return errors.New("bucket is required")
 	}
@@ -120,7 +147,8 @@ func (c Configuration) Validate(requireSecret bool) error {
 
 func ConnectionFieldsEqual(a, b Configuration) bool {
 	a, b = a.Normalized(), b.Normalized()
-	return a.Endpoint == b.Endpoint &&
+	return a.Kind == b.Kind &&
+		a.Endpoint == b.Endpoint &&
 		a.Bucket == b.Bucket &&
 		a.Region == b.Region &&
 		a.AccessKeyID == b.AccessKeyID &&
@@ -140,6 +168,9 @@ func (c Configuration) EndpointURL() string {
 
 func (c Configuration) RusticEnvironment(rootParts ...string) []string {
 	c = c.Normalized()
+	if c.Kind == types.S3DestinationKindShare {
+		return nil
+	}
 	repositoryParts := append([]string{"/", c.Prefix}, rootParts...)
 	region := cmp.Or(c.Region, "us-east-1")
 	environment := []string{
@@ -169,6 +200,9 @@ func TestConnection(ctx context.Context, configuration Configuration) (err error
 	configuration = configuration.Normalized()
 	if validateErr := configuration.Validate(true); validateErr != nil {
 		return validateErr
+	}
+	if place := configuration.Share(); place != nil {
+		return share.TestConnection(ctx, *place)
 	}
 	client, err := newClient(ctx, configuration)
 	if err != nil {
@@ -208,6 +242,9 @@ func CheckRepository(ctx context.Context, configuration Configuration, root, sna
 	configuration = configuration.Normalized()
 	if err := configuration.Validate(true); err != nil {
 		return types.BackupRepositoryObservation{}, err
+	}
+	if place := configuration.Share(root); place != nil {
+		return share.CheckRepository(ctx, *place, snapshotID)
 	}
 	client, err := newClient(ctx, configuration)
 	if err != nil {
@@ -252,6 +289,9 @@ func ListRepositoryRoots(ctx context.Context, configuration Configuration, root 
 	configuration = configuration.Normalized()
 	if err := configuration.Validate(true); err != nil {
 		return nil, err
+	}
+	if place := configuration.Share(root); place != nil {
+		return share.ListFolders(ctx, *place)
 	}
 	client, err := newClient(ctx, configuration)
 	if err != nil {

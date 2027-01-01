@@ -634,7 +634,7 @@ func (s *Service) PlanRestore(
 	if err != nil {
 		return RestorePlan{}, err
 	}
-	repository := types.RecoveryRestoreRepository{Environment: snapshot.repository.Environment, Mounts: snapshot.repository.Mounts}
+	repository := types.RecoveryRestoreRepository{Share: snapshot.repository.Share, Environment: snapshot.repository.Environment, Mounts: snapshot.repository.Mounts}
 	stages, err := restoreStages(target, roots, repository, snapshot.snapshotID, snapshot.layout)
 	if err != nil {
 		return RestorePlan{}, fmt.Errorf("plan system restore: %w", err)

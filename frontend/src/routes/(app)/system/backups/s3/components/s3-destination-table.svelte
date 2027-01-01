@@ -16,6 +16,7 @@
 	import type { S3Destination } from '#lib/types/backup.js';
 	import type { Paginated } from '#lib/types/base.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
+	import { storageErrorText } from '#lib/utils/away-copies.js';
 	import { formatOptionalDateTime } from '#lib/utils/formatting.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
@@ -56,7 +57,8 @@
 		{
 			accessorKey: 'region',
 			title: m.backups_s3_region_label(),
-			sortable: true
+			sortable: true,
+			cell: RegionCell
 		},
 		{
 			accessorKey: 'prefix',
@@ -102,7 +104,8 @@
 		try {
 			const tested = await tryCatch(s3DestinationService.test(destination.id));
 			if (tested.error !== null) {
-				toast.error(tested.error.message || m.s3_destination_test_failed({ name: destination.name }));
+				const reason = destination.kind === 'share' ? storageErrorText(tested.error) : tested.error.message;
+				toast.error(reason || m.s3_destination_test_failed({ name: destination.name }));
 				return;
 			}
 			toast.success(m.s3_destination_test_success({ name: destination.name }));
@@ -114,6 +117,11 @@
 
 {#snippet NameCell({ item }: { item: S3Destination })}
 	<span class="font-medium">{item.name}</span>
+	{#if item.kind === 'share'}<span class="block text-xs text-muted-foreground">{m.share_label()}</span>{/if}
+{/snippet}
+
+{#snippet RegionCell({ item }: { item: S3Destination })}
+	{item.region || '-'}
 {/snippet}
 
 {#snippet EndpointCell({ item }: { item: S3Destination })}
@@ -172,7 +180,7 @@
 			},
 			{
 				label: m.backups_s3_region_label(),
-				getValue: (item) => item.region,
+				getValue: (item) => item.region || '-',
 				icon: GlobeIcon,
 				iconVariant: 'gray',
 				show: mobileFieldVisibility['region'] ?? true

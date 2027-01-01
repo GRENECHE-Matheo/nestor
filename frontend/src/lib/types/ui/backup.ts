@@ -62,6 +62,7 @@ export type BackupFileProvider = {
 export type BackupFileRootLoadState = 'loading' | 'ready' | 'error';
 
 export type S3DestinationWritable =
+	| 'kind'
 	| 'name'
 	| 'endpoint'
 	| 'bucket'

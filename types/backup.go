@@ -43,20 +43,32 @@ type (
 		InUse bool `json:"inUse"`
 	}
 
+	// S3Destination is a place away from the server for its backups: an online storage, or a shared folder at home whose
+	// fields hold the host, the name of the share, the folder in it, the user and the password.
 	S3Destination struct {
 		CreatedAt        time.Time  `json:"createdAt" readOnly:"true"`
 		UpdatedAt        *time.Time `json:"updatedAt,omitempty" readOnly:"true"`
 		ID               string     `json:"id" readOnly:"true"`
+		Kind             string     `json:"kind,omitempty" enum:"share" doc:"share for a shared folder of the home network (SMB), absent for an S3 storage; set on create"`
 		Name             string     `json:"name" required:"false" minLength:"1" unorm:"nfc" trim:"true" doc:"Display name of the destination; must not be empty"`
-		Endpoint         string     `json:"endpoint,omitempty" doc:"S3-compatible host and optional port, empty for AWS S3; an http:// or https:// prefix is replaced per useSsl"`
-		Bucket           string     `json:"bucket" required:"false" doc:"Bucket that stores the backups; must not be empty"`
+		Endpoint         string     `json:"endpoint,omitempty" doc:"S3-compatible host and optional port, empty for AWS S3; an http:// or https:// prefix is replaced per useSsl. For a share, its device"`
+		Bucket           string     `json:"bucket" required:"false" doc:"Bucket, or shared folder, that stores the backups; must not be empty"`
 		Region           string     `json:"region" required:"false" doc:"Bucket region; required when endpoint is empty, otherwise empty signs requests for us-east-1"`
-		AccessKeyID      string     `json:"accessKeyId" required:"false" doc:"Access key ID; must not be empty"`
+		AccessKeyID      string     `json:"accessKeyId" required:"false" doc:"Access key ID, or user of the share; must not be empty"`
 		SecretAccessKey  string     `json:"secretAccessKey,omitempty" writeOnly:"true" doc:"Stored encrypted; required on create, empty on update keeps it if no connection field changes"`
 		Prefix           string     `json:"prefix,omitempty" doc:"Key prefix for Arcane's backups in the bucket; leading and trailing slashes are dropped"`
 		UseSSL           bool       `json:"useSsl" required:"false" doc:"https or http for a custom endpoint; AWS S3 (no endpoint) always uses https"`
 		ForcePathStyle   bool       `json:"forcePathStyle" required:"false" doc:"Put the bucket in the path, as most self-hosted stores need; false uses virtual-hosted style"`
 		SecretConfigured bool       `json:"secretConfigured" readOnly:"true"`
+	}
+
+	// BackupShare is a folder in a shared folder of the home network, with what opens it.
+	BackupShare struct {
+		Host     string `json:"host"`
+		Name     string `json:"name"`
+		Folder   string `json:"folder"`
+		User     string `json:"user"`
+		Password string `json:"password"`
 	}
 
 	S3DestinationSyncRequest struct {
@@ -320,6 +332,9 @@ type (
 )
 
 const (
+	// S3DestinationKindShare is the kind of a destination that is a shared folder of the home network.
+	S3DestinationKindShare = "share"
+
 	SystemBackupDestinationLocal   SystemBackupDestination = "local"
 	SystemBackupDestinationS3      SystemBackupDestination = "s3"
 	SystemBackupDestinationLocalS3 SystemBackupDestination = "local_s3"

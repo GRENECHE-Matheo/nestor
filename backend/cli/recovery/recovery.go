@@ -39,6 +39,8 @@ import (
 	"getarcane.dev/arcane/v3/pkg/francis"
 	"getarcane.dev/arcane/v3/pkg/projects"
 	rusticruntime "getarcane.dev/arcane/v3/pkg/rustic"
+	"getarcane.dev/arcane/v3/pkg/selfcontainer"
+	"getarcane.dev/arcane/v3/pkg/share"
 	"getarcane.dev/types/v3"
 )
 
@@ -129,7 +131,21 @@ func runRestore(cmd *cobra.Command, _ []string) error {
 			TrustExisting: true,
 		})
 		mounts := slices.Concat(stage.Repository.Mounts, stage.Target.Mounts, trust)
-		_, runErr := rusticruntime.Run(ctx, dockerClient, request.RecoveryKey, command, stage.Repository.Environment, mounts, mobyContainer.NetworkMode(request.NetworkMode))
+		network := mobyContainer.NetworkMode(request.NetworkMode)
+		run := func(environment []string) (string, error) {
+			return rusticruntime.Run(ctx, dockerClient, request.RecoveryKey, command, environment, mounts, network)
+		}
+		if stage.Repository.Share == nil {
+			_, runErr := run(stage.Repository.Environment)
+			return runErr
+		}
+		// The share is lent over the loopback address of this helper.
+		helper, helperErr := selfcontainer.InspectCurrentArcaneContainer(ctx, dockerClient)
+		if helperErr != nil {
+			return fmt.Errorf("inspect the recovery helper: %w", helperErr)
+		}
+		network = mobyContainer.NetworkMode("container:" + helper.ID)
+		_, runErr := share.Through(ctx, *stage.Repository.Share, run)
 		return runErr
 	}
 	var manifest types.RecoveryManifest

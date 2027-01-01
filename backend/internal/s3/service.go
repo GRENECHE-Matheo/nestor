@@ -73,6 +73,7 @@ func (s *S3DestinationService) uploadLock(id string) *sync.RWMutex {
 func destinationConfiguration(id string, input types.S3Destination) s3.Configuration {
 	return s3.Configuration{
 		ID:              id,
+		Kind:            input.Kind,
 		Name:            input.Name,
 		Endpoint:        input.Endpoint,
 		Bucket:          input.Bucket,
@@ -161,6 +162,7 @@ func (s *S3DestinationService) CreateS3Destination(ctx context.Context, input ty
 		return nil, fmt.Errorf("failed to encrypt S3 secret access key: %w", err)
 	}
 	destination := &S3Destination{
+		Kind:            configuration.Kind,
 		Name:            configuration.Name,
 		Endpoint:        configuration.Endpoint,
 		Bucket:          configuration.Bucket,
@@ -184,6 +186,7 @@ func (s *S3DestinationService) MergeS3Destination(ctx context.Context, id string
 		return types.S3Destination{}, err
 	}
 	return types.S3Destination{
+		Kind:            destination.Kind,
 		Name:            kit.Ternary(submitted["name"], patch.Name, destination.Name),
 		Endpoint:        kit.Ternary(submitted["endpoint"], patch.Endpoint, destination.Endpoint),
 		Bucket:          kit.Ternary(submitted["bucket"], patch.Bucket, destination.Bucket),
@@ -200,16 +203,18 @@ func (s *S3DestinationService) UpdateS3Destination(ctx context.Context, id strin
 	if err := normalization.Normalize(&input); err != nil {
 		return nil, err
 	}
-	configuration := destinationConfiguration("", input)
-	if err := configuration.Validate(false); err != nil {
-		return nil, err
-	}
 	destination, err := s.getS3DestinationModel(ctx, id)
 	if err != nil {
 		return nil, err
 	}
+	input.Kind = destination.Kind
+	configuration := destinationConfiguration("", input)
+	if validateErr := configuration.Validate(false); validateErr != nil {
+		return nil, validateErr
+	}
 	stored := s3.Configuration{
 		ID:             destination.ID,
+		Kind:           destination.Kind,
 		Name:           destination.Name,
 		Endpoint:       destination.Endpoint,
 		Bucket:         destination.Bucket,
@@ -222,7 +227,9 @@ func (s *S3DestinationService) UpdateS3Destination(ctx context.Context, id strin
 	if configuration.SecretAccessKey == "" && !s3.ConnectionFieldsEqual(stored, configuration) {
 		return nil, errS3SecretRequired
 	}
-	locationChanged := stored.Endpoint != configuration.Endpoint || stored.Bucket != configuration.Bucket || stored.Region != configuration.Region || stored.Prefix != configuration.Prefix
+	// A device at home may be given another address by the router: its share stays the same place.
+	moved := stored.Endpoint != configuration.Endpoint && stored.Kind != types.S3DestinationKindShare
+	locationChanged := moved || stored.Bucket != configuration.Bucket || stored.Region != configuration.Region || stored.Prefix != configuration.Prefix
 	if locationChanged {
 		if ensureUnusedErr := s.ensureUnused(ctx, id); ensureUnusedErr != nil {
 			return nil, fmt.Errorf("the bucket, prefix, endpoint or region cannot change while backups use the destination: %w", ensureUnusedErr)
@@ -239,6 +246,7 @@ func (s *S3DestinationService) UpdateS3Destination(ctx context.Context, id strin
 	}
 	*destination = S3Destination{ //exhaustruct:enforce
 		BaseModel:       destination.BaseModel,
+		Kind:            destination.Kind,
 		Name:            configuration.Name,
 		Endpoint:        configuration.Endpoint,
 		Bucket:          configuration.Bucket,
@@ -435,6 +443,7 @@ func (s *S3DestinationService) SyncS3Destinations(ctx context.Context, destinati
 			current.Region != configuration.Region ||
 			current.Prefix != configuration.Prefix)
 		changed := !exists || secretChanged || locationChanged ||
+			current.Kind != configuration.Kind ||
 			current.Name != configuration.Name ||
 			current.AccessKeyID != configuration.AccessKeyID ||
 			current.UseSSL != configuration.UseSSL ||
@@ -449,6 +458,7 @@ func (s *S3DestinationService) SyncS3Destinations(ctx context.Context, destinati
 						CreatedAt: kit.Ternary(item.CreatedAt.IsZero(), current.CreatedAt, item.CreatedAt),
 						UpdatedAt: kit.Ternary(item.UpdatedAt != nil, item.UpdatedAt, current.UpdatedAt),
 					},
+					Kind:            configuration.Kind,
 					Name:            configuration.Name,
 					Endpoint:        configuration.Endpoint,
 					Bucket:          configuration.Bucket,
@@ -497,6 +507,7 @@ func (s *S3DestinationService) Configuration(ctx context.Context, id string) (s3
 	}
 	return s3.Configuration{
 		ID:              destination.ID,
+		Kind:            destination.Kind,
 		Name:            destination.Name,
 		Endpoint:        destination.Endpoint,
 		Bucket:          destination.Bucket,
@@ -520,6 +531,7 @@ func (s *S3DestinationService) TestS3Destination(ctx context.Context, id string,
 	if normalizeErr := normalization.Normalize(input); normalizeErr != nil {
 		return normalizeErr
 	}
+	input.Kind = configuration.Kind
 	updated := destinationConfiguration(configuration.ID, *input)
 	// The stored secret may only sign requests against the stored
 	// connection settings; any change requires a fresh secret.
@@ -528,6 +540,7 @@ func (s *S3DestinationService) TestS3Destination(ctx context.Context, id string,
 	}
 	return s3.TestConnection(ctx, s3.Configuration{
 		ID:              updated.ID,
+		Kind:            updated.Kind,
 		Name:            updated.Name,
 		Endpoint:        updated.Endpoint,
 		Bucket:          updated.Bucket,

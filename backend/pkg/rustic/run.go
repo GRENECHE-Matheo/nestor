@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"uuid"
@@ -93,6 +94,11 @@ func Run(ctx context.Context, dockerClient *mobyClient.Client, password string, 
 		case "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY":
 			fmt.Fprintf(&credentials, "%s = %s\n", strings.ToLower(name), value)
 		default:
+			if name == "RUSTIC_REPOSITORY" && strings.HasPrefix(value, "rest:") {
+				// The address has a password in it. A profile is named without its extension.
+				entry = "RUSTIC_USE_PROFILE=/" + secretsDir + "/repository"
+				secrets[secretsDir+"/repository.toml"] = []byte("[repository]\nrepository = " + strconv.Quote(value) + "\n")
+			}
 			env = append(env, entry)
 		}
 	}

@@ -53,7 +53,7 @@
 		dialogOpen = true;
 	}
 
-	async function persistDestination(input: Required<S3DestinationCreate>) {
+	async function persistDestination(input: Required<Omit<S3DestinationCreate, 'kind'>>) {
 		let created: S3Destination | null = null;
 		if (selected) {
 			const { secretAccessKey, ...fields } = input;
@@ -72,7 +72,7 @@
 		if (created) await discoverDestinationBackups(created.id);
 	}
 
-	async function saveDestination(input: Required<S3DestinationCreate>) {
+	async function saveDestination(input: Required<Omit<S3DestinationCreate, 'kind'>>) {
 		saving = true;
 		try {
 			const saved = await tryCatch(persistDestination(input));
