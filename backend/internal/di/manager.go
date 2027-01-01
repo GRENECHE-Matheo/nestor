@@ -22,6 +22,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/notification"
 	"getarcane.dev/arcane/v3/internal/oidc"
 	"getarcane.dev/arcane/v3/internal/passkey"
+	"getarcane.dev/arcane/v3/internal/phone"
 	"getarcane.dev/arcane/v3/internal/remote"
 	"getarcane.dev/arcane/v3/internal/role"
 	"getarcane.dev/arcane/v3/internal/scheduler"
@@ -38,6 +39,7 @@ var (
 	managerServiceOptions = fx.Options(
 		fx.Provide(
 			computer.NewComputerService,
+			phone.NewPhoneService,
 			fx.Annotate(minecraft.NewMinecraftService,
 				// The packs container is made again from Nestor's image of the moment, in the background.
 				fx.OnStart(func(ctx context.Context, service *minecraft.MinecraftService) error {

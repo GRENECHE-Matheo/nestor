@@ -877,6 +877,10 @@ func handleApiKeyAuth(
 	),
 ) {
 	if authenticatedUser, key, err := apiKeyService.ValidateApiKeyWithID(ctx.Context(), ctx.Header(middleware.HeaderApiKey)); err == nil && authenticatedUser != nil {
+		if key.Kind == apikey.ApiKeyKindPhone && !authz.PhoneMayCall(kit.FromPtr(ctx.Operation()).Metadata) {
+			_ = huma.WriteErr(api, ctx, http.StatusForbidden, "a linked phone cannot do this")
+			return
+		}
 		// Personal keys inherit the owner's role permissions (same resolution
 		// as session auth); scoped keys are limited to their own grants.
 		var ps *authz.PermissionSet
@@ -1126,6 +1130,13 @@ func (m *AuthMiddleware) managerAuth(ctx context.Context, c *echo.Context, next 
 func (m *AuthMiddleware) apiKeyHeaderAuth(ctx context.Context, c *echo.Context, next echo.HandlerFunc, apiKey string) error {
 	authenticatedUser, key, err := m.apiKeyValidator.ValidateApiKeyWithID(ctx, apiKey)
 	if err == nil && authenticatedUser != nil {
+		// Terminals, live logs and diagnostics are not for phones.
+		if key.Kind == apikey.ApiKeyKindPhone {
+			return c.JSON(http.StatusForbidden, common.APIError{
+				Code:    common.APIErrorCodeForbidden,
+				Message: "a linked phone cannot do this",
+			})
+		}
 		// Personal keys inherit the owner's role permissions (same
 		// resolution as session auth); scoped keys use their own grants.
 		var ps *authz.PermissionSet

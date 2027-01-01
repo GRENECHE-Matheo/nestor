@@ -19,6 +19,7 @@ func RegisterRoutes(api huma.API, h *Handler) {
 		Description: "Read from Nestor's records: unlike the overview, it does not measure the server.",
 		Tags:        []string{"Hosting Spaces"},
 		Security:    handlerutil.DefaultOperationSecurity(),
+		Metadata:    map[string]any{authz.MetaPhone: true},
 	}, authz.PermProjectsList, h.Groups)
 
 	middleware.RegisterWithPermission(api, huma.Operation{

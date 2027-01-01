@@ -43,13 +43,15 @@ export function levelOf(share: FileShare | undefined, person: string): ShareLeve
 const HOME_HOST =
 	/^(?:[^.:]+|.+\.(?:local|lan|home|internal|home\.arpa|localdomain|box|ts\.net)|(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.[\d.]+)$/i;
 
+/** Whether a page opened at this address comes from the device itself: the address means nothing to another one. */
+export const onThisDevice = (host: string) => /^(localhost$|127\.|\[::1\])/.test(host);
+
 /** What to type on each device to reach the shared folders of this server. */
 export function shareAddresses(host: string, port: number) {
-	const here = /^(localhost$|127\.|\[::1\])/.test(host);
+	const here = onThisDevice(host);
 	return {
 		windows: `\\\\${host}`,
 		others: port === 445 ? `smb://${host}` : `smb://${host}:${port}`,
-		/** This page is open on the server itself: its address means nothing to another device. */
 		here,
 		/** This page may come through the Internet, where the shared folders do not open. */
 		doubtful: !here && !HOME_HOST.test(host)

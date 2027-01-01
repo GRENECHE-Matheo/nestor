@@ -19,6 +19,8 @@ import (
 	"kit.getarcane.app/semver"
 
 	"getarcane.dev/arcane/v3/internal/common"
+	"getarcane.dev/arcane/v3/internal/middleware"
+	"getarcane.dev/arcane/v3/pkg/linkcode"
 	"getarcane.dev/arcane/v3/pkg/wol"
 	"getarcane.dev/types/v3"
 )
@@ -40,36 +42,21 @@ type (
 		order string
 	}
 
-	// agentState is what lives in memory only: codes, check-ins and orders not delivered yet.
+	// agentState is what lives in memory only: check-ins and orders not delivered yet.
 	agentState struct {
-		codes        map[string]time.Time // hash of the code → expiry
-		seen         map[string]time.Time // computer → last check-in
-		lastOrder    map[string]time.Time // computer → last delivered power order
-		orders       map[string]pendingOrder
-		wake         map[string]chan struct{}
-		activePolls  map[string]int         // computer → open long-poll requests
-		dropped      map[string]bool        // computer → last long-poll disconnected unexpectedly
-		failuresByIP map[string][]time.Time // client key → recent failed link attempts
-		failuresAll  []time.Time            // global circuit breaker
-		mu           sync.Mutex
+		seen        map[string]time.Time // computer → last check-in
+		lastOrder   map[string]time.Time // computer → last delivered power order
+		orders      map[string]pendingOrder
+		wake        map[string]chan struct{}
+		activePolls map[string]int  // computer → open long-poll requests
+		dropped     map[string]bool // computer → last long-poll disconnected unexpectedly
+		mu          sync.Mutex
 	}
-
-	linkClientIPKey struct{}
 )
 
 const (
 	// agentsKey holds the linked apps, as JSON, in the key-value store: the hash of their key, never the key.
 	agentsKey = "computers.agents"
-	// linkCodeTTL is how long a one-time code works.
-	linkCodeTTL  = 10 * time.Minute
-	maxLinkCodes = 5
-	// linkCodeAlphabet leaves out letters and digits easy to mix up.
-	linkCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	linkCodeLength   = 8
-	// maxFailedLinks bounds wrong codes per minute per caller; global cap prevents distributed floods without
-	// allowing one IP to lock out legitimate users on the home network.
-	maxFailedLinks       = 20
-	maxGlobalFailedLinks = 100
 	// pollWait is how long a check-in waits for an order before answering "nothing".
 	pollWait = 25 * time.Second
 	// connectedWindow is how recent a check-in must be for the app to count as connected.
@@ -92,28 +79,14 @@ var (
 )
 
 func (a *agentState) init() {
-	if a.codes == nil {
-		a.codes = map[string]time.Time{}
+	if a.seen == nil {
 		a.seen = map[string]time.Time{}
 		a.lastOrder = map[string]time.Time{}
 		a.orders = map[string]pendingOrder{}
 		a.wake = map[string]chan struct{}{}
 		a.activePolls = map[string]int{}
 		a.dropped = map[string]bool{}
-		a.failuresByIP = map[string][]time.Time{}
 	}
-}
-
-// WithLinkClientIP attaches the caller IP to ctx so wrong link codes are throttled per source IP.
-func WithLinkClientIP(ctx context.Context, ip string) context.Context {
-	return context.WithValue(ctx, linkClientIPKey{}, strings.TrimSpace(ip))
-}
-
-func linkClientIP(ctx context.Context) string {
-	if ip, ok := ctx.Value(linkClientIPKey{}).(string); ok && ip != "" {
-		return ip
-	}
-	return "default"
 }
 
 func hashSecret(secret string) string {
@@ -148,75 +121,22 @@ func (s *ComputerService) saveAgents(ctx context.Context, agents map[string]agen
 }
 
 // CreateLinkCode makes a one-time code that links the Nestor app of a PC.
-func (s *ComputerService) CreateLinkCode() (types.ComputerLinkCode, error) {
-	code := make([]byte, linkCodeLength)
-	random := make([]byte, linkCodeLength)
-	if _, err := rand.Read(random); err != nil {
-		return types.ComputerLinkCode{}, fmt.Errorf("make a code: %w", err)
+func (s *ComputerService) CreateLinkCode() (types.LinkCode, error) {
+	code, expiresAt, err := s.linkCodes.New(struct{}{})
+	if err != nil {
+		return types.LinkCode{}, err
 	}
-	for i, b := range random {
-		code[i] = linkCodeAlphabet[int(b)%len(linkCodeAlphabet)]
-	}
-	now := time.Now()
-	expiresAt := now.Add(linkCodeTTL)
-
-	s.agents.mu.Lock()
-	defer s.agents.mu.Unlock()
-	s.agents.init()
-	for hash, expiry := range s.agents.codes {
-		if now.After(expiry) {
-			delete(s.agents.codes, hash)
-		}
-	}
-	for len(s.agents.codes) >= maxLinkCodes {
-		oldest, oldestExpiry := "", time.Time{}
-		for hash, expiry := range s.agents.codes {
-			if oldest == "" || expiry.Before(oldestExpiry) {
-				oldest, oldestExpiry = hash, expiry
-			}
-		}
-		delete(s.agents.codes, oldest)
-	}
-	s.agents.codes[hashSecret(string(code))] = expiresAt
-	return types.ComputerLinkCode{Code: string(code), ExpiresAt: expiresAt}, nil
-}
-
-// useLinkCode checks a code and spends it; wrong codes are counted per client IP (plus a higher global cap).
-func (s *ComputerService) useLinkCode(ctx context.Context, code string) error {
-	now := time.Now()
-	clientKey := linkClientIP(ctx)
-	s.agents.mu.Lock()
-	defer s.agents.mu.Unlock()
-	s.agents.init()
-	prune := func(at time.Time) bool { return now.Sub(at) > time.Minute }
-	s.agents.failuresAll = slices.DeleteFunc(s.agents.failuresAll, prune)
-	for k, list := range s.agents.failuresByIP {
-		filtered := slices.DeleteFunc(list, prune)
-		if len(filtered) == 0 {
-			delete(s.agents.failuresByIP, k)
-		} else {
-			s.agents.failuresByIP[k] = filtered
-		}
-	}
-	if len(s.agents.failuresByIP[clientKey]) >= maxFailedLinks || len(s.agents.failuresAll) >= maxGlobalFailedLinks {
-		return errTooManyCodes
-	}
-	hash := hashSecret(strings.ToUpper(strings.TrimSpace(code)))
-	expiry, found := s.agents.codes[hash]
-	if !found || now.After(expiry) {
-		s.agents.failuresByIP[clientKey] = append(s.agents.failuresByIP[clientKey], now)
-		s.agents.failuresAll = append(s.agents.failuresAll, now)
-		return errBadLinkCode
-	}
-	delete(s.agents.codes, hash)
-	return nil
+	return types.LinkCode{Code: code, ExpiresAt: expiresAt}, nil
 }
 
 // LinkAgent links the Nestor app of a PC with a one-time code: the PC joins « Mes PC » (or the PC with the same MAC
 // address is used) and the app gets its key, given this once.
 func (s *ComputerService) LinkAgent(ctx context.Context, input types.ComputerAgentLinkInput) (types.ComputerAgentLink, error) {
-	if err := s.useLinkCode(ctx, input.Code); err != nil {
-		return types.ComputerAgentLink{}, err
+	if _, err := s.linkCodes.Use(middleware.GetRemoteAddrFromContext(ctx), input.Code); err != nil {
+		if errors.Is(err, linkcode.ErrTooManyFailures) {
+			return types.ComputerAgentLink{}, errTooManyCodes
+		}
+		return types.ComputerAgentLink{}, errBadLinkCode
 	}
 	computer, err := normalize(types.ComputerInput{Name: input.Name, MAC: input.MAC, Address: localAddress(input.Address)})
 	if err != nil {

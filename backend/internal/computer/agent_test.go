@@ -10,6 +10,7 @@ import (
 
 	"getarcane.dev/arcane/v3/internal/database"
 	"getarcane.dev/arcane/v3/internal/kv"
+	"getarcane.dev/arcane/v3/pkg/linkcode"
 	"getarcane.dev/types/v3"
 )
 
@@ -29,7 +30,7 @@ func TestLinkAgentWithOneTimeCode(t *testing.T) {
 	s := agentTestService(t)
 	code, err := s.CreateLinkCode()
 	require.NoError(t, err)
-	require.Len(t, code.Code, linkCodeLength)
+	require.Len(t, code.Code, linkcode.Length)
 
 	link, err := s.LinkAgent(t.Context(), linkInput(code.Code))
 	require.NoError(t, err)
@@ -71,7 +72,7 @@ func TestLinkAgentReusesThePCWithTheSameMAC(t *testing.T) {
 
 func TestWrongCodesAreLimited(t *testing.T) {
 	s := agentTestService(t)
-	for range maxFailedLinks {
+	for range linkcode.MaxFailures {
 		_, err := s.LinkAgent(t.Context(), linkInput("WRONGCODE"))
 		require.ErrorIs(t, err, errBadLinkCode)
 	}

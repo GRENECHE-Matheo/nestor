@@ -20,7 +20,7 @@ type (
 		ID          string                  `json:"id" readOnly:"true" doc:"Unique identifier of the API key"`
 		Name        string                  `json:"name" required:"false" minLength:"1" maxLength:"255" doc:"Name of the API key" example:"My API Key" unorm:"nfc" trim:"true"`
 		KeyPrefix   string                  `json:"keyPrefix" readOnly:"true" doc:"Prefix of the API key for identification"`
-		Kind        string                  `json:"kind" readOnly:"true" doc:"Key kind: 'scoped' keys use their own permission grants, 'personal' keys inherit the owner's role permissions"`
+		Kind        string                  `json:"kind" readOnly:"true" doc:"'scoped' keys use their own grants, 'personal' keys inherit their owner's permissions, 'phone' keys belong to a linked phone"`
 		Permissions []ApiKeyPermissionGrant `json:"permissions" required:"false" doc:"Permission grants held by this key. Cannot exceed the caller's or owner's own permissions. Ignored for personal keys."`
 		IsStatic    bool                    `json:"isStatic" readOnly:"true" doc:"Whether the API key is environment-managed and protected from deletion"`
 		IsBootstrap bool                    `json:"isBootstrap" readOnly:"true" doc:"Whether the API key is currently referenced by an environment as its pairing key (locked from manual edit / delete)"`

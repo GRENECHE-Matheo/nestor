@@ -24,7 +24,8 @@ func RegisterComputers(api huma.API, service *ComputerService) {
 		Description: "The PCs Nestor can wake up, each with whether it answers on the network",
 		Tags:        []string{"Computers"},
 		Security:    handlerutil.DefaultOperationSecurity(),
-	}, authz.PermSettingsRead, h.ListComputers)
+		Metadata:    map[string]any{authz.MetaPhone: true},
+	}, authz.PermComputersRead, h.ListComputers)
 
 	sse.Register(api, huma.Operation{
 		OperationID: "stream-computers",
@@ -34,11 +35,11 @@ func RegisterComputers(api huma.API, service *ComputerService) {
 		Description: "Live Server-Sent Events stream reporting PC online/offline state changes as they happen",
 		Tags:        []string{"Computers"},
 		Security:    handlerutil.DefaultOperationSecurity(),
-		Metadata:    map[string]any{authz.MetaRequiredPermission: authz.PermSettingsRead},
+		Metadata:    map[string]any{authz.MetaRequiredPermission: authz.PermComputersRead},
 		Middlewares: append(huma.Middlewares{func(ctx huma.Context, next func(huma.Context)) {
 			httpx.SetStreamHeaders(ctx)
 			next(ctx)
-		}}, middleware.RequirePermission(api, authz.PermSettingsRead)...),
+		}}, middleware.RequirePermission(api, authz.PermComputersRead)...),
 	}, map[string]any{"message": ComputerStreamEvent{}}, h.StreamComputers)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
@@ -87,7 +88,8 @@ func RegisterComputers(api huma.API, service *ComputerService) {
 		Description: "Send a Wake-on-LAN packet on the home network",
 		Tags:        []string{"Computers"},
 		Security:    handlerutil.DefaultOperationSecurity(),
-	}, authz.PermSettingsUpdate, h.WakeComputer)
+		Metadata:    map[string]any{authz.MetaPhone: true},
+	}, authz.PermComputersControl, h.WakeComputer)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "create-computer-link-code",
@@ -107,7 +109,8 @@ func RegisterComputers(api huma.API, service *ComputerService) {
 		Description: "Sent to the Nestor app installed on the PC, which only knows these two orders",
 		Tags:        []string{"Computers"},
 		Security:    handlerutil.DefaultOperationSecurity(),
-	}, authz.PermSettingsUpdate, h.OrderComputer)
+		Metadata:    map[string]any{authz.MetaPhone: true},
+	}, authz.PermComputersControl, h.OrderComputer)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "unlink-computer-agent",

@@ -9,7 +9,7 @@ export type ApiKey = {
 	description?: string | null;
 	keyPrefix: string;
 	userId?: string;
-	kind: 'scoped' | 'personal';
+	kind: 'scoped' | 'personal' | 'phone';
 	isStatic: boolean;
 	isBootstrap: boolean;
 	expiresAt?: string | null;

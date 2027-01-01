@@ -57,7 +57,7 @@
 	});
 	let isReadOnlyApiKey = $derived(isStaticApiKey || isBootstrapApiKey);
 	// Personal keys carry no grants; they inherit the owner's role permissions.
-	const hidePermissions = $derived(mode === 'personal' || apiKeyToEdit?.kind === 'personal');
+	const hidePermissions = $derived(mode === 'personal' || (apiKeyToEdit !== null && apiKeyToEdit.kind !== 'scoped'));
 
 	function permissionsSchema() {
 		if (untrack(() => hidePermissions)) return z.array(z.string()).default([]);

@@ -33,8 +33,8 @@ type (
 		Restart   bool       `json:"restart" doc:"Whether the app is recent enough to restart the PC"`
 	}
 
-	// ComputerLinkCode is a one-time code that links the Nestor app of a PC to « Mes PC ».
-	ComputerLinkCode struct {
+	// LinkCode is a one-time code that links the Nestor app of a PC to « Mes PC », or a phone to an account.
+	LinkCode struct {
 		ExpiresAt time.Time `json:"expiresAt" doc:"When the code stops working"`
 		Code      string    `json:"code" doc:"One-time code, given to the app"`
 	}

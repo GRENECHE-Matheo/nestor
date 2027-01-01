@@ -71,6 +71,7 @@ var (
 	ErrApiKeyProtected            = errors.New("API key is protected")
 	ErrApiKeyPermissionEscalation = common.Classify(common.ErrForbidden, errors.New("cannot grant a permission you do not have"))
 	ErrApiKeyPersonalNoGrants     = errors.New("personal API keys inherit the owner's permissions and cannot carry grants")
+	ErrApiKeyPhoneGrants          = common.Classify(common.ErrValidation, errors.New("what a linked phone may do cannot be changed"))
 
 	defaultAdminAPIKeyDescription = new("Environment-managed static API key for the built-in admin account")
 )
@@ -299,6 +300,30 @@ func (s *ApiKeyService) CreateApiKey(ctx context.Context, userID string, callerP
 	if err := s.validateGrantsAgainstOwner(ctx, userID, grants); err != nil {
 		return nil, err
 	}
+	return s.createWithGrants(ctx, userID, req, grants, ApiKeyKindScoped)
+}
+
+// CreatePhoneApiKey makes the key of a linked phone. Its grants are not checked against the owner here: they are at each
+// request, so the phone follows its owner's rights when they change.
+func (s *ApiKeyService) CreatePhoneApiKey(ctx context.Context, userID, name string) (*types.ApiKeyCreatedDto, error) {
+	grants := make([]types.ApiKeyPermissionGrant, 0, len(authz.PhonePermissions()))
+	for _, permission := range authz.PhonePermissions() {
+		grant := types.ApiKeyPermissionGrant{Permission: permission}
+		if authz.IsEnvScoped(permission) {
+			grant.EnvironmentID = new(types.LocalDockerEnvironmentID)
+		}
+		grants = append(grants, grant)
+	}
+	return s.createWithGrants(ctx, userID, types.ApiKey{Name: name}, grants, ApiKeyKindPhone)
+}
+
+func (s *ApiKeyService) createWithGrants(
+	ctx context.Context,
+	userID string,
+	req types.ApiKey,
+	grants []types.ApiKeyPermissionGrant,
+	kind string,
+) (*types.ApiKeyCreatedDto, error) {
 	rawKey, err := s.generateApiKey()
 	if err != nil {
 		return nil, err
@@ -307,7 +332,7 @@ func (s *ApiKeyService) CreateApiKey(ctx context.Context, userID string, callerP
 	var created *types.ApiKeyCreatedDto
 	if createTxErr := s.db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var createErr error
-		if created, createErr = s.createAPIKeyWithRawKey(ctx, tx, &userID, rawKey, req, nil, nil, ApiKeyKindScoped); createErr != nil {
+		if created, createErr = s.createAPIKeyWithRawKey(ctx, tx, &userID, rawKey, req, nil, nil, kind); createErr != nil {
 			return createErr
 		}
 		if setApiKeyPermissionsErr := s.roleService.SetApiKeyPermissionsInDB(ctx, tx, created.ID, toApiKeyPermissionRows(created.ID, grants)); setApiKeyPermissionsErr != nil {
@@ -760,10 +785,23 @@ func (s *ApiKeyService) ListApiKeys(ctx context.Context, params pagination.Query
 	return result, paginationResp, nil
 }
 
+// ListPhoneKeys returns the keys of the phones linked to a user.
+func (s *ApiKeyService) ListPhoneKeys(ctx context.Context, userID string) ([]ApiKey, error) {
+	var phones []ApiKey
+	if err := s.db.WithContext(ctx).
+		Where("user_id = ? AND kind = ?", userID, ApiKeyKindPhone).
+		Order("created_at DESC").
+		Find(&phones).Error; err != nil {
+		return nil, fmt.Errorf("failed to list linked phones: %w", err)
+	}
+	return phones, nil
+}
+
+// ListApiKeysByUser returns a user's own API keys. Linked phones have their own list.
 func (s *ApiKeyService) ListApiKeysByUser(ctx context.Context, userID string) ([]types.ApiKey, error) {
 	var apiKeys []ApiKey
 	if err := s.db.WithContext(ctx).Preload("PermissionGrants").
-		Where("user_id = ?", userID).
+		Where("user_id = ? AND kind <> ?", userID, ApiKeyKindPhone).
 		Order("created_at DESC").
 		Find(&apiKeys).Error; err != nil {
 		return nil, fmt.Errorf("failed to list user api keys: %w", err)
@@ -815,6 +853,9 @@ func (s *ApiKeyService) UpdateApiKey(ctx context.Context, callerPerms *authz.Per
 	if change.Submitted["permissions"] {
 		if ak.Kind == ApiKeyKindPersonal {
 			return nil, ErrApiKeyPersonalNoGrants
+		}
+		if ak.Kind == ApiKeyKindPhone {
+			return nil, ErrApiKeyPhoneGrants
 		}
 		if err := validateGrantsAgainstPermissionSet(callerPerms, grants); err != nil {
 			return nil, err

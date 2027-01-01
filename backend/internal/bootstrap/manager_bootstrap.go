@@ -134,6 +134,10 @@ func createAuthValidator(deps api.HandlerDeps, mgrDeps api.ManagerHandlerDeps) m
 				if userErr != nil || u.Disabled {
 					return nil, nil, false
 				}
+				// A linked phone only talks to this server.
+				if key.Kind == apikey.ApiKeyKindPhone {
+					return authz.NewPermissionSet(), u.Actor(), true
+				}
 				if key.Kind != apikey.ApiKeyKindPersonal {
 					return resolveKey(ctx, key.ID), u.Actor(), true
 				}
@@ -220,7 +224,7 @@ func newRouter(p RouterParams) *echo.Echo {
 		}, 30, 30,
 	))
 	apiGroup.Use(middleware.PerIPRateLimitForPaths(
-		[]string{"/api/auth/federated/token", "/api/computers/agent/link"}, 10, 10,
+		[]string{"/api/auth/federated/token", "/api/computers/agent/link", "/api/phones/link"}, 10, 10,
 	))
 	apiGroup.Use(middleware.PerIPRateLimitForPaths(
 		[]string{"/api/oidc/url"}, 15, 10,
