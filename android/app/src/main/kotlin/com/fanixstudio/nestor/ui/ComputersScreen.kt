@@ -49,6 +49,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fanixstudio.nestor.NestorState
@@ -134,10 +135,10 @@ fun ComputersScreen(model: MainModel, state: NestorState, askFingerprint: Boolea
 }
 
 @Composable
-fun PageTitle(@StringRes title: Int) {
+fun PageTitle(@StringRes title: Int, space: Dp = 22.dp) {
     Text(
         stringResource(title),
-        Modifier.padding(start = 6.dp, top = 6.dp, bottom = 22.dp).semantics {
+        Modifier.padding(start = 6.dp, top = 6.dp, bottom = space).semantics {
             heading()
         },
         style = MaterialTheme.typography.headlineLarge

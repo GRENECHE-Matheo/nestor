@@ -33,7 +33,7 @@ fun AlertsScreen(model: MainModel, state: NestorState) {
         Modifier.widthIn(max = ColumnWidth).fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 24.dp)
     ) {
-        item { PageTitle(R.string.tab_alerts) }
+        item { PageTitle(R.string.tab_alerts, if (events.isEmpty() || state.trouble != null) 22.dp else 0.dp) }
         if (state.trouble != null) item { TroubleLine(model::refresh) }
         if (events.isEmpty()) item { Notice(Pose.SLEEP, stringResource(R.string.no_alert_title), stringResource(R.string.no_alert_text)) }
         for ((day, told) in events.groupBy { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate() }) {

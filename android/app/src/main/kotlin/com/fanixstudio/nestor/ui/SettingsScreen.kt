@@ -30,6 +30,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -161,15 +162,8 @@ private fun SwitchLine(title: String, text: String, checked: Boolean, onChange: 
         Switch(
             checked,
             null,
-            thumbContent = if (checked) {
-                (
-                    {
-                        Icon(painterResource(R.drawable.ic_check), null, Modifier.size(16.dp))
-                    }
-                    )
-            } else {
-                null
-            }
+            thumbContent = { if (checked) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(16.dp)) },
+            colors = SwitchDefaults.colors(checkedIconColor = MaterialTheme.colorScheme.primary)
         )
     }
 }

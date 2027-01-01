@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -35,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -62,6 +65,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.fanixstudio.nestor.R
+import com.fanixstudio.nestor.server.NestorError
 import com.fanixstudio.nestor.ui.BigButton
 import com.fanixstudio.nestor.ui.Notice
 import com.fanixstudio.nestor.ui.nestor.Pose
@@ -117,6 +121,9 @@ fun ScanScreen(link: LinkState, onBack: () -> Unit, onFound: (Invitation) -> Uni
     }
 }
 
+/** The phone may just be joining the Wi-Fi. */
+private const val TRY_AGAIN = 5_000L
+
 @Composable
 private fun Viewfinder(link: LinkState, onBack: () -> Unit, onFound: (Invitation) -> Unit, onType: () -> Unit) {
     val context = LocalContext.current
@@ -125,7 +132,8 @@ private fun Viewfinder(link: LinkState, onBack: () -> Unit, onFound: (Invitation
     var torch by remember { mutableStateOf(false) }
     var stranger by remember { mutableStateOf(false) }
     var tried by remember { mutableStateOf<String?>(null) }
-    val busy by rememberUpdatedState(link.busy)
+    var triedAt by remember { mutableLongStateOf(0) }
+    val state by rememberUpdatedState(link)
     val found by rememberUpdatedState(onFound)
     val controller = remember { LifecycleCameraController(context) }
     DisposableEffect(owner) {
@@ -138,9 +146,11 @@ private fun Viewfinder(link: LinkState, onBack: () -> Unit, onFound: (Invitation
                 ContextCompat.getMainExecutor(context).execute {
                     val invitation = invitation(text.toUri())
                     stranger = invitation == null
-                    // The same code stays in view for a while: it is only sent once.
-                    if (invitation != null && text != tried && !busy) {
+                    // The same code stays in view for a while: it is only sent once, unless Nestor could not be reached.
+                    val again = state.error is NestorError.Unreachable && SystemClock.elapsedRealtime() - triedAt > TRY_AGAIN
+                    if (invitation != null && !state.busy && (text != tried || again)) {
                         tried = text
+                        triedAt = SystemClock.elapsedRealtime()
                         found(invitation)
                     }
                 }
@@ -187,7 +197,7 @@ private fun Viewfinder(link: LinkState, onBack: () -> Unit, onFound: (Invitation
                 color = if (error != null && !link.busy) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyLarge
             )
-            TextButton(onType, Modifier.padding(top = 4.dp)) { Text(stringResource(R.string.type_code)) }
+            TextButton(onType, Modifier.padding(top = 4.dp).offset(x = (-12).dp)) { Text(stringResource(R.string.type_code)) }
         }
     }
 }
