@@ -22,10 +22,20 @@ const MOUSTACHES = [
 ];
 
 const rond = 'stroke-linecap="round"';
-const yeuxOuverts = (y, r) =>
-	`<circle class="f-ink" cx="35" cy="${y}" r="${r}"/><circle class="f-ink" cx="65" cy="${y}" r="${r}"/><circle class="f-white" cx="36.6" cy="${y - 1.7}" r="1.3" opacity=".9"/><circle class="f-white" cx="66.6" cy="${y - 1.7}" r="1.3" opacity=".9"/>`;
+/** `gros` agrandit l'œil qui regarde à travers la loupe. */
+const yeuxOuverts = (y, r, gros = 1) =>
+	[
+		[35, 1],
+		[65, gros]
+	]
+		.map(
+			([x, g]) =>
+				`<circle class="f-ink" cx="${x}" cy="${y}" r="${r * g}"/><circle class="f-white" cx="${x + 1.6 * g}" cy="${y - 1.7 * g}" r="${1.3 * g}" opacity=".9"/>`
+		)
+		.join('');
 
 const YEUX = {
+	search: yeuxOuverts(43, 4.6, 1.42),
 	happy: `<path class="s-ink" d="M30 45.5Q35 38.5 40 45.5M60 45.5Q65 38.5 70 45.5" fill="none" stroke-width="2.8" ${rond}/>`,
 	sleep: `<path class="s-ink" d="M30 42.5Q35 47.5 40 42.5M60 42.5Q65 47.5 70 42.5" fill="none" stroke-width="2.6" ${rond}/>`,
 	oops: `${yeuxOuverts(44, 4)}<path class="s-ink" d="M29 37L39 33.5M71 37L61 33.5" fill="none" stroke-width="2.4" ${rond}/>`
@@ -56,39 +66,10 @@ export function loutre(pose, classe = '') {
 	return `<svg class="nestor p-${pose} ${classe}" viewBox="-14 -18 128 122" aria-hidden="true"><g class="n-all">${bras}<g class="n-torso"><path class="f-p" d="${CORPS}"/><path class="s-ink" d="${COLLIER}" fill="none" stroke-width="2.6" ${rond}/></g><g class="n-ride"><g class="n-head"><g class="n-cheeks"><g class="n-whisk-l"><path class="s-p" d="M12 58L1 55M13 63L1 64.5" fill="none" stroke-width="2.2" ${rond}/></g><g class="n-whisk-r"><path class="s-p" d="M88 58L99 55M87 63L99 64.5" fill="none" stroke-width="2.2" ${rond}/></g></g>${oreille('l', 11)}${oreille('r', 89)}<path class="f-p" d="${TETE}"/>${creux('l', 11.3)}${creux('r', 88.7)}<g class="n-face"><g class="n-gaze"><g class="n-eyes">${YEUX[pose] ?? yeuxOuverts(43, 4.6)}</g></g><g class="n-snout">${MOUSTACHES.map(([x, y]) => `<circle class="f-ink" cx="${x}" cy="${y}" r="1.6"/>`).join('')}<path class="f-ink" d="${NEZ}"/><ellipse class="f-white" cx="45.5" cy="53.2" rx="2.4" ry="1.2" opacity=".35"/><path class="s-ink" d="${bouche}" fill="none" stroke-width="2.6" ${rond}/></g></g></g></g></g>${OBJETS[pose] ?? ''}</svg>`;
 }
 
-/** Une bouche du composant, ramenée à la même suite de nombres que les autres, pour passer de l'une à l'autre sans saut. */
+/** Les nombres d'une bouche. Toutes ont les mêmes commandes : on passe de l'une à l'autre sans saut. */
 function bouchePliable(d) {
-	const points = d
-		.match(/[MLCQ][^MLCQ]*/g)
-		.map((c) => [c[0], c.slice(1).trim().split(/[ ,]+/).map(Number)]);
-	const cubique = (a, c, b) => [
-		[a[0] + ((c[0] - a[0]) * 2) / 3, a[1] + ((c[1] - a[1]) * 2) / 3],
-		[b[0] + ((c[0] - b[0]) * 2) / 3, b[1] + ((c[1] - b[1]) * 2) / 3],
-		b
-	];
-	const milieu = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-	const tige = points[1][1];
-	const [, depart] = points[2];
-	const paires = (n) => Array.from({ length: n.length / 2 }, (_, i) => n.slice(i * 2, i * 2 + 2));
-	const suite = points.slice(3);
-	if (suite[0][0] === 'C') {
-		// Deux moitiés qui partent du centre.
-		const [gauche, droite] = suite.filter(([t]) => t === 'C').map(([, n]) => paires(n));
-		return [tige, depart, ...gauche, ...droite].flat();
-	}
-	if (suite.length === 1) {
-		// Une seule courbe : on la coupe au milieu.
-		const [c, fin] = paires(suite[0][1]);
-		const centre = milieu(milieu(depart, c), milieu(c, fin));
-		return [
-			tige,
-			centre,
-			...cubique(centre, milieu(depart, c), depart),
-			...cubique(centre, milieu(c, fin), fin)
-		].flat();
-	}
-	const [c1, centre, c2, fin] = suite.flatMap(([, n]) => paires(n));
-	return [tige, centre, ...cubique(centre, c1, depart), ...cubique(centre, c2, fin)].flat();
+	const n = d.match(/-?[\d.]+/g).map(Number);
+	return [...n.slice(2, 12), ...n.slice(14)];
 }
 
 /**
@@ -115,8 +96,6 @@ export function marionnette() {
 export function mouvements() {
 	const style = /<style>([\s\S]*)<\/style>/.exec(source)[1];
 	return style
-		.replace(/\t:global\([\s\S]*?\n\t}\n/g, '')
-		.replace(/\t\.hover-only[\s\S]*?\n\t}\n/g, '')
 		.replaceAll('var(--primary)', 'var(--loutre, var(--lagon))')
 		.replaceAll('var(--card)', 'var(--ecume)')
 		.replace(/^\t/gm, '');

@@ -129,13 +129,14 @@ mer = np.tile(lire(MER), (2, 1))[:TAILLE]
 piste += mer * courbe([(0, 0), (0.25, 0.5), (m(1), 0.3), (m(2), 0.1), (m(4), 0.06), (m(22) - 0.05, 0.06), (m(22), 0.2), (m(23), 0.1), (DUREE - 0.05, 0.02), (DUREE, 0)])
 
 # ——— Les bruits, à l'image près ———
+poser(PETIT_PLOUF, m(0, 1.5), 0.14, 0.8, 0.3)  # il replonge
 poser(PLOUF, m(0, 2) + 0.05, 0.62, cote=0.3)
 poser(PETIT_PLOUF, m(1, 3) + 0.33, 0.28, 0.9, 0.3)
 poser(PETIT_PLOUF, m(2) + 0.02, 0.3, 1.05, -0.4)
 for quand, cote in ((m(2), 0.3), (m(7), 0.3), (m(8, 3), 0.35), (m(14), 0.5), (m(14, 1), 0), (m(16), 0.1), (m(17), 0.55)):  # quelque chose sort de l'eau
     poser(SOUFFLE, quand, 0.18, 1.0, cote)
     poser(PETIT_PLOUF, quand + 0.02, 0.24, 0.8, cote)
-for quand in (m(3, 3), m(6, 3), m(8, 2.3), m(13, 3), m(15, 3), m(17, 3)):  # et y retourne
+for quand in (m(3, 3), m(6, 3), m(8, 2.3), m(13, 3), m(15, 2.65), m(17, 3)):  # et y retourne
     poser(PETIT_PLOUF, quand + 0.3, 0.15, 0.7, 0.35)
 for i, (cote, ton) in enumerate(zip((0.0, 0.35, -0.35, 0.6, 0.15, 0.5, -0.2, 0.75), (1.0, 1.12, 1.26, 1.33, 1.0, 1.12, 1.26, 1.5))):  # les applis tombent
     poser(GOUTTE, m(4, i), 0.5, ton, cote)
@@ -164,12 +165,14 @@ poser(MARCHE, m(15), 0.36, 1.0, -0.1)
 poser(PLOUF, m(18), 0.62, 0.92, -0.35)
 poser(PLONGEON, m(18) + 0.06, 0.75, 0.85, -0.2)
 poser(SOUFFLE, m(20), 0.34, 0.8, 0.3)
+poser(POP, m(20, 2), 0.4, 1.2, 0.3)  # l'adresse se colle
 poser(CLIC, m(20, 3), 0.8, cote=0.3)
 poser(POP, m(21), 0.6, 0.8, -0.1)
 poser(ELAN, m(21, 3.2), 0.45, 0.75)
 poser(PLOUF, m(22), 0.85, 0.92, -0.25)
 poser(PLONGEON, m(22) + 0.05, 0.3, 1.1, -0.2)
 poser(POP, m(23), 0.3, cote=0.2)
+poser(PETIT_PLOUF, m(24) + 0.02, 0.3, 1.0, -0.25)
 for quand, volume, ton in ((m(10) + 0.25, 0.6, 0.9), (m(10, 2), 0.42, 1.1), (m(11, 0.5), 0.36, 0.85), (m(11, 2.6), 0.55, 1.25), (m(18) + 0.25, 0.6, 0.8), (m(18, 3), 0.4, 1.0), (m(19, 2), 0.34, 0.85), (m(20, 1), 0.3, 1.1), (m(21, 1), 0.34, 0.9), (m(21, 2.8), 0.55, 1.2)):
     poser(BULLES, quand, volume, ton, 0.2 if ton > 1 else -0.2, 2600, bulles)
 

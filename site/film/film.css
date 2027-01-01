@@ -71,8 +71,8 @@ body {
 	height: 3300px;
 	background: linear-gradient(
 		rgb(0 190 172 / 0.94),
-		rgb(0 190 172 / 0.96) 160px,
-		rgb(0 180 164) 330px,
+		rgb(0 181 164 / 0.96) 130px,
+		rgb(0 146 134) 380px,
 		var(--profond) 1500px,
 		var(--abysse) 2300px
 	);
@@ -232,6 +232,44 @@ body {
 	font-family: 'Nestor Texte';
 	font-weight: 600;
 	letter-spacing: -0.01em;
+}
+/* Un mot qui tourne comme un compteur : on ne le voit que dans sa ligne. */
+.texte .cran {
+	position: absolute;
+	top: -0.3em;
+	margin-left: -0.1em;
+	padding: 0.3em 0.1em;
+	overflow: hidden;
+	mask-image: linear-gradient(transparent 3%, #000 20%, #000 82%, transparent 97%);
+}
+.texte .cran span {
+	display: block;
+	visibility: hidden;
+}
+.cache {
+	position: absolute;
+	background: #0a0a0a;
+	transform-origin: 100% 50%;
+}
+.champ,
+.eclair {
+	position: absolute;
+}
+.champ {
+	background: linear-gradient(90deg, #2a2a2a, #262626);
+}
+.champ i {
+	position: absolute;
+	inset: 6px auto 6px 9px;
+	width: 1.5px;
+	background: #fff;
+}
+.eclair {
+	inset: auto;
+	border-radius: 4px;
+	background: var(--lagon);
+	mix-blend-mode: screen;
+	opacity: 0;
 }
 .adresse {
 	padding: 20px 38px 22px;
