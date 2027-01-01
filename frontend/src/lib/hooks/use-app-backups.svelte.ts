@@ -7,6 +7,7 @@ import { queryKeys } from '#lib/query/query-keys.js';
 import { projectService } from '#lib/services/project-service.js';
 import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 import type { ProjectBackup, ProjectBackupChoices, RestoreProjectBackupRequest } from '#lib/types/project.js';
+import { extractApiErrorMessage } from '#lib/utils/api.js';
 import { backupRefusalText, isWorking } from '#lib/utils/app-backups.js';
 
 type Action = {
@@ -27,7 +28,7 @@ export function useAppBackups() {
 	const query = createQuery(() => ({
 		...projectBackupsOverviewQuery(env),
 		// Copies and returns take a while on the server: they are followed closely until they end.
-		refetchInterval: (current) => (current.state.data?.apps.some(isWorking) ? 2_500 : 30_000)
+		refetchInterval: (current) => (current.state.data?.searching || current.state.data?.apps.some(isWorking) ? 2_500 : 30_000)
 	}));
 	const refresh = (projectIds: string[]) =>
 		Promise.all([
@@ -54,6 +55,12 @@ export function useAppBackups() {
 			}
 		},
 		onSettled: (_data, _error, requests) => refresh(requests.map(({ projectId }) => projectId))
+	}));
+
+	const keyNoted = createMutation(() => ({
+		mutationFn: () => projectService.noteRecoveredKey(),
+		onError: (error: Error) => toast.error(m.manage_action_failed(), { description: extractApiErrorMessage(error) }),
+		onSettled: () => refresh([])
 	}));
 
 	return {
@@ -117,6 +124,25 @@ export function useAppBackups() {
 				failed: m.app_backups_restart_failed(),
 				run: () => projectService.restartProject(projectId, undefined, env)
 			});
+		},
+		/** Starts an app that came back without running. */
+		start(projectId: string) {
+			action.mutate({
+				projectId,
+				failed: m.app_backups_restart_failed(),
+				run: () => projectService.deployProject(projectId, 'up', undefined, env)
+			});
+		},
+		/** Gives up an app that has not come back on this server. */
+		forget(projectId: string) {
+			action.mutate({
+				projectId,
+				failed: m.app_backups_forget_failed(),
+				run: () => projectService.destroyProject(projectId, false, env, true)
+			});
+		},
+		noteKey() {
+			keyNoted.mutate();
 		},
 		choose(projectId: string, choices: ProjectBackupChoices) {
 			action.mutate({

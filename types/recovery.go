@@ -89,4 +89,6 @@ const (
 	RecoveryManifestFormatVersion         = 4
 	RecoveryManifestProjectsFormatVersion = 3
 	RecoveryPostgresDumpName              = ".arcane-postgres.dump"
+	// RecoveryInstallDirectory is where the recovery helper finds the folder that Nestor was installed from.
+	RecoveryInstallDirectory = "/nestor-install"
 )

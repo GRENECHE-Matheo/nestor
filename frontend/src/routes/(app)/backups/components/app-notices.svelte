@@ -66,6 +66,9 @@
 		});
 	}
 
+	// Its data is there, and only the start did not work.
+	const cameBack = $derived(restore?.obstacle === 'start');
+
 	// The app can still go back to its data alone.
 	const versionStuck = $derived(['version', 'named'].includes(restore?.obstacle ?? ''));
 
@@ -126,7 +129,11 @@
 {/snippet}
 
 {#snippet restartAction()}
-	{#if canRestart}
+	{#if restore?.downSince && cameBack}
+		{#if canGoBack}
+			<Button size="sm" disabled={busy} onclick={() => backups.start(app.projectId)}>{m.app_backups_start_app()}</Button>
+		{/if}
+	{:else if canRestart}
 		<Button size="sm" disabled={busy} onclick={() => backups.restart(app.projectId)}>{m.app_backups_restart_app()}</Button>
 	{/if}
 {/snippet}
@@ -163,7 +170,7 @@
 {:else if state === 'asleep' && restore?.downSince}
 	{@render notice(
 		'border-destructive/40 bg-destructive/5',
-		m.app_backups_left_off(),
+		cameBack ? m.app_backups_came_back_off() : m.app_backups_left_off(),
 		restoreErrorText(restore),
 		restartAction,
 		restore.error
@@ -193,10 +200,10 @@
 	)}
 {/if}
 
-{#if restore?.status === 'failed' && !restore.unsettled && !restore.downSince && recent}
+{#if restore?.status === 'failed' && !cameBack && !restore.unsettled && !restore.downSince && recent}
 	{@render notice(
 		'border-warning/40 bg-warning/5',
-		m.app_backups_unchanged(),
+		app.lost ? m.app_backups_not_back() : m.app_backups_unchanged(),
 		restoreErrorText(restore),
 		restore.undo || versionStuck ? failedAction : undefined,
 		restore.error

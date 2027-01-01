@@ -22,6 +22,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/docker/compose/v5/pkg/api"
 	"github.com/italypaleale/francis/builtin/workflow"
 	mobyContainer "github.com/moby/moby/api/types/container"
 	mobyMount "github.com/moby/moby/api/types/mount"
@@ -1073,7 +1074,7 @@ func discoveredRun(destinationID string, snapshot backup.DiscoveredSnapshot) *ty
 		return &types.SystemBackupRun{
 			ID:              cmp.Or(snapshot.RunID(), "local-"+snapshot.ID),
 			Size:            snapshot.Summary.TotalBytesProcessed,
-			CreatedAt:       kit.Ternary(snapshot.Time.IsZero(), time.Now().UTC(), snapshot.Time),
+			CreatedAt:       kit.Ternary(snapshot.Time.IsZero(), time.Now(), snapshot.Time).UTC(),
 			Status:          types.SystemBackupStatusSucceeded,
 			Trigger:         types.SystemBackupTriggerManual,
 			Destination:     types.SystemBackupDestinationLocal,
@@ -1084,7 +1085,7 @@ func discoveredRun(destinationID string, snapshot backup.DiscoveredSnapshot) *ty
 	return &types.SystemBackupRun{
 		ID:               fmt.Sprintf("remote-%s-%s", destinationID, snapshot.ID),
 		Size:             snapshot.Summary.TotalBytesProcessed,
-		CreatedAt:        kit.Ternary(snapshot.Time.IsZero(), time.Now().UTC(), snapshot.Time),
+		CreatedAt:        kit.Ternary(snapshot.Time.IsZero(), time.Now(), snapshot.Time).UTC(),
 		Status:           types.SystemBackupStatusSucceeded,
 		Trigger:          types.SystemBackupTriggerManual,
 		Destination:      types.SystemBackupDestinationS3,
@@ -1324,8 +1325,7 @@ func (s *Service) RestoreBackup(ctx context.Context, id, recoveryKey string) (op
 		})
 	}
 	primaryNetwork, extraNetworks := recoveryHelperNetworks(current, networkMode)
-	helperHostConfig := s.recoveryHelperHostConfig(ctx, current, primaryNetwork, mounts)
-	created, err := s.dockerService.Call(ctx, dockerInternal.TimeoutDockerAPI, func(ctx context.Context, cli *mobyClient.Client) (mobyClient.ContainerCreateResult, error) {
+	createHelper := func(ctx context.Context, cli *mobyClient.Client, mounts []mobyMount.Mount) (mobyClient.ContainerCreateResult, error) {
 		return cli.ContainerCreate(ctx, mobyClient.ContainerCreateOptions{
 			Config: &mobyContainer.Config{
 				Image:  current.Config.Image,
@@ -1334,10 +1334,24 @@ func (s *Service) RestoreBackup(ctx context.Context, id, recoveryKey string) (op
 				Env:    containerEnv,
 				Labels: map[string]string{"com.getarcaneapp.arcane.recovery": "true", "com.getarcaneapp.arcane": "true"},
 			},
-			HostConfig:       helperHostConfig,
+			HostConfig:       s.recoveryHelperHostConfig(ctx, current, primaryNetwork, mounts),
 			NetworkingConfig: selfcontainer.UpgraderNetworking(primaryNetwork),
 			Name:             fmt.Sprintf("%s-recovery-%d", strings.TrimPrefix(current.Name, "/"), time.Now().Unix()),
 		})
+	}
+	created, err := s.dockerService.Call(ctx, dockerInternal.TimeoutDockerAPI, func(ctx context.Context, cli *mobyClient.Client) (mobyClient.ContainerCreateResult, error) {
+		// The helper notes the recovered encryption key there. The folder may be out of reach, as when another tool made
+		// the container: the restore then goes on and tells that the key is still to be noted.
+		if install := current.Config.Labels[api.WorkingDirLabel]; install != "" {
+			withInstall, createErr := createHelper(ctx, cli, append(slices.Clone(mounts), mobyMount.Mount{
+				Type: mobyMount.TypeBind, Source: install, Target: types.RecoveryInstallDirectory,
+			}))
+			if createErr == nil {
+				return withInstall, nil
+			}
+			slog.WarnContext(ctx, "The recovery helper cannot open the folder Nestor was installed from", "error", createErr)
+		}
+		return createHelper(ctx, cli, mounts)
 	})
 	if err != nil {
 		return fmt.Errorf("create recovery helper container: %w", err)

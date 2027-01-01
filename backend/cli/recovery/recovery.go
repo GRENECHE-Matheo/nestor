@@ -33,6 +33,7 @@ import (
 	"getarcane.dev/arcane/v3/internal/config"
 	"getarcane.dev/arcane/v3/internal/config/schema"
 	"getarcane.dev/arcane/v3/internal/database"
+	"getarcane.dev/arcane/v3/internal/kv"
 	"getarcane.dev/arcane/v3/internal/settings"
 	"getarcane.dev/arcane/v3/internal/system"
 	"getarcane.dev/arcane/v3/pkg/francis"
@@ -167,7 +168,22 @@ func runRestore(cmd *cobra.Command, _ []string) error {
 			manifest.Environment[name] = cmp.Or(value, manifest.Environment[name])
 		}
 	}
-	if finalizeRestoredBackupErr := finalizeRestoredBackup(ctx, manifest.Environment, manifest.BackupID, manifest.ActivityID, request); finalizeRestoredBackupErr != nil {
+	for _, name := range ownReach {
+		delete(manifest.Environment, name)
+	}
+	listLocal := func(ctx context.Context) ([]backup.DiscoveredSnapshot, error) {
+		// The safety backup is in the repository of this server.
+		local := request.RollbackStages[0].Repository
+		output, listErr := rusticruntime.Run(ctx, dockerClient, request.RecoveryKey, backup.SnapshotListCommand(), local.Environment, local.Mounts, mobyContainer.NetworkMode(request.NetworkMode))
+		return backup.ReadSnapshotList(output, listErr)
+	}
+	installedKey := environmentValue(inspect.Container.Config.Env, "ARCANE_ENCRYPTION_KEY")
+	if finalizeRestoredBackupErr := finalizeRestoredBackup(ctx, manifest, request, listLocal, func(ctx context.Context) error {
+		if installedKey == manifest.Environment["ARCANE_ENCRYPTION_KEY"] {
+			return nil
+		}
+		return saveInstallKey(ctx, types.RecoveryInstallDirectory, installedKey, manifest.Environment["ARCANE_ENCRYPTION_KEY"])
+	}); finalizeRestoredBackupErr != nil {
 		return fmt.Errorf("finalize restored system backup: %w", finalizeRestoredBackupErr)
 	}
 	if upgradeContainerErr := upgrade.UpgradeContainer(ctx, dockerClient, inspect.Container, request.ContainerImage, "", manifest.Environment); upgradeContainerErr != nil {
@@ -226,7 +242,11 @@ func openRestoredDB(databaseURL string) (*gorm.DB, error) {
 	}
 }
 
-func finalizeRestoredBackup(ctx context.Context, environment map[string]string, manifestBackupID, manifestActivityID string, request types.RecoveryRestoreRequest) error {
+func finalizeRestoredBackup(
+	ctx context.Context, manifest types.RecoveryManifest, request types.RecoveryRestoreRequest,
+	listLocal func(context.Context) ([]backup.DiscoveredSnapshot, error), saveKey func(context.Context) error,
+) error {
+	environment := manifest.Environment
 	databaseURL := environment["ARCANE_DATABASE_URL"]
 	db, err := openRestoredDB(databaseURL)
 	if err != nil {
@@ -250,7 +270,7 @@ func finalizeRestoredBackup(ctx context.Context, environment map[string]string, 
 		EncryptionKey: encryptionKey,
 		Environment:   environment["ARCANE_ENVIRONMENT"],
 	})
-	if finalizeRestoredRunErr := finalizeRestoredRun(db, manifestBackupID, request); finalizeRestoredRunErr != nil {
+	if finalizeRestoredRunErr := finalizeRestoredRun(db, manifest.BackupID, request); finalizeRestoredRunErr != nil {
 		return finalizeRestoredRunErr
 	}
 	if strings.TrimSpace(request.RecoveryKey) != "" {
@@ -280,13 +300,62 @@ func finalizeRestoredBackup(ctx context.Context, environment map[string]string, 
 			return operationErr
 		}
 	}
-	if finalizeRestoredActivityErr := finalizeRestoredActivity(db, manifestActivityID); finalizeRestoredActivityErr != nil {
+	if finalizeRestoredActivityErr := finalizeRestoredActivity(db, manifest.ActivityID); finalizeRestoredActivityErr != nil {
 		return finalizeRestoredActivityErr
 	}
 	if failRestoredProjectRestoresErr := failRestoredProjectRestores(db); failRestoredProjectRestoresErr != nil {
 		return failRestoredProjectRestoresErr
 	}
-	return francis.ClearRestoredHosts(ctx, databaseURL)
+	if forgetErr := forgetLostCopies(ctx, db, listLocal); forgetErr != nil {
+		// They only make the history longer than it is.
+		slog.WarnContext(ctx, "Could not check which copies are still on this server", "error", forgetErr)
+	}
+	notes := kv.NewKVService(&database.DB{DB: db})
+	if noteErr := notes.SetBool(ctx, backup.RecoveryPendingKey, true); noteErr != nil {
+		return noteErr
+	}
+	if clearErr := francis.ClearRestoredHosts(ctx, databaseURL); clearErr != nil {
+		return clearErr
+	}
+	// Last, as the file is only to change once everything else is done.
+	saveErr := saveKey(ctx)
+	if saveErr != nil {
+		slog.WarnContext(ctx, "The recovered encryption key was not saved where Nestor was installed from; put it there before creating the container again", "error", saveErr)
+	}
+	return notes.SetBool(ctx, backup.RecoveryKeyUnsavedKey, saveErr != nil)
+}
+
+// forgetLostCopies takes out of the restored history the copies that stayed on the disk of a former server.
+func forgetLostCopies(ctx context.Context, db *gorm.DB, listLocal func(context.Context) ([]backup.DiscoveredSnapshot, error)) error {
+	listed, err := listLocal(ctx)
+	if err != nil && !errors.Is(err, backup.ErrRepositoryMissing) {
+		return fmt.Errorf("list the copies of this server: %w", err)
+	}
+	present := make(map[string]bool, len(listed))
+	for _, snapshot := range listed {
+		present[snapshot.ID] = true
+	}
+	for _, table := range []string{system.SystemBackupRun{}.TableName(), "volume_backups", "project_backups"} {
+		var copies []struct{ ID, LocalSnapshotID, RemoteSnapshotID string }
+		if findErr := db.Table(table).Select("id", "local_snapshot_id", "remote_snapshot_id").Where("local_snapshot_id <> ''").Find(&copies).Error; findErr != nil {
+			return findErr
+		}
+		for _, copied := range copies {
+			if present[copied.LocalSnapshotID] {
+				continue
+			}
+			lost := db.Table(table).Where("id = ?", copied.ID)
+			if copied.RemoteSnapshotID == "" {
+				lost = lost.Delete(nil)
+			} else {
+				lost = lost.Updates(map[string]any{"local_snapshot_id": "", "destination": types.SystemBackupDestinationS3})
+			}
+			if lost.Error != nil {
+				return lost.Error
+			}
+		}
+	}
+	return nil
 }
 
 func finalizeRestoredRun(db *gorm.DB, manifestBackupID string, request types.RecoveryRestoreRequest) error {

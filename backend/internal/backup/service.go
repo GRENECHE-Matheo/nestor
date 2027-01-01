@@ -276,12 +276,16 @@ type (
 )
 
 const (
-	VolumeAdmissionScope           = "volume-backup"
-	ProjectSnapshotTag             = "arcane-kind:project"
-	VolumeOwnerTagPrefix           = "arcane-owner:"
-	ProjectTargetType              = "project_backup"
-	ProjectRestoreAction           = "restore_project_backup"
-	ProjectDiscoveryPendingKey     = "projectBackupDiscoveryPending"
+	VolumeAdmissionScope       = "volume-backup"
+	ProjectSnapshotTag         = "arcane-kind:project"
+	VolumeOwnerTagPrefix       = "arcane-owner:"
+	ProjectTargetType          = "project_backup"
+	ProjectRestoreAction       = "restore_project_backup"
+	ProjectDiscoveryPendingKey = "projectBackupDiscoveryPending"
+	// RecoveryPendingKey is set from the moment the configuration of a server was recovered until all its apps are back.
+	RecoveryPendingKey = "recovery:apps-pending"
+	// RecoveryKeyUnsavedKey is set when the recovery could not note the encryption key where Nestor was installed from.
+	RecoveryKeyUnsavedKey          = "recovery:key-unsaved"
 	SystemAdmissionScope           = "system-backup"
 	SystemAdmissionID              = "system"
 	RecoveryKeyConfigID            = "system-recovery"
@@ -766,7 +770,16 @@ func (e *Engine) FindRunSnapshot(ctx context.Context, dockerClient *mobyClient.C
 }
 
 func (e *Engine) ListSnapshots(ctx context.Context, dockerClient *mobyClient.Client, repository Repository, password string, ids ...string) ([]DiscoveredSnapshot, error) {
-	output, err := e.run(ctx, dockerClient, repository, password, append([]string{"snapshots", "--json", "--"}, ids...))
+	output, err := e.run(ctx, dockerClient, repository, password, SnapshotListCommand(ids...))
+	return ReadSnapshotList(output, err)
+}
+
+// SnapshotListCommand asks Rustic for the snapshots of a repository, and ReadSnapshotList reads its answer.
+func SnapshotListCommand(ids ...string) []string {
+	return append([]string{"snapshots", "--json", "--"}, ids...)
+}
+
+func ReadSnapshotList(output string, err error) ([]DiscoveredSnapshot, error) {
 	if err != nil && strings.Contains(err.Error(), rusticRepositoryMissingMessage) {
 		return nil, fmt.Errorf("%w: %w", ErrRepositoryMissing, err)
 	}

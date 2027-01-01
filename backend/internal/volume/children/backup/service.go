@@ -1138,9 +1138,10 @@ func discoveredVolumeBackup(destinationID, root string, snapshot backup.Discover
 	}) {
 		return nil
 	}
-	createdAt := snapshot.Time
+	// SQLite sorts times as text, so this one is in the zone of the others.
+	createdAt := snapshot.Time.Local()
 	if createdAt.IsZero() {
-		createdAt = time.Now().UTC()
+		createdAt = time.Now()
 	}
 	if destinationID == "" {
 		return &types.VolumeBackup{

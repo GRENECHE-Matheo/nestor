@@ -166,6 +166,7 @@ type (
 		Shared     []string       `json:"shared,omitempty" doc:"Images it left at their current version, as another app runs them too"`
 		Undo       bool           `json:"undo" doc:"True when it went back to how the project was before the previous restore"`
 		Unsettled  bool           `json:"unsettled" doc:"True while the project is not as it was, because of this restore or of a failed one before it"`
+		Lost       bool           `json:"lost,omitempty" doc:"True when the project was gone from the server, as after a recovery"`
 	}
 
 	ProjectBackupStatus struct {
@@ -182,6 +183,7 @@ type (
 		Count       int                    `json:"count" doc:"Backups that can be restored, safety backups aside"`
 		OwnSchedule bool                   `json:"ownSchedule" doc:"True when the project has a schedule of its own, which replaces those of every project"`
 		Late        bool                   `json:"late" doc:"True when its schedule went by twice since its latest backup"`
+		Lost        bool                   `json:"lost" doc:"True while the project still has to come back from a backup, on a server that was recovered"`
 	}
 
 	ProjectBackupStore struct {
@@ -195,6 +197,8 @@ type (
 		Store       *ProjectBackupStore   `json:"store,omitempty"`
 		Apps        []ProjectBackupStatus `json:"apps"`
 		ClockOffset int                   `json:"clockOffset" doc:"Minutes the clock the schedules follow is ahead of UTC"`
+		Searching   bool                  `json:"searching" doc:"True while the backups made after the one a server was recovered from are looked for"`
+		KeyUnsaved  bool                  `json:"keyUnsaved" doc:"True when the encryption key of the recovered server is still to be noted where Nestor was installed from; only administrators learn it"`
 	}
 
 	ProjectBackupVolume struct {
@@ -924,6 +928,7 @@ const (
 	ProjectBackupErrorUnread      ProjectBackupErrorCode = "unread"
 	ProjectBackupErrorVersion     ProjectBackupErrorCode = "version"
 	ProjectBackupErrorNamed       ProjectBackupErrorCode = "named"
+	ProjectBackupErrorStart       ProjectBackupErrorCode = "start"
 
 	// ProjectBackupFormatVersion marks a backup that keeps folders apart or leaves some out: an older version would restore
 	// it without the first and empty the second, so it must refuse it.

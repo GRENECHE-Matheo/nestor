@@ -52,9 +52,13 @@ func (s *Service) Overview(ctx context.Context) (types.ProjectBackupsOverview, e
 	if err != nil {
 		return types.ProjectBackupsOverview{}, err
 	}
+	lost, err := s.lostProjects(ctx)
+	if err != nil {
+		return types.ProjectBackupsOverview{}, err
+	}
 	allowed := middleware.AllowedProjectIDs(ctx, types.LocalDockerEnvironmentID, authz.PermProjectsRead)
 	references = slices.DeleteFunc(references, func(project types.ProjectReference) bool {
-		return project.IsArchived || (allowed != nil && !slices.Contains(allowed, project.ID))
+		return (project.IsArchived && !lost[project.ID]) || (allowed != nil && !slices.Contains(allowed, project.ID))
 	})
 	ids := make([]string, 0, len(references))
 	for _, project := range references {
@@ -83,9 +87,18 @@ func (s *Service) Overview(ctx context.Context) (types.ProjectBackupsOverview, e
 		return types.ProjectBackupsOverview{}, err
 	}
 	_, offset := time.Now().In(s.deps.Config.GetLocation()).Zone()
-	overview := types.ProjectBackupsOverview{Apps: make([]types.ProjectBackupStatus, 0, len(references)), ClockOffset: offset / 60}
+	overview := types.ProjectBackupsOverview{
+		Apps:        make([]types.ProjectBackupStatus, 0, len(references)),
+		ClockOffset: offset / 60,
+		Searching:   s.deps.Settings.GetBoolSetting(ctx, backup.ProjectDiscoveryPendingKey),
+	}
 	if allowed == nil {
 		overview.Store = s.store(ctx)
+	}
+	if permissions, ok := middleware.PermissionsFromContext(ctx); ok && permissions.IsGlobalAdmin() {
+		if overview.KeyUnsaved, err = s.deps.KV.GetBool(ctx, backup.RecoveryKeyUnsavedKey, false); err != nil {
+			return types.ProjectBackupsOverview{}, err
+		}
 	}
 	for _, project := range references {
 		at := standings[project.ID]
@@ -114,6 +127,7 @@ func (s *Service) Overview(ctx context.Context) (types.ProjectBackupsOverview, e
 			NextRun:     kit.Ternary(planned, &run.At, nil),
 			OwnSchedule: run.Own,
 			Late:        planned && lastGood != nil && time.Since(lastGood.CreatedAt) > 2*run.Every,
+			Lost:        lost[project.ID],
 			Asleep:      asleep,
 			Choices:     choices[project.ID],
 			ProjectID:   project.ID,
@@ -399,7 +413,12 @@ func (s *Service) lastRestore(ctx context.Context, projectID, composeName string
 		if listErr != nil {
 			return latest, listErr
 		}
-		latest.DownSince = kit.Ternary(stayedDown(containers, *latest.DownSince, *latest.EndedAt), latest.DownSince, nil)
+		// A project that came back but did not start may have no container at all.
+		down := !anyRunning(containers)
+		if latest.Obstacle != string(types.ProjectBackupErrorStart) {
+			down = stayedDown(containers, *latest.DownSince, *latest.EndedAt)
+		}
+		latest.DownSince = kit.Ternary(down, latest.DownSince, nil)
 	}
 	if latest.Unsettled {
 		made, findErr := s.good(ctx, projectID, types.VolumeBackupTriggerManual)

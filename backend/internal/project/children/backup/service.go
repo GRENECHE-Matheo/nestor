@@ -56,20 +56,22 @@ import (
 
 type (
 	Dependencies struct {
-		DB                *database.DB
-		Docker            *dockerInternal.DockerClientService
-		Engine            *backup.Engine
-		Repository        *backup.VolumeRepository
-		Policies          *backup.Policies
-		S3Destinations    *s3.S3DestinationService
-		Settings          *settings.SettingsService
-		LockVolumes       func(ctx context.Context, names []string) (func(), error)
-		Project           func(ctx context.Context, projectID string, opts types.ProjectDetailsOptions) (types.Project, error)
-		StopProject       func(ctx context.Context, projectID string, services []string, user types.Actor) error
-		Containers        *backup.Containers
-		Volume            func(ctx context.Context, name string) (types.Volume, bool, error)
-		BackupStore       func(ctx context.Context) string
-		LockProject       func(ctx context.Context, op, projectID string) (func(), error)
+		DB             *database.DB
+		Docker         *dockerInternal.DockerClientService
+		Engine         *backup.Engine
+		Repository     *backup.VolumeRepository
+		Policies       *backup.Policies
+		S3Destinations *s3.S3DestinationService
+		Settings       *settings.SettingsService
+		LockVolumes    func(ctx context.Context, names []string) (func(), error)
+		Project        func(ctx context.Context, projectID string, opts types.ProjectDetailsOptions) (types.Project, error)
+		StopProject    func(ctx context.Context, projectID string, services []string, user types.Actor) error
+		Containers     *backup.Containers
+		Volume         func(ctx context.Context, name string) (types.Volume, bool, error)
+		BackupStore    func(ctx context.Context) string
+		LockProject    func(ctx context.Context, op, projectID string) (func(), error)
+		// FillDirectory gives a project without a folder the one that fill writes, in one move. The project is locked already.
+		FillDirectory     func(ctx context.Context, projectID string, fill func(ctx context.Context, projectPath string) error) error
 		SoleDirectory     func(ctx context.Context, project types.Project) error
 		RunsArcane        func(ctx context.Context, projectID string) (bool, error)
 		ProjectContainers func(ctx context.Context, projectID string) ([]mobyContainer.Summary, error)
@@ -214,6 +216,9 @@ type (
 		Needed       int64 `json:"needed,omitempty"`
 		Files        bool  `json:"files"`
 		WithVersions bool  `json:"withVersions,omitempty"`
+		// Lost tells that the project folder was gone, and Returned that its data is back since.
+		Lost     bool `json:"lost,omitempty"`
+		Returned bool `json:"returned,omitempty"`
 	}
 
 	restoreRun struct {
@@ -1553,7 +1558,7 @@ func (s *Service) DiscoverBackups(ctx context.Context, opts DiscoverOptions) (in
 
 func (s *Service) DiscoverAfterRestore(ctx context.Context) error {
 	if !s.deps.Settings.GetBoolSetting(ctx, backup.ProjectDiscoveryPendingKey) {
-		return nil
+		return s.settleRecovery(ctx)
 	}
 	if err := s.deps.SyncProjects(ctx); err != nil {
 		return fmt.Errorf("sync projects before discovering their backups: %w", err)
@@ -1671,7 +1676,8 @@ func (s *Service) importSnapshots(ctx context.Context, dockerClient *mobyClient.
 			releaseBackups(ctx)
 			continue
 		}
-		createdAt := cmp.Or(manifest.CreatedAt, slices.MinFunc(snapshots, func(a, b foundSnapshot) int { return a.snapshot.Time.Compare(b.snapshot.Time) }).snapshot.Time)
+		// SQLite sorts times as text, so this one is in the zone of the others.
+		createdAt := cmp.Or(manifest.CreatedAt, slices.MinFunc(snapshots, func(a, b foundSnapshot) int { return a.snapshot.Time.Compare(b.snapshot.Time) }).snapshot.Time).Local()
 		entry := ProjectBackup{ //exhaustruct:enforce
 			BaseModel:         database.BaseModel{ID: backupID, CreatedAt: createdAt, UpdatedAt: nil},
 			CompletedAt:       new(createdAt),
@@ -1772,7 +1778,12 @@ func (s *Service) StartRestore(ctx context.Context, opts StartRestoreOptions) (s
 	if err != nil {
 		return "", err
 	}
-	if project.IsArchived {
+	lost, err := directoryLost(ctx, project.Path)
+	if err != nil {
+		return "", err
+	}
+	lost = lost && *cmp.Or(opts.Request.Files, new(entry.Files))
+	if project.IsArchived && !lost {
 		return "", common.ErrProjectArchived
 	}
 	var included []string
@@ -1789,11 +1800,7 @@ func (s *Service) StartRestore(ctx context.Context, opts StartRestoreOptions) (s
 	if files && !entry.Files {
 		return "", common.Classify(common.ErrValidation, errors.New("the backup does not include the project files; restore only its volumes"))
 	}
-	targets, err := restoreTargets(project, entry.Volumes, keys)
-	if err != nil {
-		return "", err
-	}
-	active, _, err := s.containerUse(ctx, cmp.Or(project.ComposeName, entry.ComposeName))
+	active, inUse, err := s.containerUse(ctx, cmp.Or(project.ComposeName, entry.ComposeName))
 	if err != nil {
 		return "", err
 	}
@@ -1801,16 +1808,24 @@ func (s *Service) StartRestore(ctx context.Context, opts StartRestoreOptions) (s
 	if err != nil {
 		return "", err
 	}
-	folderKeys, err := s.checkFolders(ctx, project, manifest, files, opts.Request)
-	if err != nil {
-		return "", err
-	}
-	if !files && len(keys) == 0 && len(folderKeys) == 0 {
-		return "", common.Classify(common.ErrValidation, errors.New("select the project files, or at least one volume or folder to restore"))
-	}
-	create, err := s.missingVolumes(ctx, project, manifest, targets)
-	if err != nil {
-		return "", err
+	var targets []types.ProjectBackupRestoreVolume
+	var folderKeys []string
+	var create []mobyClient.VolumeCreateOptions
+	if lost {
+		targets = formerTargets(entry.Volumes, keys, inUse)
+	} else {
+		if targets, err = restoreTargets(project, entry.Volumes, keys); err != nil {
+			return "", err
+		}
+		if folderKeys, err = s.checkFolders(ctx, project, manifest, files, opts.Request); err != nil {
+			return "", err
+		}
+		if !files && len(keys) == 0 && len(folderKeys) == 0 {
+			return "", common.Classify(common.ErrValidation, errors.New("select the project files, or at least one volume or folder to restore"))
+		}
+		if create, err = s.missingVolumes(ctx, project, manifest, targets); err != nil {
+			return "", err
+		}
 	}
 	left, err := s.lastRestore(ctx, project.ID, cmp.Or(project.ComposeName, entry.ComposeName))
 	if err != nil {
@@ -1823,6 +1838,9 @@ func (s *Service) StartRestore(ctx context.Context, opts StartRestoreOptions) (s
 	}
 	// A project that a failed restore left stopped is to run again.
 	redeploy := cmp.Or(opts.Request.Redeploy, kit.Ternary(left.DownSince != nil, new(true), nil))
+	if lost {
+		redeploy = new(*cmp.Or(redeploy, new(true)) && !project.IsArchived)
+	}
 	p := restorePlan{
 		RestoreState: backup.RestoreState{Redeploy: redeploy, Create: create, MayStop: len(active) > 0},
 		ID:           uuid.New().String(),
@@ -1833,6 +1851,7 @@ func (s *Service) StartRestore(ctx context.Context, opts StartRestoreOptions) (s
 		Files:        files,
 		// A backup without the files, as before an update of a project that shares its folder, still tells the versions.
 		WithVersions: *cmp.Or(opts.Request.Versions, new(files || !entry.Files)),
+		Lost:         lost,
 	}
 	if permErr := common.Classify(common.ErrForbidden, middleware.RequireResourcePermissions(ctx, opts.EnvironmentID, authz.ResourceTypeProject, opts.ProjectID, p.extraPermissions())); permErr != nil {
 		return "", permErr
@@ -1856,6 +1875,7 @@ func (s *Service) StartRestore(ctx context.Context, opts StartRestoreOptions) (s
 		Status:     types.VolumeBackupStatusRunning,
 		Undo:       undo,
 		Unsettled:  left.Unsettled,
+		Lost:       lost,
 	})
 	activityID, err := s.flow.Submit(ctx, s.restores, restoreRun{Requester: requester, User: opts.User, Plan: p}, activity.StartRequest{
 		EnvironmentID: opts.EnvironmentID, ResourceType: new("project"), ResourceID: new(project.ID), ResourceName: new(project.Name), StartedBy: &opts.User,
@@ -1965,7 +1985,7 @@ func restoreTargets(project types.Project, captured []types.ProjectBackupVolume,
 func (p restorePlan) extraPermissions() []string {
 	permissions := slices.Concat(
 		kit.Ternary(p.Files, []string{authz.PermProjectsUpdate}, nil),
-		kit.Ternary(len(p.Create) > 0, []string{authz.PermVolumesCreate}, nil),
+		kit.Ternary(len(p.Create) > 0 || p.Lost && len(p.Volumes) > 0, []string{authz.PermVolumesCreate}, nil),
 	)
 	switch {
 	case p.MayStop:
@@ -2013,6 +2033,12 @@ func (s *Service) restore(ctx context.Context, t flow.Task, input restoreRun) (a
 		return nil, err
 	}
 	defer unlock()
+	if input.Plan.Lost {
+		if lostErr := s.restoreLost(ctx, input, t.ActivityID()); lostErr != nil {
+			return nil, lostErr
+		}
+		return types.SchedulerOutcome{Status: types.RunStatusSucceeded, Message: "Project brought back from its backup"}, nil
+	}
 	p, err := s.prepareRestore(ctx, input, func(ctx context.Context, message string) { s.report(ctx, t.ActivityID(), message) })
 	if err != nil {
 		return nil, err
@@ -2048,6 +2074,9 @@ func (s *Service) recoverRestore(ctx context.Context, input restoreRun, activity
 	var recorded restorePlan
 	if err := json.Unmarshal(previous.Outcome.Targets[index].RecoveryData, &recorded); err != nil {
 		return err
+	}
+	if recorded.Returned {
+		return notStarted(errRestoreInterrupted)
 	}
 	unlock, err := s.lockRestore(ctx, recorded)
 	if errors.Is(err, common.ErrConflict) {
@@ -2110,7 +2139,7 @@ func (s *Service) prepareRestore(ctx context.Context, input restoreRun, report f
 	if err != nil {
 		return restorePlan{}, err
 	}
-	if project.IsArchived {
+	if project.IsArchived && !p.Lost {
 		return restorePlan{}, common.ErrProjectArchived
 	}
 	composeName := cmp.Or(project.ComposeName, kit.Ternary(len(p.Volumes) == 0, manifest.Project.ComposeName, ""))

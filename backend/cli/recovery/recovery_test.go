@@ -15,8 +15,10 @@ import (
 	"getarcane.dev/arcane/v3/internal/activity"
 	"getarcane.dev/arcane/v3/internal/backup"
 	"getarcane.dev/arcane/v3/internal/database"
+	"getarcane.dev/arcane/v3/internal/kv"
 	"getarcane.dev/arcane/v3/internal/settings"
 	"getarcane.dev/arcane/v3/internal/system"
+	"getarcane.dev/arcane/v3/internal/volume"
 	"getarcane.dev/types/v3"
 )
 
@@ -27,7 +29,11 @@ func newRestoredDatabaseForTest(t *testing.T, runIDs ...string) (string, string)
 	require.NoError(t, err)
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&system.SystemBackupRun{}, &activity.Activity{}, &settings.SettingVariable{}, &backup.SystemBackupRecoveryConfig{}))
+	require.NoError(t, db.AutoMigrate(
+		&system.SystemBackupRun{}, &volume.VolumeBackup{}, &activity.Activity{}, &settings.SettingVariable{}, &backup.SystemBackupRecoveryConfig{}, &kv.KVEntry{},
+	))
+	require.NoError(t, db.Exec("CREATE TABLE project_backups (id text PRIMARY KEY, destination text, local_snapshot_id text, remote_snapshot_id text)").Error)
+	require.NoError(t, db.Exec("INSERT INTO project_backups VALUES ('elsewhere-too', 'local_s3', 'gone', 'remote'), ('gone', 'local', 'gone', ''), ('here', 'local', 'safety-snapshot', '')").Error)
 	require.NoError(t, db.Create(&settings.SettingVariable{Key: "projectsDirectory", Value: "/app/data/projects"}).Error)
 	for i, id := range runIDs {
 		require.NoError(t, db.Create(&system.SystemBackupRun{
@@ -52,11 +58,13 @@ func TestFinalizeRestoredBackup(t *testing.T) {
 	recoveryKey, err := backup.GenerateRecoveryKey()
 	require.NoError(t, err)
 
-	require.NoError(t, finalizeRestoredBackup(t.Context(), map[string]string{
+	install := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(install, ".env"), []byte("NESTOR_URL=http://192.168.1.50:3552\nNESTOR_ENCRYPTION_KEY=hex:new\n"), 0o600))
+	require.NoError(t, finalizeRestoredBackup(t.Context(), types.RecoveryManifest{Environment: map[string]string{
 		"ARCANE_DATABASE_URL":   databaseURL,
 		"ARCANE_ENCRYPTION_KEY": "recovery-finalize-test-key-32bytes",
 		"ARCANE_ENVIRONMENT":    "test",
-	}, "selected", "activity-1", types.RecoveryRestoreRequest{
+	}, BackupID: "selected", ActivityID: "activity-1"}, types.RecoveryRestoreRequest{
 		BackupID: "request-id", RemoteSnapshotID: "snapshot-1", S3DestinationID: "destination-1", Size: 1234,
 		RecoveryKey:                recoveryKey,
 		Missing:                    "a file could not be read",
@@ -66,6 +74,8 @@ func TestFinalizeRestoredBackup(t *testing.T) {
 			ID: "safety", LocalSnapshotID: "safety-snapshot", Size: 4321, Missing: "another file could not be read",
 			CreatedAt: time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC),
 		},
+	}, localCopies("safety-snapshot"), func(ctx context.Context) error {
+		return saveInstallKey(ctx, install, "hex:new", "hex:former")
 	}))
 
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
@@ -100,15 +110,42 @@ func TestFinalizeRestoredBackup(t *testing.T) {
 	storedKey, err := backup.NewRecoveryKeyStore(&database.DB{DB: db}).Get(t.Context(), backup.RecoveryKeyConfigID)
 	require.NoError(t, err)
 	require.Equal(t, recoveryKey, storedKey)
+
+	// Without the former key there, the next container made from this folder could not open the restored data.
+	env, err := os.ReadFile(filepath.Join(install, ".env"))
+	require.NoError(t, err)
+	require.Equal(t, "NESTOR_URL=http://192.168.1.50:3552\nNESTOR_ENCRYPTION_KEY=hex:former\n", string(env))
+	notes := kv.NewKVService(&database.DB{DB: db})
+	unsaved, err := notes.GetBool(t.Context(), backup.RecoveryKeyUnsavedKey, true)
+	require.NoError(t, err)
+	require.False(t, unsaved)
+	pending, err := notes.GetBool(t.Context(), backup.RecoveryPendingKey, false)
+	require.NoError(t, err)
+	require.True(t, pending)
+	var copies []struct{ ID, Destination, LocalSnapshotID string }
+	require.NoError(t, db.Table("project_backups").Order("id").Find(&copies).Error)
+	require.Equal(t, []struct{ ID, Destination, LocalSnapshotID string }{
+		{ID: "elsewhere-too", Destination: "s3"}, {ID: "here", Destination: "local", LocalSnapshotID: "safety-snapshot"},
+	}, copies)
+}
+
+func localCopies(ids ...string) func(context.Context) ([]backup.DiscoveredSnapshot, error) {
+	return func(context.Context) ([]backup.DiscoveredSnapshot, error) {
+		snapshots := make([]backup.DiscoveredSnapshot, 0, len(ids))
+		for _, id := range ids {
+			snapshots = append(snapshots, backup.DiscoveredSnapshot{ID: id})
+		}
+		return snapshots, nil
+	}
 }
 
 func TestFinalizeRestoredBackupInternalFallsBackForLegacyManifest(t *testing.T) {
 	databaseURL, dsn := newRestoredDatabaseForTest(t, "older", "newest")
 
-	require.NoError(t, finalizeRestoredBackup(t.Context(), map[string]string{
+	require.NoError(t, finalizeRestoredBackup(t.Context(), types.RecoveryManifest{Environment: map[string]string{
 		"ARCANE_DATABASE_URL": databaseURL,
 		"ARCANE_ENVIRONMENT":  "test",
-	}, "", "", types.RecoveryRestoreRequest{BackupID: "missing-discovery-id"}))
+	}}, types.RecoveryRestoreRequest{BackupID: "missing-discovery-id"}, localCopies(), func(context.Context) error { return errKeyNotInEnvFile }))
 
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	require.NoError(t, err)

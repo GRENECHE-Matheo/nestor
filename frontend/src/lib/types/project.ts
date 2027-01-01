@@ -377,6 +377,8 @@ export interface ProjectBackupStatus {
 	ownSchedule: boolean;
 	/** Its schedule went by twice since its latest backup. */
 	late: boolean;
+	/** On a recovered server, the project still has to come back from a backup. */
+	lost: boolean;
 	/** What the latest backup could not start again and still is not: the app, or the saves of its Minecraft server. */
 	asleep?: 'restart' | 'saving';
 	choices: ProjectBackupChoices;
@@ -399,6 +401,10 @@ export interface ProjectBackupsOverview {
 	store?: ProjectBackupStore;
 	/** Minutes the clock the schedules follow is ahead of UTC. */
 	clockOffset: number;
+	/** On a server that was just recovered, the latest backups are still being looked for. */
+	searching: boolean;
+	/** The encryption key of the recovered server is still to be noted where Nestor was installed from. */
+	keyUnsaved: boolean;
 }
 
 export interface RestoreProjectBackupAsNewRequest {
