@@ -7,20 +7,26 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { useAppBackups } from '#lib/hooks/use-app-backups.svelte.js';
 	import { useAppFaces } from '#lib/hooks/use-app-faces.svelte.js';
+	import { useAwayCopies } from '#lib/hooks/use-away-copies.svelte.js';
 	import { useBackupPlan } from '#lib/hooks/use-backup-plan.svelte.js';
+	import { HistoryIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { isWorking, urgency } from '#lib/utils/app-backups.js';
+	import { isGlobalAdmin } from '#lib/utils/auth.js';
+	import { expectOldServer } from '#lib/utils/away-copies.js';
 	import { bytes } from '#lib/utils/formatting.js';
 
 	import AppBackupsSheet from './components/app-backups-sheet.svelte';
 	import AppRow from './components/app-row.svelte';
 	import AutomaticCard from './components/automatic-card.svelte';
+	import AwayCard from './components/away-card.svelte';
 	import GroupList from './components/group-list.svelte';
 	import GroupSheet from './components/group-sheet.svelte';
 	import KeyNotice from './components/key-notice.svelte';
+	import OldServerDialog from './components/old-server-dialog.svelte';
 	import OutsideList from './components/outside-list.svelte';
 	import RecoveryCard from './components/recovery-card.svelte';
 	import UpdateCopies from './components/update-copies.svelte';
@@ -30,6 +36,10 @@
 	const faces = useAppFaces(LOCAL_DOCKER_ENVIRONMENT_ID);
 	const overview = $derived(backups.query.data);
 	const control = useBackupPlan(() => overview?.clockOffset);
+	const away = useAwayCopies(() => overview, control);
+	// The home page of an empty server opens this right away.
+	let takingOver = $state(page.url.searchParams.has('recover') && isGlobalAdmin());
+	expectOldServer(false);
 
 	// What needs someone first, then by name.
 	const apps = $derived(
@@ -42,6 +52,8 @@
 					one.face.name.localeCompare(other.face.name)
 			)
 	);
+
+	const recovering = $derived(apps.some(({ app }) => app.lost && (overview?.searching || app.lastGood || isWorking(app))));
 
 	// A link can open an app right away, as the home page does.
 	let chosen = $state(page.url.searchParams.get('app'));
@@ -92,15 +104,22 @@
 			<Nestor pose="sleep" size={96} />
 			<p class="font-medium">{m.app_backups_empty()}</p>
 			<p class="text-sm text-muted-foreground">{m.app_backups_empty_text()}</p>
+			{#if isGlobalAdmin()}
+				<p class="mt-3 text-sm">{m.old_server_offer()}</p>
+				<Button variant="outline" onclick={() => (takingOver = true)}>
+					<HistoryIcon class="size-4" />{m.old_server_button()}
+				</Button>
+			{/if}
 		</div>
 	{:else}
 		{#if overview.keyUnsaved}
 			<KeyNotice {backups} />
 		{/if}
-		{#if apps.some(({ app }) => app.lost && (overview.searching || app.lastGood || isWorking(app)))}
+		{#if recovering}
 			<RecoveryCard {apps} searching={overview.searching} {backups} />
 		{:else}
 			<AutomaticCard {control} apps={overview.apps} />
+			{#if away.allowed && away.ready}<AwayCard {away} {apps} />{/if}
 		{/if}
 		<div class="grid gap-3">
 			<ul
@@ -115,7 +134,7 @@
 			{#if store}
 				<p class="px-1 text-xs text-muted-foreground">
 					{m.app_backups_store({ used: size(store.used), free: size(store.free) })}
-					{#if store.sameDisk}{m.app_backups_same_disk()}{/if}
+					{#if store.sameDisk && away.state !== 'on'}{m.app_backups_same_disk()}{/if}
 				</p>
 			{/if}
 		</div>
@@ -135,6 +154,8 @@
 		onTaken={() => queryClient.invalidateQueries({ queryKey: queryKeys.projects.backupsOverview(LOCAL_DOCKER_ENVIRONMENT_ID) })}
 	/>
 </div>
+
+<OldServerDialog bind:open={takingOver} />
 
 {#if shownGroup}
 	<GroupSheet bind:open={groupOpen} name={shownGroup.name} members={shownGroup.members} {backups} onOpenApp={openApp} />

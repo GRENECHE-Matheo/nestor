@@ -174,6 +174,7 @@ type (
 		LastRun     *ProjectBackup         `json:"lastRun,omitempty" doc:"Newest backup when it is still running or failed"`
 		LastRestore *ProjectRestoreStatus  `json:"lastRestore,omitempty"`
 		Fuller      *ProjectBackup         `json:"fuller,omitempty" doc:"Latest backup that held more than twice what the newest one does of the same data, for a month"`
+		AwayAt      *time.Time             `json:"awayAt,omitempty" doc:"When the newest backup that is also kept away from this server was made, safety backups aside"`
 		Undo        *ProjectBackup         `json:"undo,omitempty" doc:"Safety backup that puts things back as they were before the latest restore, or before several in a row when it covers them all"`
 		NextRun     *time.Time             `json:"nextRun,omitempty" doc:"When a schedule backs the project up next; missing when none does"`
 		ProjectID   string                 `json:"projectId"`

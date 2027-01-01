@@ -369,6 +369,8 @@ export interface ProjectBackupStatus {
 	lastRestore?: ProjectRestoreStatus;
 	/** Latest backup that held far more than the newest one does of the same data, for a month. */
 	fuller?: ProjectBackup;
+	/** When the newest backup that is also kept away from this server was made. */
+	awayAt?: string;
 	/** Safety backup that puts things back as they were before the latest restore, or before the failed ones in a row. */
 	undo?: ProjectBackup;
 	/** When a schedule backs the project up next; missing when none does. */

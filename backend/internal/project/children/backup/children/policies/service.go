@@ -107,8 +107,10 @@ const (
 var (
 	errPolicyGone     = errors.New("backup policy disabled or deleted")
 	errProjectSkipped = errors.New("the project is no longer selected or has its own enabled backup policy")
-	errGlobalRunning  = common.Classify(common.ErrConflict, errors.New("this global project backup is already running"))
-	StopPermissions   = []string{authz.PermProjectsDown, authz.PermProjectsDeploy}
+	// ErrProjectLost skips a project of a recovered server that is not back yet: there is nothing here to copy.
+	ErrProjectLost   = errors.New("the project was lost with the former server and is not back yet")
+	errGlobalRunning = common.Classify(common.ErrConflict, errors.New("this global project backup is already running"))
+	StopPermissions  = []string{authz.PermProjectsDown, authz.PermProjectsDeploy}
 )
 
 func NewService(deps Dependencies) *Service {
@@ -392,6 +394,8 @@ func (s *Service) runScheduled(ctx context.Context, t flow.Task) (any, error) {
 	switch {
 	case errors.Is(err, errPolicyGone):
 		return canceled, nil
+	case errors.Is(err, ErrProjectLost):
+		return types.SchedulerOutcome{Status: types.RunStatusSkipped, Message: err.Error()}, nil
 	case errors.Is(err, backup.ErrRemoteOnlyDisabled):
 		return types.SchedulerOutcome{Status: types.RunStatusNeedsAttention, Message: backup.RemoteDisabledMessage}, nil
 	case err != nil:
@@ -1033,7 +1037,7 @@ func (s *Service) backUpGlobal(ctx context.Context, input globalRun, previous ty
 	report := func(projectID string, backupErr error) error {
 		status, message := types.RunStatusSucceeded, ""
 		switch {
-		case errors.Is(backupErr, errProjectSkipped):
+		case errors.Is(backupErr, errProjectSkipped), errors.Is(backupErr, ErrProjectLost):
 			status, message = types.RunStatusSkipped, backupErr.Error()
 		case backupErr != nil:
 			slog.ErrorContext(ctx, "Global project backup failed", "projectId", projectID, "policyId", input.PolicyID, "error", backupErr)

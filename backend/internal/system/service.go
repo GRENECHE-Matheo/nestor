@@ -650,15 +650,10 @@ func (s *SystemService) backupStore() systembackup.Store {
 			return result, nil
 		},
 		LatestPolicyRun: func(ctx context.Context, policyID string) (*types.SystemBackupRun, error) {
-			var run SystemBackupRun
-			err := s.db.WithContext(ctx).Where("policy_id = ?", policyID).Order("created_at DESC").First(&run).Error
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil, nil
-			}
-			if err != nil {
-				return nil, err
-			}
-			return new(run.ToDTO()), nil
+			return latestRun(s.db.WithContext(ctx).Where("policy_id = ?", policyID))
+		},
+		LatestRemoteRun: func(ctx context.Context) (*types.SystemBackupRun, error) {
+			return latestRun(s.db.WithContext(ctx).Where("status = ? AND remote_snapshot_id <> ''", SystemBackupStatusSucceeded))
 		},
 		RemoteSnapshotIDs: func(ctx context.Context, destinationID string) ([]string, error) {
 			var ids []string
@@ -723,4 +718,17 @@ func (s *SystemService) backupStore() systembackup.Store {
 			return history, page, err
 		},
 	}
+}
+
+// latestRun returns the newest of the system backups a query selects, or nil when there is none.
+func latestRun(query *gorm.DB) (*types.SystemBackupRun, error) {
+	var run SystemBackupRun
+	err := query.Order("created_at DESC").First(&run).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return new(run.ToDTO()), nil
 }

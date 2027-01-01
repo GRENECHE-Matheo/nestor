@@ -33,6 +33,7 @@ import (
 
 // standing is where a project's backups are at: the ones worth showing, by ID.
 type standing struct {
+	away                    *time.Time
 	good, run, undo, fuller string
 	count                   int
 }
@@ -65,7 +66,7 @@ func (s *Service) Overview(ctx context.Context) (types.ProjectBackupsOverview, e
 		ids = append(ids, project.ID)
 	}
 	var runs []ProjectBackup
-	if err = s.deps.DB.WithContext(ctx).Select("id", "project_id", "status", "trigger", "created_at", "size", "volumes", "folders", "files").
+	if err = s.deps.DB.WithContext(ctx).Select("id", "project_id", "status", "trigger", "created_at", "remote_snapshot_id", "size", "volumes", "folders", "files").
 		Where("project_id IN ?", ids).Order("created_at DESC").Find(&runs).Error; err != nil {
 		return types.ProjectBackupsOverview{}, fmt.Errorf("failed to load project backups: %w", err)
 	}
@@ -123,6 +124,7 @@ func (s *Service) Overview(ctx context.Context) (types.ProjectBackupsOverview, e
 			LastRun:     entries[at.run],
 			LastRestore: restored,
 			Fuller:      entries[at.fuller],
+			AwayAt:      at.away,
 			Undo:        entries[at.undo],
 			NextRun:     kit.Ternary(planned, &run.At, nil),
 			OwnSchedule: run.Own,
@@ -161,6 +163,9 @@ func standingsOf(runs []ProjectBackup, restores map[string]*types.ProjectRestore
 	for projectID, kept := range good {
 		at := standings[projectID]
 		at.good, at.count = kept[0].ID, len(kept)
+		if away := slices.IndexFunc(kept, func(run ProjectBackup) bool { return run.RemoteSnapshotID != "" }); away >= 0 {
+			at.away = &kept[away].CreatedAt
+		}
 		if fuller := beforeLoss(kept, now); fuller > 0 {
 			at.fuller = kept[fuller].ID
 		}
