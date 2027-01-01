@@ -59,7 +59,6 @@
   "error_generic": "无法完成此请求",
   "error_go_to_dashboard": "前往仪表盘",
   "error_connection_local_docker": "无法连接到本地 Docker 守护进程",
-  "error_connection_local_docker_desc": "无法连接到位于 {host} 的本地 Docker 守护进程。请确保 Docker 正在运行且可访问。",
   "error_connection_remote_environment": "无法连接到远程 Agent“{name}”",
   "error_connection_remote_environment_desc": "无法连接到 {url} 上的远程 Agent“{name}”。请确认 Nestor Agent 正在运行，且 URL 正确。",
   "common_refresh": "刷新",

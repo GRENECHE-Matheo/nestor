@@ -59,7 +59,6 @@
   "error_generic": "Не удалось выполнить этот запрос",
   "error_go_to_dashboard": "Перейти к панели управления",
   "error_connection_local_docker": "Не удается подключиться к локальному демону Docker",
-  "error_connection_local_docker_desc": "Не удается подключиться к локальному демону Docker на {host}. Пожалуйста, убедитесь, что Docker запущен и доступен.",
   "error_connection_remote_environment": "Не удалось установить соединение с удаленным агентом «{name}»",
   "error_connection_remote_environment_desc": "Не удалось установить соединение с удаленным агентом «{name}» по адресу {url}. Убедитесь, что агент Nestor запущен и URL-адрес указан верно.",
   "common_refresh": "Обновить",

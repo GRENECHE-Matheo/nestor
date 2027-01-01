@@ -22,6 +22,7 @@
 	import type { Template } from '#lib/types/template.js';
 	import { hasShownPermission } from '#lib/utils/environments.js';
 	import { interfaceMode } from '#lib/utils/interface-mode.svelte.js';
+	import { templateAbout } from '#lib/utils/template-about.js';
 
 	let {
 		template,
@@ -29,6 +30,7 @@
 		deleting = false,
 		onDownload,
 		onDelete,
+		onPreview,
 		onInstall
 	}: {
 		template: Template;
@@ -36,6 +38,8 @@
 		deleting?: boolean;
 		onDownload: (template: Template) => void;
 		onDelete: (template: Template) => void;
+		/** A press on the card: what the app does, before adding it. */
+		onPreview: (template: Template) => void;
 		/** « Ajouter »: Nestor installs the app in one click. */
 		onInstall?: (template: Template) => void;
 	} = $props();
@@ -49,7 +53,8 @@
 		template.registry?.name ?? (template.isRemote ? m.templates_unknown_registry() : m.templates_local_templates())
 	);
 	const tags = $derived(template.metadata?.tags ?? []);
-	// The simple interface keeps a card to one gesture: a click adds the app, with no catalogue or file details.
+	const about = $derived(templateAbout(template));
+	// The simple interface shows no catalogue or file details.
 	const simple = $derived(interfaceMode.simple && canInstall);
 </script>
 
@@ -65,21 +70,15 @@
 			containerClass="size-9"
 		/>
 		<div class="min-w-0 flex-1">
-			{#if simple}
-				<button
-					type="button"
-					onclick={() => onInstall?.(template)}
-					class="block w-full cursor-pointer truncate text-left font-medium after:absolute after:inset-0 hover:underline"
-				>
-					{template.name}
-				</button>
-			{:else}
-				<a
-					href={resolve('/(app)/projects/templates/[id]', { id: template.id })}
-					class="block truncate font-medium after:absolute after:inset-0 hover:underline"
-				>
-					{template.name}
-				</a>
+			<button
+				type="button"
+				aria-haspopup="dialog"
+				onclick={() => onPreview(template)}
+				class="block w-full cursor-pointer truncate text-left font-medium after:absolute after:inset-0 hover:underline"
+			>
+				{template.name}
+			</button>
+			{#if !simple}
 				<p class="truncate text-xs text-muted-foreground">
 					{template.isRemote ? m.templates_remote() : m.local()} · {registryName}
 				</p>
@@ -126,8 +125,8 @@
 		</div>
 	</div>
 
-	{#if template.description}
-		<p class="line-clamp-3 text-sm text-muted-foreground">{template.description}</p>
+	{#if about}
+		<p class="line-clamp-3 text-sm text-muted-foreground">{about}</p>
 	{:else}
 		<p class="text-sm text-muted-foreground italic">{m.common_no_description()}</p>
 	{/if}
@@ -143,7 +142,7 @@
 				{/if}
 			</div>
 			{#if canInstall}
-				<!-- Above the link that covers the card. -->
+				<!-- Above the button that covers the card. -->
 				<div class="relative z-10 shrink-0">
 					<Button size="sm" onclick={() => onInstall?.(template)}>
 						<AddIcon class="size-4" />{m.install_button()}

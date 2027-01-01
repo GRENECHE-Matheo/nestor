@@ -30,9 +30,7 @@
 				<ArrowLeftIcon class="size-4" />
 				{m.common_back_to({ resource: resourceListTitle })}
 			</ArcaneButton>
-			<ArcaneButton action="refresh" onclick={onRetry}>
-				{m.common_retry()}
-			</ArcaneButton>
+			<ArcaneButton action="refresh" customLabel={m.common_retry()} onclick={onRetry} />
 		</div>
 	</div>
 </div>

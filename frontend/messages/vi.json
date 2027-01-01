@@ -59,7 +59,6 @@
   "error_generic": "Unable to complete this request",
   "error_go_to_dashboard": "Đi tới Dashboard",
   "error_connection_local_docker": "Không thể kết nối tới Docker daemon",
-  "error_connection_local_docker_desc": "Không thể kết nối tới Docker daemon cục bộ tại {host}. Hãy chắc chắn rằng Docker đang chạy và có thể kết nối.",
   "error_connection_remote_environment": "Không thể kết nối với máy khách từ xa \"{name}\"",
   "error_connection_remote_environment_desc": "Không thể kết nối với máy chủ từ xa \"{name}\" tại địa chỉ {url}. Vui lòng kiểm tra xem máy chủ Nestor có đang chạy không và địa chỉ URL có chính xác không.",
   "common_refresh": "Làm mới",

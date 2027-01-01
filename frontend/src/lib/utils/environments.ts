@@ -15,6 +15,14 @@ import { tryCatch } from '#lib/utils/try-catch.js';
 export type EnvironmentRow<T> = T & { environmentId: string; environmentName: string; environmentTagged: true };
 export type EnvironmentFailure = { environment: EnvironmentRef; message: string };
 
+/** No environment could be read; the message says why, one line for each. */
+export class EnvironmentReadError extends Error {
+	constructor(failures: EnvironmentFailure[]) {
+		const several = environmentStore.available.length > 1;
+		super(failures.map(({ environment, message }) => (several ? `${environment.name}: ${message}` : message)).join('\n'));
+	}
+}
+
 type Groups<T> = { groups?: { groupName: string; items: T[] }[] };
 type Page<T> = Paginated<T> & Groups<T>;
 export type EnvironmentPage<P extends Page<object>> = Omit<P, 'data' | 'groups'> & {
@@ -130,7 +138,7 @@ async function collectAcrossEnvironments<T>(
 	if (failed.length === 1 && outcomes.length === 1 && !reportInline) throw failed[0]!.result.error;
 	const failures = failed.map(({ environment, result }) => ({ environment, message: extractApiErrorMessage(result.error) }));
 	if (failed.length > 0 && failed.length === outcomes.length) {
-		throw new Error(failures.map(({ environment, message }) => `${environment.name}: ${message}`).join('\n'));
+		throw new EnvironmentReadError(failures);
 	}
 	return {
 		values: outcomes.flatMap(({ environment, result }) => (result.error === null ? [{ environment, value: result.data }] : [])),
@@ -194,14 +202,14 @@ export async function readAcrossEnvironments<T>(
 	);
 	if (result.error !== null) {
 		if (!reportInline || included.length > 1) throw result.error;
-		throw new Error(`${included[0]!.name}: ${extractApiErrorMessage(result.error)}`);
+		throw new EnvironmentReadError([{ environment: included[0]!, message: extractApiErrorMessage(result.error) }]);
 	}
 	const failures = reported.map(({ environment, message }) => ({
 		environment: included.find((env) => env.id === environment.id) ?? environment,
 		message
 	}));
 	if (failures.length > 0 && failures.length === included.length) {
-		throw new Error(failures.map(({ environment, message }) => `${environment.name}: ${message}`).join('\n'));
+		throw new EnvironmentReadError(failures);
 	}
 	return { value: result.data, failures, excluded };
 }
@@ -259,7 +267,7 @@ export async function readEachEnvironment<C extends object>(
 		return chunk.map((environment) => ({ environment, message }));
 	});
 	if (failures.length > 0 && failures.length === environments.length) {
-		throw new Error(failures.map(({ environment, message }) => `${environment.name}: ${message}`).join('\n'));
+		throw new EnvironmentReadError(failures);
 	}
 	return {
 		byEnvironment: sums.flatMap(({ result }) => (result.error === null ? result.data.byEnvironment : [])),

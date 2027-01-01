@@ -131,9 +131,12 @@
 				>
 					{m.common_use_template()}
 				</ArcaneButton>
-				<ArcaneButton action="cancel" onclick={handleReset} disabled={!hasChanges || ui.saving || ui.isLoadingTemplate}>
-					{m.common_reset()}
-				</ArcaneButton>
+				<ArcaneButton
+					action="cancel"
+					customLabel={m.common_reset()}
+					onclick={handleReset}
+					disabled={!hasChanges || ui.saving || ui.isLoadingTemplate}
+				/>
 				<ArcaneButton
 					action="save"
 					onclick={handleSave}

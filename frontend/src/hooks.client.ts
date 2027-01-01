@@ -4,6 +4,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { authService } from '#lib/services/auth-service.js';
 import { extractApiErrorMessage } from '#lib/utils/api.js';
+import { EnvironmentReadError } from '#lib/utils/environments.js';
 import { recordError } from '#lib/utils/telemetry.js';
 
 export const init: ClientInit = async () => {
@@ -34,4 +35,5 @@ export const handleError: HandleClientError = async ({ kind, error }) => {
 	}
 
 	console.error(error);
+	if (error instanceof EnvironmentReadError) return { message: error.message, status: 503 };
 };

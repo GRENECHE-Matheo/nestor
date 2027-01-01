@@ -59,7 +59,6 @@
   "error_generic": "Unable to complete this request",
   "error_go_to_dashboard": "Μετάβαση στον Πίνακα",
   "error_connection_local_docker": "Αδυναμία σύνδεσης με τον τοπικό δαίμονα Docker",
-  "error_connection_local_docker_desc": "Δεν είναι δυνατή η σύνδεση με τον τοπικό δαίμονα Docker στο {host}. Παρακαλώ βεβαιωθείτε ότι το Docker εκτελείται και είναι προσβάσιμο.",
   "error_connection_remote_environment": "Δεν είναι δυνατή η σύνδεση με τον απομακρυσμένο πράκτορα «{name}»",
   "error_connection_remote_environment_desc": "Δεν είναι δυνατή η σύνδεση με τον απομακρυσμένο πράκτορα «{name}» στη διεύθυνση {url}. Παρακαλώ βεβαιωθείτε ότι ο πράκτορας Nestor εκτελείται και ότι η διεύθυνση URL είναι σωστή.",
   "common_refresh": "Ανανέωση",

@@ -12,6 +12,7 @@ import type { ResolvedSettings } from '#lib/types/ui/settings.js';
 import { extractApiErrorMessage } from '#lib/utils/api.js';
 import { hasPermission } from '#lib/utils/auth.js';
 import {
+	EnvironmentReadError,
 	environmentRows,
 	fetchAcrossEnvironments,
 	readAcrossEnvironments,
@@ -113,7 +114,7 @@ export function volumeBackupVolumeNamesQuery(scope: string, environments: Enviro
 			]);
 			const failures = reads.flatMap((read) => read.failures);
 			if (failures.length > 0 && failures.length === environments.length) {
-				throw new Error(failures.map(({ environment, message }) => `${environment.name}: ${message}`).join('\n'));
+				throw new EnvironmentReadError(failures);
 			}
 			return { names: new Map(reads.flatMap((read) => read.names)), failures };
 		}

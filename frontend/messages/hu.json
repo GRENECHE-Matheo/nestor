@@ -59,7 +59,6 @@
   "error_generic": "Unable to complete this request",
   "error_go_to_dashboard": "Ugrás az irányítópultra",
   "error_connection_local_docker": "Nem lehet csatlakozni a helyi Docker démonhoz",
-  "error_connection_local_docker_desc": "Nem sikerült csatlakozni a helyi Docker démonhoz a {host}címen. Kérjük, ellenőrizze, hogy a Docker fut-e és elérhető-e.",
   "error_connection_remote_environment": "Nem sikerült csatlakozni a „{name} ” távoli ügynökhöz",
   "error_connection_remote_environment_desc": "Nem sikerült kapcsolatot létesíteni a „{name}” távoli ügynökkel a {url}címen. Kérjük, ellenőrizze, hogy az Nestor-ügynök fut-e, és hogy az URL-cím helyes-e.",
   "common_refresh": "Frissítés",

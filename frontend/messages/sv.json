@@ -59,7 +59,6 @@
   "error_generic": "Kunde inte slutföra denna begäran",
   "error_go_to_dashboard": "Gå till Kontrollpanel",
   "error_connection_local_docker": "Kunde inte ansluta till lokal Docker-servern",
-  "error_connection_local_docker_desc": "Det gick inte att ansluta till den lokala Docker-servern på {host}. Se till att Docker körs och är tillgänglig.",
   "error_connection_remote_environment": "Det går inte att ansluta till fjärragenten ”{name}”",
   "error_connection_remote_environment_desc": "Det går inte att ansluta till fjärragenten ”{name}” på {url}. Kontrollera att Nestor-agenten körs och att URL-adressen är korrekt.",
   "common_refresh": "Ladda om",

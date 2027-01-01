@@ -208,6 +208,12 @@ func (s *TemplateService) GetAllTemplatesPaginated(ctx context.Context, params p
 				}
 				return "", nil
 			},
+			func(t types.Template) (string, error) {
+				if t.Metadata != nil {
+					return aboutSearchText(t.Metadata.About), nil
+				}
+				return "", nil
+			},
 		},
 		SortBindings: []pagination.SortBinding[types.Template]{
 			{
@@ -838,6 +844,13 @@ func (s *TemplateService) fetchRegistryTemplates(ctx context.Context, reg *Templ
 		return nil, fmt.Errorf("parse registry JSON: %w", unmarshalErr)
 	}
 
+	var known map[string]communityApp
+	if reg.URL == CommunityRegistryURL {
+		if known, err = communityApps(); err != nil {
+			return nil, err
+		}
+	}
+
 	templates = make([]ComposeTemplate, 0, len(regDTO.Templates))
 	for _, remote := range regDTO.Templates {
 		templates = append(templates, ComposeTemplate{
@@ -856,6 +869,8 @@ func (s *TemplateService) fetchRegistryTemplates(ctx context.Context, reg *Templ
 				DocumentationURL: mo.EmptyableToOption(strings.TrimSpace(remote.DocumentationURL)).ToPointer(),
 				IconURL:          mo.EmptyableToOption(strings.TrimSpace(remote.IconURL)).ToPointer(),
 				RegistryIconURL:  mo.EmptyableToOption(strings.TrimSpace(remote.IconURL)).ToPointer(),
+				Website:          known[remote.ID].Website,
+				About:            known[remote.ID].About,
 			},
 		})
 	}
@@ -1086,6 +1101,8 @@ func cloneTemplateMetadata(meta *ComposeTemplateMetadata) *ComposeTemplateMetada
 		DocumentationURL: mo.EmptyableToOption(strings.TrimSpace(kit.FromPtr(meta.DocumentationURL))).ToPointer(),
 		IconURL:          mo.EmptyableToOption(strings.TrimSpace(kit.FromPtr(meta.IconURL))).ToPointer(),
 		RegistryIconURL:  mo.EmptyableToOption(strings.TrimSpace(kit.FromPtr(meta.RegistryIconURL))).ToPointer(),
+		Website:          meta.Website,
+		About:            maps.Clone(meta.About),
 	}
 }
 

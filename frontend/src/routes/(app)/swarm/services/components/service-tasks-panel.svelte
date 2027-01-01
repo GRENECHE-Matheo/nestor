@@ -45,9 +45,7 @@
 					{m.swarm_service_tasks_count({ count: tasks.length })}
 				</Card.Description>
 			</div>
-			<ArcaneButton action="refresh" onclick={() => tasksQuery.refetch()} disabled={isLoading}>
-				{m.common_refresh()}
-			</ArcaneButton>
+			<ArcaneButton action="refresh" onclick={() => tasksQuery.refetch()} disabled={isLoading} />
 		</div>
 	</Card.Header>
 	<Card.Content>

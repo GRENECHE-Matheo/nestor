@@ -28,14 +28,19 @@ type (
 	}
 
 	ComposeTemplateMetadata struct {
-		Version          *string  `json:"version,omitempty"`
-		Author           *string  `json:"author,omitempty"`
-		RemoteURL        *string  `json:"remoteUrl,omitempty"`
-		EnvURL           *string  `json:"envUrl,omitempty"`
-		DocumentationURL *string  `json:"documentationUrl,omitempty"`
-		IconURL          *string  `json:"iconUrl,omitempty"`
-		RegistryIconURL  *string  `json:"registryIconUrl,omitempty"`
-		Tags             []string `json:"tags,omitempty" gorm:"serializer:json"`
+		Version          *string `json:"version,omitempty"`
+		Author           *string `json:"author,omitempty"`
+		RemoteURL        *string `json:"remoteUrl,omitempty"`
+		EnvURL           *string `json:"envUrl,omitempty"`
+		DocumentationURL *string `json:"documentationUrl,omitempty"`
+		IconURL          *string `json:"iconUrl,omitempty"`
+		RegistryIconURL  *string `json:"registryIconUrl,omitempty"`
+
+		// What Nestor knows about the apps of the community catalogue (see community.json).
+		Website *string           `json:"website,omitempty" gorm:"-"`
+		About   map[string]string `json:"about,omitempty" gorm:"-"`
+
+		Tags []string `json:"tags,omitempty" gorm:"serializer:json"`
 	}
 )
 

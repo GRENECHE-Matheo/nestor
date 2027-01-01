@@ -59,7 +59,6 @@
   "error_generic": "Unable to complete this request",
   "error_go_to_dashboard": "Перейти до панелі управління",
   "error_connection_local_docker": "Не вдалося встановити з’єднання з локальним демоном Docker",
-  "error_connection_local_docker_desc": "Не вдалося встановити з’єднання з локальним демоном Docker за адресою {host}. Переконайтеся, що Docker працює та доступний.",
   "error_connection_remote_environment": "Не вдалося встановити з'єднання з віддаленим агентом «{name}»",
   "error_connection_remote_environment_desc": "Не вдалося встановити з'єднання з віддаленим агентом «{name}» за адресою {url}. Перевірте, чи працює агент Nestor і чи правильна URL-адреса.",
   "common_refresh": "Оновити",

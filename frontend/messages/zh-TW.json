@@ -59,7 +59,6 @@
   "error_generic": "Unable to complete this request",
   "error_go_to_dashboard": "前往資訊主頁",
   "error_connection_local_docker": "無法連線到本地 Docker 服務",
-  "error_connection_local_docker_desc": "無法連線到 {host} 的本地 Docker 服務。請確定 Docker 正在執行且可被存取。",
   "error_connection_remote_environment": "無法連線至遠端代理程式「{name}」",
   "error_connection_remote_environment_desc": "無法連線至遠端代理程式「{name}」，網址為 {url}。請確認 Nestor 代理程式是否正在執行，以及網址是否正確。",
   "common_refresh": "重新整理",

@@ -59,7 +59,6 @@
   "error_generic": "このリクエストは完了できません",
   "error_go_to_dashboard": "ダッシュボードに戻る",
   "error_connection_local_docker": "ローカルの Docker デーモンに接続できません",
-  "error_connection_local_docker_desc": "{host}でローカルの Docker デーモンに接続できません。Docker が動作していることとアクセス可能であることを確認してください。",
   "error_connection_remote_environment": "リモートエージェント「{name} 」に接続できません",
   "error_connection_remote_environment_desc": "{url}にあるリモートエージェント「{name}」に接続できません。Nestorエージェントが実行されていること、およびURLが正しいことを確認してください。",
   "common_refresh": "再読み込み",

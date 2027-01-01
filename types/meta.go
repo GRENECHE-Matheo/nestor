@@ -32,14 +32,17 @@ type (
 	}
 
 	TemplateMeta struct {
-		Version          *string  `json:"version,omitempty"`
-		Author           *string  `json:"author,omitempty"`
-		RemoteURL        *string  `json:"remoteUrl,omitempty"`
-		EnvURL           *string  `json:"envUrl,omitempty"`
-		DocumentationURL *string  `json:"documentationUrl,omitempty"`
-		IconURL          *string  `json:"iconUrl,omitempty"`
-		UpdatedAt        *string  `json:"updatedAt,omitempty"`
-		Tags             []string `json:"tags,omitempty"`
+		Version          *string `json:"version,omitempty"`
+		Author           *string `json:"author,omitempty"`
+		RemoteURL        *string `json:"remoteUrl,omitempty"`
+		EnvURL           *string `json:"envUrl,omitempty"`
+		DocumentationURL *string `json:"documentationUrl,omitempty"`
+		IconURL          *string `json:"iconUrl,omitempty"`
+		UpdatedAt        *string `json:"updatedAt,omitempty"`
+		Website          *string `json:"website,omitempty"`
+		// About says in plain words what the app does, by language.
+		About map[string]string `json:"about,omitempty"`
+		Tags  []string          `json:"tags,omitempty"`
 	}
 )
 

@@ -59,8 +59,7 @@
   "error_not_found": "Not Found",
   "error_generic": "Unable to complete this request",
   "error_go_to_dashboard": "Go to Dashboard",
-  "error_connection_local_docker": "Unable to connect to local Docker daemon",
-  "error_connection_local_docker_desc": "Unable to connect to local Docker daemon at {host}. Please ensure Docker is running and accessible.",
+  "error_connection_local_docker": "Docker, the engine behind your apps, is not answering. Check that it is running, then try again.",
   "error_connection_remote_environment": "Unable to connect to remote agent \"{name}\"",
   "error_connection_remote_environment_desc": "Unable to connect to remote agent \"{name}\" at {url}. Please check that the Nestor agent is running and the URL is correct.",
   "common_refresh": "Refresh",
@@ -8598,5 +8597,11 @@
   "share_error_full": "There is no room left in the shared folder that keeps your copies.",
   "share_password_again": "Type the password again to change the address, the share or the user.",
   "share_changed": "Its address or its password has changed",
-  "backups_off_notice": "Your apps have no automatic backup yet: let Nestor take care of it"
+  "backups_off_notice": "Your apps have no automatic backup yet: let Nestor take care of it",
+  "error_go_home": "Back to home",
+  "official_website": "Official website",
+  "app_preview_hint": "I prepare all the settings. You can review them before the installation starts.",
+  "install_question_terms": "I accept the publisher's terms",
+  "install_question_terms_hint": "The app does not start without your agreement.",
+  "read_terms": "Read the terms"
 }

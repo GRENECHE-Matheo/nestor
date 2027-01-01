@@ -138,7 +138,7 @@
 	<Tooltip.Provider>
 		<div class="flex min-h-dvh flex-col bg-transparent">
 			{#if !data.settings && data.user && page.route.id !== '/(app)/agents/[id]'}
-				<Error message={m.error_occurred()} showButton={true} />
+				<Error message={m.error_occurred()} />
 			{:else}
 				{#if showPasswordChangeDialog}
 					{#await import('#lib/components/dialogs/first-login-password-dialog.svelte') then { default: FirstLoginPasswordDialog }}

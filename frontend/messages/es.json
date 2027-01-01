@@ -59,7 +59,6 @@
   "error_generic": "No se ha podido completar esta solicitud",
   "error_go_to_dashboard": "Ir al Tablero",
   "error_connection_local_docker": "No se puede conectar al daemon local de Docker",
-  "error_connection_local_docker_desc": "No se puede conectar con el daemon local de Docker en {host}. Por favor, asegúrese de que Docker se está ejecutando y de que es accesible.",
   "error_connection_remote_environment": "No se puede conectar al agente remoto «{name}»",
   "error_connection_remote_environment_desc": "No se puede conectar al agente remoto «{name}» en {url}. Compruebe que el agente de Nestor esté en ejecución y que la URL sea correcta.",
   "common_refresh": "Refrescar",

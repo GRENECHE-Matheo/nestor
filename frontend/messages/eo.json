@@ -59,7 +59,6 @@
   "error_generic": "Unable to complete this request",
   "error_go_to_dashboard": "Iri al la panelo",
   "error_connection_local_docker": "Ne povis konektiĝi al la loka Docker-demono",
-  "error_connection_local_docker_desc": "Ne povis konektiĝi al la loka Docker-demono ĉe {host}. Bonvolu certiĝi ke Docker rulumas kaj alireblas.",
   "error_connection_remote_environment": "Ne eblas konektiĝi al la fora agento \"{name}\"",
   "error_connection_remote_environment_desc": "Ne eblas konektiĝi al la fora agento \"{name}\" ĉe {url}. Bonvolu kontroli, ke la Nestor-agento funkcias kaj ke la URL estas ĝusta.",
   "common_refresh": "Reŝargi",

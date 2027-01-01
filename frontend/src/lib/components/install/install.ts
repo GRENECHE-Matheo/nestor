@@ -1,6 +1,8 @@
 import { m } from '#lib/paraglide/messages.js';
+import { installService } from '#lib/services/install-service.js';
 import userStore from '#lib/stores/user-store.svelte.js';
-import type { InstallContext, InstallQuestion } from '#lib/types/install.js';
+import type { InstallContext, InstallQuestion, InstallSource } from '#lib/types/install.js';
+import type { Template } from '#lib/types/template.js';
 
 /** What Nestor cannot know on the server: how the person reaches it, their time zone, who they are. */
 export function installContext(): InstallContext {
@@ -12,6 +14,15 @@ export function installContext(): InstallContext {
 		username: user?.username
 	};
 }
+
+/** An app of the catalogue, to install. */
+export const catalogueSource = (template: Template): InstallSource => ({
+	key: template.id,
+	name: template.name,
+	templateId: template.id,
+	plan: (context) => installService.plan(template.id, context),
+	install: (context, answers, ports, anotherCopy) => installService.install(template.id, context, answers, ports, anotherCopy)
+});
 
 /** The answers that were given, without the fields left empty. */
 export const givenAnswers = (answers: Record<string, string>) =>
@@ -74,6 +85,8 @@ export function questionLabel(question: InstallQuestion): string {
 			return m.install_question_port();
 		case 'keep':
 			return m.install_question_keep();
+		case 'terms':
+			return m.install_question_terms();
 		default:
 			return titleCase(question.key.toLowerCase().replaceAll('_', ' '));
 	}
@@ -89,6 +102,8 @@ export function questionHelp(question: InstallQuestion): string {
 			return m.install_question_port_hint();
 		case 'keep':
 			return m.install_question_keep_hint({ example: question.hint ?? '/app/data' });
+		case 'terms':
+			return m.install_question_terms_hint();
 		default:
 			return question.hint ? m.install_question_example({ example: question.hint }) : '';
 	}

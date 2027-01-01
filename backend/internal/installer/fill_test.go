@@ -140,6 +140,21 @@ func TestFillKeepsAFreePortAndPutsDataInTheProject(t *testing.T) {
 	require.Equal(t, actualCompose, app.compose)
 }
 
+func TestFillLeavesTheTermsToThePerson(t *testing.T) {
+	const compose = "services:\n  minecraft:\n    image: itzg/minecraft-server\n    environment:\n      EULA: \"${EULA:-false}\"\n"
+	app, err := newFiller("minecraft").fill(compose, "EULA=false\n")
+	require.NoError(t, err)
+	require.Equal(t, []types.InstallQuestion{{Key: "EULA", Kind: "terms", Hint: minecraftTerms, Required: true}}, app.questions)
+	require.Error(t, unanswered(app.questions, map[string]string{"EULA": "false"}))
+
+	accepted := newFiller("minecraft")
+	accepted.answers = map[string]string{"EULA": "true"}
+	app, err = accepted.fill(compose, "EULA=false\n")
+	require.NoError(t, err)
+	require.Empty(t, app.questions)
+	require.Equal(t, "true", envOf(t, app.env)["EULA"])
+}
+
 func TestFillMovesATakenPort(t *testing.T) {
 	app, err := newFiller("actual", 5006, 5007).fill(actualCompose, actualEnv)
 	require.NoError(t, err)
