@@ -7456,7 +7456,7 @@
   "computers_save_failed": "Impossible d'enregistrer le PC",
   "computers_removed": "PC retiré",
   "computers_install_title": "Sur votre téléphone",
-  "computers_install_text": "Ajoutez Nestor à votre écran d'accueil : il s'ouvrira comme une appli, en plein écran. Android : menu ⋮ → « Ajouter à l'écran d'accueil ». iPhone : Partager → « Sur l'écran d'accueil ».",
+  "computers_install_text": "Sur Android, l'appli Nestor allume vos PC depuis l'écran d'accueil et vous prévient en cas de souci. Sur iPhone : Partager → « Sur l'écran d'accueil », et Nestor s'ouvrira comme une appli.",
   "welcome_title": "Bienvenue dans Nestor !",
   "welcome_mode_question": "Comment voulez-vous utiliser Nestor ?",
   "welcome_simple_title": "Simple",
@@ -9087,5 +9087,10 @@
   "phone_remove_failed": "Le téléphone n'a pas pu être retiré",
   "phone_remove_title": "Retirer {name} ?",
   "phone_remove_message": "Son accès à Nestor s'arrête tout de suite. Pour vous en resservir, il faudra le relier à nouveau.",
-  "phone_link_this_one": "Relier ce téléphone"
+  "phone_link_this_one": "Relier ce téléphone",
+  "phone_app_download": "Télécharger l'appli",
+  "phone_app_installed": "C'est installé, montrer le code",
+  "phone_app_qr_label": "QR code pour télécharger l'appli",
+  "phone_app_qr_hint": "Scannez-le avec l'appareil photo du téléphone. Android vous demandera d'autoriser l'installation.",
+  "phone_qr_hint": "À scanner depuis l'appli Nestor."
 }

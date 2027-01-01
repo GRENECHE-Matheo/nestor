@@ -36,8 +36,10 @@ whoever makes it, and nobody has to wait for it:
 
 Unless its "Mises à jour automatiques" box is off, the desktop app downloads a published release in the background and
 installs it, with no window, when it is closed (or at the next start, before any window), so it opens already up to
-date (`desktop/src-tauri/src/maj.rs`). Servers see a new release under « Mises à jour ». Never commit the signing key: it lives in the repository secret
-`TAURI_SIGNING_PRIVATE_KEY`.
+date (`desktop/src-tauri/src/maj.rs`). Servers see a new release under « Mises à jour ». Never commit a signing key: the one of the desktop app lives in the
+repository secret `TAURI_SIGNING_PRIVATE_KEY`, the one of the Android app in `NESTOR_ANDROID_KEYSTORE` (the keystore in
+base64) and `NESTOR_ANDROID_KEYSTORE_PASSWORD`. A phone refuses an update signed with another key, so the Android one can
+never be replaced; without it, a release simply goes out without `Nestor-Android.apk`.
 
 Once a PC is linked to « Mes PC » (`desktop/src-tauri/src/liaison.rs`), its app keeps an outgoing check-in with the
 server and only obeys three orders, turn off, restart and sleep; closing its window hides it, it starts with the PC (hidden), and a
@@ -62,7 +64,8 @@ ready version installs at the next start. Development builds never run an order 
 
 ### Checks
 
-- `just format all`, then `just lint all`, then the relevant tests (`just test backend`). A few Go tests fail on Windows
+- `just format all`, then `just lint all`, then the relevant tests (`just test backend`). For `android/`:
+  `./gradlew ktlintFormat lintRelease assembleDebug` from that folder, with JDK 21 and the Android SDK. A few Go tests fail on Windows
   only (paths, symlinks, file modes, host network mode): the Linux checks on GitHub are the reference.
 
 ---
@@ -90,6 +93,7 @@ Arcane is a container management platform primarily supporting Docker and Podman
 - `backend/resources` - migrations, email templates, and runtime assets. `backend/frontend` holds the embedded frontend build.
 - `cli/` - Cobra CLI (`main.go`, `pkg/` domain commands, `internal/` client, config, cmdutil, output, prompts, and runtime state). Update existing commands and reuse the shared client, config, and output packages. Commands handle input, API calls, and output only; business logic stays in the owning backend domain.
 - `types/` - shared domain and API contracts grouped by domain, independent of backend persistence and wiring.
+- `android/` - the phone app: Kotlin, Jetpack Compose and Material 3, in `com.fanixstudio.nestor`. It takes its version from `.arcane.json`, its names of apps and icons from the server, and only holds the key of a linked phone (`backend/internal/apikey`, kind `phone`), whose few routes are listed in `authz.MetaPhone`. Its texts are in `res/values` (English) and `res/values-fr`.
 - `frontend/` - SvelteKit v3 and Svelte 5 UI (`frontend/vite.config.ts`). Pages and layouts live in `src/routes/`; shared code lives in `src/lib/` (`components`, `config`, `hooks`, `layouts`, `query`, `paraglide`, `services`, `stores`, `types`, `utils`).
 
 ## Backend

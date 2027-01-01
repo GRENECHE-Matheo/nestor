@@ -1,0 +1,12 @@
+<!-- Écrit par nestor/logo.py -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools" tools:ignore="VectorPath" android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.58" android:scaleY="0.58" android:translateX="25" android:translateY="34.5">
+        <path android:pathData="M12 58L1 55M13 63L1 64.5M88 58L99 55M87 63L99 64.5" android:strokeColor="#00BEAC" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:fillColor="#00BEAC" android:pathData="M4.8 40a6.2 6.2 0 1 0 12.4 0a6.2 6.2 0 1 0 -12.4 0ZM82.8 40a6.2 6.2 0 1 0 12.4 0a6.2 6.2 0 1 0 -12.4 0Z" />
+        <path android:fillColor="#00BEAC" android:pathData="M50 20C72 20 92 31 92 49C93 61 87 69 80 73C83 82 89 91 95 100L5 100C11 91 17 82 20 73C13 69 7 61 8 49C8 31 28 20 50 20Z" />
+        <path android:fillColor="#0C1716" android:pathData="M8.7 40.3a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0ZM86.1 40.3a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0ZM30.4 43a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0ZM60.4 43a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0ZM31.4 60a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0ZM28.4 64.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0ZM33.4 65.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0ZM65.4 60a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0ZM68.4 64.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0ZM63.4 65.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0ZM39 54C39 49.5 61 49.5 61 54C61 58.5 54.5 61.5 50 61.5C45.5 61.5 39 58.5 39 54Z" />
+        <path android:pathData="M50 61L50 65.5M50 65.5C48 69.5 43 70.5 40 67.5M50 65.5C52 69.5 57 70.5 60 67.5M27 75C38 83 62 83 73 75" android:strokeColor="#0C1716" android:strokeWidth="2.6" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>

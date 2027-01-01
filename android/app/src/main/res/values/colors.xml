@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="turquoise">#FF00BEAC</color>
+    <color name="launcher_background">#FFDDFAF4</color>
+    <color name="window_background">#FFF4FBF8</color>
+    <color name="shortcut_ink">#FF006A60</color>
+</resources>

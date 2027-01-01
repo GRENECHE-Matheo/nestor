@@ -6994,7 +6994,7 @@
   "computers_save_failed": "Could not save the PC",
   "computers_removed": "PC removed",
   "computers_install_title": "On your phone",
-  "computers_install_text": "Add Nestor to your home screen: it opens like an app, full screen. Android: menu ⋮ → \"Add to Home screen\". iPhone: Share → \"Add to Home Screen\".",
+  "computers_install_text": "On Android, the Nestor app turns your PCs on from the home screen and warns you when something is wrong. On iPhone: Share → \"Add to Home Screen\", and Nestor opens like an app.",
   "welcome_title": "Welcome to Nestor!",
   "welcome_mode_question": "How do you want to use Nestor?",
   "welcome_simple_title": "Simple",
@@ -8625,5 +8625,10 @@
   "phone_remove_failed": "The phone could not be removed",
   "phone_remove_title": "Remove {name}?",
   "phone_remove_message": "Its access to Nestor stops at once. To use it again, you will have to link it again.",
-  "phone_link_this_one": "Link this phone"
+  "phone_link_this_one": "Link this phone",
+  "phone_app_download": "Download the app",
+  "phone_app_installed": "It is installed, show the code",
+  "phone_app_qr_label": "QR code that downloads the app",
+  "phone_app_qr_hint": "Scan it with the camera of the phone. Android asks you to allow the install.",
+  "phone_qr_hint": "To scan from the Nestor app."
 }

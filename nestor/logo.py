@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw
 RACINE = Path(__file__).resolve().parent.parent
 IMAGES = RACINE / "backend" / "resources" / "images"
 ICONES_BUREAU = RACINE / "desktop" / "src-tauri" / "icons"
+RES_ANDROID = RACINE / "android" / "app" / "src" / "main" / "res"
 
 # Repère 100×100 ; (commande, points) comme dans un chemin SVG. Tête et cou d'un seul tenant, jusqu'en bas.
 TETE = [
@@ -179,10 +180,86 @@ def ecrire_icones_bureau(fond, couleur):
     dessiner(1024, fond, couleur).save(ICONES_BUREAU / "icon.icns")
 
 
+def cercle(x, y, r):
+    return f"M{x - r:g} {y:g}a{r:g} {r:g} 0 1 0 {2 * r:g} 0a{r:g} {r:g} 0 1 0 {-2 * r:g} 0Z"
+
+
+def ruban(points, epaisseur):
+    """Le contour d'un trait, pour le creuser dans une forme pleine (Android n'a pas de masque)."""
+    gauche, droite = [], []
+    for i, (x, y) in enumerate(points):
+        (ax, ay), (bx, by) = points[max(0, i - 1)], points[min(len(points) - 1, i + 1)]
+        longueur = ((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5
+        nx, ny = (ay - by) / longueur * epaisseur / 2, (bx - ax) / longueur * epaisseur / 2
+        gauche.append((x + nx, y + ny))
+        droite.append((x - nx, y - ny))
+    return "M" + "L".join(f"{x:.2f} {y:.2f}" for x, y in gauche + droite[::-1]) + "Z"
+
+
+def vecteur_android(nom, cote, echelle, decalage, chemins):
+    (RES_ANDROID / "drawable").mkdir(parents=True, exist_ok=True)
+    (RES_ANDROID / "drawable" / f"{nom}.xml").write_text(
+        "<!-- Écrit par nestor/logo.py -->\n"
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+        '    xmlns:tools="http://schemas.android.com/tools" tools:ignore="VectorPath"'
+        f' android:width="{cote}dp" android:height="{cote}dp"\n'
+        f'    android:viewportWidth="{cote}" android:viewportHeight="{cote}">\n'
+        f'    <group android:scaleX="{echelle:g}" android:scaleY="{echelle:g}"'
+        f' android:translateX="{decalage[0]:g}" android:translateY="{decalage[1]:g}">\n'
+        + "".join(f"        <path {attributs} />\n" for attributs in chemins)
+        + "    </group>\n</vector>\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+
+def ecrire_android(couleur, encre):
+    """Icône adaptative de l'appli Android, sa version d'une seule couleur, et l'icône des notifications."""
+    moustaches = "".join(f"M{a[0]:g} {a[1]:g}L{b[0]:g} {b[1]:g}" for a, b in MOUSTACHES)
+    plein = "".join(cercle(*o) for o in OREILLES)
+
+    def trait(chemin, epaisseur, teinte):
+        return (
+            f'android:pathData="{chemin}" android:strokeColor="{teinte}" android:strokeWidth="{epaisseur:g}"'
+            ' android:strokeLineCap="round" android:strokeLineJoin="round"'
+        )
+
+    def forme(chemin, teinte, creux=""):
+        return f'android:fillColor="{teinte}" android:pathData="{chemin}"' + creux
+
+    en_couleur = [
+        trait(moustaches, EPAISSEUR_MOUSTACHE, couleur),
+        forme(plein, couleur),
+        forme(chemin_svg(TETE) + "Z", couleur),
+        forme("".join(cercle(*c) for c in CREUX_RONDS) + chemin_svg(TRUFFE) + "Z", encre),
+        trait("".join(chemin_svg(t) for t in TRAITS_CREUX), EPAISSEUR_CREUX, encre),
+    ]
+    # D'une seule couleur, les détails sont des trous : la bouche devient un seul ruban, pour que rien ne se recouvre.
+    gauche, droite = (points_du_chemin(t) for t in TRAITS_CREUX[1:3])
+    trous = [[(50, 61.5), (50, 64.3)], gauche[::-1] + droite[1:], points_du_chemin(TRAITS_CREUX[3])]
+    creuse = (
+        "".join(cercle(*c) for c in CREUX_RONDS[2:])
+        + chemin_svg(TRUFFE)
+        + "Z"
+        + "".join(ruban(t, EPAISSEUR_CREUX) for t in trous)
+    )
+    blanc = "#FFFFFFFF"
+    seule = [
+        trait(moustaches, EPAISSEUR_MOUSTACHE, blanc),
+        forme("".join(cercle(*o) for o in OREILLES), blanc),
+        forme(chemin_svg(TETE) + "Z" + creuse, blanc, ' android:fillType="evenOdd"'),
+    ]
+    # Android ne montre que le milieu (72 sur 108) : les épaules descendent sous le bord de l'icône.
+    vecteur_android("ic_launcher_foreground", 108, 0.58, (25, 34.5), en_couleur)
+    vecteur_android("ic_launcher_monochrome", 108, 0.58, (25, 34.5), seule)
+    vecteur_android("ic_notification", 24, 0.24, (0, -1.5), seule)
+
+
 if __name__ == "__main__":
     turquoise, orange, fond = (0, 190, 172, 255), (245, 158, 11, 255), (24, 24, 27, 255)
     ecrire_svg()
     ecrire_png(IMAGES, fond=fond, couleur=turquoise)  # turquoise = couleur de Nestor
     ecrire_png(IMAGES / "development", fond=fond, couleur=orange)  # orange = version de dev
     ecrire_icones_bureau(fond=fond, couleur=turquoise)
-    print("Logo Nestor écrit dans", IMAGES, "et", ICONES_BUREAU)
+    ecrire_android(couleur="#00BEAC", encre="#0C1716")
+    print("Logo Nestor écrit dans", IMAGES, ",", ICONES_BUREAU, "et", RES_ANDROID)
