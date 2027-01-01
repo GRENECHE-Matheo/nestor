@@ -73,6 +73,13 @@ android {
         generateLocaleConfig = true
     }
 
+    // The language can be chosen in the app: a phone gets both.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     lint {
         warningsAsErrors = true
         // Newer versions of the libraries come out every week: they must not break the build of a pull request.
