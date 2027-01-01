@@ -9059,5 +9059,6 @@
   "share_error_rights": "Cet utilisateur n'a pas le droit d'écrire dans ce dossier partagé.",
   "share_error_full": "Il n'y a plus de place dans le dossier partagé qui garde vos copies.",
   "share_password_again": "Retapez le mot de passe pour changer l'adresse, le partage ou l'utilisateur.",
-  "share_changed": "Son adresse ou son mot de passe a changé"
+  "share_changed": "Son adresse ou son mot de passe a changé",
+  "backups_off_notice": "Vos applis n'ont pas encore de sauvegarde automatique : laissez Nestor s'en occuper"
 }
