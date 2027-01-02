@@ -405,6 +405,10 @@ snapshots:
 					"specifier": "^2.1.1",
 					"version": "2.1.1",
 				},
+				"fflate": {
+					"specifier": "^0.8.4",
+					"version": "0.8.4",
+				},
 				"formsnap": {
 					"specifier": "^2.1.0",
 					"version": "2.1.0",

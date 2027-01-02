@@ -60,6 +60,20 @@ type (
 		Body      types.MoveOrigin
 	}
 
+	SitePlanInput struct{ Body types.SitePlanInput }
+
+	SiteInput struct{ Body types.SiteInput }
+
+	SiteChangeInput struct {
+		ProjectID string `path:"projectId" maxLength:"128" doc:"Project of the site"`
+		Body      types.SiteChange
+	}
+
+	SiteBackInput struct {
+		ProjectID string `path:"projectId" maxLength:"128" doc:"Project of the site"`
+		Body      types.InstallPrepareInput
+	}
+
 	JobInput struct {
 		ID   string `path:"id" doc:"Identifier of the install"`
 		Away bool   `query:"away" doc:"Whether nobody looks at the answer: the end of the install then stays to be told"`
@@ -167,6 +181,45 @@ func RegisterInstaller(api huma.API, service *InstallerService) {
 	}, authz.PermProjectsUpdate, h.MoveOrigin)
 
 	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "prepare-site",
+		Method:      http.MethodPost,
+		Path:        "/install/sites/plan",
+		Summary:     "Which website is in an archive",
+		Description: "Finds the pages of an uploaded .zip, or tells what prevents them from being shown. Nothing is installed",
+		Tags:        []string{"Install"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsCreate, h.PrepareSite)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "install-site",
+		Method:      http.MethodPost,
+		Path:        "/install/sites",
+		Summary:     "Show a website",
+		Description: "Makes a project that serves the files of an uploaded .zip on the home network, and starts it in the background",
+		Tags:        []string{"Install"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsCreate, h.InstallSite)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "replace-site",
+		Method:      http.MethodPost,
+		Path:        "/install/sites/{projectId}",
+		Summary:     "Show a new version of a website",
+		Description: "Replaces the files of a website by those of an uploaded .zip. The version shown before stays on the server",
+		Tags:        []string{"Install"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsUpdate, h.ReplaceSite)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
+		OperationID: "take-site-back",
+		Method:      http.MethodPost,
+		Path:        "/install/sites/{projectId}/back",
+		Summary:     "Show the version of a website that came before",
+		Tags:        []string{"Install"},
+		Security:    handlerutil.DefaultOperationSecurity(),
+	}, authz.PermProjectsUpdate, h.TakeSiteBack)
+
+	middleware.RegisterWithPermission(api, huma.Operation{
 		OperationID: "list-app-installs",
 		Method:      http.MethodGet,
 		Path:        "/install/jobs",
@@ -251,6 +304,47 @@ func (h *InstallerHandler) MoveOrigin(ctx context.Context, input *MoveOriginInpu
 		return nil, err
 	}
 	started, err := h.service.MoveOrigin(ctx, handlerutil.CurrentActor(ctx), input.ProjectID, input.Body)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.InstallJob]{Body: types.ApiResponse[types.InstallJob]{Success: true, Data: started}}, nil
+}
+
+func (h *InstallerHandler) PrepareSite(ctx context.Context, input *SitePlanInput) (*handlerutil.Out[types.SitePlan], error) {
+	plan, err := h.service.PlanSite(ctx, input.Body.UploadID)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.SitePlan]{Body: types.ApiResponse[types.SitePlan]{Success: true, Data: plan}}, nil
+}
+
+func (h *InstallerHandler) InstallSite(ctx context.Context, input *SiteInput) (*handlerutil.Out[types.InstallJob], error) {
+	if err := mayDeploy(ctx); err != nil {
+		return nil, err
+	}
+	started, err := h.service.InstallSite(ctx, handlerutil.CurrentActor(ctx), input.Body)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.InstallJob]{Body: types.ApiResponse[types.InstallJob]{Success: true, Data: started}}, nil
+}
+
+func (h *InstallerHandler) ReplaceSite(ctx context.Context, input *SiteChangeInput) (*handlerutil.Out[types.InstallJob], error) {
+	if err := mayDeploy(ctx); err != nil {
+		return nil, err
+	}
+	started, err := h.service.ReplaceSite(ctx, handlerutil.CurrentActor(ctx), input.ProjectID, input.Body)
+	if err != nil {
+		return nil, handlerutil.APIError(err)
+	}
+	return &handlerutil.Out[types.InstallJob]{Body: types.ApiResponse[types.InstallJob]{Success: true, Data: started}}, nil
+}
+
+func (h *InstallerHandler) TakeSiteBack(ctx context.Context, input *SiteBackInput) (*handlerutil.Out[types.InstallJob], error) {
+	if err := mayDeploy(ctx); err != nil {
+		return nil, err
+	}
+	started, err := h.service.TakeSiteBack(ctx, handlerutil.CurrentActor(ctx), input.ProjectID, input.Body.InstallContext)
 	if err != nil {
 		return nil, handlerutil.APIError(err)
 	}

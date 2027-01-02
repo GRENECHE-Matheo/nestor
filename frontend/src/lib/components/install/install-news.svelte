@@ -3,6 +3,7 @@
 
 	import Nestor from '#lib/components/nestor/nestor.svelte';
 	import OriginDialog from '#lib/components/repository/origin-dialog.svelte';
+	import SiteDialog from '#lib/components/site/site-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { installsQuery } from '#lib/query/installs.js';
@@ -32,15 +33,18 @@
 		}
 	}
 
-	function told({ name, state, moving, restored }: InstallJob): string {
+	function told({ name, state, moving, restored, site }: InstallJob): string {
 		switch (state) {
 			case 'done':
-				return moving ? m.install_moved({ name }) : m.install_done({ name });
+				if (moving) return m.install_moved({ name });
+				return site ? m.site_online({ name }) : m.install_done({ name });
 			case 'failed':
 				if (restored) return m.origin_restored_of({ name });
-				return moving ? m.origin_failed({ name }) : m.install_failed({ name });
+				if (moving) return m.origin_failed({ name });
+				return site ? m.site_failed({ name }) : m.install_failed({ name });
 			default:
-				return moving ? m.install_moving({ name }) : m.install_working({ name });
+				if (moving) return m.install_moving({ name });
+				return site ? m.site_working({ name }) : m.install_working({ name });
 		}
 	}
 </script>
@@ -60,7 +64,9 @@
 {/each}
 
 {#if open && seen}
-	{#if seen.moving && seen.projectId}
+	{#if seen.site}
+		<SiteDialog bind:open started={seen} />
+	{:else if seen.moving && seen.projectId}
 		<OriginDialog bind:open projectId={seen.projectId} name={seen.name} started={seen.id} />
 	{:else}
 		<InstallDialog bind:open started={seen} />

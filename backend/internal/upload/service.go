@@ -80,6 +80,8 @@ func validFilenameForKind(kind, filename string) bool {
 			strings.HasSuffix(lower, ".tgz") || strings.HasSuffix(lower, ".tar.xz")
 	case types.UploadKindVolumeBackup, types.UploadKindProjectArchive:
 		return strings.HasSuffix(lower, ".tar.gz") || strings.HasSuffix(lower, ".tgz")
+	case types.UploadKindSiteArchive:
+		return strings.HasSuffix(lower, ".zip")
 	case types.UploadKindBuildWorkspace:
 		return true
 	}
@@ -118,6 +120,9 @@ func (s *UploadService) validateSize(ctx context.Context, kind string, size int6
 			return fmt.Errorf("%w: file size exceeds maximum allowed size of %d MB", common.ErrUploadSessionInvalid, maxSizeMB)
 		}
 	}
+	if kind == types.UploadKindSiteArchive && size > types.UploadMaxSiteSize {
+		return fmt.Errorf("%w: a website is at most %s", common.ErrUploadSessionInvalid, units.BytesSize(float64(types.UploadMaxSiteSize)))
+	}
 	budget, reserve, limited, err := s.budget(ctx, kind)
 	if err != nil || !limited {
 		return err
@@ -130,7 +135,7 @@ func (s *UploadService) validateSize(ctx context.Context, kind string, size int6
 }
 
 func (s *UploadService) budget(ctx context.Context, kind string) (budget, reserve int64, limited bool, err error) {
-	if kind != types.UploadKindProjectArchive && kind != types.UploadKindVolumeBackup {
+	if !slices.Contains([]string{types.UploadKindProjectArchive, types.UploadKindVolumeBackup, types.UploadKindSiteArchive}, kind) {
 		return 0, 0, false, nil
 	}
 	if err = (acfs.Host{}).MkdirAll(ctx, s.root, 0o700); err != nil {
@@ -491,6 +496,20 @@ func (s *UploadService) openSessionData(ctx context.Context, kind, uploadID stri
 		return nil, nil, fmt.Errorf("%w: assembled size %d does not match declared size %d", common.ErrUploadSessionIncomplete, size, session.Size)
 	}
 	return file, session, nil
+}
+
+// Look opens the file of a complete session, which stays there for later. Nobody removes it until the returned function is called.
+func (s *UploadService) Look(ctx context.Context, kind, uploadID string) (io.ReadSeeker, *types.UploadSession, func(), error) {
+	unlock := s.locks.RLock(uploadID)
+	file, session, err := s.openSessionData(ctx, kind, uploadID)
+	if err != nil {
+		unlock()
+		return nil, nil, nil, err
+	}
+	return file, session, func() {
+		_ = file.Close()
+		unlock()
+	}, nil
 }
 
 func (s *UploadService) Consume(ctx context.Context, kind, uploadID string) (io.ReadSeekCloser, *types.UploadSession, func(), error) {

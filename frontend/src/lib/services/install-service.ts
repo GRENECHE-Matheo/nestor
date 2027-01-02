@@ -8,7 +8,8 @@ import type {
 	InstallPlan,
 	OriginChange,
 	ProjectOrigin,
-	RepositoryPlan
+	RepositoryPlan,
+	SitePlan
 } from '#lib/types/install.js';
 
 import BaseAPIService from './api-service';
@@ -87,6 +88,24 @@ class InstallService extends BaseAPIService {
 		return this.handleResponse(
 			this.api.post(`/install/origins/${encodeURIComponent(projectId)}`, { ...context, commit, answers })
 		);
+	}
+
+	/** Finds the website in an archive that was uploaded, or what prevents it from being shown. */
+	async planSite(uploadId: string): Promise<SitePlan> {
+		return this.handleResponse(this.api.post('/install/sites/plan', { uploadId }));
+	}
+
+	async installSite(name: string, uploadId: string, context: InstallContext): Promise<InstallJob> {
+		return this.handleResponse(this.api.post('/install/sites', { ...context, name, uploadId }));
+	}
+
+	async replaceSite(projectId: string, uploadId: string, context: InstallContext): Promise<InstallJob> {
+		return this.handleResponse(this.api.post(`/install/sites/${encodeURIComponent(projectId)}`, { ...context, uploadId }));
+	}
+
+	/** Shows again the version of a website that came before. */
+	async takeSiteBack(projectId: string, context: InstallContext): Promise<InstallJob> {
+		return this.handleResponse(this.api.post(`/install/sites/${encodeURIComponent(projectId)}/back`, context));
 	}
 
 	async adGuard(id: string, settings?: { username: string; language: string }): Promise<AdGuardState> {

@@ -29,13 +29,13 @@ type (
 
 	CreateUploadSessionInput struct {
 		EnvironmentID string `path:"id"`
-		Kind          string `path:"kind" enum:"image,volume-backup,build-workspace,project-archive"`
+		Kind          string `path:"kind" enum:"image,volume-backup,build-workspace,project-archive,site-archive"`
 		Body          types.CreateUploadSessionRequest
 	}
 
 	UploadChunkInput struct {
 		EnvironmentID string `path:"id"`
-		Kind          string `path:"kind" enum:"image,volume-backup,build-workspace,project-archive"`
+		Kind          string `path:"kind" enum:"image,volume-backup,build-workspace,project-archive,site-archive"`
 		UploadID      string `path:"uploadId"`
 		RawBody       []byte `contentType:"application/octet-stream"`
 		Index         int    `path:"index"`
@@ -43,7 +43,7 @@ type (
 
 	ReadChunkInput struct {
 		EnvironmentID string `path:"id"`
-		Kind          string `path:"kind" enum:"image,volume-backup,build-workspace,project-archive"`
+		Kind          string `path:"kind" enum:"image,volume-backup,build-workspace,project-archive,site-archive"`
 		UploadID      string `path:"uploadId"`
 		Index         int    `path:"index"`
 	}
@@ -55,13 +55,13 @@ type (
 
 	GetUploadSessionInput struct {
 		EnvironmentID string `path:"id"`
-		Kind          string `path:"kind" enum:"image,volume-backup,build-workspace,project-archive"`
+		Kind          string `path:"kind" enum:"image,volume-backup,build-workspace,project-archive,site-archive"`
 		UploadID      string `path:"uploadId"`
 	}
 
 	DeleteUploadSessionInput struct {
 		EnvironmentID string `path:"id"`
-		Kind          string `path:"kind" enum:"image,volume-backup,build-workspace,project-archive"`
+		Kind          string `path:"kind" enum:"image,volume-backup,build-workspace,project-archive,site-archive"`
 		UploadID      string `path:"uploadId"`
 	}
 )

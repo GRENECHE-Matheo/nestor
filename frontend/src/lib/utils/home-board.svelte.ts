@@ -1,5 +1,6 @@
 // Home page (Homarr-style board): apps are found in Docker with no setup, then the user may rename,
 // move, hide or add apps by hand. Only the user's changes are stored, in their preferences.
+import { siteVersions, type SiteVersions } from '#lib/components/site/site.js';
 import { m } from '#lib/paraglide/messages.js';
 import { appOrigin, appPort, privateAddress } from '#lib/stores/private-address.svelte.js';
 import userStore from '#lib/stores/user-store.svelte.js';
@@ -301,6 +302,8 @@ export type DetectedApp = {
 	/** A game or voice server: shown even without a web page, with the address players connect to. */
 	game: boolean;
 	address?: string;
+	/** Set for a website dropped on Nestor. */
+	site?: SiteVersions;
 	container: { id: string; name: string; state: string; health?: ContainerHealth; image: string };
 };
 
@@ -367,6 +370,7 @@ export function detectApps(
 			section,
 			game,
 			address: game ? gameAddress(ports, host) : undefined,
+			site: siteVersions(container),
 			container: {
 				id: container.id,
 				name: containerName,

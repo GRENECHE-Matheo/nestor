@@ -244,6 +244,25 @@ func (s *InstallerService) createFrom(
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	var f *filler
+	var filled *filledApp
+	created, err := s.createNamed(ctx, actor, base, used, func(name string) (*filledApp, error) {
+		f = newFillerFor(base, input.InstallContext, input.Answers, used)
+		f.careful, f.requested = true, input.Ports
+		var fillErr error
+		if filled, fillErr = f.fill(origin.Rename(app.Compose, app.Name, name), app.Env); fillErr != nil {
+			return nil, common.Classify(common.ErrValidation, fillErr)
+		}
+		return filled, unanswered(slices.Concat(app.Questions, filled.questions), input.Answers)
+	}, func(ctx context.Context, dir string) error { return checkout.Write(ctx, app, dir) })
+	return created, f, filled, err
+}
+
+// createNamed makes the project of an app that brings its own files, under the first free name: base, else base-2 and so on.
+func (s *InstallerService) createNamed(
+	ctx context.Context, actor types.Actor, base string, used inUse,
+	fill func(name string) (*filledApp, error), write func(ctx context.Context, dir string) error,
+) (*project.Project, error) {
 	for n := 1; n <= nameTries; n++ {
 		name := base
 		if n > 1 {
@@ -252,21 +271,16 @@ func (s *InstallerService) createFrom(
 		if used.projects[name] {
 			continue
 		}
-		f := newFillerFor(base, input.InstallContext, input.Answers, used)
-		f.careful, f.requested = true, input.Ports
-		filled, fillErr := f.fill(origin.Rename(app.Compose, app.Name, name), app.Env)
-		if fillErr != nil {
-			return nil, nil, nil, common.Classify(common.ErrValidation, fillErr)
+		filled, err := fill(name)
+		if err != nil {
+			return nil, err
 		}
-		if missingErr := unanswered(slices.Concat(app.Questions, filled.questions), input.Answers); missingErr != nil {
-			return nil, nil, nil, missingErr
-		}
-		created, createErr := s.projects.CreateProject(ctx, project.CreateProjectOptions{
+		created, err := s.projects.CreateProject(ctx, project.CreateProjectOptions{
 			Name:      name,
 			ExactName: true,
 			Actor:     actor,
 			Restore: func(ctx context.Context, dir string) error {
-				if writeErr := checkout.Write(ctx, app, dir); writeErr != nil {
+				if writeErr := write(ctx, dir); writeErr != nil {
 					return writeErr
 				}
 				target := acfs.Root{Path: dir}
@@ -276,12 +290,12 @@ func (s *InstallerService) createFrom(
 				return target.Write(ctx, "/"+projects.EffectiveEnvFileName, []byte(filled.env), acfs.WriteOptions{Mode: fs.FilePerm})
 			},
 		})
-		if errors.Is(createErr, projects.ErrProjectDirExists) || errors.Is(createErr, common.ErrProjectWorkspaceConflict) || errors.Is(createErr, common.ErrConflict) {
+		if errors.Is(err, projects.ErrProjectDirExists) || errors.Is(err, common.ErrProjectWorkspaceConflict) || errors.Is(err, common.ErrConflict) {
 			continue
 		}
-		return created, f, filled, createErr
+		return created, err
 	}
-	return nil, nil, nil, fmt.Errorf("no free name for the project %s", base)
+	return nil, fmt.Errorf("no free name for the project %s", base)
 }
 
 // unanswered refuses to go on without the answers that an app needs.

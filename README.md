@@ -27,6 +27,8 @@ Nestor gère ton serveur maison depuis une interface web simple, en français et
   sans la redémarrer.
 - **Accéder de partout** : Nestor rejoint tout seul ton réseau privé Tailscale, et t'ouvre tes applis hors de chez toi en
   HTTPS, sans rien ouvrir sur Internet.
+- **Mettre un site en ligne** : lâche le dossier de ton site sur l'accueil, Nestor l'affiche chez toi ; une nouvelle version se
+  lâche pareil, et tu peux revenir à celle d'avant.
 - **Partage de fichiers** : les dossiers de ton serveur s'ouvrent sur Windows, Mac, Linux, iPhone et Android, avec un nom et
   un mot de passe par personne.
 - **Appli de bureau** pour Windows et Linux : elle trouve ton serveur toute seule et se met à jour.
@@ -92,7 +94,8 @@ Options, codes de retour, sortie JSON et exemple pour GitHub Actions : [le mode 
 
 Nestor manages your home server from a simple web interface: a home page with a tile for each app found in Docker,
 widgets and quick search; game servers shown with the address players join; one place per app to start, stop and
-set its memory and CPU limits without a restart; a desktop app for Windows and Linux that finds your server by itself
+set its memory and CPU limits without a restart; websites put online at home by dropping their
+folder on the home page; a desktop app for Windows and Linux that finds your server by itself
 and updates itself; an Android app that shows your apps, turns your PCs on and warns you when something is wrong; and a full
 Docker manager (Compose stacks, images, volumes, networks, logs, updates) under "Advanced".
 
