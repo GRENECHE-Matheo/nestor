@@ -102,7 +102,7 @@ http {
 	server {
 		listen 8080;
 		root /nestor/pages;
-		index index.html;
+		index index.html index.htm;
 		absolute_redirect off;
 		error_page 403 404 =404 /404.html;
 		log_not_found off;
@@ -114,11 +114,15 @@ http {
 		}
 
 		location ~ \.[A-Za-z0-9]+$ {
-			try_files $uri =404;
+			try_files $uri @missing;
 		}
 
 		location / {
-			try_files $uri $uri/ $uri.html %s;
+			try_files $uri $uri/ $uri.html @missing;
+		}
+
+		location @missing {
+%s			return 404;
 		}
 	}
 }
@@ -128,7 +132,10 @@ http {
 // settings are those of the web server for this version.
 func (s *Site) settings() string {
 	// A page written in an older alphabet says so itself.
-	return fmt.Sprintf(webServerSettings, kit.Ternary(s.utf8, "\tcharset utf-8;\n", ""), kit.Ternary(s.single, "/"+homePage, "=404"))
+	charset := kit.Ternary(s.utf8, "\tcharset utf-8;\n", "")
+	// The first page knows the addresses that it makes up. An image or a script that is missing stays missing.
+	home := kit.Ternary(s.single, "\t\t\tif ($http_accept ~ text/html) {\n\t\t\t\trewrite ^ /"+homePage+" last;\n\t\t\t}\n", "")
+	return fmt.Sprintf(webServerSettings, charset, home)
 }
 
 // Compose writes the project that shows a site.

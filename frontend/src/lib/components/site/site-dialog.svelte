@@ -23,6 +23,7 @@
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import { appOrigin } from '#lib/stores/private-address.svelte.js';
 	import type { InstallJob } from '#lib/types/install.js';
+	import type { ChunkedUploadProgress } from '#lib/types/ui/upload.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { bytes } from '#lib/utils/formatting.js';
 	import { slugify } from '#lib/utils/home-board.svelte.js';
@@ -67,27 +68,34 @@
 
 	let sent = $state(0);
 	let uploadId = '';
-	let gone = false;
+	let sending = new AbortController();
 	const send = createMutation(() => ({
 		mutationFn: async (site: DroppedSite) => {
 			sent = 0;
 			forget();
-			const archive = await packSite(site);
-			uploadId = await uploadService.uploadFile(env, KIND, archive, ({ bytesDone, totalBytes }) => {
-				sent = Math.round((bytesDone / totalBytes) * 100);
-			});
-			if (gone) forget();
+			sending = new AbortController();
+			const { signal } = sending;
+			const archive = await packSite(site, signal);
+			const progress = ({ bytesDone, totalBytes }: ChunkedUploadProgress) => (sent = Math.round((bytesDone / totalBytes) * 100));
+			uploadId = await uploadService.uploadFile(env, KIND, archive, progress, signal);
+			if (signal.aborted) forget();
+			signal.throwIfAborted();
 			const plan = await installService.planSite(uploadId);
 			if (plan.obstacle) throw new SiteRefused(plan.obstacle);
 			return { plan, uploadId };
 		},
 		onSuccess: ({ plan }, site) => {
 			name = proposedName(plan.title, site.name);
-			const same = sites.find((one) => [site.name, name].some((word) => word && slugify(word) === slugify(one.name)));
+			const same = sites.find((one) => [site.name, name].some((word) => sameName(word, one.name)));
 			replaced = target?.projectId ?? same?.projectId ?? '';
 		},
 		onError: forget
 	}));
+
+	function sameName(one: string, other: string): boolean {
+		const [a, b] = [one, other].map((word) => slugify(word) || word.trim().toLowerCase());
+		return !!a && a === b;
+	}
 
 	/** An archive that is not put online has no reason to stay on the server. */
 	function forget() {
@@ -95,7 +103,7 @@
 		uploadId = '';
 	}
 	onDestroy(() => {
-		gone = true;
+		sending.abort();
 		forget();
 	});
 
@@ -112,12 +120,20 @@
 	let jobId = $state(untrack(() => started?.id));
 
 	const start = createMutation(() => ({
-		mutationFn: () =>
-			replaced
-				? installService.replaceSite(replaced, uploadId, installContext())
-				: installService.installSite(name.trim(), uploadId, installContext()),
-		onSuccess: (job) => {
+		mutationFn: async () => {
+			// From here on the archive belongs to the install, even if this window closes.
+			const taken = uploadId;
 			uploadId = '';
+			try {
+				if (replaced) return await installService.replaceSite(replaced, taken, installContext());
+				return await installService.installSite(name.trim(), taken, installContext());
+			} catch (error) {
+				uploadId = taken;
+				if (sending.signal.aborted) forget();
+				throw error;
+			}
+		},
+		onSuccess: (job) => {
 			jobId = job.id;
 			void client.invalidateQueries({ queryKey: installsQuery().queryKey });
 		}
@@ -165,7 +181,30 @@
 	});
 	const ready = $derived(!!replaced || !!name.trim());
 
+	// While this window is open, what is dropped anywhere on the page is for it.
+	const takes = $derived(stage === 'choosing' || stage === 'ready');
 	let over = $state(false);
+	let leaving: ReturnType<typeof setTimeout> | undefined;
+
+	function dragOver(event: DragEvent) {
+		if (!event.dataTransfer || !dragsFiles(event)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		event.dataTransfer.dropEffect = takes ? 'copy' : 'none';
+		over = takes;
+		// A drag that leaves the window does not always say so, but it stops calling.
+		clearTimeout(leaving);
+		leaving = setTimeout(() => (over = false), 600);
+	}
+
+	function drop(event: DragEvent) {
+		if (!event.dataTransfer || !dragsFiles(event)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		over = false;
+		if (takes) take(droppedSite(event.dataTransfer));
+	}
+
 	let folderInput = $state<HTMLInputElement | null>(null);
 	let zipInput = $state<HTMLInputElement | null>(null);
 	const picksFolders = typeof HTMLInputElement !== 'undefined' && 'webkitdirectory' in HTMLInputElement.prototype;
@@ -184,6 +223,8 @@
 	</div>
 {/snippet}
 
+<svelte:window ondragovercapture={dragOver} ondropcapture={drop} />
+
 <ResponsiveDialog.Root bind:open {title} contentClass="sm:max-w-lg" footer={buttons}>
 	<div class="flex flex-col gap-4 py-2">
 		{#if stage === 'choosing'}
@@ -194,22 +235,6 @@
 				</div>
 			{/if}
 			<div
-				role="region"
-				aria-label={m.site_drop_zone()}
-				ondragover={(event) => {
-					if (!dragsFiles(event)) return;
-					event.preventDefault();
-					event.stopPropagation();
-					over = true;
-				}}
-				ondragleave={() => (over = false)}
-				ondrop={(event) => {
-					if (!event.dataTransfer || !dragsFiles(event)) return;
-					event.preventDefault();
-					event.stopPropagation();
-					over = false;
-					take(droppedSite(event.dataTransfer));
-				}}
 				class={[
 					'flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed p-6 text-center transition-colors',
 					over ? 'border-primary bg-primary/10' : 'border-border'

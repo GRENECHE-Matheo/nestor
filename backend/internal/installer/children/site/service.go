@@ -11,6 +11,7 @@ import (
 	"io"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -26,7 +27,7 @@ type (
 		files []file
 		types.SitePlan
 		utf8 bool
-		// single sites have one page, whose own code shows the others.
+		// single sites have a first page whose own code shows the others.
 		single bool
 	}
 
@@ -49,7 +50,11 @@ const (
 	errorPage = "404.html"
 )
 
-var title = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+var (
+	title = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+	// php are the pages of a server and their copies. Sent as they are, they would show their code, and often a password.
+	php = regexp.MustCompile(`(?i)\.(?:php\d*|phtml|phps|phar|inc)(?:~|\.[a-z0-9]+)?$`)
+)
 
 func obstacle(why types.SiteObstacle, reason string) error {
 	return &types.FieldError{Field: string(why), Err: errors.New(reason)}
@@ -76,13 +81,11 @@ func Open(archive io.ReadSeeker, size int64) (*Site, error) {
 		if !inside {
 			continue
 		}
-		extension := strings.ToLower(path.Ext(name))
-		if extension == ".php" || extension == ".phtml" {
-			// Sent as it is, a PHP page would show its code, and often a password.
+		if php.MatchString(name) {
 			found.Partial = true
 			continue
 		}
-		if extension == ".html" || extension == ".htm" {
+		if extension := strings.ToLower(path.Ext(name)); extension == ".html" || extension == ".htm" {
 			found.Pages++
 		}
 		known[name] = true
@@ -90,7 +93,6 @@ func Open(archive io.ReadSeeker, size int64) (*Site, error) {
 		found.files = append(found.files, file{File: item.File, name: name})
 	}
 	found.Files = len(found.files)
-	found.single = found.Pages == 1 && !known[errorPage]
 	if !known[homePage] {
 		found.files = append(found.files, file{File: home.File, name: homePage})
 	}
@@ -98,6 +100,7 @@ func Open(archive io.ReadSeeker, size int64) (*Site, error) {
 	if err != nil {
 		return nil, err
 	}
+	found.single = !known[errorPage] && (found.Pages == 1 || slices.ContainsFunc(scripts.FindAllString(content, -1), isModule))
 	found.utf8 = utf8.ValidString(content)
 	if match := title.FindStringSubmatch(content); match != nil && found.utf8 {
 		words := []rune(strings.Join(strings.Fields(html.UnescapeString(match[1])), " "))

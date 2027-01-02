@@ -28,11 +28,14 @@
 		if (!open) taken = undefined;
 	});
 
+	/** Another window of the page is open, and a website has nothing to do there. */
+	const busyElsewhere = () => !target && !!document.querySelector('[role="dialog"][data-state="open"]');
+
 	function dragOver(event: DragEvent) {
 		if (!allowed || !event.dataTransfer || !dragsFiles(event)) return;
 		// Without this, the browser opens what is dropped instead of this page.
 		event.preventDefault();
-		if (open) {
+		if (open || busyElsewhere()) {
 			event.dataTransfer.dropEffect = 'none';
 			return;
 		}
@@ -48,7 +51,7 @@
 		event.preventDefault();
 		clearTimeout(leaving);
 		over = false;
-		const site = open ? undefined : droppedSite(event.dataTransfer);
+		const site = open || busyElsewhere() ? undefined : droppedSite(event.dataTransfer);
 		if (!site) return;
 		taken = { site, target };
 		open = true;

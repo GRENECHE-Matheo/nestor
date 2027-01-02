@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	mobyClient "github.com/moby/moby/client"
 	"golang.org/x/text/unicode/norm"
 
 	kit "kit.getarcane.app"
@@ -18,11 +20,20 @@ import (
 	"kit.getarcane.app/fs"
 
 	"getarcane.dev/arcane/v3/internal/common"
+	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
 	"getarcane.dev/arcane/v3/internal/installer/children/site"
 	"getarcane.dev/arcane/v3/internal/project"
 	"getarcane.dev/arcane/v3/pkg/projects"
 	"getarcane.dev/types/v3"
 )
+
+// siteChange is a change of version of a site, from what its file says to what it will say.
+type siteChange struct {
+	app *project.Project
+	// unpacked is the folder beside the project where a new version waits.
+	unpacked string
+	from, to site.Mark
+}
 
 const (
 	// siteProject starts the names of the projects of websites, which may bear the name of an app of the catalogue.
@@ -133,12 +144,20 @@ func (s *InstallerService) openSite(ctx context.Context, uploadID string) (*site
 	return found, done, nil
 }
 
+// putSite writes a version of a site in a folder, when the server has room for it.
 func putSite(ctx context.Context, found *site.Site, dir, version string) error {
-	folder := "/" + site.Versions + "/" + version
-	if err := (acfs.Root{Path: dir}).MkdirAll(ctx, folder, fs.DirPerm); err != nil {
+	budget, _, err := projects.FreeSpaceBudget(ctx, dir)
+	if err != nil {
+		return fmt.Errorf("check the free space for the site: %w", err)
+	}
+	if found.Size > budget {
+		return common.Classify(common.ErrInsufficientStorage, errors.New("no space left on the server for this site"))
+	}
+	target, folder := acfs.Root{Path: dir}, "/"+site.Versions+"/"+version
+	if err = target.MkdirAll(ctx, folder, fs.DirPerm); err != nil {
 		return fmt.Errorf("make the folder of the site: %w", err)
 	}
-	return found.Write(ctx, acfs.Root{Path: dir}, folder)
+	return found.Write(ctx, target, folder)
 }
 
 // siteBase names the project of a site after it: « Été à la mer » gives site-ete-a-la-mer.
@@ -210,22 +229,25 @@ func (s *InstallerService) siteOf(ctx context.Context, projectID string) (*proje
 
 // turnSite shows the version that was uploaded, or else the one that came before. The site goes back to the version it had when
 // the other one does not start.
-func (s *InstallerService) turnSite(ctx context.Context, actor types.Actor, moving *job, app *project.Project, shown site.Mark, input types.SiteChange) error {
-	next := site.Mark{Name: shown.Name, Current: shown.Before, Before: shown.Current}
+func (s *InstallerService) turnSite(ctx context.Context, actor types.Actor, moving *job, app *project.Project, written site.Mark, input types.SiteChange) error {
+	shown, err := s.shownSite(ctx, app, written)
+	if err != nil {
+		return err
+	}
+	change := siteChange{app: app, from: written, to: site.Mark{Name: written.Name, Current: written.Before, Before: shown.Current}}
 	if input.UploadID != "" {
-		next.Current = time.Now().UTC().Format(siteVersion)
-		found, done, err := s.openSite(ctx, input.UploadID)
-		if err != nil {
-			return err
+		change.to.Current = time.Now().UTC().Format(siteVersion)
+		done, unpackErr := s.unpackSite(ctx, &change, input.UploadID)
+		if unpackErr != nil {
+			return unpackErr
 		}
-		err = putSite(ctx, found, app.Path, next.Current)
-		done()
-		if err != nil {
-			return err
-		}
+		defer done()
+	}
+	if change.to.Before == change.to.Current {
+		change.to.Before = ""
 	}
 	s.update(moving, func() { moving.State = stateStarting })
-	filled, err := s.pointSite(ctx, actor, app, shown, next, input.InstallContext)
+	filled, err := s.pointSite(ctx, actor, change, input.InstallContext)
 	if err != nil {
 		return err
 	}
@@ -236,7 +258,11 @@ func (s *InstallerService) turnSite(ctx context.Context, actor types.Actor, movi
 	}
 	slog.WarnContext(ctx, "the new version of a site does not start, going back", "project", app.Name, "error", err)
 	words := moving.tail
-	_, backErr := s.pointSite(ctx, actor, app, next, shown, input.InstallContext)
+	// The file goes back first, and needs nothing from Docker.
+	backErr := s.projects.RewriteProject(ctx, app.ID, actor, func(compose, env string) (string, string, error) {
+		back, moveErr := site.Move(compose, shown)
+		return back, env, moveErr
+	})
 	if backErr == nil {
 		backErr = s.start(ctx, actor, moving, app)
 	}
@@ -244,20 +270,70 @@ func (s *InstallerService) turnSite(ctx context.Context, actor types.Actor, movi
 	return errors.Join(err, backErr)
 }
 
-// pointSite makes the project of a site show another of its versions, and keeps what its owner changed there.
-func (s *InstallerService) pointSite(
-	ctx context.Context, actor types.Actor, app *project.Project, from, to site.Mark, person types.InstallContext,
-) (*filledApp, error) {
-	used, err := s.inUse(ctx, composeName(app))
+// shownSite returns the versions of a site as they are. Its file names one that nobody saw when Nestor stopped between writing
+// it and starting the site.
+func (s *InstallerService) shownSite(ctx context.Context, app *project.Project, written site.Mark) (site.Mark, error) {
+	listed, err := s.docker.Call(ctx, dockerInternal.TimeoutDockerAPI, func(ctx context.Context, cli *mobyClient.Client) (mobyClient.ContainerListResult, error) {
+		return cli.ContainerList(ctx, mobyClient.ContainerListOptions{
+			All: true, Filters: make(mobyClient.Filters).Add("label", "com.docker.compose.project="+composeName(app)),
+		})
+	})
+	if err != nil {
+		return site.Mark{}, fmt.Errorf("look at the version that the site shows: %w", err)
+	}
+	for _, container := range listed.Items {
+		version := container.Labels[types.SiteLabel]
+		if version == "" || version == written.Current {
+			continue
+		}
+		if kept, statErr := (acfs.Root{Path: app.Path}).Exists(ctx, "/"+site.Versions+"/"+version); statErr == nil && kept {
+			written.Current = version
+			if written.Before == version {
+				written.Before = ""
+			}
+			break
+		}
+	}
+	return written, nil
+}
+
+// unpackSite writes the uploaded version beside the project, which keeps its own files until the change. What is left of it goes
+// with the returned function.
+func (s *InstallerService) unpackSite(ctx context.Context, change *siteChange, uploadID string) (func(), error) {
+	found, done, err := s.openSite(ctx, uploadID)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	beside := acfs.Root{Path: filepath.Dir(change.app.Path)}
+	change.unpacked, err = beside.MkdirTemp(ctx, "/", projects.RestoreScratchPrefix+"*")
+	if err != nil {
+		return nil, fmt.Errorf("make a folder for the new version: %w", err)
+	}
+	remove := func() {
+		if removeErr := beside.RemoveAll(ctx, change.unpacked); removeErr != nil {
+			slog.WarnContext(ctx, "could not remove what was unpacked of a site", "project", change.app.Name, "error", removeErr)
+		}
+	}
+	if err = putSite(ctx, found, filepath.Join(beside.Path, filepath.FromSlash(strings.TrimPrefix(change.unpacked, "/"))), change.to.Current); err != nil {
+		remove()
+		return nil, err
+	}
+	return remove, nil
+}
+
+// pointSite makes the project of a site show another version, and keeps what its owner changed there.
+func (s *InstallerService) pointSite(ctx context.Context, actor types.Actor, change siteChange, person types.InstallContext) (*filledApp, error) {
+	used, err := s.inUse(ctx, composeName(change.app))
 	if err != nil {
 		return nil, err
 	}
 	var filled *filledApp
-	err = s.projects.RewriteProject(ctx, app.ID, actor, func(compose, env string) (string, string, error) {
-		if mark, _ := site.ReadMark(compose); mark != from {
+	err = s.projects.RewriteProject(ctx, change.app.ID, actor, func(compose, env string) (string, string, error) {
+		if mark, _ := site.ReadMark(compose); mark != change.from {
 			return "", "", errMoving
 		}
-		moved, moveErr := site.Move(compose, to)
+		moved, moveErr := site.Move(compose, change.to)
 		if moveErr != nil {
 			return "", "", common.Classify(common.ErrConflict, moveErr)
 		}
@@ -266,13 +342,32 @@ func (s *InstallerService) pointSite(
 		if filled, moveErr = f.fill(moved, env); moveErr != nil {
 			return "", "", common.Classify(common.ErrValidation, moveErr)
 		}
-		return filled.compose, filled.env, nil
+		return filled.compose, filled.env, change.bring(ctx)
 	})
 	return filled, err
 }
 
+// bring puts the unpacked version among those of the project, while nobody else changes it.
+func (c *siteChange) bring(ctx context.Context) error {
+	if c.unpacked == "" {
+		return nil
+	}
+	place := "/" + site.Versions + "/" + c.to.Current
+	err := acfs.Root{Path: filepath.Dir(c.app.Path)}.Rename(ctx, c.unpacked+place, "/"+filepath.Base(c.app.Path)+place)
+	if err != nil {
+		return fmt.Errorf("bring the new version of the site: %w", err)
+	}
+	return nil
+}
+
 // dropOldSites removes the versions of a site that it neither shows nor can go back to.
 func (s *InstallerService) dropOldSites(ctx context.Context, projectID string) {
+	unlock, err := s.projects.LockProject(ctx, "clean site", projectID)
+	if err != nil {
+		slog.WarnContext(ctx, "could not remove the old versions of a site", "projectId", projectID, "error", err)
+		return
+	}
+	defer unlock()
 	app, mark, err := s.siteOf(ctx, projectID)
 	if err != nil {
 		slog.WarnContext(ctx, "could not look for the old versions of a site", "projectId", projectID, "error", err)

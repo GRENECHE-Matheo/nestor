@@ -108,7 +108,7 @@ async function collect(entry: FileSystemEntry, found: SiteFile[]): Promise<void>
 }
 
 /** The archive to send: the one that was dropped, or one made of its files. */
-export async function packSite(site: DroppedSite): Promise<File> {
+export async function packSite(site: DroppedSite, signal: AbortSignal): Promise<File> {
 	const files = await site.files();
 	const [first] = files;
 	if (files.length === 1 && first && /\.zip$/i.test(first.file.name)) {
@@ -123,6 +123,7 @@ export async function packSite(site: DroppedSite): Promise<File> {
 		parts.push(new Uint8Array(part));
 	});
 	for (const { path, file } of files) {
+		signal.throwIfAborted();
 		const entry = TEXT.test(path) ? new ZipDeflate(path, { level: 6 }) : new ZipPassThrough(path);
 		archive.add(entry);
 		const reader = file.stream().getReader();

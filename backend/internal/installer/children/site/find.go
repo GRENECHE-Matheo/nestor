@@ -25,8 +25,9 @@ var (
 	builtFolders = []string{"dist", "build", "out", "_site", "public"}
 	// sources are the first pages that only a tool can turn into a real one.
 	sources = regexp.MustCompile(`(?i)%(?:PUBLIC|BASE)_URL%|<script[^>]+src=["']?[^"'\s>]+\.(?:tsx?|jsx|vue|svelte)["'?\s>]`)
-	// modules are those of a project whose code is not built.
-	modules = regexp.MustCompile(`(?i)<script[^>]+src=["']?\.?/?src/`)
+	// scripts are what a page runs. The modules in src/ of a project are not built.
+	scripts = regexp.MustCompile(`(?i)<script[^>]*>`)
+	modules = regexp.MustCompile(`(?i)src=["']?\.?/?src/`)
 )
 
 // list returns the files of an archive that may belong to a site, by their place in it.
@@ -109,7 +110,14 @@ func find(files []file) (string, file, error) {
 	base, held := common(files), folders(files)
 	project := slices.ContainsFunc(held[base], func(item file) bool { return item.name == base+"package.json" })
 	first, found := homeOf(held, base)
-	if project || !found {
+	source := false
+	if found {
+		var err error
+		if source, err = isSource(first, project); err != nil {
+			return "", file{}, err
+		}
+	}
+	if project || source || !found {
 		for _, built := range builtFolders {
 			folder, home, ok := shallowest(held, base+built+"/")
 			if !ok || strings.Count(strings.TrimPrefix(folder, base), "/") > builtDepth+1 {
@@ -124,14 +132,15 @@ func find(files []file) (string, file, error) {
 		if base, first, found = shallowest(held, base); !found {
 			return "", file{}, missing(files)
 		}
-	}
-	if found {
-		raw, err := isSource(first, project)
-		if err != nil || !raw {
-			return base, first, err
+		var err error
+		if source, err = isSource(first, false); err != nil {
+			return "", file{}, err
 		}
 	}
-	return "", file{}, obstacle(types.SiteObstacleUnbuilt, "these are the sources of a site: build it, then drop the folder it makes")
+	if !found || source {
+		return "", file{}, obstacle(types.SiteObstacleUnbuilt, "these are the sources of a site: build it, then drop the folder it makes")
+	}
+	return base, first, nil
 }
 
 // folders sorts the files by the folder that holds them, with a slash at its end.
@@ -202,5 +211,7 @@ func isSource(home file, project bool) (bool, error) {
 		return false, err
 	}
 	return strings.HasPrefix(content, "---\n") || strings.HasPrefix(content, "---\r\n") || sources.MatchString(content) ||
-		project && modules.MatchString(content), nil
+		project && slices.ContainsFunc(scripts.FindAllString(content, -1), func(script string) bool { return isModule(script) && modules.MatchString(script) }), nil
 }
+
+func isModule(script string) bool { return strings.Contains(strings.ToLower(script), "module") }

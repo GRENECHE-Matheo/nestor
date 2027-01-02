@@ -33,7 +33,14 @@ class UploadService extends BaseAPIService {
 	// Uploads a file as sequential chunks with per-chunk retry, so it passes
 	// reverse proxies that reject large request bodies. Returns the uploadId of
 	// the complete session for the caller to pass to the consuming endpoint.
-	async uploadFile(envId: string, kind: UploadKind, file: File, onProgress?: UploadProgressCallback): Promise<string> {
+	// An abort drops what was sent.
+	async uploadFile(
+		envId: string,
+		kind: UploadKind,
+		file: File,
+		onProgress?: UploadProgressCallback,
+		signal?: AbortSignal
+	): Promise<string> {
 		const session = await this.createSession(envId, kind, file);
 		let received = new Set(session.receivedChunks);
 
@@ -49,6 +56,10 @@ class UploadService extends BaseAPIService {
 
 		for (let index = 0; index < session.totalChunks; index++) {
 			if (received.has(index)) continue;
+			if (signal?.aborted) {
+				await tryCatch(this.deleteSession(envId, kind, session.id));
+				signal.throwIfAborted();
+			}
 			const start = index * session.chunkSize;
 			const chunk = file.slice(start, Math.min(start + session.chunkSize, file.size));
 
