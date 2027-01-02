@@ -33,8 +33,8 @@ private val MonaSans =
 private val NestorTypography = Typography().run {
     fun TextStyle.mona(weight: FontWeight = FontWeight.Normal) = copy(fontFamily = MonaSans, fontWeight = weight)
     copy(
-        headlineLarge = headlineLarge.mona(FontWeight.SemiBold).copy(fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.015).em),
-        headlineMedium = headlineMedium.mona(FontWeight.SemiBold).copy(letterSpacing = (-0.01).em),
+        headlineLarge = headlineLarge.mona(FontWeight.Bold).copy(fontSize = 32.sp, lineHeight = 37.sp, letterSpacing = (-0.02).em),
+        headlineMedium = headlineMedium.mona(FontWeight.Bold).copy(fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = (-0.015).em),
         headlineSmall = headlineSmall.mona(FontWeight.SemiBold).copy(fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.01).em),
         titleLarge = titleLarge.mona(FontWeight.SemiBold),
         titleMedium = titleMedium.mona(FontWeight.SemiBold).copy(letterSpacing = 0.sp),
@@ -51,13 +51,15 @@ private val NestorTypography = Typography().run {
 private val NestorShapes =
     Shapes(
         small = RoundedCornerShape(14.dp),
-        medium = RoundedCornerShape(22.dp),
-        large = RoundedCornerShape(28.dp),
-        extraLarge = RoundedCornerShape(30.dp)
+        medium = RoundedCornerShape(24.dp),
+        large = RoundedCornerShape(30.dp),
+        extraLarge = RoundedCornerShape(36.dp)
     )
 
 /** Whether the app is drawn for a dark background, for the images that come in two versions. */
 val LocalDark = staticCompositionLocalOf { false }
+
+val LocalInks = staticCompositionLocalOf { LightInks }
 
 @Composable
 fun isDark(appearance: Appearance): Boolean = when (appearance) {
@@ -69,7 +71,7 @@ fun isDark(appearance: Appearance): Boolean = when (appearance) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NestorTheme(dark: Boolean, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalDark provides dark) {
+    CompositionLocalProvider(LocalDark provides dark, LocalInks provides if (dark) DarkInks else LightInks) {
         MaterialExpressiveTheme(
             colorScheme = if (dark) DarkColors else LightColors,
             motionScheme = MotionScheme.expressive(),
