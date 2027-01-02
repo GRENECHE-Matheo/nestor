@@ -8,9 +8,9 @@ import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,26 +19,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -46,7 +46,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -60,24 +60,25 @@ import com.fanixstudio.nestor.R
 import com.fanixstudio.nestor.server.shown
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SettingsScreen(model: MainModel, state: NestorState, choices: Choices, onBack: () -> Unit) {
+fun SettingsScreen(model: MainModel, state: NestorState, choices: Choices, room: PaddingValues, onBack: () -> Unit) {
     var leaving by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val resources = LocalResources.current
     Column(
-        Modifier.widthIn(max = ColumnWidth).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)
+        Modifier.widthIn(max = ColumnWidth).fillMaxSize().verticalScroll(rememberScrollState()).padding(room)
     ) {
-        Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
-            Text(
-                stringResource(R.string.settings),
-                Modifier.padding(start = 8.dp).semantics {
-                    heading()
-                },
-                style = MaterialTheme.typography.headlineSmall
+        FilledTonalIconButton(
+            onBack,
+            IconButtonDefaults.shapes(),
+            Modifier.size(48.dp),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                MaterialTheme.colorScheme.surfaceBright,
+                MaterialTheme.colorScheme.onSurface
             )
-        }
+        ) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
+        PageTitle(R.string.settings, 20.dp)
         state.link?.address?.let { address ->
             GroupLine(
                 stringResource(R.string.linked_to),
@@ -106,13 +107,21 @@ fun SettingsScreen(model: MainModel, state: NestorState, choices: Choices, onBac
             Fingerprint(model, choices)
         }
         SectionTitle(stringResource(R.string.appearance))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+            val last = Appearance.entries.size - 1
             Appearance.entries.forEachIndexed { i, appearance ->
-                SegmentedButton(
+                ToggleButton(
                     choices.appearance == appearance,
                     { model.change(choices.copy(appearance = appearance)) },
-                    SegmentedButtonDefaults.itemShape(i, Appearance.entries.size),
-                    Modifier.heightIn(min = 48.dp)
+                    Modifier.weight(1f).heightIn(min = 56.dp).semantics { role = Role.RadioButton },
+                    shapes =
+                        when (i) {
+                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            last -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        },
+                    colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceBright),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
                 ) {
                     val name =
                         when (appearance) {
@@ -120,20 +129,18 @@ fun SettingsScreen(model: MainModel, state: NestorState, choices: Choices, onBac
                             Appearance.LIGHT -> R.string.appearance_light
                             Appearance.DARK -> R.string.appearance_dark
                         }
-                    Text(stringResource(name))
+                    OneLine(stringResource(name), style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
         val colors = MaterialTheme.colorScheme
-        OutlinedButton(
-            { leaving = true },
-            Modifier.fillMaxWidth().padding(top = 36.dp).heightIn(min = 56.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
-            border = BorderStroke(1.dp, colors.outlineVariant)
-        ) {
-            Icon(painterResource(R.drawable.ic_unlink), null, Modifier.size(22.dp))
-            Text(stringResource(R.string.unlink), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
-        }
+        GroupLine(
+            stringResource(R.string.unlink),
+            Modifier.padding(top = 36.dp),
+            titleColor = colors.error,
+            onClick = { leaving = true },
+            leading = { Plate(R.drawable.ic_unlink, colors.errorContainer, colors.onErrorContainer) }
+        )
         Text(
             stringResource(R.string.version, BuildConfig.VERSION_NAME),
             Modifier.fillMaxWidth().padding(24.dp),

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.OutputTransformation
@@ -31,10 +30,12 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -68,6 +69,7 @@ import com.fanixstudio.nestor.ui.nestor.Pose
 import com.fanixstudio.nestor.ui.rememberNotificationRequest
 import com.fanixstudio.nestor.ui.sentence
 import com.fanixstudio.nestor.ui.starred
+import com.fanixstudio.nestor.ui.theme.LocalInks
 
 @Composable
 fun LinkFlow(model: LinkModel, link: LinkState, nestor: NestorState, onFarewellSeen: () -> Unit, onDone: () -> Unit) {
@@ -107,11 +109,12 @@ private fun Page(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
-/** Nestor in his round window, like on the icon of the app. */
+/** Nestor in his window. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Portrait(pose: Pose, modifier: Modifier = Modifier) {
-    Box(modifier.size(216.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), Alignment.BottomCenter) {
-        Nestor(pose, 184.dp, Modifier.offset(y = 4.dp))
+    Box(modifier.size(236.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(LocalInks.current.calm.back), Alignment.BottomCenter) {
+        Nestor(pose, 208.dp)
     }
 }
 

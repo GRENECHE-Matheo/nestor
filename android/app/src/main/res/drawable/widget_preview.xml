@@ -4,11 +4,11 @@
     android:viewportWidth="250"
     android:viewportHeight="128">
     <path
-        android:fillColor="#F4FBF8"
+        android:fillColor="#FFFFFF"
         android:pathData="M28,0h194a28,28 0 0 1 28,28v72a28,28 0 0 1 -28,28h-194a28,28 0 0 1 -28,-28v-72a28,28 0 0 1 28,-28z" />
     <path
-        android:fillColor="#B9EDE3"
-        android:pathData="M28,14h16a14,14 0 0 1 14,14v16a14,14 0 0 1 -14,14h-16a14,14 0 0 1 -14,-14v-16a14,14 0 0 1 14,-14z" />
+        android:fillColor="#DFE6E3"
+        android:pathData="M36,14a22,22 0 1 1 0,44a22,22 0 1 1 0,-44z" />
     <group
         android:scaleX="1"
         android:scaleY="1"

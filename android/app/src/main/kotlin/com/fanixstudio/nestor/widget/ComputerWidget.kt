@@ -39,6 +39,7 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
+import androidx.glance.color.ColorProvider
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -71,6 +72,7 @@ import com.fanixstudio.nestor.server.Permission
 import com.fanixstudio.nestor.ui.label
 import com.fanixstudio.nestor.ui.theme.DarkColors
 import com.fanixstudio.nestor.ui.theme.LightColors
+import com.fanixstudio.nestor.ui.theme.LightInks
 import com.fanixstudio.nestor.watch.planWatch
 import kotlinx.coroutines.launch
 
@@ -137,6 +139,20 @@ class WakeFromWidget : ActionCallback {
     }
 }
 
+/** Like in the app: a PC that is on lights up. */
+private class Look(val back: ColorProvider, val text: ColorProvider, val soft: ColorProvider, val halo: ColorProvider)
+
+private val ON = LightInks.on.run { Look(ColorProvider(back), ColorProvider(text), ColorProvider(soft), ColorProvider(halo)) }
+
+@Composable
+private fun lookOf(status: ComputerStatus): Look = if (status == ComputerStatus.ON) {
+    ON
+} else {
+    val colors = GlanceTheme.colors
+    val card = ColorProvider(LightColors.surfaceBright, DarkColors.surfaceBright)
+    Look(card, colors.onSurface, colors.onSurfaceVariant, ColorProvider(LightColors.surfaceContainerHigh, DarkColors.surfaceContainerHigh))
+}
+
 @Composable
 private fun Content(state: NestorState, chosen: String?, failedAt: Long) {
     val context = LocalContext.current
@@ -169,19 +185,18 @@ private fun Content(state: NestorState, chosen: String?, failedAt: Long) {
 
 @Composable
 private fun Small(computer: Computer, status: ComputerStatus, said: String, action: Action) {
-    val on = status == ComputerStatus.ON
-    val back = if (on) GlanceTheme.colors.secondaryContainer else GlanceTheme.colors.surface
+    val look = lookOf(status)
     Row(
-        GlanceModifier.fillMaxSize().cornerRadius(28.dp).background(back).clickable(action).padding(start = 18.dp, end = 10.dp),
+        GlanceModifier.fillMaxSize().cornerRadius(28.dp).background(look.back).clickable(action).padding(start = 18.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(GlanceModifier.defaultWeight()) { Names(computer, said, 15) }
+        Column(GlanceModifier.defaultWeight()) { Names(computer, said, 15, look) }
         Spacer(GlanceModifier.width(8.dp))
         Plate(
-            if (on) R.drawable.ic_check else R.drawable.ic_power,
-            36,
-            if (status.canWake()) GlanceTheme.colors.primary else GlanceTheme.colors.secondaryContainer,
-            if (status.canWake()) GlanceTheme.colors.onPrimary else GlanceTheme.colors.primary
+            if (status == ComputerStatus.ON) R.drawable.ic_check else R.drawable.ic_power,
+            40,
+            if (status.canWake()) GlanceTheme.colors.primary else look.halo,
+            if (status.canWake()) GlanceTheme.colors.onPrimary else look.text
         )
     }
 }
@@ -191,21 +206,21 @@ private fun Large(computer: Computer, status: ComputerStatus, said: String, open
     val context = LocalContext.current
     val tall = LocalSize.current.height >= TALL.height
     val edge = if (tall) 20.dp else 14.dp
-    Column(GlanceModifier.fillMaxSize().cornerRadius(28.dp).background(GlanceTheme.colors.surface).clickable(open).padding(edge)) {
+    val look = lookOf(status)
+    Column(GlanceModifier.fillMaxSize().cornerRadius(28.dp).background(look.back).clickable(open).padding(edge)) {
         Row(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
-            val on = status == ComputerStatus.ON
             Plate(
-                R.drawable.ic_computer_filled,
+                if (status == ComputerStatus.ON) R.drawable.ic_computer_filled else R.drawable.ic_computer,
                 if (tall) 60 else 44,
-                if (on) GlanceTheme.colors.primary else GlanceTheme.colors.secondaryContainer,
-                if (on) GlanceTheme.colors.onPrimary else GlanceTheme.colors.primary
+                look.halo,
+                look.text
             )
             Spacer(GlanceModifier.width(if (tall) 16.dp else 12.dp))
-            Column(GlanceModifier.defaultWeight()) { Names(computer, said, if (tall) 22 else 17) }
+            Column(GlanceModifier.defaultWeight()) { Names(computer, said, if (tall) 22 else 17, look) }
         }
         Spacer(GlanceModifier.height(10.dp))
-        val back = if (wake != null) GlanceTheme.colors.primary else GlanceTheme.colors.secondaryContainer
-        val ink = if (wake != null) GlanceTheme.colors.onPrimary else GlanceTheme.colors.onSecondaryContainer
+        val back = if (wake != null) GlanceTheme.colors.primary else look.halo
+        val ink = if (wake != null) GlanceTheme.colors.onPrimary else look.text
         val icon = if (wake != null) R.drawable.ic_power else R.drawable.ic_computer
         val label = if (wake != null) R.string.turn_on else R.string.tab_computers
         Row(
@@ -216,13 +231,13 @@ private fun Large(computer: Computer, status: ComputerStatus, said: String, open
             Image(
                 ImageProvider(icon),
                 null,
-                GlanceModifier.size(20.dp),
+                GlanceModifier.size(22.dp),
                 colorFilter = ColorFilter.tint(ink)
             )
             Spacer(GlanceModifier.width(8.dp))
             Text(
                 context.getString(label),
-                style = TextStyle(ink, 16.sp, FontWeight.Medium),
+                style = TextStyle(ink, 16.sp, FontWeight.Bold),
                 maxLines = 1
             )
         }
@@ -230,15 +245,15 @@ private fun Large(computer: Computer, status: ComputerStatus, said: String, open
 }
 
 @Composable
-private fun Names(computer: Computer, said: String, size: Int) {
-    Text(computer.name, style = TextStyle(GlanceTheme.colors.onSurface, size.sp, FontWeight.Medium), maxLines = 1)
-    Text(said, style = TextStyle(GlanceTheme.colors.onSurfaceVariant, if (size > 20) 16.sp else 13.sp), maxLines = 1)
+private fun Names(computer: Computer, said: String, size: Int, look: Look) {
+    Text(computer.name, style = TextStyle(look.text, size.sp, FontWeight.Bold), maxLines = 1)
+    Text(said, style = TextStyle(look.soft, if (size > 20) 16.sp else 13.sp), maxLines = 1)
 }
 
 @Composable
 private fun Plate(icon: Int, size: Int, background: ColorProvider, tint: ColorProvider) {
-    Box(GlanceModifier.size(size.dp).cornerRadius(if (size < 40) 18.dp else (size * .32).dp).background(background), Alignment.Center) {
-        Image(ImageProvider(icon), null, GlanceModifier.size((size * 0.55).dp), colorFilter = ColorFilter.tint(tint))
+    Box(GlanceModifier.size(size.dp).cornerRadius((size / 2).dp).background(background), Alignment.Center) {
+        Image(ImageProvider(icon), null, GlanceModifier.size((size * 0.52).dp), colorFilter = ColorFilter.tint(tint))
     }
 }
 
