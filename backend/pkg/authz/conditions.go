@@ -134,6 +134,12 @@ var (
 			Value:      types.UploadKindProjectArchive,
 			Permission: PermProjectsCreate,
 		},
+		{
+			In:         ConditionInPath,
+			Field:      "kind",
+			Value:      types.UploadKindSiteArchive,
+			Permission: PermProjectsCreate,
+		},
 	}
 
 	ProjectExportConditions = PermissionConditions{

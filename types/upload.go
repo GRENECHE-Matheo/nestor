@@ -35,6 +35,7 @@ const (
 	UploadKindVolumeBackup   = "volume-backup"
 	UploadKindBuildWorkspace = "build-workspace"
 	UploadKindProjectArchive = "project-archive"
+	UploadKindSiteArchive    = "site-archive"
 
 	// Chunk size bounds keep every chunk request safely under common reverse-proxy
 	// and WAF body limits (~100 MB).
@@ -42,4 +43,7 @@ const (
 	UploadDefaultChunkSize int64 = 10 * 1024 * 1024
 	UploadMinChunkSize     int64 = 1 * 1024 * 1024
 	UploadMaxChunkSize     int64 = 50 * 1024 * 1024
+
+	// UploadMaxSiteSize is what a website may hold, in its archive and once out of it.
+	UploadMaxSiteSize int64 = 1 << 30
 )

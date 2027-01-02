@@ -92,6 +92,7 @@ type (
 		Log         string              `json:"log,omitempty" doc:"Last lines of what building or starting the app wrote"`
 		Ports       []InstallPort       `json:"ports,omitempty" doc:"Ports the app uses"`
 		Silent      bool                `json:"silent,omitempty" doc:"Whether the app runs but no page answered at its port, so that its address is not given"`
+		Site        bool                `json:"site,omitempty" doc:"Whether it is a website dropped on Nestor"`
 		Moving      bool                `json:"moving,omitempty" doc:"Whether it changes the version of an app that is on the server already"`
 		Unchanged   bool                `json:"unchanged,omitempty" doc:"Whether the app was running the version asked for, so that nothing was done"`
 		Restored    bool                `json:"restored,omitempty" doc:"Whether the app went back to the version it ran, as the new one did not start"`

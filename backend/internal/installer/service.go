@@ -34,6 +34,7 @@ import (
 	registryInternal "getarcane.dev/arcane/v3/internal/registry"
 	"getarcane.dev/arcane/v3/internal/remote"
 	"getarcane.dev/arcane/v3/internal/template"
+	"getarcane.dev/arcane/v3/internal/upload"
 	"getarcane.dev/types/v3"
 )
 
@@ -46,6 +47,7 @@ type (
 		remote     *remote.RemoteService
 		updates    *imageupdate.ImageUpdateService
 		kv         *kv.KVService
+		uploads    *upload.UploadService
 		origins    *origin.Service
 		jobs       map[string]*job
 		// moving holds the jobs that change the version of an app, by project, and heads what the repositories last said.
@@ -69,6 +71,7 @@ type (
 		Remote     *remote.RemoteService
 		Updates    *imageupdate.ImageUpdateService
 		KV         *kv.KVService
+		Uploads    *upload.UploadService
 	}
 
 	// job is an install running in the background, for the person who started it.
@@ -120,6 +123,7 @@ func NewInstallerService(p InstallerServiceParams) *InstallerService {
 		remote:     p.Remote,
 		updates:    p.Updates,
 		kv:         p.KV,
+		uploads:    p.Uploads,
 		jobs:       map[string]*job{},
 		moving:     map[string]string{},
 		heads:      map[string]head{},

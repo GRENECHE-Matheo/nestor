@@ -12,11 +12,13 @@
 	import InstallNews from '#lib/components/install/install-news.svelte';
 	import { catalogueSource } from '#lib/components/install/install.js';
 	import RepositoryInstall from '#lib/components/repository/repository-install.svelte';
+	import SiteDrop from '#lib/components/site/site-drop.svelte';
+	import { canShowSites } from '#lib/components/site/site.js';
 	import EmptyState from '#lib/components/states/empty-state.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
-	import { BackupIcon, GithubIcon, SearchIcon, TemplateIcon, TrashIcon } from '#lib/icons/index.js';
+	import { BackupIcon, GithubIcon, GlobeIcon, SearchIcon, TemplateIcon, TrashIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { appReferencesQuery } from '#lib/query/projects.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
@@ -165,6 +167,7 @@
 		installOpen = true;
 	}
 	let repositoryOpen = $state(false);
+	let siteOpen = $state(false);
 	const canInstall = $derived(hasShownPermission('projects:create'));
 </script>
 
@@ -248,11 +251,18 @@
 				{/each}
 			</Select.Content>
 		</Select.Root>
-		{#if canInstall}
-			<Button variant="outline" class="max-sm:w-full sm:ml-auto" onclick={() => (repositoryOpen = true)}>
-				<GithubIcon class="size-4" />{m.repository_install()}
-			</Button>
-		{/if}
+		<div class="flex flex-wrap gap-2 max-sm:w-full max-sm:flex-col sm:ml-auto">
+			{#if canShowSites()}
+				<Button variant="outline" onclick={() => (siteOpen = true)}>
+					<GlobeIcon class="size-4" />{m.site_put_online()}
+				</Button>
+			{/if}
+			{#if canInstall}
+				<Button variant="outline" onclick={() => (repositoryOpen = true)}>
+					<GithubIcon class="size-4" />{m.repository_install()}
+				</Button>
+			{/if}
+		</div>
 	</div>
 
 	{#if templates.data.length > 0}
@@ -311,6 +321,7 @@
 		{/snippet}
 	</InstallDialog>
 {/if}
+<SiteDrop bind:open={siteOpen} />
 {#if repositoryOpen}
 	<RepositoryInstall bind:open={repositoryOpen} onRestore={review} />
 {/if}

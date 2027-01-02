@@ -10,6 +10,9 @@
 	import AppChange from '#lib/components/install/app-change.svelte';
 	import OriginCard from '#lib/components/repository/origin-card.svelte';
 	import OriginDialog from '#lib/components/repository/origin-dialog.svelte';
+	import SiteCard from '#lib/components/site/site-card.svelte';
+	import SiteDialog from '#lib/components/site/site-dialog.svelte';
+	import type { ShownSite } from '#lib/components/site/site.js';
 	import TakeoverDialog from '#lib/components/takeover/takeover-dialog.svelte';
 	import CopyDialog from '#lib/components/trial/copy-dialog.svelte';
 	import { canCopyApps, trialCopies } from '#lib/components/trial/trial.js';
@@ -36,7 +39,7 @@
 	import { takeoverService } from '#lib/services/takeover-service.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
-	import type { AppReference } from '#lib/types/install.js';
+	import type { AppReference, InstallJob } from '#lib/types/install.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { startErrorText } from '#lib/utils/app-backups.js';
 	import { canReachAccessSurfaceUrl, userHasPermission } from '#lib/utils/auth.js';
@@ -90,6 +93,14 @@
 	let copying = $state(false);
 	let changed = $state.raw<{ projectId: string; name: string; commit?: string }>();
 	let changing = $state(false);
+	let siteChange = $state.raw<{ target: ShownSite; started?: InstallJob }>();
+	let changingSite = $state(false);
+	function changeSite(started?: InstallJob) {
+		if (!project || !tile) return;
+		siteChange = { target: { projectId: project.id, name: tile.name }, started };
+		changingSite = true;
+		open = false;
+	}
 	// A copy is there to try things already.
 	const isCopy = $derived(groups.some((group) => trialCopies(group.space).some((app) => app.projectId === project?.id)));
 	const outside = createQuery(() => ({
@@ -180,7 +191,7 @@
 			</Sheet.Header>
 
 			<div class="flex flex-col gap-4 px-4 pb-6">
-				{#if !interfaceMode.adjustable}
+				{#if !interfaceMode.adjustable || tile.detected?.site}
 					{#if tile.url && running}
 						<a href={tile.url} target="_blank" rel="external noopener noreferrer" class={buttonVariants()}>
 							<ExternalLinkIcon class="size-4" />{m.open()}
@@ -234,7 +245,15 @@
 					{/if}
 				</div>
 
-				{#if project && open && !project.isArchived && environmentId === LOCAL_DOCKER_ENVIRONMENT_ID}
+				{#if project && tile.detected?.site && !project.isArchived && environmentId === LOCAL_DOCKER_ENVIRONMENT_ID}
+					<SiteCard
+						projectId={project.id}
+						versions={tile.detected.site}
+						url={tile.url}
+						onNewVersion={() => changeSite()}
+						onStarted={changeSite}
+					/>
+				{:else if project && open && !project.isArchived && environmentId === LOCAL_DOCKER_ENVIRONMENT_ID}
 					{#key project.id}
 						<OriginCard
 							projectId={project.id}
@@ -398,6 +417,11 @@
 {#if changed}
 	{#key changed}
 		<OriginDialog bind:open={changing} {...changed} />
+	{/key}
+{/if}
+{#if siteChange && changingSite}
+	{#key siteChange}
+		<SiteDialog bind:open={changingSite} {...siteChange} />
 	{/key}
 {/if}
 {#if taking && candidate}

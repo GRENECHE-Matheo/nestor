@@ -268,27 +268,35 @@ func (s *InstallerService) MoveToLatest(ctx context.Context, projectID string, a
 	return move, <-started.ended
 }
 
-// startMove changes the version of an app in the background, one change at a time.
+// startMove changes the version of an app in the background.
 func (s *InstallerService) startMove(ctx context.Context, actor types.Actor, request moveRequest) (startedMove, error) {
+	started := types.InstallJob{Name: request.name, State: statePreparing, ProjectID: request.projectID, Moving: true}
+	// What asked for an unattended move tells how it ended.
+	return s.startChange(ctx, actor, started, request.unattended, func(ctx context.Context, moving *job) error { return s.move(ctx, actor, moving, request) })
+}
+
+// startChange changes an app in the background, one change at a time.
+func (s *InstallerService) startChange(
+	ctx context.Context, actor types.Actor, started types.InstallJob, shown bool, do func(ctx context.Context, moving *job) error,
+) (startedMove, error) {
 	s.mu.Lock()
-	if _, busy := s.moving[request.projectID]; busy {
+	if _, busy := s.moving[started.ProjectID]; busy {
 		s.mu.Unlock()
 		return startedMove{}, errMoving
 	}
-	s.moving[request.projectID] = ""
+	s.moving[started.ProjectID] = ""
 	s.mu.Unlock()
-	moving, snapshot := s.begin(actor, types.InstallJob{Name: request.name, State: statePreparing, ProjectID: request.projectID, Moving: true})
+	moving, snapshot := s.begin(actor, started)
 	s.mu.Lock()
-	// What asked for an unattended move tells how it ended.
-	moving.shown = request.unattended
-	s.moving[request.projectID] = snapshot.ID
+	moving.shown = shown
+	s.moving[started.ProjectID] = snapshot.ID
 	s.mu.Unlock()
 	ended := make(chan error, 1)
 	go func() {
 		background := context.WithoutCancel(ctx)
-		err := s.move(background, actor, moving, request)
+		err := do(background, moving)
 		s.mu.Lock()
-		delete(s.moving, request.projectID)
+		delete(s.moving, started.ProjectID)
 		s.mu.Unlock()
 		if err != nil {
 			s.fail(background, moving, err)
@@ -372,12 +380,7 @@ func (s *InstallerService) settle(ctx context.Context, planned *change, input ty
 		return err
 	}
 	f := newFillerFor(planned.next.Name, input.InstallContext, input.Answers, used)
-	f.careful, f.settled = true, origin.Settings(planned.compose)
-	for _, line := range parseEnv(planned.env) {
-		if line.key != "" {
-			f.settled[line.key] = true
-		}
-	}
+	f.careful, f.settled = true, settings(planned.compose, planned.env)
 	if planned.app, err = f.fill(compose, env); err != nil {
 		return common.Classify(common.ErrValidation, err)
 	}
@@ -390,6 +393,17 @@ func (s *InstallerService) settle(ctx context.Context, planned *change, input ty
 	}
 	planned.questions = append(planned.questions, planned.app.questions...)
 	return nil
+}
+
+// settings names the settings of an installed app, which stay as its owner left them.
+func settings(compose, env string) map[string]bool {
+	settled := origin.Settings(compose)
+	for _, line := range parseEnv(env) {
+		if line.key != "" {
+			settled[line.key] = true
+		}
+	}
+	return settled
 }
 
 // newRisks are what the other version asks for beyond the app's own data and ports, and the one that runs does not.

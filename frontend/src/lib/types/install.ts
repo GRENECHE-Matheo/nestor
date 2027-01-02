@@ -97,6 +97,8 @@ export interface InstallJob {
 	log?: string;
 	/** The app runs, but no page answered at its port. */
 	silent?: boolean;
+	/** It is a website dropped on Nestor. */
+	site?: boolean;
 	/** It changes the version of an app that is on the server already. */
 	moving?: boolean;
 	/** The new version did not start, and the app runs its former one. */
@@ -159,6 +161,22 @@ export interface OriginChange {
 	/** What the version asks for that the one in use does not. */
 	risks: RepositoryRisk[];
 	fileChanged: boolean;
+}
+
+export type SiteObstacle = 'unbuilt' | 'php' | 'nothing' | 'locked' | 'tooBig' | 'broken';
+
+/** The website found in what someone dropped. */
+export interface SitePlan {
+	obstacle?: SiteObstacle;
+	/** What its first page calls itself. */
+	title?: string;
+	/** Folder it was found in, when it is inside what was dropped. */
+	folder?: string;
+	pages: number;
+	files: number;
+	size: number;
+	/** Its PHP pages are left out. */
+	partial?: boolean;
 }
 
 /** What the install window needs of an app, wherever it comes from. */

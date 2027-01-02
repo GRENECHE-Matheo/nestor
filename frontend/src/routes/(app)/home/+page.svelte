@@ -8,6 +8,7 @@
 
 	import InstallNews from '#lib/components/install/install-news.svelte';
 	import Nestor from '#lib/components/nestor/nestor.svelte';
+	import SiteDrop from '#lib/components/site/site-drop.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card } from '#lib/components/ui/card/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
@@ -262,6 +263,13 @@
 	$effect(() => {
 		if (manageOpen && !manageTile && !containersQuery.isFetching) manageOpen = false;
 	});
+	/** The website whose panel is open: a folder dropped then is its new version. */
+	const managedSite = $derived.by(() => {
+		const app = manageOpen ? manageTile : null;
+		if (!app?.detected?.site) return undefined;
+		const project = references.data?.find((p) => (p.composeProjectName || p.name) === app.detected?.project);
+		return project && { projectId: project.id, name: app.name };
+	});
 
 	$effect(() => {
 		const request = interfaceMode.requestedApp;
@@ -512,6 +520,8 @@
 
 <!-- The pointer only moves again once a drag is over: some browsers do not say so when the dragged tile has changed places. -->
 <svelte:window onkeydown={onWindowKey} onpointermove={() => dragId && dragEnd()} />
+
+<SiteDrop target={managedSite} onTake={() => (manageOpen = false)} />
 
 <div class="@container flex w-full flex-col gap-6 p-4 pb-16 md:p-6 lg:p-8 mobile-layout:gap-5 mobile-layout:p-0">
 	<header class="flex flex-col gap-4 @6xl:flex-row @6xl:items-center @6xl:justify-between mobile-layout:gap-3">
